@@ -15,6 +15,7 @@ function(add_ctrex_test TEST_NAME)
             GTest::gtest_main
             GTest::gtest
             ctrex::utils
+            ctrex::ml_methods
     )
     target_compile_features(${TEST_NAME} PRIVATE cxx_std_20)
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
@@ -33,3 +34,10 @@ add_ctrex_test(test_utils_serialization test_utils/test_utils_serialization.cpp)
 add_ctrex_test(test_utils_eval_metrics test_utils/test_utils_eval_metrics.cpp)
 add_ctrex_test(test_utils_openmp test_utils/test_utils_openmp.cpp)
 add_ctrex_test(test_utils_logging test_utils/test_utils_logging.cpp)
+
+# 3. Add tests for ML Methods
+add_ctrex_test(test_ml_methods_scaler test_ml_methods/test_ml_methods_scaler.cpp)
+add_ctrex_test(test_ml_methods_moments test_ml_methods/test_ml_methods_moments.cpp)
+add_ctrex_test(test_ml_methods_ridge test_ml_methods/test_ml_methods_ridge.cpp)
+add_ctrex_test(test_ml_methods_svd_pca test_ml_methods/test_ml_methods_svd_pca.cpp)
+add_ctrex_test(test_ml_methods_hclust test_ml_methods/test_ml_methods_hclust.cpp)
