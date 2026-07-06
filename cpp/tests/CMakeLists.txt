@@ -24,3 +24,12 @@ endfunction()
 
 # 1. Add the Sanity Test Executable
 add_ctrex_test(test_sanity test_sanity.cpp)
+
+# 2. Add tests for utils
+add_ctrex_test(test_utils_dummygen test_utils/test_utils_dummygen.cpp)
+add_ctrex_test(test_utils_datagen test_utils/test_utils_datagen.cpp)
+add_ctrex_test(test_utils_fp_classify test_utils/test_utils_fp_classify.cpp)
+add_ctrex_test(test_utils_serialization test_utils/test_utils_serialization.cpp)
+add_ctrex_test(test_utils_eval_metrics test_utils/test_utils_eval_metrics.cpp)
+add_ctrex_test(test_utils_openmp test_utils/test_utils_openmp.cpp)
+add_ctrex_test(test_utils_logging test_utils/test_utils_logging.cpp)

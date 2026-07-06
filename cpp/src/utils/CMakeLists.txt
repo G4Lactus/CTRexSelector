@@ -53,6 +53,17 @@ target_link_libraries(ctrex_utils PUBLIC
     cereal::cereal
     OpenMP::OpenMP_CXX
 )
+
+# EIGEN_USE_BLAS is a PUBLIC definition (below), so every consumer of Eigen
+# products needs the BLAS/LAPACK symbols at link time. PRIVATE linkage on a
+# static library still propagates through the link interface ($<LINK_ONLY>).
+if(CTREX_USE_BLAS_LAPACK)
+    target_link_libraries(ctrex_utils
+        PRIVATE
+            BLAS::BLAS
+            LAPACK::LAPACK
+    )
+endif()
 # ==================================================================================
 
 
@@ -90,6 +101,15 @@ target_sources(ctrex_utils PUBLIC
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_version.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/types/ctrex_types.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_datagen.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_dummygen.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_noisegen.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/eval_metrics/utils_eval_counts.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/eval_metrics/utils_eval_rates.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/fp_classify/fp_classify.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/logging/logger.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/openmp/utils_openmp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/serialization/utils_cereal_eigen.hpp
 )
 # ==================================================================================
 
