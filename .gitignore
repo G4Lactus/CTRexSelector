@@ -1,0 +1,19 @@
+# Build artefacts
+cpp/build/
+cpp/install/
+compile_commands.json
+
+# IDE / tooling caches
+.cache/
+.vscode/
+.idea/
+
+# macOS
+.DS_Store
+
+# Python (future bindings)
+__pycache__/
+*.egg-info/
+dist/
+wheels/
+.venv/
