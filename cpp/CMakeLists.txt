@@ -214,9 +214,13 @@ endif()
 include(CTest)
 enable_testing()
 option(CTREX_BUILD_TESTS "Build C++ test executables" ON)
+option(CTREX_BUILD_DEMOS "Build demo executables" ON)
 add_subdirectory(src)
 if (CTREX_BUILD_TESTS)
     add_subdirectory(tests)
+endif()
+if (CTREX_BUILD_DEMOS)
+    add_subdirectory(demos)
 endif()
 
 
