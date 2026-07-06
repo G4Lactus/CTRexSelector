@@ -16,6 +16,7 @@ function(add_ctrex_test TEST_NAME)
             GTest::gtest
             ctrex::utils
             ctrex::ml_methods
+            ctrex::tsolvers
     )
     target_compile_features(${TEST_NAME} PRIVATE cxx_std_20)
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
@@ -41,3 +42,6 @@ add_ctrex_test(test_ml_methods_moments test_ml_methods/test_ml_methods_moments.c
 add_ctrex_test(test_ml_methods_ridge test_ml_methods/test_ml_methods_ridge.cpp)
 add_ctrex_test(test_ml_methods_svd_pca test_ml_methods/test_ml_methods_svd_pca.cpp)
 add_ctrex_test(test_ml_methods_hclust test_ml_methods/test_ml_methods_hclust.cpp)
+
+# 4. Add tests for TSolvers
+add_ctrex_test(test_tsolvers_ctlars test_tsolvers/test_tsolvers_ctlars.cpp)

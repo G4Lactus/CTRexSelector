@@ -11,7 +11,7 @@ add_subdirectory(utils)                     # Utilities (types, openmp, serializ
 
 # ------ Core libraries (depend on utils) -----
 add_subdirectory(ml_methods)              # Core machine learning methods (complex-valued)
-# add_subdirectory(tsolvers)                # Complex T-Solver libraries (CT-LARS)
+add_subdirectory(tsolvers)                # Complex T-Solver libraries (CT-LARS)
 
 # ------ High-level modules (depend on tsolvers, ml_methods, utils) -----
 # add_subdirectory(trex_selector_methods)   # Complex T-Rex selector libraries
