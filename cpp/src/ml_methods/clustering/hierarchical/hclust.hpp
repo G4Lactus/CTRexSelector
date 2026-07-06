@@ -193,9 +193,11 @@ inline std::vector<MergeStep> hclust(
             const Eigen::Index prev =
                 (chain.size() >= 2) ? chain[chain.size() - 2] : Eigen::Index{-1};
 
-            // Nearest active neighbor of a, preferring the predecessor on ties
+            // Nearest active neighbor of a, preferring the predecessor on
+            // ties. Finite sentinel (not infinity): infinity comparisons are
+            // UB under the Release -ffast-math flags.
             Eigen::Index nn = -1;
-            double best = std::numeric_limits<double>::infinity();
+            double best = std::numeric_limits<double>::max();
             if (prev >= 0) {
                 best = D(a, prev);
                 nn = prev;

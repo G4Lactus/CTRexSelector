@@ -207,16 +207,20 @@ inline SelectVarResult selectVarFun(
         }
     }
 
-    // Maximum selection count over FEASIBLE cells (estimated FDP <= tFDR)
-    double val_max = -std::numeric_limits<double>::infinity();
+    // Maximum selection count over FEASIBLE cells (estimated FDP <= tFDR).
+    // NOTE: finite sentinel + flag instead of -infinity — infinity
+    // comparisons are UB under the Release -ffast-math flags.
+    double val_max = -1.0;
+    bool any_feasible = false;
     for (Eigen::Index vv = 0; vv < V.size(); ++vv) {
         for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
             if (fdp(tt, vv) <= tFDR) {
                 val_max = std::max(val_max, result.R_mat(tt, vv));
+                any_feasible = true;
             }
         }
     }
-    if (!(val_max > -std::numeric_limits<double>::infinity())) {
+    if (!any_feasible) {
         // No feasible cell: nothing selectable at the target FDR
         result.selected_var = VectorXi::Zero(p);
         result.v_thresh = V(V.size() - 1);
