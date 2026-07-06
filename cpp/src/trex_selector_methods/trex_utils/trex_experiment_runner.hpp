@@ -1,0 +1,248 @@
+// ===================================================================================
+// trex_experiment_runner.hpp
+// ===================================================================================
+#ifndef TREX_SELECTOR_METHODS_TREX_UTILS_TREX_EXPERIMENT_RUNNER_HPP
+#define TREX_SELECTOR_METHODS_TREX_UTILS_TREX_EXPERIMENT_RUNNER_HPP
+// ===================================================================================
+/**
+ * @file trex_experiment_runner.hpp
+ *
+ * @brief K random experiments driver for the Complex T-Rex selector.
+ *
+ * @details Owns the per-experiment dummy blocks and warm-startable CT-LARS
+ * solvers, runs the K experiments (optionally OpenMP-parallel), and
+ * aggregates the relative-occurrence statistics of
+ * CTrex complex_random_experiments.R:
+ *
+ * - phi_T_mat (p x T_stop): for each experiment and each c = 1..T_stop, the
+ *   first path point where exactly c dummies are active contributes
+ *   (|beta_{1..p}| > eps) / K; summed over the K experiments.
+ * - Phi (p): relative occurrence at the end of the current path.
+ *
+ * Design-matrix convention: setDesign() receives the ALREADY STANDARDIZED
+ * shared X block, the centered (possibly row-extended) response, and the
+ * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run with
+ * normalize = false. Standardizing once outside is numerically equivalent to
+ * the R reference (which lets each ctlars learner re-standardize its own
+ * cbind(X, dummies) copy — a no-op on already standardized columns) and lets
+ * all experiments share one X block. In-memory warm starts across the T-loop
+ * come from retaining the solvers (and their dummy buffers) between run()
+ * calls, exactly like R's ctlars_learner_lst.
+ */
+// ===================================================================================
+
+// std includes
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// tsolvers includes
+#include <tsolvers/linear_model/lars_based/ctlars_solver.hpp>
+
+// utils includes
+#include <utils/logging/logger.hpp>
+#include <utils/openmp/utils_openmp.hpp>
+#include <utils/types/ctrex_types.hpp>
+
+// ===================================================================================
+
+// Embedded into namespace ctrex::trex_selector_methods::trex_utils
+namespace ctrex::trex_selector_methods::trex_utils {
+
+// ===================================================================================
+
+/**
+ * @brief Aggregated statistics of the K random experiments.
+ */
+struct ExperimentResults {
+    /** @brief Cumulative relative occurrences (p x T_stop), summed over K. */
+    ctrex::utils::types::MatrixXd phi_T_mat;
+
+    /** @brief Relative occurrences at the current path end (p). */
+    ctrex::utils::types::VectorXd Phi;
+};
+
+
+/**
+ * @brief Driver for the K warm-startable random experiments.
+ */
+class ExperimentRunner {
+public:
+    /**
+     * @brief Construct a runner.
+     *
+     * @param K Number of random experiments.
+     * @param p_original Number of original variables (occurrences are
+     * computed over the FIRST p_original solver coefficients).
+     * @param eps Numerical zero threshold for |beta| > eps occurrence tests.
+     * @param parallel If true, run the K experiments OpenMP-parallel.
+     * @param verbose Verbose diagnostics.
+     */
+    ExperimentRunner(int K, Eigen::Index p_original, double eps,
+                     bool parallel = true, bool verbose = false)
+        : K_(K), p_original_(p_original), eps_(eps),
+          parallel_(parallel), verbose_(verbose) {
+        if (K_ < 1) { throw std::invalid_argument("ExperimentRunner: K must be >= 1."); }
+    }
+
+    /** @brief Deleted copy (owns solver state). */
+    ExperimentRunner(const ExperimentRunner&) = delete;
+    ExperimentRunner& operator=(const ExperimentRunner&) = delete;
+
+    /**
+     * @brief (Re)set the experiment design; discards all existing solvers.
+     *
+     * @param X_block Standardized shared design block (n_aug x p_block);
+     * copied and owned (solvers keep non-owning maps into it).
+     * @param y Centered (and possibly row-extended) response (n_aug).
+     * @param D_blocks K standardized per-experiment dummy blocks
+     * (n_aug x num_dummies each); moved in and owned.
+     */
+    void setDesign(const ctrex::utils::types::MatrixXcd& X_block,
+                   const ctrex::utils::types::VectorXcd& y,
+                   std::vector<ctrex::utils::types::MatrixXcd> D_blocks) {
+        if (static_cast<int>(D_blocks.size()) != K_) {
+            throw std::invalid_argument(
+                "ExperimentRunner::setDesign: need one dummy block per experiment.");
+        }
+        if (X_block.rows() != y.size()) {
+            throw std::invalid_argument(
+                "ExperimentRunner::setDesign: X rows and y length must match.");
+        }
+        for (const auto& D : D_blocks) {
+            if (D.rows() != X_block.rows()) {
+                throw std::invalid_argument(
+                    "ExperimentRunner::setDesign: dummy block rows must match X.");
+            }
+        }
+
+        X_block_ = X_block;
+        y_ = y;
+        D_blocks_ = std::move(D_blocks);
+        solvers_.clear();
+        solvers_.resize(static_cast<std::size_t>(K_));
+    }
+
+    /** @brief Number of dummy columns of the current design. */
+    Eigen::Index numDummies() const {
+        return D_blocks_.empty() ? 0 : D_blocks_.front().cols();
+    }
+
+    /**
+     * @brief Run (or warm-continue) all K experiments up to T_stop dummies
+     * and aggregate the occurrence statistics.
+     *
+     * @param T_stop Number of dummies terminating each solution path.
+     *
+     * @return Aggregated ExperimentResults.
+     */
+    ExperimentResults run(std::size_t T_stop) {
+        if (D_blocks_.empty()) {
+            throw std::runtime_error("ExperimentRunner::run: setDesign() first.");
+        }
+
+        namespace lars = ctrex::tsolvers::linear_model::lars_based;
+
+        #pragma omp parallel for schedule(dynamic) if(parallel_)
+        for (int k = 0; k < K_; ++k) {
+            auto& solver = solvers_[static_cast<std::size_t>(k)];
+            if (!solver) {
+                // Fresh experiment: connect to the shared X block and this
+                // experiment's dummy block (both standardized already)
+                Eigen::Map<Eigen::MatrixXcd> Xm(
+                    X_block_.data(), X_block_.rows(), X_block_.cols());
+                auto& D = D_blocks_[static_cast<std::size_t>(k)];
+                Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
+                Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+                solver = std::make_unique<lars::CTLARS_Solver>(
+                    Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
+                    /*verbose=*/false);
+            }
+            solver->executeStep(T_stop, /*early_stop=*/true);
+        }
+
+        return collect(T_stop);
+    }
+
+private:
+    /** @brief Aggregate phi_T_mat and Phi from the K solution paths. */
+    ExperimentResults collect(std::size_t T_stop) const {
+        using ctrex::utils::types::MatrixXd;
+        using ctrex::utils::types::VectorXd;
+
+        ExperimentResults results;
+        results.phi_T_mat = MatrixXd::Zero(
+            p_original_, static_cast<Eigen::Index>(T_stop));
+        results.Phi = VectorXd::Zero(p_original_);
+
+        const double inv_K = 1.0 / static_cast<double>(K_);
+        const Eigen::Index nd = numDummies();
+
+        for (const auto& solver : solvers_) {
+            const Eigen::MatrixXcd path = solver->getBetaPath();
+            const Eigen::Index path_len = path.cols();
+
+            // Number of active dummies along the path (|beta| > eps test on
+            // the dummy rows, matching the R dummy detector)
+            std::vector<Eigen::Index> dummy_num_path(
+                static_cast<std::size_t>(path_len));
+            for (Eigen::Index c = 0; c < path_len; ++c) {
+                dummy_num_path[static_cast<std::size_t>(c)] =
+                    (path.col(c).tail(nd).cwiseAbs().array() > eps_).count();
+            }
+
+            // First path point with exactly c active dummies (fallback: last)
+            for (std::size_t c = 1; c <= T_stop; ++c) {
+                Eigen::Index ind_sol_path = path_len - 1;
+                bool found = false;
+                for (Eigen::Index i = 0; i < path_len; ++i) {
+                    if (dummy_num_path[static_cast<std::size_t>(i)] ==
+                        static_cast<Eigen::Index>(c)) {
+                        ind_sol_path = i;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found && verbose_) {
+                    CTREX_WARN("ExperimentRunner: path ended before selecting "
+                               << c << " dummies; using last path point.");
+                }
+                for (Eigen::Index j = 0; j < p_original_; ++j) {
+                    if (std::abs(path(j, ind_sol_path)) > eps_) {
+                        results.phi_T_mat(j, static_cast<Eigen::Index>(c - 1)) +=
+                            inv_K;
+                    }
+                }
+            }
+
+            // Relative occurrence at the current path end
+            for (Eigen::Index j = 0; j < p_original_; ++j) {
+                if (std::abs(path(j, path_len - 1)) > eps_) {
+                    results.Phi(j) += inv_K;
+                }
+            }
+        }
+        return results;
+    }
+
+    int K_;
+    Eigen::Index p_original_;
+    double eps_;
+    bool parallel_;
+    bool verbose_;
+
+    ctrex::utils::types::MatrixXcd X_block_{};
+    ctrex::utils::types::VectorXcd y_{};
+    std::vector<ctrex::utils::types::MatrixXcd> D_blocks_{};
+    std::vector<std::unique_ptr<ctrex::tsolvers::linear_model::lars_based::CTLARS_Solver>>
+        solvers_{};
+};
+
+// ===================================================================================
+
+} /* End of namespace ctrex::trex_selector_methods::trex_utils */
+
+#endif /* TREX_SELECTOR_METHODS_TREX_UTILS_TREX_EXPERIMENT_RUNNER_HPP */

@@ -1,0 +1,246 @@
+// ===================================================================================
+// trex.hpp
+// ===================================================================================
+#ifndef TREX_SELECTOR_METHODS_TREX_CORE_TREX_HPP
+#define TREX_SELECTOR_METHODS_TREX_CORE_TREX_HPP
+// ===================================================================================
+/**
+ * @file trex.hpp
+ *
+ * @brief The Complex T-Rex selector (CTRex): FDR-controlled variable
+ * selection for high-dimensional complex-valued linear regression.
+ *
+ * @details C++ port of the CTrex R reference (ctrex.R) on the architecture of
+ * the real-valued TRexSelector:
+ *
+ * 1. L-loop: calibrate the number of dummies (num_dummies = L * p) at
+ *    T_stop = 1 until the estimated FDP at the optimization voting level
+ *    (default 75%) drops to the target.
+ * 2. T-loop: increase T_stop, warm-starting the K CT-LARS solvers, until the
+ *    estimated FDP at the highest voting level exceeds the target.
+ * 3. Selection: maximize the number of selected variables over all feasible
+ *    (T, V) cells (estimated FDP <= tFDR).
+ *
+ * L-loop strategies (subset of the reference):
+ * - STANDARD: fresh dummies at each L iteration (CTrex R reference behavior).
+ * - HCONCAT:  horizontally expand the dummy matrices, reusing earlier draws.
+ * - SKIPL:    skip the calibration; fixed num_dummies = max_dummy_multiplier * p.
+ *
+ * @note Unlike the real-valued reference, the caller's X buffer is NOT
+ * normalized in place; the selector works on an internal standardized copy
+ * (scale_x semantics) — simpler ownership for future Python bindings.
+ */
+// ===================================================================================
+
+// std includes
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// trex includes
+#include <trex_selector_methods/trex_utils/trex_experiment_runner.hpp>
+
+// utils includes
+#include <utils/datageneration/utils_dummygen.hpp>
+#include <utils/types/ctrex_types.hpp>
+
+// ===================================================================================
+
+// Embedded into namespace ctrex::trex_selector_methods::trex_core
+namespace ctrex::trex_selector_methods::trex_core {
+
+// ===================================================================================
+
+/**
+ * @brief Strategy for the L-loop (num_dummies calibration).
+ */
+enum class LLoopStrategy {
+    SKIPL,     // Skip L-loop: fixed dummies = max_dummy_multiplier * p.
+    STANDARD,  // Fresh dummies at each L-loop iteration (R reference).
+    HCONCAT    // Horizontally expand dummy matrices (reuses earlier draws).
+};
+
+
+/**
+ * @brief Control parameters of the Complex T-Rex selector.
+ */
+struct CTRexControlParameter {
+    /** @brief Number of random experiments. */
+    int K = 20;
+
+    /** @brief Maximum dummy multiplier (num_dummies <= max_dummy_multiplier * p). */
+    int max_dummy_multiplier = 10;
+
+    /** @brief Cap T_stop at min(num_dummies, ceil(n / 2)). */
+    bool use_max_T_stop = true;
+
+    /** @brief Voting level used by the L-loop FDP check (default 75%). */
+    double opt_threshold = 0.75;
+
+    /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
+    ctrex::utils::datageneration::dummygen::Distribution dummy_distribution{};
+
+    /** @brief L-loop strategy (default STANDARD, matching the R reference). */
+    LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
+
+    /** @brief Run the K random experiments OpenMP-parallel. */
+    bool parallel_rnd_experiments = true;
+
+    /** @brief Numerical zero threshold. */
+    double eps = ctrex::utils::types::kEps;
+};
+
+
+/**
+ * @brief Result of the Complex T-Rex selection.
+ */
+struct SelectionResult {
+    /** @brief 0/1 selection indicator over the p original variables. */
+    ctrex::utils::types::VectorXi selected_var;
+
+    /** @brief Winning voting threshold. */
+    double v_thresh{};
+
+    /** @brief Number of selected variables per (T, V) cell. */
+    ctrex::utils::types::MatrixXd R_mat;
+
+    /** @brief Final T_stop reached by the T-loop. */
+    std::size_t T_stop{};
+
+    /** @brief Calibrated number of dummies. */
+    Eigen::Index num_dummies{};
+
+    /** @brief Calibrated dummy factor L (num_dummies / p). */
+    int dummy_factor_L{};
+
+    /** @brief Estimated FDP per (T, V) cell (T_stop x V_len). */
+    ctrex::utils::types::MatrixXd FDP_hat_mat;
+
+    /** @brief Relative occurrences per T (T_stop x p). */
+    ctrex::utils::types::MatrixXd Phi_mat;
+
+    /** @brief Deflated occurrences at the final T (p). */
+    ctrex::utils::types::VectorXd Phi_prime;
+
+    /** @brief Voting grid. */
+    ctrex::utils::types::VectorXd voting_grid;
+};
+
+
+/**
+ * @brief The Complex T-Rex selector.
+ */
+class CTRexSelector {
+public:
+    /**
+     * @brief Construct a Complex T-Rex selector.
+     *
+     * @param X Complex design matrix (n x p); copied and standardized
+     * internally (the caller's buffer is not modified).
+     * @param y Complex response vector (n); copied and centered internally.
+     * @param tFDR Target FDR level in (0, 1].
+     * @param ctrl Control parameters.
+     * @param seed Seed for the dummy generation (< 0: random).
+     * @param verbose Verbose progress output.
+     */
+    CTRexSelector(const Eigen::Map<Eigen::MatrixXcd>& X,
+                  const Eigen::Map<Eigen::VectorXcd>& y,
+                  double tFDR = 0.1,
+                  CTRexControlParameter ctrl = CTRexControlParameter(),
+                  long seed = -1,
+                  bool verbose = true);
+
+    /** @brief Virtual destructor. */
+    virtual ~CTRexSelector() = default;
+
+    /** @brief Deleted copy constructor. */
+    CTRexSelector(const CTRexSelector&) = delete;
+
+    /** @brief Deleted copy assignment. */
+    CTRexSelector& operator=(const CTRexSelector&) = delete;
+
+    /**
+     * @brief Run the full Complex T-Rex selection (L-loop, T-loop, voting).
+     *
+     * @return SelectionResult with the selected variables and diagnostics.
+     */
+    virtual SelectionResult select();
+
+protected:
+    // ==========================================================================
+    // Extension hooks (used by the GVS variant)
+    // ==========================================================================
+
+    /** @brief Called once at the start of select() (GVS: clustering, lambda_2 CV). */
+    virtual void onSelectBegin() {}
+
+    /**
+     * @brief Build the experiment design for the current L iteration and hand
+     * it to the runner.
+     *
+     * @details Default (plain CTRex): shared standardized X block, centered y,
+     * and per-experiment standardized complex dummy blocks per the configured
+     * distribution and L-loop strategy. GVS overrides this with cluster-MVN
+     * dummies and cEN/cIEN row augmentation.
+     *
+     * @param num_dummies Number of dummies of this L iteration.
+     * @param lloop_iteration 1-based L iteration counter (seeding tag).
+     */
+    virtual void buildDesign(Eigen::Index num_dummies, int lloop_iteration);
+
+    /** @brief Final hook before select() returns (GVS: attach extra results). */
+    virtual void finalizeSelectionResult(SelectionResult& /*result*/) {}
+
+    // ==========================================================================
+    // Shared helpers
+    // ==========================================================================
+
+    /** @brief Voting grid V = 0.5, 0.5 + 1/K, ... (< 1 - eps). */
+    ctrex::utils::types::VectorXd makeVotingGrid() const;
+
+    /** @brief Deterministic per-(iteration, experiment) dummy seed. */
+    unsigned int dummySeed(int lloop_iteration, int experiment) const;
+
+    // ==========================================================================
+    // Data members
+    // ==========================================================================
+
+    /** @brief Standardized copy of the design matrix (scale_x semantics). */
+    ctrex::utils::types::MatrixXcd X_scaled_;
+
+    /** @brief Centered copy of the response. */
+    ctrex::utils::types::VectorXcd y_centered_;
+
+    /** @brief Number of samples. */
+    Eigen::Index n_{};
+
+    /** @brief Number of original variables. */
+    Eigen::Index p_{};
+
+    /** @brief Target FDR level. */
+    double tFDR_{};
+
+    /** @brief Control parameters. */
+    CTRexControlParameter ctrl_{};
+
+    /** @brief Base seed for dummy generation. */
+    unsigned int seed_base_{};
+
+    /** @brief Verbose flag. */
+    bool verbose_{};
+
+    /** @brief Experiment driver (owns dummy blocks and warm-started solvers). */
+    std::unique_ptr<ctrex::trex_selector_methods::trex_utils::ExperimentRunner> runner_;
+
+    /** @brief Retained standardized dummy blocks for HCONCAT expansion. */
+    std::vector<ctrex::utils::types::MatrixXcd> retained_dummies_;
+};
+
+// ===================================================================================
+
+} /* End of namespace ctrex::trex_selector_methods::trex_core */
+
+#endif /* TREX_SELECTOR_METHODS_TREX_CORE_TREX_HPP */

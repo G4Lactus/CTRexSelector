@@ -17,6 +17,7 @@ function(add_ctrex_test TEST_NAME)
             ctrex::utils
             ctrex::ml_methods
             ctrex::tsolvers
+            ctrex::trex_selector_methods
     )
     target_compile_features(${TEST_NAME} PRIVATE cxx_std_20)
     # R-exported reference fixtures (tests/fixtures/data)
@@ -52,3 +53,7 @@ add_ctrex_test(test_tsolvers_ctlars test_tsolvers/test_tsolvers_ctlars.cpp)
 # 5. R-reference fixture tests
 add_ctrex_test(test_ml_methods_r_fixtures test_ml_methods/test_ml_methods_r_fixtures.cpp)
 add_ctrex_test(test_tsolvers_ctlars_r_fixtures test_tsolvers/test_tsolvers_ctlars_r_fixtures.cpp)
+
+# 6. Add tests for CTRex Selector Methods
+add_ctrex_test(test_trex_fdp_r_fixtures test_trex_selector_methods/test_trex_fdp_r_fixtures.cpp)
+add_ctrex_test(test_trex_core test_trex_selector_methods/test_trex_core.cpp)
