@@ -1,0 +1,29 @@
+# clangd configuration for the Python (pybind11) bindings.
+#
+# These translation units are built by scikit-build-core with build isolation,
+# so they never appear in any compile_commands.json that clangd can find.
+# Without a compile command, clangd falls back to bare flags and cannot locate
+# pybind11, Python, Eigen, or the CTRexSelector C++ headers — surfacing as
+# "'pybind11/pybind11.h' file not found" and related red squiggles.
+#
+# Supplying the include paths and the C++20 standard here fixes IntelliSense
+# for every file under Python/CTRexSelectorNeo/. After editing, run the
+# "clangd: Restart language server" command in VS Code.
+CompileFlags:
+  Remove:
+    # Homebrew-LLVM OpenMP spelling that clangd's bundled clang rejects.
+    - -fopenmp=libomp
+  Add:
+    - -xc++
+    - -std=c++20
+    # CTRexSelector C++ library headers
+    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/cpp/src
+    # Sibling binding headers (#include "trex_core_bindings.hpp", ...)
+    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelectorNeo/src/ctrex_selector_neo
+    # Homebrew: Eigen, Cereal, and LLVM headers
+    - -I/opt/homebrew/include
+    - -I/opt/homebrew/include/eigen3
+    - -I/opt/homebrew/opt/llvm/include
+    # Package venv: Python and pybind11 headers
+    - -I/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/include/python3.14
+    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelectorNeo/.venv/lib/python3.14/site-packages/pybind11/include

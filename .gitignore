@@ -11,9 +11,12 @@ compile_commands.json
 # macOS
 .DS_Store
 
-# Python (future bindings)
+# Python bindings
 __pycache__/
 *.egg-info/
 dist/
 wheels/
+wheelhouse/
 .venv/
+.pytest_cache/
+Python/CTRexSelectorNeo/build/

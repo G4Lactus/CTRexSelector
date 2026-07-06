@@ -19,6 +19,8 @@ Hermitian inner products `<p, q> = p^H q`, complex signum phase alignment
 ## Layout
 
 ```
+Python/
+└── CTRexSelectorNeo/           # pybind11 Python package (import ctrex_selector_neo)
 cpp/
 ├── CMakeLists.txt              # C++20, Eigen + OpenMP + cereal, GTest tests
 ├── cmake/                      # compiler options, package config template
@@ -116,6 +118,17 @@ fixtures** exported from the R reference packages
   to 1e-12.
 
 All tests pass in Debug and in Release (`-march=native -ffast-math`).
+
+## Python package
+
+[Python/CTRexSelectorNeo](Python/CTRexSelectorNeo/) wraps the C++ core with
+pybind11 (`pip install .` from that directory; import as `ctrex_selector_neo`).
+It exposes the three selectors, the CT-LARS solver, the complex ml_methods, and
+the data-generation/metric utilities, with type stubs and a 55-test pytest
+suite. Wheels for Linux/macOS/Windows are built by
+[.github/workflows/python-wheels.yml](.github/workflows/python-wheels.yml)
+(cibuildwheel; every wheel must pass the test suite). See the package
+[README](Python/CTRexSelectorNeo/README.md) for details.
 
 ## License
 
