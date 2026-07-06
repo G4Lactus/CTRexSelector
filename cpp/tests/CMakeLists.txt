@@ -19,6 +19,9 @@ function(add_ctrex_test TEST_NAME)
             ctrex::tsolvers
     )
     target_compile_features(${TEST_NAME} PRIVATE cxx_std_20)
+    # R-exported reference fixtures (tests/fixtures/data)
+    target_compile_definitions(${TEST_NAME} PRIVATE
+        CTREX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/data")
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
     # and on slow CI runners
     gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30)
@@ -45,3 +48,7 @@ add_ctrex_test(test_ml_methods_hclust test_ml_methods/test_ml_methods_hclust.cpp
 
 # 4. Add tests for TSolvers
 add_ctrex_test(test_tsolvers_ctlars test_tsolvers/test_tsolvers_ctlars.cpp)
+
+# 5. R-reference fixture tests
+add_ctrex_test(test_ml_methods_r_fixtures test_ml_methods/test_ml_methods_r_fixtures.cpp)
+add_ctrex_test(test_tsolvers_ctlars_r_fixtures test_tsolvers/test_tsolvers_ctlars_r_fixtures.cpp)
