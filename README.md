@@ -38,7 +38,8 @@ Scope notes (deliberate differences from the real-valued reference):
 - Solvers: CT-LARS only; GVS cEN/cIEN are realized via row augmentation (as in the R
   reference), not via dedicated elastic-net solvers.
 - No screening/biobank variants, no memory mapping; solver warm starts are in-memory.
-- Dynamic tree cut is not ported (fixed-height cut only).
+- Dynamic tree cut is intentionally not supported (fixed-height cut only); it was an
+  experiment in the R reference with no practical value.
 
 ## Selectors
 

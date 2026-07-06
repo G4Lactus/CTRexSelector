@@ -13,7 +13,8 @@
  *
  * 1. Hierarchical clustering of the (standardized) predictors on the
  *    coherence distance 1 - |rho| (uncentered Hermitian moment, R-faithful),
- *    fixed-height cut at 1 - corr_max (dynamic tree cut deferred).
+ *    fixed-height cut at 1 - corr_max (the R reference's optional dynamic
+ *    tree cut is intentionally not supported).
  * 2. Cluster-aware dummies: per replicate block, per cluster, complex MVN
  *    draws whose covariance equals the within-cluster Hermitian moment
  *    matrix (complex Cholesky factor times CN(0, I)); dummy columns are laid
