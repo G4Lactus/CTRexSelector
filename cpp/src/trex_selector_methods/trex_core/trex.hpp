@@ -131,6 +131,27 @@ struct SelectionResult {
 
 
 /**
+ * @brief Per-experiment evaluation: the (possibly deflated) relative
+ * occurrences and the FDP quantities derived from one random-experiment run.
+ *
+ * @details All three vectors are real. The base selector fills them by the
+ * plain Phi_prime / FDP_hat math; the dependency-aware variant (trex_da)
+ * overrides evaluateExperiment() to deflate Phi/phi_T_mat first and, for
+ * BT-style methods, to stash its per-rho calibration arrays as a side effect.
+ */
+struct StepEvaluation {
+    /** @brief Relative occurrences fed to the accumulators (p). */
+    ctrex::utils::types::VectorXd Phi;
+
+    /** @brief Deflated occurrences Phi_prime (p). */
+    ctrex::utils::types::VectorXd Phi_prime;
+
+    /** @brief Estimated FDP over the voting grid (V_len). */
+    ctrex::utils::types::VectorXd FDP_hat;
+};
+
+
+/**
  * @brief The Complex T-Rex selector.
  */
 class CTRexSelector {
@@ -190,6 +211,34 @@ protected:
      * @param lloop_iteration 1-based L iteration counter (seeding tag).
      */
     virtual void buildDesign(Eigen::Index num_dummies, int lloop_iteration);
+
+    /**
+     * @brief Turn one random-experiment result into the (Phi, Phi_prime,
+     * FDP_hat) triple used by the L-loop / T-loop.
+     *
+     * @details Default (plain CTRex): no deflation — Phi = rand_exp.Phi,
+     * Phi_prime via phiPrime(), FDP_hat via fdpHat(). The trex_da variant
+     * overrides this to apply dependency-aware deflation (and, for BT-style
+     * methods, to build and stash its per-rho arrays for the 3-D selection).
+     *
+     * @param rand_exp Aggregated occurrence statistics of the K experiments.
+     * @param T_stop Current number of allowed dummies.
+     * @param num_dummies Number of dummy variables.
+     * @param V Voting grid.
+     */
+    virtual StepEvaluation evaluateExperiment(
+        const ctrex::trex_selector_methods::trex_utils::ExperimentResults& rand_exp,
+        Eigen::Index T_stop,
+        Eigen::Index num_dummies,
+        const ctrex::utils::types::VectorXd& V);
+
+    /** @brief Seed per-T accumulators with the final L-loop evaluation (row 0).
+     *  Default: no-op. trex_da seeds its per-rho BT accumulators. */
+    virtual void initAccumulators(const StepEvaluation& /*eval*/) {}
+
+    /** @brief Append the current T-iteration evaluation to the accumulators.
+     *  Default: no-op. trex_da appends a row to its per-rho BT accumulators. */
+    virtual void appendAccumulators(const StepEvaluation& /*eval*/) {}
 
     /** @brief Final hook before select() returns (GVS: attach extra results). */
     virtual void finalizeSelectionResult(SelectionResult& /*result*/) {}

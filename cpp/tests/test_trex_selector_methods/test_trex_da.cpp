@@ -1,0 +1,224 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <random>
+#include <vector>
+
+#include <Eigen/Dense>
+
+#include <utils/datageneration/utils_dummygen.hpp>
+#include <trex_selector_methods/trex_da/trex_da.hpp>
+
+namespace da = ctrex::trex_selector_methods::trex_da;
+namespace tc = ctrex::trex_selector_methods::trex_core;
+namespace dg = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+
+namespace ctrex::test::trex_selector_methods {
+
+// ---------------------------------------------------------------------------
+// A grouped complex design: groups of phase-rotated copies of a base signal
+// (strongly correlated within a group) plus light noise, one active variable
+// per active group. Correlation structure is what DA exploits.
+// ---------------------------------------------------------------------------
+class CTRexDATest : public ::testing::Test {
+protected:
+    static constexpr Eigen::Index n_ = 90;
+    static constexpr Eigen::Index p_ = 40;
+    static constexpr Eigen::Index grp_size_ = 5;
+
+    ct::MatrixXcd X_;
+    ct::VectorXcd y_;
+    std::vector<std::size_t> active_;
+
+    void SetUp() override {
+        const Eigen::Index num_groups = p_ / grp_size_;
+        ct::MatrixXcd base(n_, num_groups), noise(n_, p_);
+        dg::generate_dummies(base, n_, num_groups, 31);
+        dg::generate_dummies(noise, n_, p_, 32);
+
+        std::mt19937 gen(33);
+        std::uniform_real_distribution<double> phase(0.0, 6.283185);
+
+        X_.resize(n_, p_);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            const Eigen::Index g = j / grp_size_;
+            const double theta = phase(gen);
+            X_.col(j) = base.col(g) *
+                            ct::Scalar(std::cos(theta), std::sin(theta)) +
+                        0.1 * noise.col(j);
+        }
+
+        active_ = {0, 10, 20};
+        ct::VectorXcd y_true = ct::VectorXcd::Zero(n_);
+        for (auto idx : active_) {
+            y_true += ct::Scalar(1.0, 1.0) * X_.col(static_cast<Eigen::Index>(idx));
+        }
+        const double signal_power = y_true.squaredNorm() / static_cast<double>(n_);
+        const double noise_sd = std::sqrt(signal_power / 8.0 / 2.0);
+        std::normal_distribution<double> normal(0.0, 1.0);
+        y_.resize(n_);
+        for (Eigen::Index i = 0; i < n_; ++i) {
+            y_(i) = y_true(i) +
+                    ct::Scalar(noise_sd * normal(gen), noise_sd * normal(gen));
+        }
+    }
+
+    da::DASelectionResult runDA(da::DAMethod method) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.trex_ctrl.K = 20;
+        ctrl.trex_ctrl.max_dummy_multiplier = 3;
+        ctrl.method = method;
+
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11,
+                                     /*verbose=*/false);
+        selector.select();
+        return selector.getDAResult();
+    }
+};
+
+TEST_F(CTRexDATest, AR1RunsAndStays2D) {
+    const auto res = runDA(da::DAMethod::AR1);
+    EXPECT_EQ(res.method, da::DAMethod::AR1);
+    EXPECT_TRUE(res.rho_grid.empty());  // AR1 is 2-D
+    EXPECT_EQ(res.selected_var.size(), p_);
+}
+
+TEST_F(CTRexDATest, EquiRunsAndStays2D) {
+    const auto res = runDA(da::DAMethod::EQUI);
+    EXPECT_EQ(res.method, da::DAMethod::EQUI);
+    EXPECT_TRUE(res.rho_grid.empty());
+}
+
+TEST_F(CTRexDATest, BTIs3DAndSelects) {
+    const auto res = runDA(da::DAMethod::BT);
+    EXPECT_EQ(res.method, da::DAMethod::BT);
+    EXPECT_FALSE(res.rho_grid.empty());  // BT-style is 3-D
+    EXPECT_FALSE(res.Phi_array_BT.empty());
+    EXPECT_FALSE(res.R_array_BT.empty());
+    EXPECT_EQ(res.selected_var.size(), p_);
+    // The winning rho threshold is drawn from the rho grid.
+    const double lo = res.rho_grid.front();
+    const double hi = res.rho_grid.back();
+    EXPECT_GE(res.rho_thresh, std::min(lo, hi) - 1e-9);
+    EXPECT_LE(res.rho_thresh, std::max(lo, hi) + 1e-9);
+}
+
+TEST_F(CTRexDATest, NNIs3DAndSelects) {
+    const auto res = runDA(da::DAMethod::NN);
+    EXPECT_EQ(res.method, da::DAMethod::NN);
+    EXPECT_FALSE(res.rho_grid.empty());
+    EXPECT_EQ(res.selected_var.size(), p_);
+}
+
+// FDR control: the realized FDP on this correlated design should respect the
+// target for a dependency-aware method (BT).
+TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
+    const auto res = runDA(da::DAMethod::BT);
+    int selected = 0, false_pos = 0;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        if (res.selected_var(j) == 1) {
+            ++selected;
+            const bool is_active =
+                std::find(active_.begin(), active_.end(),
+                          static_cast<std::size_t>(j)) != active_.end();
+            if (!is_active) { ++false_pos; }
+        }
+    }
+    if (selected > 0) {
+        const double fdp = static_cast<double>(false_pos) /
+                           static_cast<double>(selected);
+        // Loose bound: tFDR = 0.2 with finite-sample slack on a small design.
+        EXPECT_LE(fdp, 0.5);
+    }
+}
+
+TEST_F(CTRexDATest, XNotMutatedBySelect) {
+    const ct::MatrixXcd X_before = X_;
+    runDA(da::DAMethod::BT);
+    EXPECT_TRUE(X_.isApprox(X_before, 0.0))
+        << "The caller's X buffer must not be modified.";
+}
+
+// ---------------------------------------------------------------------------
+// Validation.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexDATest, ValidationThrows) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+
+    da::CTRexDAControlParameter bad_thr;
+    bad_thr.rho_thr_DA = 1.5;
+    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_thr, 11, false),
+                 std::invalid_argument);
+
+    da::CTRexDAControlParameter bad_groups;
+    bad_groups.prior_groups = {std::vector<Eigen::Index>(p_ - 1, 0)};  // wrong length
+    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_groups, 11, false),
+                 std::invalid_argument);
+}
+
+TEST_F(CTRexDATest, PriorGroupsRuns) {
+    // Two hierarchy levels of true group labels.
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+
+    da::CTRexDAControlParameter ctrl;
+    ctrl.trex_ctrl.K = 20;
+    ctrl.trex_ctrl.max_dummy_multiplier = 3;
+    ctrl.prior_groups = {level, level};
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    selector.select();
+    const auto res = selector.getDAResult();
+    EXPECT_EQ(res.method, da::DAMethod::PRIOR_GROUPS);
+    EXPECT_EQ(res.rho_grid.size(), 2u);
+}
+
+// ---------------------------------------------------------------------------
+// AR(1) correlation estimator recovers a known coefficient. A probe subclass
+// exposes the protected estimator (the reference test pattern).
+// ---------------------------------------------------------------------------
+class DAProbe : public da::CTRexDASelector {
+public:
+    using da::CTRexDASelector::CTRexDASelector;
+    double ar1() const { return estimateAR1Correlation(); }
+    double equi() const { return estimateEquiCorrelation(); }
+};
+
+TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
+    // AR(1) across the p predictors (columns) for each sample (row):
+    // x_{i,t} = rho x_{i,t-1} + sqrt(1 - rho^2) e_{i,t}, complex innovations.
+    const Eigen::Index n = 150, p = 500;
+    const double rho = 0.7;
+    const double s = std::sqrt(1.0 - rho * rho);
+    std::mt19937 gen(7);
+    std::normal_distribution<double> nd(0.0, 1.0);
+
+    ct::MatrixXcd X(n, p);
+    for (Eigen::Index i = 0; i < n; ++i) {
+        ct::Scalar prev(nd(gen) / std::sqrt(2.0), nd(gen) / std::sqrt(2.0));
+        X(i, 0) = prev;
+        for (Eigen::Index t = 1; t < p; ++t) {
+            const ct::Scalar e(nd(gen) / std::sqrt(2.0), nd(gen) / std::sqrt(2.0));
+            const ct::Scalar cur = rho * prev + s * e;
+            X(i, t) = cur;
+            prev = cur;
+        }
+    }
+    ct::VectorXcd y = X.col(0);  // arbitrary; estimator ignores y
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+    da::CTRexDAControlParameter ctrl;
+    ctrl.method = da::DAMethod::AR1;
+    DAProbe probe(Xm, ym, 0.2, ctrl, 1, false);
+
+    EXPECT_NEAR(probe.ar1(), rho, 0.08);
+}
+
+}  // namespace ctrex::test::trex_selector_methods

@@ -176,4 +176,20 @@ TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
                  std::invalid_argument);
 }
 
+TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
+    tg::CTRexGVSControlParameter ctrl;
+    ctrl.trex_ctrl.K = 20;
+    ctrl.trex_ctrl.max_dummy_multiplier = 2;
+    ctrl.lambda_method = tg::LambdaSelectionMethod::EnetCCD_1SE;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    const auto result = selector.select();
+
+    // The CCD oracle produced a positive L2 penalty and a valid selection.
+    EXPECT_GT(selector.getGVSInfo().lambda2_used, 0.0);
+    EXPECT_EQ(result.selected_var.size(), p_);
+}
+
 } /* End of namespace ctrex::test::trex_selector_methods */

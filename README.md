@@ -24,9 +24,10 @@ cpp/
 ├── cmake/                      # compiler options, package config template
 ├── src/
 │   ├── utils/                  # types, logging, OpenMP shim, serialization, data generation
-│   ├── ml_methods/             # complex scalers, cov/corr, clustering, ridge (+CV), SVD, PCA
+│   ├── ml_methods/             # complex scalers, cov/corr, clustering, ridge (+CV),
+│   │                           # elastic-net CCD (+CV), SVD, PCA
 │   ├── tsolvers/               # CT-LARS solver (terminating complex LARS)
-│   └── trex_selector_methods/  # CTRex core selector + GVS variant
+│   └── trex_selector_methods/  # CTRex core selector + GVS + dependency-aware (DA)
 └── tests/                      # GoogleTest suite + R-exported fixtures
 ```
 
@@ -37,6 +38,25 @@ Scope notes (deliberate differences from the real-valued reference):
 - Solvers: CT-LARS only; GVS cEN/cIEN are realized via row augmentation (as in the R
   reference), not via dedicated elastic-net solvers.
 - No screening/biobank variants, no memory mapping; solver warm starts are in-memory.
+- Dynamic tree cut is not ported (fixed-height cut only).
+
+## Selectors
+
+- **`CTRexSelector`** (`trex_core`) — the base FDR-controlled selector.
+- **`CTRexGVSSelector`** (`trex_gvs`) — grouped variable selection (cEN / cIEN) via
+  coherence clustering + row augmentation. The auto `lambda_2` oracle is complex ridge
+  CV by default, or a complex glmnet-style coordinate-descent CV
+  (`LambdaSelectionMethod::EnetCCD_1SE` / `EnetCCD_min`).
+- **`CTRexDASelector`** (`trex_da`) — dependency-aware selection. Deflates each
+  variable's selection frequency by a penalty derived from its correlated neighbors;
+  neighbor methods `AR1`, `EQUI` (2-D calibration) and `BT`, `NN`, `PRIOR_GROUPS`
+  (3-D `(T, V, rho)` calibration). Ported from the real-valued reference (no complex R
+  original); the deflation/FDP/selection math is real, only correlation estimation is
+  complex (Hermitian inner products + magnitude).
+
+A standalone complex elastic-net solver (`ComplexEnetGaussian` / `ComplexEnetCV`, a
+glmnet-style pathwise CCD with a complex magnitude soft-threshold) lives in
+`ml_methods/model_selection/` and doubles as the GVS `lambda_2` oracle.
 
 ## Building
 
@@ -62,6 +82,13 @@ Demo (reproduces `Demo_ctrex.R`: n=1000, p=1500, 10 actives, SNR 2, tFDR 0.1):
 ./build/release/bin/demo_ctrex           # or: demo_ctrex n p actives snr tFDR seed
 ```
 
+Dependency-aware demo (correlated grouped design; the BT method recovers the clean
+group members and deflates the correlated shadows):
+
+```sh
+./build/release/bin/demo_ctrex_da        # or: demo_ctrex_da n p group_size active_groups tFDR seed
+```
+
 Install + consume from another CMake project:
 
 ```sh
@@ -72,10 +99,12 @@ cmake --install build/release-portable   # -> cpp/install
 
 ## Validation
 
-The test suite (78 tests) combines property tests (LARS equi-correlation
+The test suite (94 tests) combines property tests (LARS equi-correlation
 invariant, warm start ≡ cold start, least-squares convergence, FDR control on
-synthetic data) with **cross-language equivalence fixtures** exported from the
-R reference packages (`cpp/tests/fixtures/generate_fixtures.R`):
+synthetic data, complex elastic-net KKT stationarity and ridge closed form,
+dependency-aware AR(1) estimator recovery) with **cross-language equivalence
+fixtures** exported from the R reference packages
+(`cpp/tests/fixtures/generate_fixtures.R`):
 
 - CT-LARS reproduces the R `ctlars` solution path exactly (β-history, active
   set order, SSR/R², dummy counting),

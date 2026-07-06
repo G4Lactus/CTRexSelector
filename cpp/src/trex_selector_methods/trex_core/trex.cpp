@@ -159,6 +159,25 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
 
 
 // ============================================================================
+// Experiment evaluation (default: plain Phi_prime / FDP_hat, no deflation)
+// ============================================================================
+
+StepEvaluation CTRexSelector::evaluateExperiment(
+    const tu::ExperimentResults& rand_exp,
+    Eigen::Index T_stop,
+    Eigen::Index num_dummies,
+    const ct::VectorXd& V) {
+
+    StepEvaluation eval;
+    eval.Phi = rand_exp.Phi;
+    eval.Phi_prime = fdp::phiPrime(p_, T_stop, num_dummies,
+                                   rand_exp.phi_T_mat, rand_exp.Phi, ctrl_.eps);
+    eval.FDP_hat = fdp::fdpHat(V, rand_exp.Phi, eval.Phi_prime);
+    return eval;
+}
+
+
+// ============================================================================
 // Main selection algorithm
 // ============================================================================
 
@@ -186,26 +205,24 @@ SelectionResult CTRexSelector::select() {
         ? ctrl_.max_dummy_multiplier : 1;
     Eigen::Index num_dummies = 0;
     tu::ExperimentResults rand_exp;
-    ct::VectorXd Phi_prime, FDP_hat;
+    StepEvaluation eval;
 
     while (true) {
         num_dummies = static_cast<Eigen::Index>(LL) * p_;
         buildDesign(num_dummies, LL);
         rand_exp = runner_->run(/*T_stop=*/1);
 
-        Phi_prime = fdp::phiPrime(p_, 1, num_dummies,
-                                  rand_exp.phi_T_mat, rand_exp.Phi, ctrl_.eps);
-        FDP_hat = fdp::fdpHat(V, rand_exp.Phi, Phi_prime);
+        eval = evaluateExperiment(rand_exp, 1, num_dummies, V);
 
         if (verbose_) {
             CTREX_INFO("[CTRex] L-loop: " << num_dummies << " dummies, FDP_hat(opt) = "
-                       << FDP_hat(opt_point));
+                       << eval.FDP_hat(opt_point));
         }
 
         ++LL;
         if (ctrl_.lloop_strategy == LLoopStrategy::SKIPL) { break; }
         if (!(LL <= ctrl_.max_dummy_multiplier &&
-              FDP_hat(opt_point) > tFDR_)) { break; }
+              eval.FDP_hat(opt_point) > tFDR_)) { break; }
     }
     const int dummy_factor_L = static_cast<int>(num_dummies / p_);
 
@@ -213,9 +230,10 @@ SelectionResult CTRexSelector::select() {
     // T-loop: calibrate T_stop with warm-started solvers
     // ========================================================
     ct::MatrixXd FDP_hat_mat(1, V_len);
-    FDP_hat_mat.row(0) = FDP_hat.transpose();
+    FDP_hat_mat.row(0) = eval.FDP_hat.transpose();
     ct::MatrixXd Phi_mat(1, p_);
-    Phi_mat.row(0) = rand_exp.Phi.transpose();
+    Phi_mat.row(0) = eval.Phi.transpose();
+    initAccumulators(eval);
 
     const std::size_t max_T = ctrl_.use_max_T_stop
         ? static_cast<std::size_t>(std::min<Eigen::Index>(
@@ -225,24 +243,24 @@ SelectionResult CTRexSelector::select() {
         : static_cast<std::size_t>(num_dummies);
 
     std::size_t T_stop = 1;
-    while (FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T) {
+    while (eval.FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T) {
         ++T_stop;
         rand_exp = runner_->run(T_stop);
 
-        Phi_mat.conservativeResize(Phi_mat.rows() + 1, Eigen::NoChange);
-        Phi_mat.row(Phi_mat.rows() - 1) = rand_exp.Phi.transpose();
+        eval = evaluateExperiment(rand_exp, static_cast<Eigen::Index>(T_stop),
+                                  num_dummies, V);
 
-        Phi_prime = fdp::phiPrime(p_, static_cast<Eigen::Index>(T_stop),
-                                  num_dummies, rand_exp.phi_T_mat,
-                                  rand_exp.Phi, ctrl_.eps);
-        FDP_hat = fdp::fdpHat(V, rand_exp.Phi, Phi_prime);
+        Phi_mat.conservativeResize(Phi_mat.rows() + 1, Eigen::NoChange);
+        Phi_mat.row(Phi_mat.rows() - 1) = eval.Phi.transpose();
 
         FDP_hat_mat.conservativeResize(FDP_hat_mat.rows() + 1, Eigen::NoChange);
-        FDP_hat_mat.row(FDP_hat_mat.rows() - 1) = FDP_hat.transpose();
+        FDP_hat_mat.row(FDP_hat_mat.rows() - 1) = eval.FDP_hat.transpose();
+
+        appendAccumulators(eval);
 
         if (verbose_) {
             CTREX_INFO("[CTRex] T-loop: T_stop = " << T_stop
-                       << ", FDP_hat(max V) = " << FDP_hat(V_len - 1));
+                       << ", FDP_hat(max V) = " << eval.FDP_hat(V_len - 1));
         }
     }
 
@@ -262,7 +280,7 @@ SelectionResult CTRexSelector::select() {
     result.dummy_factor_L = dummy_factor_L;
     result.FDP_hat_mat = FDP_hat_mat;
     result.Phi_mat = Phi_mat;
-    result.Phi_prime = Phi_prime;
+    result.Phi_prime = eval.Phi_prime;
     result.voting_grid = V;
 
     finalizeSelectionResult(result);

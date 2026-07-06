@@ -46,6 +46,7 @@ add_ctrex_test(test_ml_methods_moments test_ml_methods/test_ml_methods_moments.c
 add_ctrex_test(test_ml_methods_ridge test_ml_methods/test_ml_methods_ridge.cpp)
 add_ctrex_test(test_ml_methods_svd_pca test_ml_methods/test_ml_methods_svd_pca.cpp)
 add_ctrex_test(test_ml_methods_hclust test_ml_methods/test_ml_methods_hclust.cpp)
+add_ctrex_test(test_ml_methods_enet test_ml_methods/test_ml_methods_enet.cpp)
 
 # 4. Add tests for TSolvers
 add_ctrex_test(test_tsolvers_ctlars test_tsolvers/test_tsolvers_ctlars.cpp)
@@ -58,3 +59,4 @@ add_ctrex_test(test_tsolvers_ctlars_r_fixtures test_tsolvers/test_tsolvers_ctlar
 add_ctrex_test(test_trex_fdp_r_fixtures test_trex_selector_methods/test_trex_fdp_r_fixtures.cpp)
 add_ctrex_test(test_trex_core test_trex_selector_methods/test_trex_core.cpp)
 add_ctrex_test(test_trex_gvs test_trex_selector_methods/test_trex_gvs.cpp)
+add_ctrex_test(test_trex_da test_trex_selector_methods/test_trex_da.cpp)

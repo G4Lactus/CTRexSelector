@@ -1,0 +1,210 @@
+#include <gtest/gtest.h>
+
+#include <complex>
+#include <random>
+
+#include <Eigen/Dense>
+
+#include <ml_methods/model_selection/enet_cv_ccd.hpp>
+#include <ml_methods/ridge_regression/ridge.hpp>
+#include <utils/types/ctrex_types.hpp>
+
+namespace ms = ctrex::ml_methods::model_selection;
+namespace ridge = ctrex::ml_methods::ridge_regression;
+namespace ct = ctrex::utils::types;
+
+namespace ctrex::test::ml_methods {
+
+namespace {
+
+// Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
+ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
+    std::mt19937 gen(seed);
+    std::normal_distribution<double> nd(0.0, 1.0);
+    ct::MatrixXcd M(n, p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) {
+            M(i, j) = ct::Scalar(nd(gen), nd(gen));
+        }
+    }
+    return M;
+}
+
+// Center each column and scale it to unit population SD (sqrt(||xc||^2/n)).
+void standardizeColumns(ct::MatrixXcd& X) {
+    const double invN = 1.0 / static_cast<double>(X.rows());
+    for (Eigen::Index j = 0; j < X.cols(); ++j) {
+        X.col(j).array() -= X.col(j).mean();
+        const double sd = std::sqrt(X.col(j).squaredNorm() * invN);
+        if (sd > 1e-12) { X.col(j) /= sd; }
+    }
+}
+
+// Center and scale a complex vector to unit population SD.
+void standardizeVector(ct::VectorXcd& y) {
+    const double invN = 1.0 / static_cast<double>(y.size());
+    y.array() -= y.mean();
+    const double sd = std::sqrt(y.squaredNorm() * invN);
+    if (sd > 1e-12) { y /= sd; }
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// alpha = 0 (ridge) reduces to a closed form in standardized space.
+// With standardize=false, intercept=false, and y pre-standardized (y_scale=1),
+// the CCD fixed point is (X^H X / n + lambda I) beta = X^H y / n.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetGaussian, RidgeAlphaZeroMatchesClosedForm) {
+    ct::MatrixXcd X = randomComplex(40, 8, 11);
+    standardizeColumns(X);
+    ct::VectorXcd y = randomComplex(40, 1, 22).col(0);
+    standardizeVector(y);
+
+    const double lambda = 0.7;
+    ct::VectorXd grid(1);
+    grid(0) = lambda;
+
+    ms::ComplexEnetGaussian en;
+    en.fit(X, y, grid, /*alpha=*/0.0, /*standardize=*/false,
+           /*intercept=*/false);
+
+    const double n = static_cast<double>(X.rows());
+    ct::MatrixXcd A = X.adjoint() * X / n;
+    A.diagonal().array() += ct::Scalar(lambda, 0.0);
+    const ct::VectorXcd expected = A.ldlt().solve(X.adjoint() * y / n);
+
+    EXPECT_TRUE(en.coef().col(0).isApprox(expected, 1e-7))
+        << "CCD ridge deviates from the standardized closed form.";
+}
+
+// ---------------------------------------------------------------------------
+// Complex KKT stationarity of the lasso solution (alpha = 1). In standardized
+// space with y_scale = 1, the penalty l1 = lambda; active coords satisfy
+// x_j^H r / n = l1 * (beta_j / |beta_j|) and inactive obey |x_j^H r / n| <= l1.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetGaussian, LassoKKTStationarity) {
+    ct::MatrixXcd X = randomComplex(60, 12, 33);
+    standardizeColumns(X);
+    // y from a sparse complex signal + noise, then standardized.
+    ct::VectorXcd y = X.col(0) * ct::Scalar(1.5, -0.5) +
+                      X.col(4) * ct::Scalar(-1.0, 1.0);
+    y += 0.1 * randomComplex(60, 1, 44).col(0);
+    standardizeVector(y);
+
+    const double n = static_cast<double>(X.rows());
+    const double lambda_max = (X.adjoint() * y).cwiseAbs().maxCoeff() / n;
+    const double lambda = 0.25 * lambda_max;
+    ct::VectorXd grid(1);
+    grid(0) = lambda;
+
+    ms::ComplexEnetGaussian en;
+    en.fit(X, y, grid, /*alpha=*/1.0, /*standardize=*/false,
+           /*intercept=*/false, /*use_strong_rule=*/false);
+
+    const ct::VectorXcd beta = en.coef().col(0);
+    const ct::VectorXcd r = y - X * beta;
+
+    int num_active = 0;
+    for (Eigen::Index j = 0; j < X.cols(); ++j) {
+        const ct::Scalar c_j = X.col(j).dot(r) / n;  // x_j^H r / n
+        const double mag = std::abs(beta(j));
+        if (mag > 1e-6) {
+            ++num_active;
+            const ct::Scalar expected = lambda * (beta(j) / mag);
+            EXPECT_LT(std::abs(c_j - expected), 1e-5)
+                << "Active KKT stationarity violated at j = " << j;
+        } else {
+            EXPECT_LE(std::abs(c_j), lambda + 1e-6)
+                << "Inactive KKT bound violated at j = " << j;
+        }
+    }
+    EXPECT_GT(num_active, 0) << "Expected at least one active coordinate.";
+}
+
+// ---------------------------------------------------------------------------
+// The lasso path starts empty at lambda_max and grows; the true signal becomes
+// active; dev_ratio is a fraction in [0, 1] and non-decreasing along the path.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetGaussian, LassoPathEmptyThenGrows) {
+    ct::MatrixXcd X = randomComplex(80, 15, 55);
+    ct::VectorXcd y = X.col(2) * ct::Scalar(2.0, 1.0) +
+                      X.col(9) * ct::Scalar(-1.5, 0.5);
+    y += 0.05 * randomComplex(80, 1, 66).col(0);
+
+    ms::ComplexEnetGaussian en;
+    en.fit(X, y, /*alpha=*/1.0);  // auto grid, standardize + intercept
+
+    // First lambda (largest): essentially the empty model.
+    EXPECT_LT(en.coef().col(0).cwiseAbs().maxCoeff(), 1e-6);
+
+    // Last fitted lambda: the true signal coordinates are active.
+    const Eigen::Index last = en.coef().cols() - 1;
+    EXPECT_GT(std::abs(en.coef()(2, last)), 1e-3);
+    EXPECT_GT(std::abs(en.coef()(9, last)), 1e-3);
+
+    const ct::VectorXd dr = en.dev_ratio();
+    for (Eigen::Index l = 0; l < dr.size(); ++l) {
+        EXPECT_GE(dr(l), -1e-9);
+        EXPECT_LE(dr(l), 1.0 + 1e-9);
+        if (l > 0) { EXPECT_GE(dr(l), dr(l - 1) - 1e-9); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Validation and degenerate-input handling.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetGaussian, ValidationAndDegenerateThrows) {
+    ct::MatrixXcd X = randomComplex(20, 5, 77);
+    ct::VectorXcd y = randomComplex(20, 1, 88).col(0);
+
+    ms::ComplexEnetGaussian en;
+
+    ct::VectorXcd y_bad = randomComplex(19, 1, 99).col(0);
+    EXPECT_THROW(en.fit(X, y_bad), std::invalid_argument);       // size mismatch
+    EXPECT_THROW(en.fit(X, y, 1.5), std::invalid_argument);      // alpha > 1
+    EXPECT_THROW(en.fit(X, y, -0.1), std::invalid_argument);     // alpha < 0
+
+    ct::VectorXd empty_grid(0);
+    EXPECT_THROW(en.fit(X, y, empty_grid), std::invalid_argument);
+
+    // Constant y with an intercept -> degenerate lambda_max anchor.
+    ct::VectorXcd y_const = ct::VectorXcd::Constant(20, ct::Scalar(3.0, -1.0));
+    EXPECT_THROW(en.fit(X, y_const, 1.0), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+// CV is deterministic under a fixed seed and lambda.1se >= lambda.min.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetCV, DeterministicAndSelectsLambda) {
+    ct::MatrixXcd X = randomComplex(50, 6, 123);
+    ct::VectorXcd y = X.col(1) * ct::Scalar(1.0, 1.0);
+    y += 0.2 * randomComplex(50, 1, 321).col(0);
+
+    ms::ComplexEnetCV cv_a, cv_b;
+    cv_a.fit(X, y, /*alpha=*/0.0, /*n_folds=*/5, /*n_lambda=*/40,
+             /*lambda_min_ratio=*/-1.0, /*seed=*/7);
+    cv_b.fit(X, y, 0.0, 5, 40, -1.0, /*seed=*/7);
+
+    EXPECT_TRUE(cv_a.cv_mse().isApprox(cv_b.cv_mse(), 1e-12));
+    EXPECT_EQ(cv_a.index_min(), cv_b.index_min());
+    EXPECT_EQ(cv_a.index_1se(), cv_b.index_1se());
+
+    // Descending grid: 1SE index <= min index, so its lambda is >= lambda.min.
+    EXPECT_LE(cv_a.index_1se(), cv_a.index_min());
+    EXPECT_GE(cv_a.cv_1se(), cv_a.cv_min() - 1e-12);
+}
+
+TEST(ComplexEnetCV, ValidationThrows) {
+    ct::MatrixXcd X = randomComplex(20, 5, 202);
+    ct::VectorXcd y = randomComplex(20, 1, 303).col(0);
+
+    ms::ComplexEnetCV cv;
+    ct::VectorXcd y_bad = randomComplex(19, 1, 404).col(0);
+    EXPECT_THROW(cv.fit(X, y_bad), std::invalid_argument);
+    EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
+    EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/25), std::invalid_argument);
+    EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+}
+
+}  // namespace ctrex::test::ml_methods

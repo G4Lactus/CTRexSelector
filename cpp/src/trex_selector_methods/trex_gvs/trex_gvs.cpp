@@ -17,6 +17,7 @@
 #include <trex_selector_methods/trex_gvs/trex_gvs.hpp>
 
 // ml_methods includes
+#include <ml_methods/model_selection/enet_cv_ccd.hpp>
 #include <ml_methods/model_selection/ridge_cv.hpp>
 #include <ml_methods/scaler_methods/complex_scaler.hpp>
 #include <ml_methods/stats/complex_moments.hpp>
@@ -108,16 +109,29 @@ void CTRexGVSSelector::onSelectBegin() {
         cluster_chol_.push_back(llt.matrixL());
     }
 
-    // 3. lambda_2: given, or complex ridge CV (lambda_1se) with
-    //    seed-deterministic folds on the standardized data
+    // 3. lambda_2: given, or auto via the configured oracle, with
+    //    seed-deterministic folds on the standardized data.
     if (gvs_ctrl_.lambda_2 >= 0.0) {
         gvs_info_.lambda2_used = gvs_ctrl_.lambda_2;
-    } else {
+    } else if (gvs_ctrl_.lambda_method == LambdaSelectionMethod::RidgeCV_1SE) {
         const auto folds = ms::makeFoldAssignment(
             n_, gvs_ctrl_.cv_nfolds, dg::mix_seed(seed_base_, 0xC5u));
         const auto cv = ms::lambdaCV(X_scaled_, y_centered_, folds,
                                      gvs_ctrl_.cv_epsilon, gvs_ctrl_.cv_L);
         gvs_info_.lambda2_used = cv.lambda_1se;
+    } else {
+        // Complex glmnet-style CCD ridge CV; convert the glmnet-scale lambda to
+        // LARS units via lambda_2_lars = lambda * p / 2 (reference convention).
+        ms::ComplexEnetCV cv;
+        cv.fit(X_scaled_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
+               /*n_lambda=*/gvs_ctrl_.cv_L,
+               /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
+               /*seed=*/dg::mix_seed(seed_base_, 0xC5u));
+        const double lam =
+            (gvs_ctrl_.lambda_method == LambdaSelectionMethod::EnetCCD_1SE)
+                ? cv.cv_1se()
+                : cv.cv_min();
+        gvs_info_.lambda2_used = lam * static_cast<double>(p_) / 2.0;
     }
 
     if (verbose_) {

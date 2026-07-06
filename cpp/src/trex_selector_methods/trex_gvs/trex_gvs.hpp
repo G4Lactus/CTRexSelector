@@ -69,6 +69,16 @@ enum class GVSType {
 
 
 /**
+ * @brief Oracle for the auto-selected L2 penalty lambda_2.
+ */
+enum class LambdaSelectionMethod {
+    RidgeCV_1SE,  // Complex ridge CV lambda_1se (R CTrex default; used directly).
+    EnetCCD_1SE,  // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
+    EnetCCD_min   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+};
+
+
+/**
  * @brief Control parameters of the GVS Complex T-Rex selector.
  */
 struct CTRexGVSControlParameter {
@@ -86,8 +96,11 @@ struct CTRexGVSControlParameter {
      *  (R hc_tree_cut_height, default 0.5). */
     double corr_max = 0.5;
 
-    /** @brief L2 penalty; negative = auto via ridge CV (lambda_1se). */
+    /** @brief L2 penalty; negative = auto via the configured lambda oracle. */
     double lambda_2 = -1.0;
+
+    /** @brief Oracle used when lambda_2 < 0 (default: complex ridge CV). */
+    LambdaSelectionMethod lambda_method = LambdaSelectionMethod::RidgeCV_1SE;
 
     /** @brief Ridge CV grid ratio (R call site: 1e-3). */
     double cv_epsilon = 1e-3;
