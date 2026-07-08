@@ -17,13 +17,13 @@
 #include <cstdlib>
 #include <iostream>
 
-#include <utils/datageneration/utils_datagen.hpp>
-#include <utils/eval_metrics/utils_eval_rates.hpp>
-#include <trex_selector_methods/trex_core/trex.hpp>
+#include <ctrex_utils/datageneration/utils_datagen.hpp>
+#include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
+#include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
 
-namespace tc = ctrex::trex_selector_methods::trex_core;
-namespace datagen = ctrex::utils::datageneration::datagen;
-namespace rates = ctrex::utils::eval::rates;
+namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
+namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
+namespace rates = ctrex::ctrex_utils::eval::rates;
 
 int main(int argc, char** argv) {
     const Eigen::Index n = (argc > 1) ? std::atoll(argv[1]) : 1000;

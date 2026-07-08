@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <utils/ctrex_version.hpp>
-#include <utils/types/ctrex_types.hpp>
+#include <ctrex_utils/ctrex_version.hpp>
+#include <ctrex_utils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::utils::types;
+namespace ct = ctrex::ctrex_utils::types;
 
 // Sanity check - project independent
 TEST(SanityCheck, BasicMath) {
@@ -13,7 +13,7 @@ TEST(SanityCheck, BasicMath) {
 
 // Library links and reports a version
 TEST(SanityCheck, Version) {
-    EXPECT_FALSE(ctrex::utils::version().empty());
+    EXPECT_FALSE(ctrex::ctrex_utils::version().empty());
 }
 
 // Complex type aliases and signum behave as expected

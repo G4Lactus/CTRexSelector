@@ -22,14 +22,14 @@
 
 #include <Eigen/Dense>
 
-#include <utils/datageneration/utils_dummygen.hpp>
-#include <utils/eval_metrics/utils_eval_rates.hpp>
-#include <trex_selector_methods/trex_da/trex_da.hpp>
+#include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
+#include <ctrex_selector_methods/ctrex_da/ctrex_da.hpp>
 
-namespace da = ctrex::trex_selector_methods::trex_da;
-namespace dg = ctrex::utils::datageneration::dummygen;
-namespace rates = ctrex::utils::eval::rates;
-namespace ct = ctrex::utils::types;
+namespace da = ctrex::ctrex_selector_methods::ctrex_da;
+namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
+namespace rates = ctrex::ctrex_utils::eval::rates;
+namespace ct = ctrex::ctrex_utils::types;
 
 int main(int argc, char** argv) {
     // Default n = 200: the n = 150 instance sits on an FDP-feasibility knife
@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
 
     // 2. Run the dependency-aware (BT) selector.
     da::CTRexDAControlParameter ctrl;
-    ctrl.trex_ctrl.K = 20;
+    ctrl.ctrex_ctrl.K = 20;
     ctrl.method = da::DAMethod::BT;
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);

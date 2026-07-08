@@ -16,19 +16,19 @@
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
 
-#include <utils/datageneration/utils_datagen.hpp>
-#include <utils/datageneration/utils_dummygen.hpp>
-#include <utils/eval_metrics/utils_eval_rates.hpp>
-#include <utils/openmp/utils_openmp.hpp>
-#include <utils/types/ctrex_types.hpp>
+#include <ctrex_utils/datageneration/utils_datagen.hpp>
+#include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
+#include <ctrex_utils/openmp/utils_openmp.hpp>
+#include <ctrex_utils/types/ctrex_types.hpp>
 
 namespace py = pybind11;
 
 inline void bind_utils_module(py::module& m) {
-    namespace datagen = ctrex::utils::datageneration::datagen;
-    namespace dg = ctrex::utils::datageneration::dummygen;
-    namespace rates = ctrex::utils::eval::rates;
-    namespace ct = ctrex::utils::types;
+    namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
+    namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
+    namespace rates = ctrex::ctrex_utils::eval::rates;
+    namespace ct = ctrex::ctrex_utils::types;
 
     // ------------------------------------------------------------------
     // Synthetic complex regression data (WCCCG, generate_ccg_data.R port)
@@ -130,9 +130,9 @@ inline void bind_utils_module(py::module& m) {
     // ------------------------------------------------------------------
     // OpenMP control
     // ------------------------------------------------------------------
-    m.def("get_max_threads", &ctrex::utils::openmp::get_max_threads,
+    m.def("get_max_threads", &ctrex::ctrex_utils::openmp::get_max_threads,
           "Maximum number of OpenMP threads (1 without OpenMP).");
-    m.def("set_num_threads", &ctrex::utils::openmp::set_num_threads,
+    m.def("set_num_threads", &ctrex::ctrex_utils::openmp::set_num_threads,
           py::arg("num_threads"),
           "Set the number of OpenMP threads (no-op without OpenMP).");
 }

@@ -25,11 +25,11 @@ cpp/
 ├── CMakeLists.txt              # C++20, Eigen + OpenMP + cereal, GTest tests
 ├── cmake/                      # compiler options, package config template
 ├── src/
-│   ├── utils/                  # types, logging, OpenMP shim, serialization, data generation
-│   ├── ml_methods/             # complex scalers, cov/corr, clustering, ridge (+CV),
+│   ├── ctrex_utils/            # types, logging, OpenMP shim, serialization, data generation
+│   ├── ctrex_ml_methods/       # complex scalers, cov/corr, clustering, ridge (+CV),
 │   │                           # elastic-net CCD (+CV), SVD, PCA
-│   ├── tsolvers/               # CT-LARS solver (terminating complex LARS)
-│   └── trex_selector_methods/  # CTRex core selector + GVS + dependency-aware (DA)
+│   ├── ctsolvers/              # CT-LARS solver (terminating complex LARS)
+│   └── ctrex_selector_methods/ # CTRex core selector + GVS + dependency-aware (DA)
 └── tests/                      # GoogleTest suite + R-exported fixtures
 ```
 
@@ -52,12 +52,12 @@ Scope notes (deliberate differences from the real-valued reference):
 
 ## Selectors
 
-- **`CTRexSelector`** (`trex_core`) — the base FDR-controlled selector.
-- **`CTRexGVSSelector`** (`trex_gvs`) — grouped variable selection (cEN / cIEN) via
+- **`CTRexSelector`** (`ctrex_core`) — the base FDR-controlled selector.
+- **`CTRexGVSSelector`** (`ctrex_gvs`) — grouped variable selection (cEN / cIEN) via
   coherence clustering + row augmentation. The auto `lambda_2` oracle is complex ridge
   CV by default, or a complex glmnet-style coordinate-descent CV
   (`LambdaSelectionMethod::EnetCCD_1SE` / `EnetCCD_min`).
-- **`CTRexDASelector`** (`trex_da`) — dependency-aware selection. Deflates each
+- **`CTRexDASelector`** (`ctrex_da`) — dependency-aware selection. Deflates each
   variable's selection frequency by a penalty derived from its correlated neighbors;
   neighbor methods `AR1`, `EQUI` (2-D calibration) and `BT`, `NN`, `PRIOR_GROUPS`
   (3-D `(T, V, rho)` calibration). Ported from the real-valued reference (no complex R
@@ -66,7 +66,7 @@ Scope notes (deliberate differences from the real-valued reference):
 
 A standalone complex elastic-net solver (`ComplexEnetGaussian` / `ComplexEnetCV`, a
 glmnet-style pathwise CCD with a complex magnitude soft-threshold) lives in
-`ml_methods/model_selection/` and doubles as the GVS `lambda_2` oracle.
+`ctrex_ml_methods/model_selection/` and doubles as the GVS `lambda_2` oracle.
 
 ## Building
 
@@ -109,7 +109,7 @@ cmake --install build/release-portable   # -> cpp/install
 
 ## Validation
 
-The test suite (94 tests) combines property tests (LARS equi-correlation
+The test suite (101 tests) combines property tests (LARS equi-correlation
 invariant, warm start ≡ cold start, least-squares convergence, FDR control on
 synthetic data, complex elastic-net KKT stationarity and ridge closed form,
 dependency-aware AR(1) estimator recovery) with **cross-language equivalence
@@ -130,8 +130,8 @@ All tests pass in Debug and in Release (`-march=native -ffast-math`).
 
 [Python/CTRexSelectorNeo](Python/CTRexSelectorNeo/) wraps the C++ core with
 pybind11 (`pip install .` from that directory; import as `ctrex_selector_neo`).
-It exposes the three selectors, the CT-LARS solver, the complex ml_methods, and
-the data-generation/metric utilities, with type stubs and a 55-test pytest
+It exposes the three selectors, the CT-LARS solver, the complex ml methods, and
+the data-generation/metric utilities, with type stubs and a 60-test pytest
 suite. Wheels for Linux/macOS/Windows are built by
 [.github/workflows/python-wheels.yml](.github/workflows/python-wheels.yml)
 (cibuildwheel; every wheel must pass the test suite). See the package

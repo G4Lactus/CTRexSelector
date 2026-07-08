@@ -1,0 +1,355 @@
+// ===================================================================================
+// ctlars_solver.hpp
+// ===================================================================================
+#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP
+#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP
+// ===================================================================================
+/**
+ * @file ctlars_solver.hpp
+ *
+ * @brief Header file for the Complex Terminating Least Angle Regression
+ * (CT-LARS) solver.
+ *
+ * @details The CTLARS_Solver class implements the complex-valued T-LARS
+ * algorithm for variable selection in complex linear regression, with support
+ * for dummy variable augmentation and dummy-count early termination.
+ *
+ * Architecture: mirrors the real-valued TLARS_Solver of the TRexSelector
+ * reference project — incremental Hermitian Cholesky rank-1 updates,
+ * Kahan-compensated correlation updates, and backsolve-based equiangular
+ * directions (O(k^2) per step instead of the O(k^3) full Gram inversion of
+ * the ctlars R reference).
+ *
+ * Complex math: follows Graff et al., "Reduced-order modeling using dynamic
+ * mode decomposition and least angle regression" (LARS4DMD), Section III,
+ * Algorithm 2:
+ * - Correlations via the Euclidean inner product over C^n: c = Z^H (y - y_hat).
+ * - Maximum absolute correlation C_max = max_j |c_j| (modulus).
+ * - Phase alignment via the complex signum sgn_C(z) = z / |z|.
+ * - Equi-angle quantities fold through the unitary phase matrix S = diag(s):
+ *   1^T (S^H G S)^-1 1 = s^H G^-1 s (real), so the UNSIGNED Hermitian Gram
+ *   G = X_A^H X_A is factored (G = R^H R) and solved with the phase vector s
+ *   as right-hand side: w = A_A * G^-1 s, u = X_A w, beta_A += gamma * w.
+ * - Step size from the closed-form complex quadratic (Algorithm 2, step 2.6),
+ *   with the numerical guards of the ctlars R reference (discriminant
+ *   flooring, positive-root selection).
+ *
+ * Behavioral parity with the ctlars R reference:
+ * - Active phases are recomputed from the CURRENT correlations each step.
+ * - Exactly one variable joins the active set per step.
+ * - Dummy-count termination: stop when count_active_dummies_ >= T_stop.
+ * - No LASSO drop step (pure additive LARS), no lambda path storage beyond
+ *   the per-step C_max sequence.
+ */
+// ===================================================================================
+
+// std includes
+#include <string>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// Cereal includes
+#include <cereal/archives/portable_binary.hpp>
+#include <cereal/types/base_class.hpp>
+#include <cereal/types/polymorphic.hpp>
+
+// CTSolver Base class include
+#include <ctsolvers/ctsolver_base.hpp>
+
+// ===================================================================================
+
+// Embedded into ctrex::ctsolvers::linear_model::lars_based namespace
+namespace ctrex::ctsolvers::linear_model::lars_based {
+
+// ===================================================================================
+
+/**
+ * @brief Complex Terminating Least Angle Regression (CT-LARS) solver.
+ */
+class CTLARS_Solver : public CTSolver_Base {
+protected:
+    // ==========================================================================
+    // CT-LARS specific state variables
+    // ==========================================================================
+
+    /** @brief Regularization parameter sequence (max. correlation modulus per step). */
+    std::vector<double> lambda_;
+
+    /**
+    * @brief Kahan summation compensation vector for incremental complex
+    * correlation updates. Used to maintain numerical precision across steps.
+     */
+    Eigen::VectorXcd correlation_compensation_{};
+
+    /** @brief Equiangular vector normalization value for current step
+     *  (A_A = 1 / sqrt(Re(s^H G^-1 s)), real). */
+    double A_A_{};
+
+    /** @brief Kahan summation refresh interval (steps before full recomputation). */
+    std::size_t kahan_refresh_interval_{20};
+
+public:
+
+    // ============================================================================
+    // Constructor/Destructor
+    // ============================================================================
+
+    /**
+     * @brief Construct a CTLARS_Solver object using data and configuration.
+     *
+     * @param X Original complex design matrix (n x p).
+     * @param D Complex dummy design matrix (n x num_dummies).
+     * @param y Complex response vector (n).
+     * @param normalize If true, X, D, and y are centered and the predictor
+     *        columns scaled (standardize semantics of the ctlars R reference).
+     * @param intercept If true, the effective sample size is n - 1.
+     * @param verbose If true, print status and diagnostics during execution.
+     * @param scaling_mode Column-scaling convention. Default ZSCORE
+     *        (magnitude-based sample SD, matching R's scale_x).
+     *
+     * @note X and D are not copied nor owned, so changes to X or D alter the
+     *       underlying data.
+     *
+     * @note Has an internal column-dropping logic for near-constant columns
+     *       which is active if normalize is true. Otherwise ensure that you
+     *       exclude collinear columns a priori before passing X to the
+     *       algorithm.
+     */
+    CTLARS_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+                  Eigen::Map<Eigen::MatrixXcd>& D,
+                  Eigen::Map<Eigen::VectorXcd>& y,
+                  bool normalize = true,
+                  bool intercept = false,
+                  bool verbose = false,
+                  ScalingMode scaling_mode = ScalingMode::ZSCORE
+                 );
+
+    /**
+     * @brief Default constructor for serialization or deferred initialization.
+     * @note X_ must be set via reconnect() before running any algorithm.
+     */
+    CTLARS_Solver();
+
+    /**
+     * @brief Virtual destructor (X_ pointer is not owned, so not deleted).
+     * @note Present for completeness and to support inheritance.
+     */
+    virtual ~CTLARS_Solver() override = default;
+
+    /** @brief Deleted copy constructor and assignment. */
+    CTLARS_Solver(const CTLARS_Solver&) = delete;
+
+    /** @brief Deleted copy assignment operator. */
+    CTLARS_Solver& operator=(const CTLARS_Solver&) = delete;
+
+    /** @brief Defaulted move constructor. */
+    CTLARS_Solver(CTLARS_Solver&&) = default;
+
+    /** @brief Deleted move assignment operator. */
+    CTLARS_Solver& operator=(CTLARS_Solver&&) = delete;
+
+    // ============================================================================
+    // Main Algorithm (Overrides Pure Virtual)
+    // ============================================================================
+
+    /**
+     * @brief Compute the CT-LARS solution path with early stopping based on
+     * the dummy threshold.
+     *
+     * @param T_stop Number of dummies for early stopping threshold,
+     * (0 = full solution path, default).
+     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     *
+     * @note Internal state is updated in-place; supports warm-starts (repeated
+     * calls with growing T_stop continue the path) and serialization.
+     */
+    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+
+    /**
+     * @brief Convert solver type to human-readable string for reporting/logging.
+     *
+     * @return Static string name.
+     */
+    std::string solverTypeToString() const override { return "CTLARS"; }
+
+    // ============================================================================
+    // Specific Getters and Setters for CTLARS
+    // ============================================================================
+
+    /** @brief Get regularization parameter sequence (lambda = max. correlation
+     *  modulus per step). */
+    const std::vector<double>& getLambda() const noexcept { return lambda_; }
+
+    /**
+     * @brief Set Kahan summation refresh interval (steps between full recomputations).
+     *
+     * @param interval Number of steps between full refreshes computations.
+     *                 Smaller values (10-20) provide higher numerical stability.
+     *                 Larger values (50-100) reduce computational cost for stability.
+     *
+     * @note Must be called before executeStep(); Typical range: 10 - 50.
+     */
+    void setKahanRefreshInterval(std::size_t interval);
+
+    /**
+     * @brief Get current Kahan summation refresh interval.
+     */
+    std::size_t getKahanRefreshInterval() const noexcept { return kahan_refresh_interval_; }
+
+    // ============================================================================
+    // De-/Serialization
+    // ============================================================================
+
+    friend class cereal::access;
+
+    /**
+     * @brief Serialize all internal model and path state except for input matrices.
+     *
+     * @tparam Archive Cereal archive type.
+     *
+     * @param archive Output/input archive object.
+     */
+    template<class Archive>
+    void serialize(Archive& archive) {
+        archive(
+            cereal::base_class<CTSolver_Base>(this),
+            CEREAL_NVP(lambda_),
+            CEREAL_NVP(correlation_compensation_),
+            CEREAL_NVP(A_A_),
+            CEREAL_NVP(kahan_refresh_interval_)
+        );
+    }
+
+    /**
+     * @brief Save the current CTLARS solver/model state to file (binary serialization).
+     *
+     * @details Must be class specific implemented because Cereal does not use virtual dispatch.
+     * When you write oarchive(*this), cereal resolves the serialize template based on the static
+     * type of *this at the call site — not the runtime type.
+     *
+     * @param filename Path to output file.
+     */
+    virtual void save(const std::string& filename) const;
+
+    /**
+     * @brief Load CTLARS solver state from file (binary serialization).
+     *
+     * @param filename Path to input file.
+     * @param X Map to feature matrix.
+     * @param D Map to dummy matrix.
+     *
+     * @return Deserialized CTLARS_Solver object connected to X and D.
+     */
+    static CTLARS_Solver load(const std::string& filename,
+                              Eigen::Map<Eigen::MatrixXcd>& X,
+                              Eigen::Map<Eigen::MatrixXcd>& D);
+
+protected:
+
+    // ============================================================================
+    // Internal CT-LARS math helpers
+    // ============================================================================
+
+    /**
+     * @brief Update complex correlations incrementally with periodic refresh.
+     *
+     * @details Uses Kahan's algorithm for incremental updates c_j -= gamma * a_j
+     * (complex compensation), maintaining numerical stability. Full
+     * recomputation from residuals every kahan_refresh_interval_-th step
+     * prevents long-term error drift accumulation.
+     *
+     * @param gamma Step size taken along equiangular direction (real).
+     * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from computeStepSize().
+     */
+    virtual void updateCorrelations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
+
+    /**
+     * @brief Attempt to update the active set by adding new variables and performing Cholesky
+     * updates.
+     *
+     * @details For each candidate, tries a Hermitian Cholesky rank-1 update and
+     *          accepts on rank increase, or flags the column as dropped
+     *          (collinear) otherwise. Updates actives, dropped indices, and the
+     *          active-dummy counter.
+     *
+     * @param new_vars Candidate indices for addition.
+     *
+     * @return Vector of actions for this step: positive index = accepted,
+     *         negative = dropped.
+     */
+    std::vector<int> updateActiveSet(const std::vector<std::size_t>& new_vars);
+
+    /**
+     * @brief Update and record the solution path coefficients after each
+     *        algorithmic step.
+     *
+     * @param w_A Current equiangular direction weights (for actives,
+     *            phases already folded in: w = A_A * G^-1 s).
+     * @param gamma Step size to move along direction (real).
+     */
+    void updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma);
+
+    /**
+     * @brief Construct the complex phase vector s_k = c_k / |c_k| for the
+     *        current active set correlations (complex signum; Algorithm 2,
+     *        step 2.3). Recomputed from the CURRENT correlations each step,
+     *        matching the ctlars R reference.
+     *
+     * @return Eigen complex vector of size |active set| with unit-modulus entries.
+     */
+    Eigen::VectorXcd phaseVector() const;
+
+    /**
+     * @brief Compute the CT-LARS equiangular direction weights for the
+     *        current actives/phases.
+     *
+     * @details w = A_A * G^-1 s via two triangular solves with the Cholesky
+     * factor of the UNSIGNED Hermitian Gram (G = R^H R), where
+     * A_A = 1 / sqrt(Re(s^H G^-1 s)). Sets A_A_ as a side effect.
+     *
+     * @param phase Phase vector over actives (unit modulus).
+     *
+     * @return Complex direction weights in active set space.
+     */
+    Eigen::VectorXcd equiangularDirection(const Eigen::Ref<const Eigen::VectorXcd>& phase);
+
+    /**
+     * @brief Compute the equiangular predictor vector for current actives.
+     *
+     * @param w_A Direction weights for actives.
+     *
+     * @return Combined predictor vector u = X_A w_A.
+     */
+    virtual Eigen::VectorXcd equiangularVector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+
+    /**
+     * @brief Compute maximal feasible step size along the equiangular direction.
+     *
+     * @details Solves the complex equi-correlation condition
+     * |c_j - gamma * a_j| = C_max - gamma * A_A per inactive j via the real
+     * quadratic (Graff et al., Algorithm 2, step 2.6):
+     *   A = |a_j|^2 - A_A^2 + tol,
+     *   B = -2 (Re(conj(a_j) c_j) - C_max * A_A),
+     *   C = |c_j|^2 - C_max^2,
+     *   D = max(B^2 - 4AC + tol, 1e-2 * tol)   [flooring guard from R],
+     * keeping the smallest positive root over all inactives.
+     *
+     * @param Cmax Current maximal correlation modulus (step size scaling).
+     * @param u Equiangular predictor combination.
+     *
+     * @return Pair of {gamma, projection_vector} where projection[i] =
+     *         X^H_{inactives[i]} u. Maximum safe increment (gamma).
+     */
+    virtual std::pair<double, Eigen::VectorXcd> computeStepSize(
+        double Cmax,
+        const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+};
+
+// ===================================================================================
+
+} /* End of namespace ctrex::ctsolvers::linear_model::lars_based */
+
+
+#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP */

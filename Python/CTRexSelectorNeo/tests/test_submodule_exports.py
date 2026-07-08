@@ -9,9 +9,9 @@ import pytest
 MODULES = [
     "ctrex_selector_neo",
     "ctrex_selector_neo.ml_methods",
-    "ctrex_selector_neo.trex_selector_methods",
-    "ctrex_selector_neo.tsolvers",
-    "ctrex_selector_neo.tsolvers.lars_based",
+    "ctrex_selector_neo.ctrex_selector_methods",
+    "ctrex_selector_neo.ctsolvers",
+    "ctrex_selector_neo.ctsolvers.lars_based",
     "ctrex_selector_neo.utils",
 ]
 

@@ -7,11 +7,11 @@ spectral models).
 
 The package wraps the C++ core (`cpp/`) with pybind11 and exposes:
 
-- `ctrex_selector_neo.trex_selector_methods` — `CTRexSelector` (core),
+- `ctrex_selector_neo.ctrex_selector_methods` — `CTRexSelector` (core),
   `CTRexGVSSelector` (grouped variable selection, cEN/cIEN), and
   `CTRexDASelector` (dependency-aware) with their control-parameter and
   result types.
-- `ctrex_selector_neo.tsolvers.lars_based` — the `CTLARS` terminating complex
+- `ctrex_selector_neo.ctsolvers.lars_based` — the `CTLARS` terminating complex
   LARS solver.
 - `ctrex_selector_neo.ml_methods` — complex scalers, Hermitian moments and
   coherence distance, hierarchical clustering, ridge (+CV), the complex
@@ -34,7 +34,7 @@ arrays needing conversion are copied and the caller's original stays untouched.
 ```python
 import numpy as np
 from ctrex_selector_neo.utils import generate_ccg_data
-from ctrex_selector_neo.trex_selector_methods import CTRexSelector
+from ctrex_selector_neo.ctrex_selector_methods import CTRexSelector
 
 data = generate_ccg_data(n=300, p=500, seed=42, beta_cardinality=5, snr=2.0)
 selector = CTRexSelector(data.X, data.y, tFDR=0.1, seed=42, verbose=False)

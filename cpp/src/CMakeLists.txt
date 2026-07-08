@@ -7,13 +7,13 @@
 # ------ ADD SUBDIRECTORIES ---------------------------------------------
 
 # ------ Add Foundation modules (orchestration) ------
-add_subdirectory(utils)                     # Utilities (types, openmp, serialization, etc.)
+add_subdirectory(ctrex_utils)               # Utilities (types, openmp, serialization, etc.)
 
-# ------ Core libraries (depend on utils) -----
-add_subdirectory(ml_methods)              # Core machine learning methods (complex-valued)
-add_subdirectory(tsolvers)                # Complex T-Solver libraries (CT-LARS)
+# ------ Core libraries (depend on ctrex_utils) -----
+add_subdirectory(ctrex_ml_methods)          # Core machine learning methods (complex-valued)
+add_subdirectory(ctsolvers)                # Complex T-Solver libraries (CT-LARS)
 
-# ------ High-level modules (depend on tsolvers, ml_methods, utils) -----
-add_subdirectory(trex_selector_methods)   # Complex T-Rex selector libraries
+# ------ High-level modules (depend on ctsolvers, ctrex_ml_methods, ctrex_utils) -----
+add_subdirectory(ctrex_selector_methods)   # Complex T-Rex selector libraries
 
 # ------ END OF FILE -----------------------------------------------------

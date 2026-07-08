@@ -22,11 +22,11 @@ except PackageNotFoundError:  # Running from a source tree without install
     __version__ = "0+unknown"
 
 from . import ml_methods
-from . import tsolvers
+from . import ctsolvers
 from . import utils
 
 # Compiled classes (aliased; the pure-Python facades below shadow the names)
-from .trex_selector_methods import (
+from .ctrex_selector_methods import (
     BTSelectionMode,
     CTRexControlParameter,
     CTRexDAControlParameter,
@@ -158,16 +158,16 @@ class CTRexGVSSelector(CTRexSelector):
 
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float = 0.1,
                  gvs_control: CTRexGVSControlParameter | None = None,
-                 trex_control: CTRexControlParameter | None = None,
+                 ctrex_control: CTRexControlParameter | None = None,
                  seed: int = -1, verbose: bool = True):
         self.X = _as_complex_fortran(X)
         self.y = _as_complex_fortran(y)
         if gvs_control is None:
             gvs_control = CTRexGVSControlParameter()
-        if trex_control is None:
-            trex_control = CTRexControlParameter()
+        if ctrex_control is None:
+            ctrex_control = CTRexControlParameter()
         self._selector: PyCTRexGVSSelector = PyCTRexGVSSelector(
-            self.X, self.y, tFDR, gvs_control, trex_control, seed, verbose)
+            self.X, self.y, tFDR, gvs_control, ctrex_control, seed, verbose)
         self._result: SelectionResult | None = None
 
     @property
@@ -181,16 +181,16 @@ class CTRexDASelector(CTRexSelector):
 
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float = 0.1,
                  da_control: CTRexDAControlParameter | None = None,
-                 trex_control: CTRexControlParameter | None = None,
+                 ctrex_control: CTRexControlParameter | None = None,
                  seed: int = -1, verbose: bool = True):
         self.X = _as_complex_fortran(X)
         self.y = _as_complex_fortran(y)
         if da_control is None:
             da_control = CTRexDAControlParameter()
-        if trex_control is None:
-            trex_control = CTRexControlParameter()
+        if ctrex_control is None:
+            ctrex_control = CTRexControlParameter()
         self._selector: PyCTRexDASelector = PyCTRexDASelector(
-            self.X, self.y, tFDR, da_control, trex_control, seed, verbose)
+            self.X, self.y, tFDR, da_control, ctrex_control, seed, verbose)
         self._result: SelectionResult | None = None
 
     def select(self) -> DASelectionResult:
@@ -219,6 +219,6 @@ __all__ = [
     "SelectionResult",
     # Submodules
     "ml_methods",
-    "tsolvers",
+    "ctsolvers",
     "utils",
 ]

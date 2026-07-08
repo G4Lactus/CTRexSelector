@@ -20,27 +20,27 @@
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
 
-#include <ml_methods/scaler_methods/complex_scaler.hpp>
-#include <ml_methods/stats/complex_moments.hpp>
-#include <ml_methods/clustering/hierarchical/hclust.hpp>
-#include <ml_methods/ridge_regression/ridge.hpp>
-#include <ml_methods/model_selection/ridge_cv.hpp>
-#include <ml_methods/model_selection/enet_cv_ccd.hpp>
-#include <ml_methods/svd/svd.hpp>
-#include <ml_methods/pca/pca.hpp>
-#include <utils/types/ctrex_types.hpp>
+#include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_ml_methods/stats/complex_moments.hpp>
+#include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
+#include <ctrex_ml_methods/ridge_regression/ridge.hpp>
+#include <ctrex_ml_methods/model_selection/ridge_cv.hpp>
+#include <ctrex_ml_methods/model_selection/enet_cv_ccd.hpp>
+#include <ctrex_ml_methods/svd/svd.hpp>
+#include <ctrex_ml_methods/pca/pca.hpp>
+#include <ctrex_utils/types/ctrex_types.hpp>
 
 namespace py = pybind11;
 
 inline void bind_ml_methods(py::module& m) {
-    namespace scaler = ctrex::ml_methods::scaler_methods;
-    namespace stats = ctrex::ml_methods::stats;
-    namespace hac = ctrex::ml_methods::clustering::hierarchical;
-    namespace ridge = ctrex::ml_methods::ridge_regression;
-    namespace ms = ctrex::ml_methods::model_selection;
-    namespace svd = ctrex::ml_methods::svd;
-    namespace pca = ctrex::ml_methods::pca;
-    namespace ct = ctrex::utils::types;
+    namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
+    namespace stats = ctrex::ctrex_ml_methods::stats;
+    namespace hac = ctrex::ctrex_ml_methods::clustering::hierarchical;
+    namespace ridge = ctrex::ctrex_ml_methods::ridge_regression;
+    namespace ms = ctrex::ctrex_ml_methods::model_selection;
+    namespace svd = ctrex::ctrex_ml_methods::svd;
+    namespace pca = ctrex::ctrex_ml_methods::pca;
+    namespace ct = ctrex::ctrex_utils::types;
 
     // ------------------------------------------------------------------
     // Complex scalers (scale_x / center-y, copy semantics)

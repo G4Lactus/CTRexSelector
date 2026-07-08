@@ -1,0 +1,193 @@
+// ===================================================================================
+// utils_datagen.hpp
+// ===================================================================================
+#ifndef CTREX_UTILS_DATAGENERATION_DATAGEN_HPP
+#define CTREX_UTILS_DATAGENERATION_DATAGEN_HPP
+// ===================================================================================
+/**
+ * @file utils_datagen.hpp
+ *
+ * @brief Synthetic complex-valued regression data generation.
+ *
+ * @details C++ port of the ctlars R reference generator
+ * (generate_ccg_data.R): white circularly-symmetric complex Gaussian (WCCCG)
+ * predictors, a sparse complex coefficient vector (entries 1 + 1i on a random
+ * support), and circular complex Gaussian noise scaled to a target SNR.
+ *
+ * Used by tests and demos as the behavioral reference data model.
+ */
+// ===================================================================================
+
+// std includes
+#include <algorithm>
+#include <limits>
+#include <numeric>
+#include <random>
+#include <stdexcept>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// utils includes
+#include <ctrex_utils/datageneration/utils_noisegen.hpp>
+#include <ctrex_utils/types/ctrex_types.hpp>
+
+// ===================================================================================
+
+// Embedded into namespace ctrex::ctrex_utils::datageneration::datagen
+namespace ctrex::ctrex_utils::datageneration::datagen {
+
+// ===================================================================================
+
+/**
+ * @brief Container for a synthetic complex regression problem.
+ */
+struct SyntheticCCGData {
+    /** @brief Complex design matrix (n x p), WCCCG predictors. */
+    ctrex::ctrex_utils::types::MatrixXcd X;
+
+    /** @brief Noisy complex response vector (n). */
+    ctrex::ctrex_utils::types::VectorXcd y;
+
+    /** @brief Noise-free response X * beta (n). */
+    ctrex::ctrex_utils::types::VectorXcd y_true;
+
+    /** @brief True complex coefficient vector (p), sparse. */
+    ctrex::ctrex_utils::types::VectorXcd beta;
+
+    /** @brief Indices of the true support (0-based, sorted). */
+    std::vector<std::size_t> support;
+
+    /** @brief Realized linear SNR used for the noise. */
+    double snr_linear{};
+
+    /** @brief Realized total complex noise power E[|z|^2]. */
+    double noise_power{};
+};
+
+
+/**
+ * @brief Configuration for the synthetic data generator.
+ *
+ * @details Defaults follow generate_ccg_data.R: unit-variance components for
+ * real and imaginary predictor parts, 5 active coefficients of value 1 + 1i,
+ * and a linear target SNR of 2.
+ */
+struct SyntheticCCGConfig {
+    /** @brief Standard deviation of the real predictor component. */
+    double sd_xr = 1.0;
+
+    /** @brief Standard deviation of the imaginary predictor component. */
+    double sd_xi = 1.0;
+
+    /** @brief Number of active (non-zero) coefficients. */
+    std::size_t beta_cardinality = 5;
+
+    /** @brief Value assigned to active coefficients. */
+    ctrex::ctrex_utils::types::Scalar beta_value{1.0, 1.0};
+
+    /** @brief If true, derive noise power from the target SNR. */
+    bool set_snr = true;
+
+    /** @brief Target linear SNR (used when set_snr is true). */
+    double snr_linear = 2.0;
+
+    /** @brief Explicit noise power (used when set_snr is false). */
+    double noise_power = 1.0;
+};
+
+
+/**
+ * @brief Generate a synthetic complex-valued sparse regression problem.
+ *
+ * @details Port of ctlars::generate_ccg_data:
+ * 1. X entries have independent real/imaginary parts N(0, sd^2) each.
+ * 2. beta has `beta_cardinality` entries equal to `beta_value` on a random
+ *    support, the rest are zero.
+ * 3. y_true = X * beta; noise ~ CN(0, noise_power) with noise_power chosen
+ *    from the target SNR (or given explicitly).
+ *
+ * @param n Number of samples (rows).
+ * @param p Number of predictors (columns).
+ * @param seed Seed for the random number generator.
+ * @param config Generator configuration (see SyntheticCCGConfig).
+ *
+ * @return SyntheticCCGData with X, y, y_true, beta, support and noise stats.
+ *
+ * @throws std::invalid_argument on invalid dimensions or cardinality.
+ */
+inline SyntheticCCGData generate_ccg_data(
+    Eigen::Index n,
+    Eigen::Index p,
+    unsigned int seed,
+    const SyntheticCCGConfig& config = SyntheticCCGConfig()
+) {
+    using ctrex::ctrex_utils::types::MatrixXcd;
+    using ctrex::ctrex_utils::types::Scalar;
+    using ctrex::ctrex_utils::types::VectorXcd;
+    namespace noisegen = ctrex::ctrex_utils::datageneration::noisegen;
+
+    if (n < 1 || p < 1) {
+        throw std::invalid_argument("Dimensions n and p must be >= 1.");
+    }
+    if (config.beta_cardinality > static_cast<std::size_t>(p)) {
+        throw std::invalid_argument("beta_cardinality must be <= p.");
+    }
+
+    std::mt19937 gen(seed);
+    std::normal_distribution<double> normal(0.0, 1.0);
+
+    SyntheticCCGData data;
+
+    // 1. WCCCG design matrix: independent real/imag components per entry
+    data.X.resize(n, p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) {
+            data.X(i, j) = Scalar(config.sd_xr * normal(gen),
+                                  config.sd_xi * normal(gen));
+        }
+    }
+
+    // 2. Sparse complex coefficient vector on a random support
+    std::vector<std::size_t> indices(static_cast<std::size_t>(p));
+    std::iota(indices.begin(), indices.end(), 0);
+    std::shuffle(indices.begin(), indices.end(), gen);
+    data.support.assign(indices.begin(),
+                        indices.begin() +
+                            static_cast<std::ptrdiff_t>(config.beta_cardinality));
+    std::sort(data.support.begin(), data.support.end());
+
+    data.beta = VectorXcd::Zero(p);
+    for (auto idx : data.support) {
+        data.beta(static_cast<Eigen::Index>(idx)) = config.beta_value;
+    }
+
+    // 3. Noise-free response and SNR-calibrated circular noise
+    data.y_true = data.X * data.beta;
+
+    if (config.set_snr) {
+        data.snr_linear = config.snr_linear;
+        data.noise_power = noisegen::noise_power_for_snr(data.y_true,
+                                                         config.snr_linear);
+    } else {
+        data.noise_power = config.noise_power;
+        // Finite sentinel for the noise-free case (infinity is unusable
+        // under the Release -ffast-math flags)
+        data.snr_linear = (data.noise_power > 0.0)
+            ? noisegen::signal_power(data.y_true) / data.noise_power
+            : std::numeric_limits<double>::max();
+    }
+
+    const auto noise = noisegen::generate_ccg_noise(
+        n, data.noise_power, gen());
+    data.y = data.y_true + noise;
+
+    return data;
+}
+
+// ===================================================================================
+
+} /* End of namespace ctrex::ctrex_utils::datageneration::datagen */
+
+#endif /* CTREX_UTILS_DATAGENERATION_DATAGEN_HPP */

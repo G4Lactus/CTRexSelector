@@ -1,0 +1,300 @@
+// ===================================================================================
+// ctrex_da.hpp
+// ===================================================================================
+#ifndef CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP
+#define CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP
+// ===================================================================================
+/**
+ * @file ctrex_da.hpp
+ *
+ * @brief Dependency-Aware Complex T-Rex selector (CT-Rex+DA).
+ *
+ * @details Complex-valued port of the real-valued TRexSelector TRexDASelector
+ * (Machkour et al., "The Terminating-Random Experiments Selector: Fast
+ * High-Dimensional Variable Selection with False Discovery Rate Control",
+ * dependency-aware extension). There is NO complex R reference — the algorithm
+ * is ported from the real-valued C++/R reference and complexified.
+ *
+ * DA deflates each variable's relative selection frequency Phi by a penalty
+ * derived from how indistinguishable its occurrence profile is from that of its
+ * correlated neighbors:
+ *   delta_j = 2 - min_{k in group(j)} |Phi_j - Phi_k|   (empty group -> 2),
+ *   Phi_j  <- Phi_j / delta_j.
+ *
+ * The deflation, Phi_prime, FDP and selection math are ENTIRELY REAL (Phi are
+ * occurrence frequencies). Complex arithmetic enters ONLY in the neighbor /
+ * correlation estimation (Hermitian inner products + magnitude).
+ *
+ * Neighbor-definition methods:
+ * - AR1, EQUI: deflate on the base 2-D (T_stop, V) calibration grid.
+ * - BT, NN, PRIOR_GROUPS ("BT-style"): add a 3rd calibration axis rho; Phi,
+ *   Phi_prime and FDP become per-rho arrays and selection is a 3-D argmax.
+ *
+ * Integration: extends CTRexSelector purely through hooks (no select()
+ * override). onSelectBegin builds the dependency structure; evaluateExperiment
+ * deflates and (BT-style) stashes per-rho arrays; initAccumulators /
+ * appendAccumulators mirror the base T-loop accumulators per rho;
+ * finalizeSelectionResult runs the 3-D selection for BT-style methods.
+ */
+// ===================================================================================
+
+// std includes
+#include <cstddef>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// trex includes
+#include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
+
+// ml_methods includes
+#include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
+
+// utils includes
+#include <ctrex_utils/types/ctrex_types.hpp>
+
+// ===================================================================================
+
+// Embedded into namespace ctrex::ctrex_selector_methods::ctrex_da
+namespace ctrex::ctrex_selector_methods::ctrex_da {
+
+// ===================================================================================
+
+/** @brief Sentinel: estimate the correlation coefficient from the data. */
+inline constexpr double kAutoEstimateCorrelation = -2.0;
+
+
+/**
+ * @brief Neighbor-definition method for the dependency-aware deflation.
+ */
+enum class DAMethod {
+    AR1,           // Windowed deflation over ordered predictors (AR(1) model).
+    EQUI,          // Global equicorrelation (all-vs-all).
+    BT,            // Binary-tree dendrogram cut over a rho grid.
+    NN,            // Nearest-neighbor correlation threshold sweep.
+    PRIOR_GROUPS   // User-supplied group labels per hierarchy level.
+};
+
+
+/**
+ * @brief Cell-selection policy for BT-style 3-D selection.
+ */
+enum class BTSelectionMode {
+    FeasibleOnly,  // FDR-safe: winners restricted to FDP-feasible cells (default).
+    RFaithful      // Reproduces the R reference whole-array scan (may inflate FDR).
+};
+
+
+/**
+ * @brief Control parameters of the dependency-aware Complex T-Rex selector.
+ */
+struct CTRexDAControlParameter {
+    /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
+    ctrex_core::CTRexControlParameter ctrex_ctrl{};
+
+    /** @brief Neighbor-definition method (ignored if prior_groups is set). */
+    DAMethod method = DAMethod::BT;
+
+    /** @brief AR1/EQUI correlation; kAutoEstimateCorrelation triggers estimation. */
+    double cor_coef = kAutoEstimateCorrelation;
+
+    /** @brief Skip threshold (EQUI) / AR1 window formula input. */
+    double rho_thr_DA = 0.02;
+
+    /** @brief BT clustering linkage (default single). */
+    ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
+        ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::Single;
+
+    /** @brief Number of rho-grid points for BT/NN (0 -> min(20, p)). */
+    std::size_t hc_grid_length = 0;
+
+    /** @brief Prior group labels: L levels x p labels; non-empty forces
+     *  PRIOR_GROUPS and 3-D calibration. */
+    std::vector<std::vector<Eigen::Index>> prior_groups;
+
+    /** @brief Optional semantic rho labels for the prior-group levels. */
+    std::vector<double> rho_grid_labels;
+
+    /** @brief BT cell-selection policy (default FeasibleOnly, FDR-safe). */
+    BTSelectionMode bt_selection_mode = BTSelectionMode::FeasibleOnly;
+};
+
+
+/**
+ * @brief Dependency-aware selection result (widens the base SelectionResult).
+ */
+struct DASelectionResult : ctrex_core::SelectionResult {
+    /** @brief Winning rho threshold (kAutoEstimateCorrelation for AR1/EQUI). */
+    double rho_thresh{};
+
+    /** @brief The rho calibration grid (empty for AR1/EQUI). */
+    std::vector<double> rho_grid;
+
+    /** @brief The neighbor-definition method used. */
+    DAMethod method{};
+
+    /** @brief The correlation coefficient used (AR1/EQUI). */
+    double cor_coef{};
+
+    /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> FDP_hat_array_BT;
+
+    /** @brief Per-rho relative-occurrence arrays (each T_rows x p); BT-style only. */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> Phi_array_BT;
+
+    /** @brief Per-rho selection-count arrays (each T_rows x V_len); BT-style only. */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> R_array_BT;
+};
+
+
+/**
+ * @brief Dependency-aware Complex T-Rex selector.
+ */
+class CTRexDASelector : public ctrex_core::CTRexSelector {
+public:
+    /**
+     * @brief Construct a dependency-aware Complex T-Rex selector.
+     *
+     * @param X Complex design matrix (n x p); normalized IN PLACE through
+     * the Map and restored at the end of select() or on destruction (see
+     * CTRexSelector).
+     * @param y Complex response vector (n); copied and centered internally.
+     * @param tFDR Target FDR level in (0, 1].
+     * @param da_ctrl Dependency-aware control parameters.
+     * @param seed Seed for dummy generation (< 0: random).
+     * @param verbose Verbose progress output.
+     */
+    CTRexDASelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                    const Eigen::Map<Eigen::VectorXcd>& y,
+                    double tFDR = 0.1,
+                    CTRexDAControlParameter da_ctrl = CTRexDAControlParameter(),
+                    long seed = -1,
+                    bool verbose = true);
+
+    /** @brief Dependency-aware diagnostics (valid after select()). */
+    const DASelectionResult& getDAResult() const noexcept { return da_result_; }
+
+protected:
+    // ==========================================================================
+    // Base-class hooks
+    // ==========================================================================
+
+    /** @brief Build the dependency structure once (clustering / correlation). */
+    void onSelectBegin() override;
+
+    /** @brief Deflate the occurrences; BT-style: build & stash per-rho arrays. */
+    ctrex_core::StepEvaluation evaluateExperiment(
+        const ctrex::ctrex_selector_methods::ctrex_utils::ExperimentResults& rand_exp,
+        Eigen::Index T_stop,
+        Eigen::Index num_dummies,
+        const ctrex::ctrex_utils::types::VectorXd& V) override;
+
+    /** @brief Seed the per-rho BT accumulators with the final L-loop evaluation. */
+    void initAccumulators(const ctrex_core::StepEvaluation& eval) override;
+
+    /** @brief Append the current T-iteration to the per-rho BT accumulators. */
+    void appendAccumulators(const ctrex_core::StepEvaluation& eval) override;
+
+    /** @brief 3-D BT selection (overwrites the base 2-D) + result widening. */
+    void finalizeSelectionResult(ctrex_core::SelectionResult& result) override;
+
+    // ==========================================================================
+    // Correlation estimators (protected for probe-based testing)
+    // ==========================================================================
+
+    /** @brief Row-wise complex Yule-Walker AR(1) coefficient (magnitude). */
+    double estimateAR1Correlation() const;
+
+    /** @brief Mean off-diagonal (real-part) equicorrelation. */
+    double estimateEquiCorrelation() const;
+
+private:
+    // ==========================================================================
+    // Setup
+    // ==========================================================================
+
+    /** @brief Dispatch to the per-method dependency-structure builder. */
+    void setupDA();
+    void setupDA_AR1();
+    void setupDA_EQUI();
+    void setupDA_BT();
+    void setupDA_NN();
+    void setupDA_PriorGroups();
+
+    void validateDAParameters() const;
+
+    // ==========================================================================
+    // Deflation
+    // ==========================================================================
+
+    /** @brief Deflate phi_T_mat (in place) and Phi (returned) for AR1/EQUI. */
+    void daCorrect2D(ctrex::ctrex_utils::types::MatrixXd& phi_T_mat,
+                     ctrex::ctrex_utils::types::VectorXd& Phi) const;
+
+    // ==========================================================================
+    // BT-style 3-D selection
+    // ==========================================================================
+
+    struct BTSelection {
+        ctrex::ctrex_utils::types::VectorXi selected_var;
+        double v_thresh{};
+        double rho_thresh{};
+        std::vector<ctrex::ctrex_utils::types::MatrixXd> R_array;
+        Eigen::Index R_mat_index{-1};
+    };
+
+    BTSelection selectVariablesBT(const ctrex::ctrex_utils::types::VectorXd& V,
+                                  Eigen::Index T_stop) const;
+
+    // ==========================================================================
+    // State
+    // ==========================================================================
+
+    CTRexDAControlParameter da_ctrl_;
+    DASelectionResult da_result_{};
+
+    /** @brief True for BT / NN / PRIOR_GROUPS (3-D calibration). */
+    bool use_BT_style_ = false;
+
+    /** @brief Neighbor indices per variable per rho level (BT-style). */
+    std::vector<std::vector<std::vector<Eigen::Index>>> gr_j_list_;
+
+    /** @brief The rho calibration grid (ascending). */
+    std::vector<double> rho_grid_;
+
+    /** @brief Number of rho grid points. */
+    std::size_t rho_grid_len_ = 0;
+
+    /** @brief 0-based 75%-operating-point index into the rho grid. */
+    std::size_t opt_point_BT_ = 0;
+
+    /** @brief Estimated/given correlation coefficient (AR1/EQUI). */
+    double cor_coef_ = 0.0;
+
+    /** @brief AR1 window half-width. */
+    std::size_t kap_ = 0;
+
+    // --- BT stash from the most recent evaluateExperiment() -----------------
+    /** @brief Deflated occurrences per rho (p x rho_len). */
+    ctrex::ctrex_utils::types::MatrixXd Phi_BT_last_;
+
+    /** @brief Estimated FDP per rho (V_len x rho_len). */
+    ctrex::ctrex_utils::types::MatrixXd FDP_hat_BT_last_;
+
+    /** @brief Deflated Phi_prime per rho (p x rho_len). */
+    ctrex::ctrex_utils::types::MatrixXd Phi_prime_BT_last_;
+
+    // --- Per-rho T-loop accumulators (BT-style) -----------------------------
+    /** @brief Per rho: occurrences per T iteration (T_rows x p). */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> phi_acc_bt_;
+
+    /** @brief Per rho: estimated FDP per T iteration (T_rows x V_len). */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> fdp_acc_bt_;
+};
+
+// ===================================================================================
+
+} /* End of namespace ctrex::ctrex_selector_methods::ctrex_da */
+
+#endif /* CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP */

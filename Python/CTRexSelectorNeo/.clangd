@@ -18,7 +18,7 @@ CompileFlags:
     - -std=c++20
     # CTRexSelector C++ library headers
     - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/cpp/src
-    # Sibling binding headers (#include "trex_core_bindings.hpp", ...)
+    # Sibling binding headers (#include "ctrex_core_bindings.hpp", ...)
     - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelectorNeo/src/ctrex_selector_neo
     # Homebrew: Eigen, Cereal, and LLVM headers
     - -I/opt/homebrew/include
