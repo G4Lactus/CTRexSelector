@@ -1,0 +1,81 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    // -----------------------------------------------------------------------
+    // C++ Executables (CMake build)
+    // -----------------------------------------------------------------------
+    // Debug the core demo (swap "demo_ctrex" for demo_ctrex_da or a test binary)
+    {
+        "name": "Debug demo_ctrex",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/cpp/build/debug/bin/demo_ctrex",
+        "args": [],
+        "cwd": "${workspaceFolder}",
+        "preLaunchTask": "CMake Full Build (Debug)",
+        "osx": {
+            "MIMode": "lldb"
+        },
+        "linux": {
+            "MIMode": "gdb"
+        },
+        "windows": {
+            "MIMode": "gdb"
+        }
+    },
+    {
+        "name": "Debug demo_ctrex_da",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/cpp/build/debug/bin/demo_ctrex_da",
+        "args": [],
+        "cwd": "${workspaceFolder}",
+        "preLaunchTask": "CMake Full Build (Debug)",
+        "osx": {
+            "MIMode": "lldb"
+        },
+        "linux": {
+            "MIMode": "gdb"
+        },
+        "windows": {
+            "MIMode": "gdb"
+        }
+    },
+    // Release build under the debugger (optimized, -ffast-math — symbols coarse)
+    {
+        "name": "Release demo_ctrex",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/cpp/build/release/bin/demo_ctrex",
+        "args": [],
+        "cwd": "${workspaceFolder}",
+        "preLaunchTask": "CMake Full Build (Release)",
+        "osx": {
+            "MIMode": "lldb"
+        },
+        "linux": {
+            "MIMode": "gdb"
+        },
+        "windows": {
+            "MIMode": "gdb"
+        }
+    },
+
+    // -----------------------------------------------------------------------
+    // Python Package (Python/CTRexSelectorNeo/)
+    // -----------------------------------------------------------------------
+
+    // Debug the full pytest suite (requires Python: Install (Editable) first)
+    {
+        "name": "Python: Debug pytest",
+        "type": "debugpy",
+        "request": "launch",
+        "module": "pytest",
+        "args": ["tests/", "-v"],
+        "cwd": "${workspaceFolder}/Python/CTRexSelectorNeo",
+        "python": "${workspaceFolder}/Python/CTRexSelectorNeo/.venv/bin/python",
+        // Set false to step into C extension / pybind11 code via mixed-mode debugging
+        "justMyCode": true
+    }
+  ]
+}

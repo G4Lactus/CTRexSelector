@@ -1,0 +1,178 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        // -----------------------------------------------------------------------
+        // C++ Executable (CMake build)
+        // -----------------------------------------------------------------------
+        // Debug profile: Configure and build in separate debug directory
+        {
+            "type": "shell",
+            "label": "CMake Full Build (Debug)",
+            "command": "cmake",
+            "args": [
+                "-S", ".",
+                "-B", "build/debug",
+                "-DCMAKE_BUILD_TYPE=Debug",
+                "&&", // Unix/macOS
+                "cmake",
+                "--build", "build/debug"
+            ],
+            "windows": {
+                "args": [
+                    "-S", ".",
+                    "-B", "build/debug",
+                    "-DCMAKE_BUILD_TYPE=Debug",
+                    ";", // Windows
+                    "cmake",
+                    "--build", "build/debug"
+                ]
+            },
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "build"},
+            "problemMatcher": ["$gcc"],
+            "detail": "CMake configure and build (Debug, separate directory)"
+        },
+        // Release profile: Single command for configure and build
+        {
+            "type": "shell",
+            "label": "CMake Full Build (Release)",
+            "command": "cmake",
+            "args": [
+                "-S", ".",
+                "-B", "build/release",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "&&", // Unix/macOS
+                "cmake",
+                "--build", "build/release"
+            ],
+            "windows": {
+                "args": [
+                    "-S", ".",
+                    "-B", "build/release",
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    ";", // Windows
+                    "cmake",
+                    "--build", "build/release"
+                ]
+            },
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "build"},
+            "problemMatcher": ["$gcc"],
+            "detail": "CMake configure and build (Release, separate directory)"
+        },
+        // Run the GoogleTest suites via ctest (both configs)
+        {
+            "type": "shell",
+            "label": "CMake Test (Debug)",
+            "command": "ctest",
+            "args": ["--test-dir", "build/debug", "--output-on-failure"],
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "test"},
+            "dependsOn": ["CMake Full Build (Debug)"],
+            "dependsOrder": "sequence",
+            "problemMatcher": [],
+            "detail": "Build Debug, then run the GoogleTest suite via ctest"
+        },
+        {
+            "type": "shell",
+            "label": "CMake Test (Release)",
+            "command": "ctest",
+            "args": ["--test-dir", "build/release", "--output-on-failure"],
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "test"},
+            "dependsOn": ["CMake Full Build (Release)"],
+            "dependsOrder": "sequence",
+            "problemMatcher": [],
+            "detail": "Build Release (-ffast-math!), then run the GoogleTest suite via ctest"
+        },
+
+        // -----------------------------------------------------------------------
+        // C++ Install (cmake --install)
+        // -----------------------------------------------------------------------
+
+        // Build release-portable (prerequisite for both install tasks)
+        {
+            "type": "shell",
+            "label": "CMake Full Build (release-portable)",
+            "command": "cmake",
+            "args": ["--workflow", "--preset", "local-install"],
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "build"},
+            "problemMatcher": ["$gcc"],
+            "detail": "Configure + build portable release (build/release-portable) ready for install"
+        },
+        // Install to project-local install/ directory (uses local-install preset which pre-sets prefix)
+        {
+            "type": "shell",
+            "label": "CMake Install (local → install/)",
+            "command": "cmake",
+            "args": ["--install", "build/release-portable"],
+            "options": {"cwd": "${workspaceFolder}/cpp"},
+            "group": {"kind": "build"},
+            "dependsOn": ["CMake Full Build (release-portable)"],
+            "dependsOrder": "sequence",
+            "problemMatcher": [],
+            "detail": "Build release-portable, then install headers + libs to install/"
+        },
+        // Install to system /usr/local — requires "sudo" on macOS !!!
+        //{
+        //    "type": "shell",
+        //    "label": "CMake Install (system → /usr/local)",
+        //    "command": "cmake",
+        //    "args": ["--install", "build/release-portable", "--prefix", "/usr/local"],
+        //    "options": {"cwd": "${workspaceFolder}"},
+        //    "group": {"kind": "build"},
+        //    "dependsOn": ["CMake Full Build (release-portable)"],
+        //    "dependsOrder": "sequence",
+        //    "problemMatcher": [],
+        //    "detail": "Build release-portable, then install headers + libs to /usr/local (may require sudo on macOS)"
+        //},
+
+        // -----------------------------------------------------------------------
+        // Python Package (Python/CTRexSelectorNeo/)
+        // Uses the package-local venv at Python/CTRexSelectorNeo/.venv
+        // (create once via: python3 -m venv .venv && .venv/bin/pip install pytest)
+        // -----------------------------------------------------------------------
+
+        // Editable install: builds the pybind11/CMake C++ extension in-place
+        {
+            "type": "shell",
+            "label": "Python: Install (Editable)",
+            "command": ".venv/bin/pip install -e '.[dev]'",
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "group": {"kind": "build"},
+            "problemMatcher": [],
+            "detail": "Editable install into .venv; builds the C++ extension via scikit-build-core. Extras quoted so zsh does not glob '.[dev]'."
+        },
+        // Build a distributable wheel (Release, via scikit-build-core)
+        {
+            "type": "shell",
+            "label": "Python: Build (Wheel)",
+            "command": "MACOSX_DEPLOYMENT_TARGET=14.0 .venv/bin/pip wheel . -w dist/ --no-deps",
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "group": {"kind": "build"},
+            "problemMatcher": [],
+            "detail": "Build distributable wheel with .venv (pip wheel . -w dist/); repair with delocate-wheel to bundle libomp"
+        },
+        // Run pytest suite
+        {
+            "type": "shell",
+            "label": "Python: Test",
+            "command": ".venv/bin/python -X faulthandler -m pytest tests/ -v",
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "group": {"kind": "test"},
+            "problemMatcher": [],
+            "detail": "Run the pytest test suite with the package venv"
+        },
+        // Compound macro: editable rebuild of the C++ extension, then run tests.
+        // Runs the two tasks above in sequence; stops if the build fails.
+        {
+            "label": "Python: Rebuild & Test",
+            "dependsOrder": "sequence",
+            "dependsOn": ["Python: Install (Editable)", "Python: Test"],
+            "group": {"kind": "build"},
+            "problemMatcher": [],
+            "detail": "scikit-build-core editable rebuild, then pytest (sequential; aborts on build failure)"
+        }
+    ]
+}

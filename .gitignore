@@ -5,7 +5,12 @@ compile_commands.json
 
 # IDE / tooling caches
 .cache/
-.vscode/
+# VS Code: track the shared build shortcuts (tasks/launch/snippets, as in the
+# TRexSelector reference); keep machine-specific settings local-only.
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/cmake.code-snippets
 .idea/
 
 # macOS
