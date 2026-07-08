@@ -17,6 +17,7 @@ from .._core.trex_selector_methods import (
     GVSType,
     LambdaSelectionMethod,
     LLoopStrategy,
+    ScalingMode,
     SelectionResult,
 )
 
@@ -35,5 +36,6 @@ __all__ = [
     "GVSType",
     "LambdaSelectionMethod",
     "LLoopStrategy",
+    "ScalingMode",
     "SelectionResult",
 ]

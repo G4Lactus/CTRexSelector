@@ -19,6 +19,7 @@ add_library(ctrex_selector_methods STATIC
     "trex_core/trex.cpp"
     "trex_gvs/trex_gvs.cpp"
     "trex_da/trex_da.cpp"
+    "trex_utils/trex_data_normalizer.cpp"
 )
 
 # Add alias for consistent naming (mirrors C++ namespace)
@@ -79,6 +80,7 @@ target_sources(ctrex_selector_methods PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/trex_core/trex.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/trex_gvs/trex_gvs.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/trex_da/trex_da.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/trex_utils/trex_data_normalizer.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/trex_utils/trex_experiment_runner.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/trex_utils/trex_fdp.hpp
 )

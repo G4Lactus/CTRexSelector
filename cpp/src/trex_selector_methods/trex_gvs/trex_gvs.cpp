@@ -38,6 +38,7 @@ namespace hc = ctrex::ml_methods::clustering::hierarchical;
 namespace ms = ctrex::ml_methods::model_selection;
 namespace scaler = ctrex::ml_methods::scaler_methods;
 namespace stats = ctrex::ml_methods::stats;
+namespace dn = ctrex::trex_selector_methods::trex_utils::data_normalizer;
 namespace dg = ctrex::utils::datageneration::dummygen;
 namespace ct = ctrex::utils::types;
 
@@ -46,7 +47,7 @@ namespace ct = ctrex::utils::types;
 // ============================================================================
 
 CTRexGVSSelector::CTRexGVSSelector(
-    const Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexGVSControlParameter gvs_ctrl,
@@ -70,7 +71,7 @@ CTRexGVSSelector::CTRexGVSSelector(
 void CTRexGVSSelector::onSelectBegin() {
     // 1. Hierarchical clustering on the coherence distance of the
     //    standardized predictors, fixed cut at height 1 - corr_max
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(X_scaled_);
+    const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
     const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
     gvs_info_.cluster_labels =
         hc::cutreeByHeight(merges, p_, 1.0 - gvs_ctrl_.corr_max);
@@ -90,7 +91,7 @@ void CTRexGVSSelector::onSelectBegin() {
         const auto size = static_cast<Eigen::Index>(cluster.size());
         ct::MatrixXcd X_sub(n_, size);
         for (Eigen::Index c = 0; c < size; ++c) {
-            X_sub.col(c) = X_scaled_.col(cluster[static_cast<std::size_t>(c)]);
+            X_sub.col(c) = X_->col(cluster[static_cast<std::size_t>(c)]);
         }
         ct::MatrixXcd sigma = stats::hermitianSecondMoment(X_sub);
 
@@ -116,14 +117,14 @@ void CTRexGVSSelector::onSelectBegin() {
     } else if (gvs_ctrl_.lambda_method == LambdaSelectionMethod::RidgeCV_1SE) {
         const auto folds = ms::makeFoldAssignment(
             n_, gvs_ctrl_.cv_nfolds, dg::mix_seed(seed_base_, 0xC5u));
-        const auto cv = ms::lambdaCV(X_scaled_, y_centered_, folds,
+        const auto cv = ms::lambdaCV(*X_, y_centered_, folds,
                                      gvs_ctrl_.cv_epsilon, gvs_ctrl_.cv_L);
         gvs_info_.lambda2_used = cv.lambda_1se;
     } else {
         // Complex glmnet-style CCD ridge CV; convert the glmnet-scale lambda to
         // LARS units via lambda_2_lars = lambda * p / 2 (reference convention).
         ms::ComplexEnetCV cv;
-        cv.fit(X_scaled_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
+        cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
                /*n_lambda=*/gvs_ctrl_.cv_L,
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
                /*seed=*/dg::mix_seed(seed_base_, 0xC5u));
@@ -186,7 +187,7 @@ void CTRexGVSSelector::buildAugmentedBase(Eigen::Index num_dummies) {
         // (j < p), everything scaled by 1/sqrt(1 + lambda2)
         const double scale = 1.0 / std::sqrt(1.0 + lambda2);
         X_aug_ = ct::MatrixXcd::Zero(n_ + p_dummy, p_);
-        X_aug_.topRows(n_) = X_scaled_;
+        X_aug_.topRows(n_) = *X_;
         for (Eigen::Index j = 0; j < p_; ++j) {
             X_aug_(n_ + j, j) = ct::Scalar(std::sqrt(lambda2), 0.0);
         }
@@ -200,7 +201,7 @@ void CTRexGVSSelector::buildAugmentedBase(Eigen::Index num_dummies) {
         const auto num_clusters =
             static_cast<Eigen::Index>(clusters_.size());
         X_aug_ = ct::MatrixXcd::Zero(n_ + num_clusters, p_);
-        X_aug_.topRows(n_) = X_scaled_;
+        X_aug_.topRows(n_) = *X_;
         for (Eigen::Index z = 0; z < num_clusters; ++z) {
             const double row_scale = std::sqrt(lambda2) /
                 std::sqrt(static_cast<double>(
@@ -214,9 +215,10 @@ void CTRexGVSSelector::buildAugmentedBase(Eigen::Index num_dummies) {
         y_aug_.head(n_) = y_centered_;
     }
 
-    // Re-standardize the augmented X block and re-center y (R does
-    // scale_x(X_dummy) and y - mean(y) after augmentation)
-    scaler::scaleXInPlace(X_aug_, ctrl_.eps);
+    // Re-standardize the augmented X block (selector scaling mode) and
+    // re-center y (R does scale_x(X_dummy) and y - mean(y) after augmentation)
+    dn::centerAndNormalizeMatrix(X_aug_, ctrl_.eps, verbose_,
+                                 ctrl_.scaling_mode);
     scaler::centerYInPlace(y_aug_);
 }
 
@@ -295,11 +297,16 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
             }
         }
 
-        scaler::scaleXInPlace(block, ctrl_.eps);
+        dn::centerAndNormalizeMatrix(block, ctrl_.eps, verbose_,
+                                     ctrl_.scaling_mode);
         blocks[static_cast<std::size_t>(k)] = std::move(block);
     }
 
-    runner_->setDesign(X_aug_, y_aug_, std::move(blocks));
+    runner_->setDesign(
+        Eigen::Map<const Eigen::MatrixXcd>(X_aug_.data(), X_aug_.rows(),
+                                           X_aug_.cols()),
+        Eigen::Map<const Eigen::VectorXcd>(y_aug_.data(), y_aug_.size()),
+        std::move(blocks));
 }
 
 // ============================================================================

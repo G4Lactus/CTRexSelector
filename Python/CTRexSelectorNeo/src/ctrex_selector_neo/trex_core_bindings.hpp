@@ -7,9 +7,11 @@
  * @brief pybind11 bindings for the base Complex T-Rex selector: enums,
  * control parameters, SelectionResult, and the CTRexSelector wrapper.
  *
- * @details The C++ CTRexSelector copies and standardizes X internally (the
- * caller's buffer is never modified), so the NumPy buffers only need to
- * outlive the constructor; the keep_alive policies keep them safe regardless.
+ * @details The C++ CTRexSelector operates on the NumPy buffer ZERO-COPY
+ * through an Eigen::Map: X is normalized in place at construction and
+ * restored at the end of select() or when the selector is destroyed. The
+ * keep_alive policies pin the NumPy arrays for the selector's lifetime so
+ * the restore always has a live buffer to write to.
  */
 // ============================================================================
 #ifndef CTREX_PYTHON_TREX_CORE_BINDINGS_HPP
@@ -76,6 +78,15 @@ inline void bind_trex_core(py::module& m) {
     // ------------------------------------------------------------------
     // Enums and dummy distribution
     // ------------------------------------------------------------------
+    py::enum_<tc::dn::ScalingMode>(m, "ScalingMode",
+            "Column scaling convention applied to X (in place) and to the "
+            "dummy blocks.")
+        .value("L2", tc::dn::ScalingMode::L2,
+               "Unit-L2 columns (default; real-valued reference behavior).")
+        .value("ZSCORE", tc::dn::ScalingMode::ZSCORE,
+               "Unit-SD columns (CTrex R reference scale_x).")
+        .export_values();
+
     py::enum_<tc::LLoopStrategy>(m, "LLoopStrategy",
             "Strategy of the L-loop (dummy-count calibration).")
         .value("SKIPL", tc::LLoopStrategy::SKIPL,
@@ -133,6 +144,10 @@ inline void bind_trex_core(py::module& m) {
         .def_readwrite("parallel_rnd_experiments",
                        &tc::CTRexControlParameter::parallel_rnd_experiments,
                        "Run the K experiments OpenMP-parallel.")
+        .def_readwrite("scaling_mode",
+                       &tc::CTRexControlParameter::scaling_mode,
+                       "Column scaling convention (default L2; ZSCORE = R "
+                       "scale_x). Identical selections for the plain CTRex.")
         .def_readwrite("eps", &tc::CTRexControlParameter::eps,
                        "Numerical zero threshold.");
 
@@ -167,9 +182,11 @@ inline void bind_trex_core(py::module& m) {
     // ------------------------------------------------------------------
     py::class_<PyCTRexSelector>(m, "CTRexSelector",
             "Complex T-Rex selector: FDR-controlled variable selection for "
-            "high-dimensional complex-valued linear regression. X and y are "
-            "copied and standardized internally (the caller's buffers are "
-            "not modified).")
+            "high-dimensional complex-valued linear regression. X is accessed "
+            "zero-copy: normalized IN PLACE at construction and restored to "
+            "the original values at the end of select() (or when the selector "
+            "is garbage-collected). Constructing a second live selector on "
+            "the same buffer raises. y is copied and centered internally.")
         .def(py::init<Eigen::Ref<Eigen::MatrixXcd>, Eigen::Ref<Eigen::VectorXcd>,
                       double, const tc_bind::tc::CTRexControlParameter&, long,
                       bool>(),

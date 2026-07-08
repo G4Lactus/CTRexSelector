@@ -10,15 +10,14 @@
 
 // std includes
 #include <cmath>
+#include <mutex>
 #include <random>
+#include <set>
 #include <stdexcept>
 
 // trex includes
 #include <trex_selector_methods/trex_core/trex.hpp>
 #include <trex_selector_methods/trex_utils/trex_fdp.hpp>
-
-// ml_methods includes
-#include <ml_methods/scaler_methods/complex_scaler.hpp>
 
 // utils includes
 #include <utils/logging/logger.hpp>
@@ -33,23 +32,71 @@ namespace ctrex::trex_selector_methods::trex_core {
 // Namespace aliases
 namespace tu = ctrex::trex_selector_methods::trex_utils;
 namespace fdp = ctrex::trex_selector_methods::trex_utils::fdp;
-namespace scaler = ctrex::ml_methods::scaler_methods;
 namespace dg = ctrex::utils::datageneration::dummygen;
 namespace ct = ctrex::utils::types;
+
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Shared-buffer claim registry
+// ---------------------------------------------------------------------------
+// CTRexSelector normalizes X in place (via an Eigen::Map into caller memory)
+// at construction and restores it when select() finishes or on destruction.
+// Two selectors mapped onto the SAME buffer therefore corrupt each other: the
+// first to restore leaves the buffer raw, so the second silently runs on
+// unnormalized data. This registry enforces the contract that at most one
+// live selector may hold a given buffer in its normalized state, turning the
+// silent corruption into a clear, immediate error. Keyed on the buffer base
+// pointer; mutex-guarded so concurrent construction (e.g. under OpenMP) is
+// safe.
+namespace {
+
+std::mutex& bufferRegistryMutex() {
+    static std::mutex m;
+    return m;
+}
+
+std::set<const void*>& bufferRegistry() {
+    static std::set<const void*> reg;
+    return reg;
+}
+
+void claimBufferOrThrow(const void* ptr) {
+    if (ptr == nullptr) { return; }
+    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
+    if (!bufferRegistry().insert(ptr).second) {
+        throw std::runtime_error(
+            "CTRexSelector: the input matrix X is already held by another "
+            "live Complex T-Rex selector, which normalizes X in place. "
+            "Constructing a second selector on the same matrix would corrupt "
+            "both. Give each selector its own copy of X, or run them one at "
+            "a time (construct, select, and let each selector go out of "
+            "scope before creating the next).");
+    }
+}
+
+void releaseBuffer(const void* ptr) {
+    if (ptr == nullptr) { return; }
+    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
+    bufferRegistry().erase(ptr);
+}
+
+} // namespace
 
 // ============================================================================
 // Constructor
 // ============================================================================
 
 CTRexSelector::CTRexSelector(
-    const Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexControlParameter ctrl,
     long seed,
     bool verbose
     )
-    : n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrl_(ctrl), verbose_(verbose) {
+    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrl_(ctrl),
+      verbose_(verbose) {
 
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
@@ -66,11 +113,25 @@ CTRexSelector::CTRexSelector(
             "CTRexSelector: max_dummy_multiplier must be >= 1.");
     }
 
-    // Standardize a copy of the data (scale_x + centered y, as in ctrex.R)
-    X_scaled_ = X;
-    scaler::scaleXInPlace(X_scaled_, ctrl_.eps);
+    // Claim X's buffer BEFORE mutating it: throws if another live selector
+    // already holds this matrix normalized. Released when X is denormalized
+    // (end of select() or destructor). The scope guard releases the claim if
+    // any later construction step throws, so a failed constructor never
+    // leaks a claim.
+    claimBufferOrThrow(X_->data());
+    struct ClaimGuard {
+        const void* ptr;
+        bool armed = true;
+        ~ClaimGuard() { if (armed) { releaseBuffer(ptr); } }
+    } claim_guard{X_->data()};
+
+    // Normalize X in place (invertible; see denormalizeAndReleaseX) and
+    // center an internal copy of y.
     y_centered_ = y;
-    scaler::centerYInPlace(y_centered_);
+    dn::centerY(y_centered_, norm_params_);
+    dn::centerAndNormalizeX(*X_, norm_params_, ctrl_.eps, verbose_,
+                            ctrl_.scaling_mode);
+    X_is_normalized_ = true;
 
     seed_base_ = (seed < 0)
         ? std::random_device{}()
@@ -78,6 +139,32 @@ CTRexSelector::CTRexSelector(
 
     runner_ = std::make_unique<tu::ExperimentRunner>(
         ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments, verbose_);
+
+    // Construction succeeded: keep the buffer claim (released on denormalize).
+    claim_guard.armed = false;
+}
+
+
+// ============================================================================
+// Destructor
+// ============================================================================
+
+CTRexSelector::~CTRexSelector() {
+    // Restore X to the original scale (necessary since we use a Map).
+    denormalizeAndReleaseX();
+}
+
+
+// ============================================================================
+// Denormalize + release the shared-buffer claim (single source of truth)
+// ============================================================================
+
+void CTRexSelector::denormalizeAndReleaseX() {
+    if (X_is_normalized_) {
+        dn::denormalizeX(*X_, norm_params_);
+        X_is_normalized_ = false;
+        releaseBuffer(X_->data());
+    }
 }
 
 
@@ -131,7 +218,8 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  static_cast<std::size_t>(new_cols),
                                  dummySeed(lloop_iteration, k),
                                  ctrl_.dummy_distribution);
-            scaler::scaleXInPlace(fresh, ctrl_.eps);
+            dn::centerAndNormalizeMatrix(fresh, ctrl_.eps, verbose_,
+                                         ctrl_.scaling_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
             block << retained_dummies_[static_cast<std::size_t>(k)], fresh;
@@ -145,7 +233,8 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  static_cast<std::size_t>(num_dummies),
                                  dummySeed(lloop_iteration, k),
                                  ctrl_.dummy_distribution);
-            scaler::scaleXInPlace(block, ctrl_.eps);
+            dn::centerAndNormalizeMatrix(block, ctrl_.eps, verbose_,
+                                         ctrl_.scaling_mode);
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }
     }
@@ -154,7 +243,11 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
         retained_dummies_ = blocks;  // keep standardized draws for expansion
     }
 
-    runner_->setDesign(X_scaled_, y_centered_, std::move(blocks));
+    runner_->setDesign(
+        Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(), X_->cols()),
+        Eigen::Map<const Eigen::VectorXcd>(y_centered_.data(),
+                                           y_centered_.size()),
+        std::move(blocks));
 }
 
 
@@ -182,6 +275,15 @@ StepEvaluation CTRexSelector::evaluateExperiment(
 // ============================================================================
 
 SelectionResult CTRexSelector::select() {
+    // X is normalized at construction and restored at the end of select();
+    // a second run would silently operate on raw data.
+    if (!X_is_normalized_) {
+        throw std::logic_error(
+            "CTRexSelector::select: X has already been restored (select() "
+            "may only be called once per selector). Construct a new selector "
+            "to run again.");
+    }
+
     onSelectBegin();
 
     // Voting grid and optimization point
@@ -283,6 +385,8 @@ SelectionResult CTRexSelector::select() {
     result.Phi_prime = eval.Phi_prime;
     result.voting_grid = V;
 
+    // Variant-specific result widening (fires while X is still normalized,
+    // so subclasses can rely on (*X_) reflecting the operating data).
     finalizeSelectionResult(result);
 
     if (verbose_) {
@@ -291,6 +395,10 @@ SelectionResult CTRexSelector::select() {
                    << ", num_dummies = " << num_dummies
                    << ", v_thresh = " << result.v_thresh << ")");
     }
+
+    // Restore X to the original scale (necessary since we use a Map).
+    denormalizeAndReleaseX();
+
     return result;
 }
 

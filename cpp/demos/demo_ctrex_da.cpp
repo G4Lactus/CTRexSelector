@@ -32,7 +32,9 @@ namespace rates = ctrex::utils::eval::rates;
 namespace ct = ctrex::utils::types;
 
 int main(int argc, char** argv) {
-    const Eigen::Index n = (argc > 1) ? std::atoll(argv[1]) : 150;
+    // Default n = 200: the n = 150 instance sits on an FDP-feasibility knife
+    // edge where the third group flips in/out with last-bit rounding changes.
+    const Eigen::Index n = (argc > 1) ? std::atoll(argv[1]) : 200;
     const Eigen::Index p = (argc > 2) ? std::atoll(argv[2]) : 60;
     const Eigen::Index grp = (argc > 3) ? std::atoll(argv[3]) : 5;
     const Eigen::Index num_active_groups = (argc > 4) ? std::atoll(argv[4]) : 3;

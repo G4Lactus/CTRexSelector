@@ -95,14 +95,17 @@ public:
     /**
      * @brief (Re)set the experiment design; discards all existing solvers.
      *
-     * @param X_block Standardized shared design block (n_aug x p_block);
-     * copied and owned (solvers keep non-owning maps into it).
-     * @param y Centered (and possibly row-extended) response (n_aug).
+     * @param X_block Standardized shared design block (n_aug x p_block),
+     * viewed ZERO-COPY: the caller's buffer must stay alive AND unchanged
+     * until the next setDesign() call or the runner's destruction (solvers
+     * keep non-owning maps into it; they never write through the view).
+     * @param y Centered (and possibly row-extended) response (n_aug),
+     * likewise viewed zero-copy.
      * @param D_blocks K standardized per-experiment dummy blocks
      * (n_aug x num_dummies each); moved in and owned.
      */
-    void setDesign(const ctrex::utils::types::MatrixXcd& X_block,
-                   const ctrex::utils::types::VectorXcd& y,
+    void setDesign(Eigen::Map<const Eigen::MatrixXcd> X_block,
+                   Eigen::Map<const Eigen::VectorXcd> y,
                    std::vector<ctrex::utils::types::MatrixXcd> D_blocks) {
         if (static_cast<int>(D_blocks.size()) != K_) {
             throw std::invalid_argument(
@@ -119,8 +122,11 @@ public:
             }
         }
 
-        X_block_ = X_block;
-        y_ = y;
+        // Reseat the non-owning views (Eigen::Map has no assignment that
+        // rebinds, so use the canonical placement-new idiom).
+        new (&X_block_) Eigen::Map<const Eigen::MatrixXcd>(
+            X_block.data(), X_block.rows(), X_block.cols());
+        new (&y_) Eigen::Map<const Eigen::VectorXcd>(y.data(), y.size());
         D_blocks_ = std::move(D_blocks);
         solvers_.clear();
         solvers_.resize(static_cast<std::size_t>(K_));
@@ -151,12 +157,18 @@ public:
             auto& solver = solvers_[static_cast<std::size_t>(k)];
             if (!solver) {
                 // Fresh experiment: connect to the shared X block and this
-                // experiment's dummy block (both standardized already)
+                // experiment's dummy block (both standardized already). The
+                // solver API takes mutable maps, but with normalize = false
+                // it never writes through X/y (const_cast is safe; the dummy
+                // block is owned and mutable anyway).
                 Eigen::Map<Eigen::MatrixXcd> Xm(
-                    X_block_.data(), X_block_.rows(), X_block_.cols());
+                    const_cast<ctrex::utils::types::Scalar*>(X_block_.data()),
+                    X_block_.rows(), X_block_.cols());
                 auto& D = D_blocks_[static_cast<std::size_t>(k)];
                 Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
-                Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+                Eigen::Map<Eigen::VectorXcd> ym(
+                    const_cast<ctrex::utils::types::Scalar*>(y_.data()),
+                    y_.size());
                 solver = std::make_unique<lars::CTLARS_Solver>(
                     Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
                     /*verbose=*/false);
@@ -234,8 +246,10 @@ private:
     bool parallel_;
     bool verbose_;
 
-    ctrex::utils::types::MatrixXcd X_block_{};
-    ctrex::utils::types::VectorXcd y_{};
+    /** @brief Non-owning views of the shared design block and response
+     *  (rebound by setDesign via placement new). */
+    Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
+    Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::utils::types::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::tsolvers::linear_model::lars_based::CTLARS_Solver>>
         solvers_{};

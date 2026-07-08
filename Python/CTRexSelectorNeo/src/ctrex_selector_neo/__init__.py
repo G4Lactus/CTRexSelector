@@ -41,6 +41,7 @@ from .trex_selector_methods import (
     GVSType,
     LambdaSelectionMethod,
     LLoopStrategy,
+    ScalingMode,
     SelectionResult,
 )
 
@@ -58,8 +59,12 @@ class CTRexSelector:
     Parameters
     ----------
     X : ndarray, shape (n, p), complex
-        Design matrix. Copied and standardized internally by the C++ core;
-        the caller's array is never modified.
+        Design matrix, accessed zero-copy when already complex128,
+        F-contiguous, and writable (otherwise a converted copy is made and
+        stored as ``self.X``). The operating array is normalized IN PLACE
+        during ``select()`` and restored to its original values afterwards
+        (or when the selector is garbage-collected). At most one live
+        selector may hold a given array; a second raises ``RuntimeError``.
     y : ndarray, shape (n,), complex
         Response vector.
     tFDR : float
@@ -210,6 +215,7 @@ __all__ = [
     "GVSType",
     "LambdaSelectionMethod",
     "LLoopStrategy",
+    "ScalingMode",
     "SelectionResult",
     # Submodules
     "ml_methods",

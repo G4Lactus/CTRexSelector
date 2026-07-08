@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <stdexcept>
 #include <vector>
 
 #include <utils/datageneration/utils_datagen.hpp>
@@ -153,6 +155,111 @@ TEST_F(CTRexCoreTest, InvalidArgumentsThrow) {
     bad_ctrl.K = 1;
     EXPECT_THROW(tc::CTRexSelector(Xm, ym, 0.1, bad_ctrl),
                  std::invalid_argument);
+}
+
+// ---------------------------------------------------------------------------
+// In-place Map semantics: normalize at construction, restore on select() end
+// or destruction, buffer-claim registry, single-select contract.
+// ---------------------------------------------------------------------------
+
+TEST_F(CTRexCoreTest, XRestoredAfterSelect) {
+    const ct::MatrixXcd X_before = data_.X;
+    runSelector(tc::LLoopStrategy::SKIPL);
+    EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
+        << "select() must restore the caller's X buffer.";
+}
+
+TEST_F(CTRexCoreTest, XNormalizedDuringLifetimeRestoredOnDestruction) {
+    const ct::MatrixXcd X_before = data_.X;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, {}, 7, false);
+
+        // While the selector lives (select() not yet run), X holds the
+        // normalized data: centered columns, visibly different from before.
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            EXPECT_LT(std::abs(data_.X.col(j).mean()), 1e-10);
+        }
+        EXPECT_FALSE(data_.X.isApprox(X_before, 1e-12));
+    }
+    // Destructor restored the buffer without select() having run.
+    EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
+        << "the destructor must restore X if select() never ran.";
+}
+
+TEST_F(CTRexCoreTest, DefaultL2ScalingUnitNorms) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    tc::CTRexSelector selector(Xm, ym, 0.2, {}, 7, false);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        EXPECT_NEAR(data_.X.col(j).norm(), 1.0, 1e-10)
+            << "default ScalingMode::L2 must produce unit-L2 columns";
+    }
+}
+
+TEST_F(CTRexCoreTest, ZScoreScalingUnitSd) {
+    tc::CTRexControlParameter ctrl;
+    ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        const double sd = std::sqrt(data_.X.col(j).squaredNorm() /
+                                    static_cast<double>(n_ - 1));
+        EXPECT_NEAR(sd, 1.0, 1e-10)
+            << "ScalingMode::ZSCORE must produce unit-SD columns";
+    }
+}
+
+TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
+    // Uniform column rescaling (unit L2 vs unit SD differ by the constant
+    // factor sqrt(n-1)) leaves the LARS path order — and hence the selection
+    // — invariant for the plain CTRex.
+    tc::CTRexControlParameter ctrl_l2;
+    ctrl_l2.lloop_strategy = tc::LLoopStrategy::SKIPL;
+    ctrl_l2.max_dummy_multiplier = 3;
+    tc::CTRexControlParameter ctrl_z = ctrl_l2;
+    ctrl_z.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+    tc::SelectionResult res_l2, res_z;
+    {
+        tc::CTRexSelector s(Xm, ym, 0.2, ctrl_l2, 7, false);
+        res_l2 = s.select();
+    }
+    {
+        tc::CTRexSelector s(Xm, ym, 0.2, ctrl_z, 7, false);
+        res_z = s.select();
+    }
+    EXPECT_TRUE(
+        (res_l2.selected_var.array() == res_z.selected_var.array()).all());
+    EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
+}
+
+TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+    tc::CTRexSelector first(Xm, ym, 0.2, {}, 7, false);
+    // A second live selector on the SAME buffer would corrupt both.
+    EXPECT_THROW(tc::CTRexSelector(Xm, ym, 0.2, {}, 8, false),
+                 std::runtime_error);
+
+    // After the first restores (select() end), the buffer is free again.
+    first.select();
+    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, {}, 8, false));
+}
+
+TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    tc::CTRexSelector selector(Xm, ym, 0.2, {}, 7, false);
+    selector.select();
+    EXPECT_THROW(selector.select(), std::logic_error)
+        << "a second select() would silently run on restored (raw) data";
 }
 
 } /* End of namespace ctrex::test::trex_selector_methods */

@@ -21,6 +21,14 @@ The package wraps the C++ core (`cpp/`) with pybind11 and exposes:
 
 All matrices are NumPy `complex128` arrays (`X`: n x p, `y`: length n).
 
+Data semantics (mirroring the real-valued TRexSelector): the selectors access
+`X` **zero-copy** through an `Eigen::Map` — it is centered and scaled in place
+(L2 by default, z-score via `ScalingMode.ZSCORE`) and restored to the original
+values when `select()` returns (or the selector is garbage-collected). At most
+one live selector may hold a given array; constructing a second raises. The
+Python facade coerces inputs to writable F-contiguous `complex128` first, so
+arrays needing conversion are copied and the caller's original stays untouched.
+
 ## Quick start
 
 ```python

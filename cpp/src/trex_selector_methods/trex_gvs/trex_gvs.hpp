@@ -140,14 +140,16 @@ public:
     /**
      * @brief Construct a GVS Complex T-Rex selector.
      *
-     * @param X Complex design matrix (n x p); copied and standardized internally.
+     * @param X Complex design matrix (n x p); normalized IN PLACE through
+     * the Map and restored at the end of select() or on destruction (see
+     * CTRexSelector).
      * @param y Complex response vector (n); copied and centered internally.
      * @param tFDR Target FDR level in (0, 1].
      * @param gvs_ctrl GVS control parameters.
      * @param seed Seed for dummy generation and CV folds (< 0: random).
      * @param verbose Verbose progress output.
      */
-    CTRexGVSSelector(const Eigen::Map<Eigen::MatrixXcd>& X,
+    CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
                      double tFDR = 0.1,
                      CTRexGVSControlParameter gvs_ctrl = CTRexGVSControlParameter(),

@@ -26,9 +26,13 @@
  * - HCONCAT:  horizontally expand the dummy matrices, reusing earlier draws.
  * - SKIPL:    skip the calibration; fixed num_dummies = max_dummy_multiplier * p.
  *
- * @note Unlike the real-valued reference, the caller's X buffer is NOT
- * normalized in place; the selector works on an internal standardized copy
- * (scale_x semantics) — simpler ownership for future Python bindings.
+ * @note As in the real-valued reference, the selector operates on the
+ * caller's X buffer THROUGH AN Eigen::Map: X is centered and scaled in place
+ * at construction and restored to its original values when select() finishes
+ * or the selector is destroyed (whichever comes first). A process-wide buffer
+ * registry rejects a second live selector on the same buffer, so concurrent
+ * workflows fail loudly instead of corrupting data. y is copied and centered
+ * internally (the caller's y is never modified).
  */
 // ===================================================================================
 
@@ -41,6 +45,7 @@
 #include <Eigen/Dense>
 
 // trex includes
+#include <trex_selector_methods/trex_utils/trex_data_normalizer.hpp>
 #include <trex_selector_methods/trex_utils/trex_experiment_runner.hpp>
 
 // utils includes
@@ -51,6 +56,11 @@
 
 // Embedded into namespace ctrex::trex_selector_methods::trex_core
 namespace ctrex::trex_selector_methods::trex_core {
+
+// ===================================================================================
+
+// Namespace alias for the data normalizer (scaling modes, parameters)
+namespace dn = ctrex::trex_selector_methods::trex_utils::data_normalizer;
 
 // ===================================================================================
 
@@ -88,6 +98,13 @@ struct CTRexControlParameter {
 
     /** @brief Run the K random experiments OpenMP-parallel. */
     bool parallel_rnd_experiments = true;
+
+    /** @brief Column scaling convention applied to X (in place) and to the
+     *  dummy blocks. Default L2 (real-valued reference behavior); ZSCORE
+     *  matches the CTrex R reference (scale_x). Both yield identical
+     *  selections for the plain CTRex (uniform column rescaling leaves the
+     *  LARS path order invariant). */
+    dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Numerical zero threshold. */
     double eps = ctrex::utils::types::kEps;
@@ -159,23 +176,27 @@ public:
     /**
      * @brief Construct a Complex T-Rex selector.
      *
-     * @param X Complex design matrix (n x p); copied and standardized
-     * internally (the caller's buffer is not modified).
-     * @param y Complex response vector (n); copied and centered internally.
+     * @param X Complex design matrix (n x p), accessed zero-copy through the
+     * Map: centered and scaled IN PLACE at construction and restored to the
+     * original values at the end of select() or on destruction. The Map (and
+     * the buffer it views) must outlive the selector. Throws if another live
+     * selector already holds the same buffer normalized.
+     * @param y Complex response vector (n); copied and centered internally
+     * (the caller's y is never modified).
      * @param tFDR Target FDR level in (0, 1].
      * @param ctrl Control parameters.
      * @param seed Seed for the dummy generation (< 0: random).
      * @param verbose Verbose progress output.
      */
-    CTRexSelector(const Eigen::Map<Eigen::MatrixXcd>& X,
+    CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
                   double tFDR = 0.1,
                   CTRexControlParameter ctrl = CTRexControlParameter(),
                   long seed = -1,
                   bool verbose = true);
 
-    /** @brief Virtual destructor. */
-    virtual ~CTRexSelector() = default;
+    /** @brief Virtual destructor; restores X if still normalized. */
+    virtual ~CTRexSelector();
 
     /** @brief Deleted copy constructor. */
     CTRexSelector(const CTRexSelector&) = delete;
@@ -253,15 +274,30 @@ protected:
     /** @brief Deterministic per-(iteration, experiment) dummy seed. */
     unsigned int dummySeed(int lloop_iteration, int experiment) const;
 
+    /** @brief Restore X to the original scale and release the buffer claim.
+     *  Idempotent (no-op if X is already denormalized). Subclasses that
+     *  restore X inside their own overrides must call this instead of
+     *  denormalizing directly, so the buffer claim is released. */
+    void denormalizeAndReleaseX();
+
     // ==========================================================================
     // Data members
     // ==========================================================================
 
-    /** @brief Standardized copy of the design matrix (scale_x semantics). */
-    ctrex::utils::types::MatrixXcd X_scaled_;
+    /** @brief Non-owning view of the caller's design matrix. Holds the
+     *  NORMALIZED data between construction and the end of select() (or
+     *  destruction); dereference as (*X_). */
+    Eigen::Map<Eigen::MatrixXcd>* X_{};
 
     /** @brief Centered copy of the response. */
     ctrex::utils::types::VectorXcd y_centered_;
+
+    /** @brief Normalization parameters (means/scales of X, mean of y). */
+    dn::NormalizationParams norm_params_;
+
+    /** @brief Tracks whether X is currently in normalized state; guards
+     *  against double denormalization (select() end + destructor). */
+    bool X_is_normalized_{false};
 
     /** @brief Number of samples. */
     Eigen::Index n_{};

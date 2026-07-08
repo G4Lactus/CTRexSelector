@@ -33,6 +33,13 @@ cpp/
 └── tests/                      # GoogleTest suite + R-exported fixtures
 ```
 
+Data semantics (as in the real-valued reference): the selectors operate on the
+caller's `X` **through an `Eigen::Map`** — normalized in place at construction
+(L2 columns by default; z-score via `scaling_mode = ScalingMode::ZSCORE`) and
+restored to the original values at the end of `select()` or on destruction. A
+process-wide buffer registry rejects a second live selector on the same buffer.
+`y` is copied and centered internally.
+
 Scope notes (deliberate differences from the real-valued reference):
 
 - Complex-only: the numeric core is hardcoded to `std::complex<double>` / `Eigen::MatrixXcd`.

@@ -68,14 +68,68 @@ def test_signal_recovered(signal_data, fast_control):
     assert len(set(selector.selected_indices) & set(support)) >= 2
 
 
-def test_caller_X_not_modified(signal_data, fast_control):
+def test_caller_X_restored_after_select(signal_data, fast_control):
+    # X is normalized in place through the zero-copy Eigen::Map during
+    # select() and restored to the original values on return.
     X, y, _, _, _ = signal_data
     X_f = np.asfortranarray(X, dtype=np.complex128)
     X_before = X_f.copy()
     selector = cx.CTRexSelector(X_f, y, tFDR=0.2, ctrl=fast_control,
                                 seed=11, verbose=False)
+    assert selector.X is X_f  # complex128 F-order writable: zero-copy
+    assert not np.allclose(X_f, X_before)  # currently normalized
     selector.select()
-    assert np.array_equal(X_f, X_before)
+    assert np.allclose(X_f, X_before, atol=1e-12)
+
+
+def test_X_restored_on_garbage_collection(signal_data, fast_control):
+    X, y, _, _, _ = signal_data
+    X_f = np.asfortranarray(X, dtype=np.complex128)
+    X_before = X_f.copy()
+    selector = cx.CTRexSelector(X_f, y, tFDR=0.2, ctrl=fast_control,
+                                seed=11, verbose=False)
+    del selector  # never ran select(); destructor must restore
+    assert np.allclose(X_f, X_before, atol=1e-12)
+
+
+def test_second_selector_on_same_buffer_raises(signal_data, fast_control):
+    X, y, _, _, _ = signal_data
+    X_f = np.asfortranarray(X, dtype=np.complex128)
+    first = cx.CTRexSelector(X_f, y, tFDR=0.2, ctrl=fast_control,
+                             seed=11, verbose=False)
+    with pytest.raises(RuntimeError):
+        cx.CTRexSelector(X_f, y, tFDR=0.2, ctrl=fast_control,
+                         seed=12, verbose=False)
+    # After the first restores (select() end), the buffer is free again.
+    first.select()
+    cx.CTRexSelector(X_f, y, tFDR=0.2, ctrl=fast_control,
+                     seed=12, verbose=False)
+
+
+def test_second_select_call_raises(signal_data, fast_control):
+    X, y, _, _, _ = signal_data
+    selector = cx.CTRexSelector(X, y, tFDR=0.2, ctrl=fast_control,
+                                seed=11, verbose=False)
+    selector.select()
+    with pytest.raises(RuntimeError):
+        selector.select()
+
+
+@pytest.mark.parametrize("mode", [cx.ScalingMode.L2, cx.ScalingMode.ZSCORE])
+def test_scaling_modes_select_identically(signal_data, fast_control, mode):
+    # Uniform column rescaling leaves the LARS path order invariant, so both
+    # modes must produce the same selection for the plain CTRex.
+    X, y, _, p, _ = signal_data
+    fast_control.scaling_mode = mode
+    selector = cx.CTRexSelector(X, y, tFDR=0.2, ctrl=fast_control,
+                                seed=11, verbose=False)
+    result = selector.select()
+    baseline_ctrl = cx.CTRexControlParameter()
+    baseline_ctrl.K = fast_control.K
+    baseline_ctrl.max_dummy_multiplier = fast_control.max_dummy_multiplier
+    baseline = cx.CTRexSelector(X, y, tFDR=0.2, ctrl=baseline_ctrl,
+                                seed=11, verbose=False).select()
+    assert np.array_equal(result.selected_var, baseline.selected_var)
 
 
 @pytest.mark.parametrize("strategy", [

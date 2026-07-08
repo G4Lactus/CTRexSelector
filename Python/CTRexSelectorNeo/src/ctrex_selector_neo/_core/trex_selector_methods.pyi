@@ -7,7 +7,7 @@ import ctrex_selector_neo._core.ml_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'SelectionResult', 'cEN', 'cIEN']
+__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'ZSCORE', 'cEN', 'cIEN']
 class BTSelectionMode:
     """
     Cell-selection policy for BT-style 3-D selection.
@@ -108,6 +108,14 @@ class CTRexControlParameter:
         """
     @parallel_rnd_experiments.setter
     def parallel_rnd_experiments(self, arg0: bool) -> None:
+        ...
+    @property
+    def scaling_mode(self) -> ScalingMode:
+        """
+        Column scaling convention (default L2; ZSCORE = R scale_x). Identical selections for the plain CTRex.
+        """
+    @scaling_mode.setter
+    def scaling_mode(self, arg0: ScalingMode) -> None:
         ...
     @property
     def use_max_T_stop(self) -> bool:
@@ -279,7 +287,7 @@ class CTRexGVSSelector(CTRexSelector):
         """
 class CTRexSelector:
     """
-    Complex T-Rex selector: FDR-controlled variable selection for high-dimensional complex-valued linear regression. X and y are copied and standardized internally (the caller's buffers are not modified).
+    Complex T-Rex selector: FDR-controlled variable selection for high-dimensional complex-valued linear regression. X is accessed zero-copy: normalized IN PLACE at construction and restored to the original values at the end of select() (or when the selector is garbage-collected). Constructing a second live selector on the same buffer raises. y is copied and centered internally.
     """
     def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], tFDR: typing.SupportsFloat | typing.SupportsIndex = 0.1, ctrl: CTRexControlParameter = ..., seed: typing.SupportsInt | typing.SupportsIndex = -1, verbose: bool = True) -> None:
         ...
@@ -582,6 +590,45 @@ class LambdaSelectionMethod:
     @property
     def value(self) -> int:
         ...
+class ScalingMode:
+    """
+    Column scaling convention applied to X (in place) and to the dummy blocks.
+    
+    Members:
+    
+      L2 : Unit-L2 columns (default; real-valued reference behavior).
+    
+      ZSCORE : Unit-SD columns (CTrex R reference scale_x).
+    """
+    L2: typing.ClassVar[ScalingMode]  # value = <ScalingMode.L2: 0>
+    ZSCORE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.ZSCORE: 1>
+    __members__: typing.ClassVar[dict[str, ScalingMode]]  # value = {'L2': <ScalingMode.L2: 0>, 'ZSCORE': <ScalingMode.ZSCORE: 1>}
+    def __eq__(self, other: typing.Any) -> bool:
+        ...
+    def __getstate__(self) -> int:
+        ...
+    def __hash__(self) -> int:
+        ...
+    def __index__(self) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self) -> int:
+        ...
+    def __ne__(self, other: typing.Any) -> bool:
+        ...
+    def __repr__(self) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __str__(self) -> str:
+        ...
+    @property
+    def name(self) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
 class SelectionResult:
     """
     Return value of CTRexSelector.select().
@@ -643,11 +690,13 @@ EnetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_1SE
 EnetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
 FeasibleOnly: BTSelectionMode  # value = <BTSelectionMode.FeasibleOnly: 0>
 HCONCAT: LLoopStrategy  # value = <LLoopStrategy.HCONCAT: 2>
+L2: ScalingMode  # value = <ScalingMode.L2: 0>
 NN: DAMethod  # value = <DAMethod.NN: 3>
 PRIOR_GROUPS: DAMethod  # value = <DAMethod.PRIOR_GROUPS: 4>
 RFaithful: BTSelectionMode  # value = <BTSelectionMode.RFaithful: 1>
 RidgeCV_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.RidgeCV_1SE: 0>
 SKIPL: LLoopStrategy  # value = <LLoopStrategy.SKIPL: 0>
 STANDARD: LLoopStrategy  # value = <LLoopStrategy.STANDARD: 1>
+ZSCORE: ScalingMode  # value = <ScalingMode.ZSCORE: 1>
 cEN: GVSType  # value = <GVSType.cEN: 0>
 cIEN: GVSType  # value = <GVSType.cIEN: 1>

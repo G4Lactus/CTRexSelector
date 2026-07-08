@@ -68,7 +68,7 @@ std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
 // ============================================================================
 
 CTRexDASelector::CTRexDASelector(
-    const Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexDAControlParameter da_ctrl,
@@ -130,8 +130,8 @@ void CTRexDASelector::validateDAParameters() const {
 // ============================================================================
 
 double CTRexDASelector::estimateAR1Correlation() const {
-    const Eigen::Index n = X_scaled_.rows();
-    const Eigen::Index p = X_scaled_.cols();
+    const Eigen::Index n = (*X_).rows();
+    const Eigen::Index p = (*X_).cols();
     if (p < 2 || n < 1) { return 0.0; }
 
     ct::Scalar sum_rho(0.0, 0.0);
@@ -142,10 +142,10 @@ double CTRexDASelector::estimateAR1Correlation() const {
         ct::Scalar num(0.0, 0.0);
         double den = 0.0;
         for (Eigen::Index t = 0; t + 1 < p; ++t) {
-            num += std::conj(X_scaled_(i, t)) * X_scaled_(i, t + 1);
-            den += std::norm(X_scaled_(i, t));
+            num += std::conj((*X_)(i, t)) * (*X_)(i, t + 1);
+            den += std::norm((*X_)(i, t));
         }
-        den += std::norm(X_scaled_(i, p - 1));
+        den += std::norm((*X_)(i, p - 1));
         if (den > 0.0) { sum_rho += num / den; ++valid; }
     }
     if (valid == 0) { return 0.0; }
@@ -154,17 +154,17 @@ double CTRexDASelector::estimateAR1Correlation() const {
 
 
 double CTRexDASelector::estimateEquiCorrelation() const {
-    const Eigen::Index p = X_scaled_.cols();
+    const Eigen::Index p = (*X_).cols();
     if (p < 2) { return 0.0; }
 
     // Unit-norm columns u_j; sum_all = ||sum_j u_j||^2 = sum_{j,k} u_j^H u_k
     // (Hermitian, hence real). Subtracting the q diagonal ones and dividing by
     // q(q-1) gives the mean off-diagonal (real-part) correlation.
-    ct::VectorXcd sum_u = ct::VectorXcd::Zero(X_scaled_.rows());
+    ct::VectorXcd sum_u = ct::VectorXcd::Zero((*X_).rows());
     Eigen::Index q = 0;
     for (Eigen::Index j = 0; j < p; ++j) {
-        const double nrm = X_scaled_.col(j).norm();
-        if (nrm > 0.0) { sum_u += X_scaled_.col(j) / nrm; ++q; }
+        const double nrm = (*X_).col(j).norm();
+        if (nrm > 0.0) { sum_u += (*X_).col(j) / nrm; ++q; }
     }
     if (q < 2) { return 0.0; }
     const double sum_all = sum_u.squaredNorm();
@@ -237,7 +237,7 @@ void CTRexDASelector::setupDA_EQUI() {
 void CTRexDASelector::setupDA_BT() {
     use_BT_style_ = true;
 
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(X_scaled_);
+    const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_ctrl_.hc_linkage);
 
     // Merge heights are ascending; rho = 1 - height. Building the reversed
@@ -282,7 +282,7 @@ void CTRexDASelector::setupDA_NN() {
     }
     rho_grid_len_ = grid_len;
 
-    const ct::VectorXd col_norms = X_scaled_.colwise().norm();
+    const ct::VectorXd col_norms = (*X_).colwise().norm();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
@@ -295,7 +295,7 @@ void CTRexDASelector::setupDA_NN() {
             if (nj <= 0.0 || nk <= 0.0) { continue; }
             // Pearson magnitude via the Hermitian inner product x_j^H x_k.
             const double abs_cor =
-                std::abs(X_scaled_.col(j).dot(X_scaled_.col(k))) / (nj * nk);
+                std::abs((*X_).col(j).dot((*X_).col(k))) / (nj * nk);
             for (std::size_t r = 0; r < rho_grid_len_; ++r) {
                 if (rho_grid_[r] <= abs_cor) {
                     gr_j_list_[static_cast<std::size_t>(j)][r].push_back(k);
