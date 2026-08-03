@@ -230,12 +230,17 @@ tomp_solver in TRexSelector main).
 
 ## Phase 4 — Examples repo: `CTRex_Examples`
 
-Location (Fabian, 2026-08-03): `/Users/fabianscheidt/Documents/C++/CTRex_Examples`
-(dedicated folder created, currently empty — needs `git init` + scaffold).
-Prerequisite: regenerate the stale `CTRexSelector/cpp/install` prefix BEFORE
-the first `find_package(CTRexSelector)` consumer build — it still holds
-pre-sparse-path headers (dense `getBetaPath`), and the examples repo consumes
-exactly that install tree (reference pattern).
+Location (Fabian, 2026-08-03): `/Users/fabianscheidt/Documents/C++/CTRex_Examples`.
+STARTED 2026-08-03 (first commit 4d29d71): install prefix regenerated
+(sparse API verified in the installed headers), repo scaffolded (README,
+LIBRARY_TARGET.txt pinning CTRexSelector main 08be683, cpp CMake project
+with add_demo_target + presets, Python tree), and the first vertical slice
+demo_ctrex_01_single_run lands in BOTH legs with committed outputs.
+Directive (Fabian): demos are REWORKED for the complex field, not copied —
+CN designs, phase-coded coefficients (generalizing +-1 signs), SNR via
+E|X beta|^2, Hermitian correlation semantics. Sizes may be adapted where
+complex FLOP cost (~4x) hurts interactivity (low-dim scenario 1000x500
+instead of 5000x1000, documented in the demo README).
 
 Modeled on `TRexSelector_Examples-beyond` (53 demos, per-demo folder layout,
 shared plotters, MC harness, overnight runners; validated-against pinning via
