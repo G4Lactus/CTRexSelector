@@ -285,17 +285,35 @@ protocol-level, not bit-level (numpy vs mix_seed64 streams).
 
 ### Next: ctrex_gvs and ctrex_da suites (Fabian's directive)
 
-Remaining infrastructure before their first demos:
+Infrastructure (Python leg DONE, CTRex_Examples `b93b96a`):
 
-- [ ] Complex grouped/correlated DGP generators (`dgp_generators` analogue):
-      Hastie-style equicorrelated blocks, AR(1)/Toeplitz, phase-rotated
-      group copies (prototype exists in the library's DA tests/demo),
-      equicorrelation; complex innovations, properness decision per DGP.
-- [ ] Correlation-heatmap plotter (`corr_plt_utils` analogue): Hermitian
-      correlation; RENDERING DECISION (Fabian): |rho| magnitude single
-      panel vs magnitude/phase two-panel.
+- [x] Complex grouped/correlated DGP generators: `ctrex_da/dgp_generators.py`
+      + `ctrex_gvs/ctrex_gvs_dgps.py` (8+8 reference DGPs). Uniform
+      complexification contract: CN(0,1) innovations (chi-squared scale
+      mixture for heavy tails) composed with a deterministic per-column
+      phase rotation `X -> X diag(e^{i theta_j})` — a diagonal unitary
+      congruence, so |corr| matches the real reference EXACTLY (what DA/GVS
+      consume via 1 - |rho|) while arg(corr_{jk}) = theta_k - theta_j
+      carries genuine phase structure (linear gradient per lag for
+      AR/NN/ARMA, full circle per group for factor copies, faithful pi flip
+      for the traps). Active coefficients compensate the rotation
+      (beta ~ e^{-i theta_j}) so signal coherence/difficulty match the real
+      reference; GVS adds the per-group phase code e^{i pi g/3} (group
+      analogue of the core exp(i pi k/3)). 36 numeric checks green
+      (|rho|/phase structure, unit variances, coherent signal variance
+      within 3% of the real analogue, heavy-tail kurtosis, block layout).
+- [x] Correlation-heatmap plotter `corr_plt_utils.py`: Hermitian correlation
+      rho_jk = E[conj(x_j) x_k]/(s_j s_k), natural order. RENDERING DECIDED
+      (Fabian, 2026-08-03): default single |rho| magnitude panel (the
+      algorithmic view), `--phase` flag adds an arg(rho) panel (cyclic
+      colormap, masked at |rho| < 0.1). Per-suite generate_corr_plots.sh
+      (ctrex/ctrex_da/ctrex_gvs) commit both `KEY.png` and `KEY_phase.png`
+      (33 images). Exemplar params = generator defaults for now — re-sync
+      with each demo's DGP call when the demo lands.
 - [ ] Suite scaffolds `ctrex_gvs/` + `ctrex_da/` with suite-level shared
-      DGP/sim modules, then demos in reference order (gvs 01 Hastie
+      sim modules (gvs_sim_common/da_sim_common analogues) + cpp-leg DGP
+      headers (`dgp_generators.hpp`/`ctrex_gvs_dgps.hpp` mirroring the
+      Python contract), then demos in reference order (gvs 01 Hastie
       blocks + lambda2/linkage studies; da 01 AR(1) sweeps, da 02+ BT
       designs, da 06 PRIOR_GROUPS — now on the constrained-sub-clustering
       semantics, da 07 NN, da 08 EQUI).
