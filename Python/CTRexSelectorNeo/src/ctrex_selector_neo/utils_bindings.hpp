@@ -79,20 +79,29 @@ inline void bind_utils_module(py::module& m) {
     // Complex dummy generation
     // ------------------------------------------------------------------
     m.def("generate_dummies",
-          [](Eigen::Index n, Eigen::Index p, unsigned int seed,
-             const dg::Distribution& dist) {
+          [](Eigen::Index n, Eigen::Index p, std::uint64_t seed,
+             const dg::Distribution& dist, std::size_t col_offset) {
               ct::MatrixXcd D(n, p);
               dg::generate_dummies(D, static_cast<std::size_t>(n),
-                                   static_cast<std::size_t>(p), seed, dist);
+                                   static_cast<std::size_t>(p), seed, dist,
+                                   col_offset);
               return D;
           },
           py::arg("n"), py::arg("p"), py::arg("seed"),
           py::arg("distribution") = dg::Distribution(),
+          py::arg("col_offset") = 0,
           "Generate an (n x p) complex dummy matrix with per-column hashed "
-          "seeding (CN(0,1) or circular-uniform).");
+          "64-bit seeding (CN(0,1) or circular-uniform). col_offset places "
+          "the block at a global column index within the seed's domain "
+          "(prefix-stable incremental growth).");
 
     m.def("mix_seed", &dg::mix_seed, py::arg("base"), py::arg("index"),
-          "Deterministic per-index seed derivation (MurmurHash3 finalizer).");
+          "Deterministic per-index seed derivation (MurmurHash3 finalizer, "
+          "32-bit).");
+
+    m.def("mix_seed64", &dg::mix_seed64, py::arg("base"), py::arg("index"),
+          "Deterministic per-index seed derivation (splitmix64 finalizer, "
+          "64-bit; injective in the index for a fixed base).");
 
     // ------------------------------------------------------------------
     // Evaluation metrics

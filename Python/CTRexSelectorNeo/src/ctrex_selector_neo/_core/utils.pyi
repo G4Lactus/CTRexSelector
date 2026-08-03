@@ -7,7 +7,7 @@ import ctrex_selector_neo._core.ctrex_selector_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['SyntheticCCGConfig', 'SyntheticCCGData', 'compute_fdp', 'compute_fdp_dense', 'compute_tpp', 'compute_tpp_dense', 'generate_ccg_data', 'generate_dummies', 'get_max_threads', 'mix_seed', 'set_num_threads']
+__all__: list[str] = ['SyntheticCCGConfig', 'SyntheticCCGData', 'compute_fdp', 'compute_fdp_dense', 'compute_tpp', 'compute_tpp_dense', 'generate_ccg_data', 'generate_dummies', 'get_max_threads', 'mix_seed', 'mix_seed64', 'set_num_threads']
 class SyntheticCCGConfig:
     """
     Configuration of the synthetic WCCCG regression generator.
@@ -129,9 +129,9 @@ def generate_ccg_data(n: typing.SupportsInt | typing.SupportsIndex, p: typing.Su
     """
     Generate a synthetic complex-valued sparse regression problem (port of ctlars::generate_ccg_data).
     """
-def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, distribution: ctrex_selector_neo._core.ctrex_selector_methods.DummyDistribution = ...) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, distribution: ctrex_selector_neo._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
-    Generate an (n x p) complex dummy matrix with per-column hashed seeding (CN(0,1) or circular-uniform).
+    Generate an (n x p) complex dummy matrix with per-column hashed 64-bit seeding (CN(0,1) or circular-uniform). col_offset places the block at a global column index within the seed's domain (prefix-stable incremental growth).
     """
 def get_max_threads() -> int:
     """
@@ -139,7 +139,11 @@ def get_max_threads() -> int:
     """
 def mix_seed(base: typing.SupportsInt | typing.SupportsIndex, index: typing.SupportsInt | typing.SupportsIndex) -> int:
     """
-    Deterministic per-index seed derivation (MurmurHash3 finalizer).
+    Deterministic per-index seed derivation (MurmurHash3 finalizer, 32-bit).
+    """
+def mix_seed64(base: typing.SupportsInt | typing.SupportsIndex, index: typing.SupportsInt | typing.SupportsIndex) -> int:
+    """
+    Deterministic per-index seed derivation (splitmix64 finalizer, 64-bit; injective in the index for a fixed base).
     """
 def set_num_threads(num_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
     """
