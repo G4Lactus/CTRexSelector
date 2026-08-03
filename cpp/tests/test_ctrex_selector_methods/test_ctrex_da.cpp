@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <vector>
@@ -178,10 +179,19 @@ TEST_F(CTRexDATest, ValidationThrows) {
     bad_groups.prior_groups = {std::vector<Eigen::Index>(p_ - 1, 0)};  // wrong length
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_groups, 11, false),
                  std::invalid_argument);
+
+    da::CTRexDAControlParameter bad_labels;
+    bad_labels.prior_groups = {std::vector<Eigen::Index>(p_, 0)};
+    bad_labels.prior_groups[0][3] = -1;  // negative label
+    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_labels, 11, false),
+                 std::invalid_argument);
 }
 
 TEST_F(CTRexDATest, PriorGroupsRuns) {
-    // Two hierarchy levels of true group labels.
+    // Two (identical) hierarchy levels of true group labels: the constraint
+    // partition is the group structure itself; the rho grid comes from the
+    // pooled within-group dendrogram heights + the rho = 1 anchor,
+    // subsampled to hc_grid_length (default min(20, p) = 20).
     std::vector<Eigen::Index> level(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
 
@@ -196,7 +206,8 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     selector.select();
     const auto res = selector.getDAResult();
     EXPECT_EQ(res.method, da::DAMethod::PRIOR_GROUPS);
-    EXPECT_EQ(res.rho_grid.size(), 2u);
+    EXPECT_EQ(res.rho_grid.size(), 20u);
+    EXPECT_DOUBLE_EQ(res.rho_grid.back(), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -239,6 +250,96 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
     DAProbe probe(Xm, ym, 0.2, ctrl, 1, false);
 
     EXPECT_NEAR(probe.ar1(), rho, 0.08);
+}
+
+// ---------------------------------------------------------------------------
+// Prior groups — constrained sub-clustering. A probe exposes the protected
+// setup machinery and dependency-structure fields (reference test pattern).
+// ---------------------------------------------------------------------------
+class DASetupProbe : public da::CTRexDASelector {
+public:
+    using da::CTRexDASelector::CTRexDASelector;
+    using da::CTRexDASelector::setupDA;
+    using da::CTRexDASelector::use_BT_style_;
+    using da::CTRexDASelector::gr_j_list_;
+    using da::CTRexDASelector::rho_grid_;
+    using da::CTRexDASelector::rho_grid_len_;
+};
+
+TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
+    // One level with the true group labels: the rho grid must end at the
+    // conservative rho = 1 singleton anchor, no neighborhood may cross a
+    // prior-group boundary, and no neighborhood can exceed the group size.
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+
+    da::CTRexDAControlParameter ctrl;
+    ctrl.prior_groups = {level};
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    DASetupProbe probe(Xm, ym, 0.2, ctrl, 42, false);
+    probe.setupDA();
+
+    ASSERT_TRUE(probe.use_BT_style_);
+    const std::size_t grid_len = probe.rho_grid_len_;
+    ASSERT_EQ(grid_len, std::min<std::size_t>(20, static_cast<std::size_t>(p_)));
+    ASSERT_EQ(probe.rho_grid_.size(), grid_len);
+    for (std::size_t r = 1; r < grid_len; ++r) {
+        EXPECT_LE(probe.rho_grid_[r - 1], probe.rho_grid_[r]);
+    }
+    EXPECT_DOUBLE_EQ(probe.rho_grid_.back(), 1.0);
+
+    bool any_nonempty = false;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        for (std::size_t r = 0; r < grid_len; ++r) {
+            const auto& mates = probe.gr_j_list_[static_cast<std::size_t>(j)][r];
+            if (!mates.empty()) { any_nonempty = true; }
+            // Hard constraint: mates never leave the prior group.
+            for (const auto k : mates) {
+                EXPECT_EQ(k / grp_size_, j / grp_size_)
+                    << "Neighborhood crossed a prior-group boundary.";
+                EXPECT_NE(k, j);
+            }
+            // Tightness: never more mates than the prior group offers.
+            EXPECT_LE(mates.size(), static_cast<std::size_t>(grp_size_ - 1));
+        }
+        // rho = 1 anchor: all neighborhoods empty (conservative Psi = 1/2).
+        EXPECT_TRUE(probe.gr_j_list_[static_cast<std::size_t>(j)]
+                                    [grid_len - 1].empty());
+    }
+    EXPECT_TRUE(any_nonempty)
+        << "Sub-clustering produced no neighborhoods at any grid point.";
+}
+
+TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
+    // Level 0 = the true groups (size 5), level 1 = parity: the constraint
+    // partition is the finest common refinement, so an admissible mate must
+    // share the group AND the parity.
+    std::vector<Eigen::Index> level0(p_), level1(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        level0[j] = j / grp_size_;
+        level1[j] = j % 2;
+    }
+
+    da::CTRexDAControlParameter ctrl;
+    ctrl.prior_groups = {level0, level1};
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    DASetupProbe probe(Xm, ym, 0.2, ctrl, 42, false);
+    probe.setupDA();
+
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        for (std::size_t r = 0; r < probe.rho_grid_len_; ++r) {
+            for (const auto k :
+                 probe.gr_j_list_[static_cast<std::size_t>(j)][r]) {
+                EXPECT_EQ(k / grp_size_, j / grp_size_);
+                EXPECT_EQ(k % 2, j % 2)
+                    << "Neighborhood ignored the refinement level.";
+            }
+        }
+    }
 }
 
 }  // namespace ctrex::test::ctrex_selector_methods

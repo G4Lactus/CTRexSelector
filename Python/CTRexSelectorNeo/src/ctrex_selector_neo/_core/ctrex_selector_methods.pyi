@@ -150,7 +150,7 @@ class CTRexDAControlParameter:
     @property
     def hc_grid_length(self) -> int:
         """
-        Rho-grid points for BT/NN (0 -> min(20, p)).
+        Rho-grid points for BT/NN/PRIOR_GROUPS (0 -> min(20, p)).
         """
     @hc_grid_length.setter
     def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -174,18 +174,10 @@ class CTRexDAControlParameter:
     @property
     def prior_groups(self) -> list[list[int]]:
         """
-        Prior group labels (L levels x p); non-empty forces PRIOR_GROUPS.
+        Prior group labels (L levels x p, non-negative); non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods.
         """
     @prior_groups.setter
     def prior_groups(self, arg0: collections.abc.Sequence[collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]]) -> None:
-        ...
-    @property
-    def rho_grid_labels(self) -> list[float]:
-        """
-        Optional semantic rho labels per prior-group level.
-        """
-    @rho_grid_labels.setter
-    def rho_grid_labels(self, arg0: collections.abc.Sequence[typing.SupportsFloat | typing.SupportsIndex]) -> None:
         ...
     @property
     def rho_thr_DA(self) -> float:

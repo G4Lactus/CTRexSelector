@@ -76,13 +76,21 @@ New semantics (4 stages, port from `trex_da.cpp:381-503` @ de982ee):
 
 API changes:
 
-- [ ] Remove `rho_grid_labels` from `CTRexDAControlParameter` + its validation
+- [x] Remove `rho_grid_labels` from `CTRexDAControlParameter` + its validation
       + Python bindings/stubs/tests.
-- [ ] Prior-group labels must be non-negative (new validation throw).
-- [ ] Linkage validation now also covers PRIOR_GROUPS.
-- [ ] Add `clusterColumns` protected helper.
-- [ ] Update `test_ctrex_da.cpp` (PRIOR_GROUPS smoke + validation tests will
-      change) and the Python `test_ctrex_da.py`.
+- [x] Prior-group labels must be non-negative (new validation throw).
+- [x] Linkage validation message covers PRIOR_GROUPS (CTRex validates the
+      linkage unconditionally; kept that, updated the message).
+- [x] Add `clusterColumns` protected helper (complex: sub-matrix +
+      `correlationDistanceMatrix` + `hclust`, exact for pairwise distances).
+- [x] Tests: existing PRIOR_GROUPS smoke updated to the new grid semantics;
+      new structure guards (boundary containment + rho = 1 anchor, finest
+      common refinement via group x parity levels, negative-label rejection)
+      through a `DASetupProbe` exposing the now-protected setup machinery.
+      Python test updated likewise. Grid subsampling reuses CTRex's
+      `subsampleEven` (BT convention: grid may be SHORTER than
+      hc_grid_length when heights are scarce — deliberate deviation from the
+      reference's always-grid_len duplication).
 
 ### 1.3 CTLARS "no valid gamma" classification  (ref: `541bd88`) — trivial
 

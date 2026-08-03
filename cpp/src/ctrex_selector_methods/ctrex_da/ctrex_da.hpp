@@ -73,7 +73,7 @@ enum class DAMethod {
     EQUI,          // Global equicorrelation (all-vs-all).
     BT,            // Binary-tree dendrogram cut over a rho grid.
     NN,            // Nearest-neighbor correlation threshold sweep.
-    PRIOR_GROUPS   // User-supplied group labels per hierarchy level.
+    PRIOR_GROUPS   // Constrained sub-clustering within user-supplied groups.
 };
 
 
@@ -106,15 +106,19 @@ struct CTRexDAControlParameter {
     ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::Single;
 
-    /** @brief Number of rho-grid points for BT/NN (0 -> min(20, p)). */
+    /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS (0 -> min(20, p)). */
     std::size_t hc_grid_length = 0;
 
-    /** @brief Prior group labels: L levels x p labels; non-empty forces
-     *  PRIOR_GROUPS and 3-D calibration. */
+    /** @brief Prior group labels: L levels x p non-negative labels; non-empty
+     *  forces PRIOR_GROUPS and 3-D calibration.
+     *
+     *  The groups are hard merge CONSTRAINTS on the dependency structure, not
+     *  deflation neighborhoods: the finest common refinement of all levels
+     *  partitions the variables, HAC (hc_linkage, correlation distance) runs
+     *  within each constraint group, and the rho grid is subsampled from the
+     *  pooled within-group dendrogram heights (terminated by the conservative
+     *  rho = 1 singleton anchor). */
     std::vector<std::vector<Eigen::Index>> prior_groups;
-
-    /** @brief Optional semantic rho labels for the prior-group levels. */
-    std::vector<double> rho_grid_labels;
 
     /** @brief BT cell-selection policy (default FeasibleOnly, FDR-safe). */
     BTSelectionMode bt_selection_mode = BTSelectionMode::FeasibleOnly;
@@ -209,9 +213,8 @@ protected:
     /** @brief Mean off-diagonal (real-part) equicorrelation. */
     double estimateEquiCorrelation() const;
 
-private:
     // ==========================================================================
-    // Setup
+    // Setup (protected for probe-based testing)
     // ==========================================================================
 
     /** @brief Dispatch to the per-method dependency-structure builder. */
@@ -222,6 +225,12 @@ private:
     void setupDA_NN();
     void setupDA_PriorGroups();
 
+    /** @brief HAC (correlation distance, configured linkage) on a column
+     *  subset of X; merge steps refer to LOCAL indices 0..cols.size()-1. */
+    std::vector<ctrex::ctrex_ml_methods::clustering::hierarchical::MergeStep>
+    clusterColumns(const std::vector<Eigen::Index>& cols) const;
+
+private:
     void validateDAParameters() const;
 
     // ==========================================================================
@@ -248,11 +257,11 @@ private:
                                   Eigen::Index T_stop) const;
 
     // ==========================================================================
-    // State
+    // State (structure fields protected for probe-based testing)
     // ==========================================================================
 
+protected:
     CTRexDAControlParameter da_ctrl_;
-    DASelectionResult da_result_{};
 
     /** @brief True for BT / NN / PRIOR_GROUPS (3-D calibration). */
     bool use_BT_style_ = false;
@@ -268,6 +277,9 @@ private:
 
     /** @brief 0-based 75%-operating-point index into the rho grid. */
     std::size_t opt_point_BT_ = 0;
+
+private:
+    DASelectionResult da_result_{};
 
     /** @brief Estimated/given correlation coefficient (AR1/EQUI). */
     double cor_coef_ = 0.0;

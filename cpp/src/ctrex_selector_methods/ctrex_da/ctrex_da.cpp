@@ -13,6 +13,7 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <map>
 #include <stdexcept>
 
 // trex includes
@@ -104,14 +105,16 @@ void CTRexDASelector::validateDAParameters() const {
                 throw std::invalid_argument(
                     "CTRexDASelector: each prior-group level must have p labels.");
             }
-        }
-        if (!da_ctrl_.rho_grid_labels.empty() &&
-            da_ctrl_.rho_grid_labels.size() != da_ctrl_.prior_groups.size()) {
-            throw std::invalid_argument(
-                "CTRexDASelector: rho_grid_labels length must match the number "
-                "of prior-group levels.");
+            for (const auto label : level) {
+                if (label < 0) {
+                    throw std::invalid_argument(
+                        "CTRexDASelector: prior_groups labels must be "
+                        "non-negative. Got: " + std::to_string(label));
+                }
+            }
         }
     }
+    // BT and PRIOR_GROUPS both run hierarchical clustering with this linkage.
     switch (da_ctrl_.hc_linkage) {
         case hac::LinkageMethod::Single:
         case hac::LinkageMethod::Complete:
@@ -120,7 +123,8 @@ void CTRexDASelector::validateDAParameters() const {
             break;
         default:
             throw std::invalid_argument(
-                "CTRexDASelector: unsupported BT linkage method.");
+                "CTRexDASelector: unsupported linkage method for "
+                "DA-BT / DA-PRIOR_GROUPS.");
     }
 }
 
@@ -308,33 +312,119 @@ void CTRexDASelector::setupDA_NN() {
 }
 
 
+// The prior groups are merge CONSTRAINTS on the dependency structure, not
+// deflation neighborhoods. The nearest-partner penalty Psi (Definition 1 of
+// the T-Rex+DA paper) assumes tight neighborhoods in which the closest-Phi
+// member is a genuine shadow; inside a large user group nearly every variable
+// has SOME member with an almost identical Phi, so delta -> 2 uniformly and
+// the shadow/active ranking is left invariant. Sub-clustering within each
+// group restores the deflation's operating assumptions: HAC on the
+// correlation distance runs per group (merges across group boundaries are
+// structurally impossible), and the rho grid spans from whole-group
+// neighborhoods (coarsest cut) down to the conservative rho = 1 singleton
+// anchor, exactly like DA-BT. (Reference port: TRexSelector de982ee.)
+
 void CTRexDASelector::setupDA_PriorGroups() {
     use_BT_style_ = true;
-    rho_grid_len_ = da_ctrl_.prior_groups.size();
+    const auto p = p_;
+    const auto& levels = da_ctrl_.prior_groups;
 
-    if (da_ctrl_.rho_grid_labels.size() == rho_grid_len_) {
-        rho_grid_ = da_ctrl_.rho_grid_labels;
-    } else {
-        rho_grid_.resize(rho_grid_len_);
-        for (std::size_t r = 0; r < rho_grid_len_; ++r) {
-            rho_grid_[r] = static_cast<double>(r + 1);
+    // 1. Constraint partition: finest common refinement of all levels. Two
+    //    variables share a constraint group iff they share a label on EVERY
+    //    level; composite keys are mapped to consecutive ids.
+    std::vector<std::vector<Eigen::Index>> constraint_groups;
+    {
+        std::map<std::vector<Eigen::Index>, std::size_t> ids;
+        std::vector<Eigen::Index> key(levels.size());
+        for (Eigen::Index j = 0; j < p; ++j) {
+            for (std::size_t l = 0; l < levels.size(); ++l) {
+                key[l] = levels[l][static_cast<std::size_t>(j)];
+            }
+            const auto it = ids.try_emplace(key, ids.size()).first;
+            if (it->second == constraint_groups.size()) {
+                constraint_groups.emplace_back();
+            }
+            constraint_groups[it->second].push_back(j);
         }
     }
+    const std::size_t num_groups = constraint_groups.size();
 
-    gr_j_list_.assign(static_cast<std::size_t>(p_),
+    // 2. Constrained HAC: one dendrogram per constraint group (>= 2 members);
+    //    pool the merge heights for the global rho grid.
+    std::vector<std::vector<hac::MergeStep>> merges(num_groups);
+    std::vector<double> pooled_heights;
+    pooled_heights.reserve(static_cast<std::size_t>(p));
+    for (std::size_t g = 0; g < num_groups; ++g) {
+        if (constraint_groups[g].size() < 2) { continue; }
+        merges[g] = clusterColumns(constraint_groups[g]);
+        for (const auto& m : merges[g]) {
+            pooled_heights.push_back(m.distance);
+        }
+    }
+    std::sort(pooled_heights.begin(), pooled_heights.end());
+
+    // 3. Global rho grid from the pooled heights: rho = 1 - height in
+    //    ascending-rho order, terminated by the rho = 1 singleton anchor
+    //    where all neighborhoods are empty and the paper's conservative
+    //    Psi = 1/2 penalty applies everywhere. Subsampled like DA-BT.
+    std::vector<double> rho_full;
+    rho_full.reserve(pooled_heights.size() + 1);
+    for (std::size_t t = pooled_heights.size(); t-- > 0;) {
+        rho_full.push_back(1.0 - pooled_heights[t]);
+    }
+    rho_full.push_back(1.0);
+
+    rho_grid_ = subsampleEven(rho_full, da_ctrl_.hc_grid_length);
+    rho_grid_len_ = rho_grid_.size();
+
+    // 4. Per-rho neighborhoods: cut each group's dendrogram at 1 - rho and
+    //    record the resulting tight clusters (local -> global indices).
+    gr_j_list_.assign(static_cast<std::size_t>(p),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
-        const auto& labels = da_ctrl_.prior_groups[r];
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            auto& group = gr_j_list_[static_cast<std::size_t>(j)][r];
-            for (Eigen::Index k = 0; k < p_; ++k) {
-                if (k != j && labels[static_cast<std::size_t>(k)] ==
-                              labels[static_cast<std::size_t>(j)]) {
-                    group.push_back(k);
+        const double cut_height = 1.0 - rho_grid_[r];
+        for (std::size_t g = 0; g < num_groups; ++g) {
+            const auto& members = constraint_groups[g];
+            const auto m = static_cast<Eigen::Index>(members.size());
+            if (m < 2) { continue; }
+            const std::vector<int> labels =
+                hac::cutreeByHeight(merges[g], m, cut_height);
+            const auto clusters = hac::clustersFromLabels(labels);
+            for (const auto& cluster : clusters) {
+                if (cluster.size() < 2) { continue; }
+                for (const auto local_j : cluster) {
+                    auto& mates = gr_j_list_[static_cast<std::size_t>(
+                        members[static_cast<std::size_t>(local_j)])][r];
+                    for (const auto local_k : cluster) {
+                        if (local_k != local_j) {
+                            mates.push_back(
+                                members[static_cast<std::size_t>(local_k)]);
+                        }
+                    }
                 }
             }
         }
     }
+
+    if (verbose_) {
+        CTREX_INFO("[CTRex+DA] PRIOR_GROUPS constrained sub-clustering: "
+                   << num_groups << " constraint groups, grid length = "
+                   << rho_grid_len_ << ", rho_grid in ["
+                   << rho_grid_.front() << ", " << rho_grid_.back() << "]");
+    }
+}
+
+
+std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
+    const std::vector<Eigen::Index>& cols) const {
+    // Materialize the column subset; the correlation distance depends only on
+    // the two columns of each pair, so clustering the subset is exact.
+    ct::MatrixXcd sub((*X_).rows(), static_cast<Eigen::Index>(cols.size()));
+    for (std::size_t c = 0; c < cols.size(); ++c) {
+        sub.col(static_cast<Eigen::Index>(c)) = (*X_).col(cols[c]);
+    }
+    return hac::hclust(stats::correlationDistanceMatrix(sub),
+                       da_ctrl_.hc_linkage);
 }
 
 

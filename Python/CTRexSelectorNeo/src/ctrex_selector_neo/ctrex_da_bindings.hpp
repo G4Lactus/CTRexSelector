@@ -103,14 +103,13 @@ inline void bind_ctrex_da(py::module& m) {
                        "BT clustering linkage (default Single).")
         .def_readwrite("hc_grid_length",
                        &da::CTRexDAControlParameter::hc_grid_length,
-                       "Rho-grid points for BT/NN (0 -> min(20, p)).")
+                       "Rho-grid points for BT/NN/PRIOR_GROUPS (0 -> min(20, p)).")
         .def_readwrite("prior_groups",
                        &da::CTRexDAControlParameter::prior_groups,
-                       "Prior group labels (L levels x p); non-empty forces "
-                       "PRIOR_GROUPS.")
-        .def_readwrite("rho_grid_labels",
-                       &da::CTRexDAControlParameter::rho_grid_labels,
-                       "Optional semantic rho labels per prior-group level.")
+                       "Prior group labels (L levels x p, non-negative); "
+                       "non-empty forces PRIOR_GROUPS. Hard merge constraints "
+                       "for the within-group sub-clustering, not deflation "
+                       "neighborhoods.")
         .def_readwrite("bt_selection_mode",
                        &da::CTRexDAControlParameter::bt_selection_mode,
                        "BT cell-selection policy (default FeasibleOnly).");

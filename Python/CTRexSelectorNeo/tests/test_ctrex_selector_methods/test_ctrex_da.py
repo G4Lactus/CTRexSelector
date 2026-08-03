@@ -67,7 +67,11 @@ def test_da_prior_groups(grouped_data, fast_control):
                                   seed=11, verbose=False)
     result = selector.select()
     assert result.method == cx.DAMethod.PRIOR_GROUPS
-    assert len(result.rho_grid) == 2
+    # Constrained sub-clustering: the rho grid is subsampled from the pooled
+    # within-group dendrogram heights (default length min(20, p)) and ends at
+    # the conservative rho = 1 singleton anchor.
+    assert len(result.rho_grid) == min(20, p)
+    assert result.rho_grid[-1] == 1.0
 
 
 def test_da_validation_raises(grouped_data, fast_control):
