@@ -228,7 +228,14 @@ tomp_solver in TRexSelector main).
 - [x] gtest discovery at ctest time (`DISCOVERY_MODE PRE_TEST`, ref
       `ed4e6f9`) in `cpp/tests/CMakeLists.txt` — done, verified.
 
-## Phase 4 — Examples repo: `CTRexSelector_Examples`
+## Phase 4 — Examples repo: `CTRex_Examples`
+
+Location (Fabian, 2026-08-03): `/Users/fabianscheidt/Documents/C++/CTRex_Examples`
+(dedicated folder created, currently empty — needs `git init` + scaffold).
+Prerequisite: regenerate the stale `CTRexSelector/cpp/install` prefix BEFORE
+the first `find_package(CTRexSelector)` consumer build — it still holds
+pre-sparse-path headers (dense `getBetaPath`), and the examples repo consumes
+exactly that install tree (reference pattern).
 
 Modeled on `TRexSelector_Examples-beyond` (53 demos, per-demo folder layout,
 shared plotters, MC harness, overnight runners; validated-against pinning via
