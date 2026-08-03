@@ -58,5 +58,6 @@ add_ctrex_test(test_ctsolvers_ctlars_r_fixtures test_ctsolvers/test_ctsolvers_ct
 # 6. Add tests for CTRex Selector Methods
 add_ctrex_test(test_ctrex_fdp_r_fixtures test_ctrex_selector_methods/test_ctrex_fdp_r_fixtures.cpp)
 add_ctrex_test(test_ctrex_core test_ctrex_selector_methods/test_ctrex_core.cpp)
+add_ctrex_test(test_ctrex_experiment_runner test_ctrex_selector_methods/test_ctrex_experiment_runner.cpp)
 add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/test_ctrex_gvs.cpp)
 add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/test_ctrex_da.cpp)

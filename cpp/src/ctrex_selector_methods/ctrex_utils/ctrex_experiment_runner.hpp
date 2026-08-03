@@ -32,6 +32,8 @@
 // ===================================================================================
 
 // std includes
+#include <atomic>
+#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -92,6 +94,9 @@ public:
     /** @brief Deleted copy (owns solver state). */
     ExperimentRunner(const ExperimentRunner&) = delete;
     ExperimentRunner& operator=(const ExperimentRunner&) = delete;
+
+    /** @brief Virtual destructor (makeSolver is an injection seam). */
+    virtual ~ExperimentRunner() = default;
 
     /**
      * @brief Set the base for deterministic per-experiment tie-break seeds.
@@ -162,44 +167,75 @@ public:
             throw std::runtime_error("ExperimentRunner::run: setDesign() first.");
         }
 
-        namespace lars = ctrex::ctsolvers::linear_model::lars_based;
+        // An exception may not leave an OpenMP structured block — not even
+        // when the region is inactive (if(false) still creates a region on a
+        // single thread), so an escaping throw would std::terminate() the
+        // whole process. Capture the first exception, drain the remaining
+        // iterations, and rethrow after the region.
+        std::exception_ptr first_error = nullptr;
+        std::atomic<bool> has_error{false};
 
         #pragma omp parallel for schedule(dynamic) if(parallel_)
         for (int k = 0; k < K_; ++k) {
-            auto& solver = solvers_[static_cast<std::size_t>(k)];
-            if (!solver) {
-                // Fresh experiment: connect to the shared X block and this
-                // experiment's dummy block (both standardized already). The
-                // solver API takes mutable maps, but with normalize = false
-                // it never writes through X/y (const_cast is safe; the dummy
-                // block is owned and mutable anyway).
-                Eigen::Map<Eigen::MatrixXcd> Xm(
-                    const_cast<ctrex::ctrex_utils::types::Scalar*>(X_block_.data()),
-                    X_block_.rows(), X_block_.cols());
-                auto& D = D_blocks_[static_cast<std::size_t>(k)];
-                Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
-                Eigen::Map<Eigen::VectorXcd> ym(
-                    const_cast<ctrex::ctrex_utils::types::Scalar*>(y_.data()),
-                    y_.size());
-                solver = std::make_unique<lars::CTLARS_Solver>(
-                    Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
-                    /*verbose=*/false);
-                // Per-experiment deterministic tie-break seed (user-seeded
-                // runs); tie_seed_base_ < 0 keeps the solver's random_device
-                // default. Only on fresh construction — warm-started solvers
-                // must keep their tie-break stream across the T-loop.
-                if (tie_seed_base_ >= 0) {
-                    solver->setTieSeed(static_cast<std::uint32_t>(
-                        ctrex::ctrex_utils::datageneration::dummygen::mix_seed64(
-                            static_cast<std::uint64_t>(tie_seed_base_),
-                            static_cast<std::uint64_t>(k))
-                        & 0x7FFFFFFFULL));
+            if (has_error.load(std::memory_order_relaxed)) { continue; }
+            try {
+                auto& solver = solvers_[static_cast<std::size_t>(k)];
+                if (!solver) { solver = makeSolver(k); }
+                solver->executeStep(T_stop, /*early_stop=*/true);
+            } catch (...) {
+                #pragma omp critical(ctrex_runner_error)
+                {
+                    if (!first_error) {
+                        first_error = std::current_exception();
+                        has_error.store(true, std::memory_order_relaxed);
+                    }
                 }
             }
-            solver->executeStep(T_stop, /*early_stop=*/true);
         }
+        if (first_error) { std::rethrow_exception(first_error); }
 
         return collect(T_stop);
+    }
+
+protected:
+    /**
+     * @brief Construct and seed the solver of experiment k (fresh starts
+     * only; warm-started solvers are reused by run() directly).
+     *
+     * @details Connects to the shared X block and this experiment's dummy
+     * block (both standardized already). The solver API takes mutable maps,
+     * but with normalize = false it never writes through X/y (const_cast is
+     * safe; the dummy block is owned and mutable anyway). Virtual as an
+     * injection seam (tests, future solver variants); called inside the
+     * parallel region, so overrides must be thread-safe.
+     */
+    virtual std::unique_ptr<ctrex::ctsolvers::linear_model::lars_based::CTLARS_Solver>
+    makeSolver(int k) {
+        namespace lars = ctrex::ctsolvers::linear_model::lars_based;
+
+        Eigen::Map<Eigen::MatrixXcd> Xm(
+            const_cast<ctrex::ctrex_utils::types::Scalar*>(X_block_.data()),
+            X_block_.rows(), X_block_.cols());
+        auto& D = D_blocks_[static_cast<std::size_t>(k)];
+        Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(
+            const_cast<ctrex::ctrex_utils::types::Scalar*>(y_.data()),
+            y_.size());
+        auto solver = std::make_unique<lars::CTLARS_Solver>(
+            Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
+            /*verbose=*/false);
+        // Per-experiment deterministic tie-break seed (user-seeded runs);
+        // tie_seed_base_ < 0 keeps the solver's random_device default. Only
+        // on fresh construction — warm-started solvers must keep their
+        // tie-break stream across the T-loop.
+        if (tie_seed_base_ >= 0) {
+            solver->setTieSeed(static_cast<std::uint32_t>(
+                ctrex::ctrex_utils::datageneration::dummygen::mix_seed64(
+                    static_cast<std::uint64_t>(tie_seed_base_),
+                    static_cast<std::uint64_t>(k))
+                & 0x7FFFFFFFULL));
+        }
+        return solver;
     }
 
 private:

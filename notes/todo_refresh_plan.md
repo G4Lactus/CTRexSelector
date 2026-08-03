@@ -35,16 +35,19 @@ try/catch, catch stores `std::current_exception()` under a named
 `omp critical`, remaining iterations drain via `continue`; rethrow **after**
 the region. Sites in CTRex:
 
-- [ ] `ExperimentRunner` parallel loop (`ctrex_experiment_runner.hpp`)
-- [ ] GVS `runKExperiments` (`ctrex_gvs.cpp`) — rethrow *after* restoring
-      `omp_set_max_active_levels` (the reference GVS version rethrows before the
-      restore; normalize that inconsistency here)
-- [ ] Leave unwrapped: DA correlation loop, normalizer loops (pure arithmetic
+- [x] `ExperimentRunner` parallel loop (`ctrex_experiment_runner.hpp`) —
+      done in `f7853b8`; fresh-solver construction extracted into a protected
+      virtual `makeSolver(k)` seam along the way.
+- [x] GVS: needs no wrapper of its own — CTRex GVS has no `runKExperiments`,
+      it feeds the shared runner (checked: the only OpenMP sites in
+      `ctrex_selector_methods/` are the runner, the DA correlation loop, and
+      the normalizer).
+- [x] Left unwrapped: DA correlation loop, normalizer loops (pure arithmetic
       on preallocated buffers, cannot throw)
-- [ ] Regression test analogous to `SelectTimeThrowPropagatesInsteadOfTerminating`:
-      a throw inside the experiment loop must surface as the original exception
-      in both serial and parallel paths. Trigger candidate: a probe subclass or
-      an artificially invalid config that throws at dispatch.
+- [x] Regression tests in `test_ctrex_experiment_runner.cpp`: throw
+      propagates in parallel AND serial (inactive-region) paths, error-free
+      experiments stay warm after a failure. Trigger: `ThrowingRunner` probe
+      overriding `makeSolver` (CTRex has no dispatch layer to misconfigure).
 
 ### 1.2 PRIOR_GROUPS = constrained sub-clustering  (ref: `de982ee`) — DA correctness
 
