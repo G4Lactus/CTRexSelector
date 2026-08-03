@@ -59,7 +59,11 @@ public:
         solver_->executeStep(T_stop, early_stop);
     }
 
-    Eigen::MatrixXcd getBetaPath() const { return solver_->getBetaPath(); }
+    // The C++ core stores the path sparsely; the numpy API keeps the dense
+    // matrix shape, densified here at the binding boundary.
+    Eigen::MatrixXcd getBetaPath() const {
+        return solver_->getBetaPathSparse().dense();
+    }
     Eigen::VectorXcd getBeta(int step) const { return solver_->getBeta(step); }
     ctrex::ctrex_utils::types::Scalar getIntercept(int step) const {
         return solver_->getIntercept(step);

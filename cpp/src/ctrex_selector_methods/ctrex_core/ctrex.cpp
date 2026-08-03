@@ -144,7 +144,7 @@ CTRexSelector::CTRexSelector(
         : static_cast<std::uint64_t>(seed);
 
     runner_ = std::make_unique<tu::ExperimentRunner>(
-        ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments, verbose_);
+        ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments);
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs keep the solvers' random_device default.
     runner_->setTieSeedBase(static_cast<long long>(user_seed_));

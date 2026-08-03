@@ -86,7 +86,7 @@ TEST_F(CTLARSFixtureTest, BetaPathMatchesR) {
 
     // R history: (p_total x steps), column k = beta after step k+1 (no zero
     // column). Ours: (p_total x steps+1) including the initial zero column.
-    const auto beta_path = solver.getBetaPath();
+    const auto beta_path = solver.getBetaPathSparse().dense();
     ASSERT_EQ(solver.getNumSteps(), r_steps_);
     ASSERT_EQ(beta_path.cols(), r_beta_history_.cols() + 1);
     ASSERT_EQ(beta_path.rows(), r_beta_history_.rows());

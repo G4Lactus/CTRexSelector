@@ -35,6 +35,7 @@
 #include <stdexcept>
 #include <string>
 #include <random>
+#include <unordered_map>
 #include <vector>
 
 // Cereal includes
@@ -93,6 +94,52 @@ private:
 // ===================================================================================
 
 /**
+ * @brief One recorded step of the sparse coefficient path: the coefficient
+ * values on the step's support. Every index not listed is exactly zero.
+ * Indices live in the unified [0, p_original + num_dummies) space.
+ */
+struct SparseBetaStep {
+    /** @brief Global variable indices carrying a coefficient at this step. */
+    std::vector<std::size_t> idx;
+
+    /** @brief Coefficient values aligned with idx. */
+    std::vector<Scalar> val;
+
+    template<class Archive>
+    void serialize(Archive& archive) { archive(idx, val); }
+};
+
+
+/**
+ * @brief Consumer-facing sparse beta path on the original coefficient scale;
+ * steps[s] corresponds to dense column s.
+ */
+struct SparseBetaPath {
+    /** @brief Number of rows of the dense equivalent (p_original + num_dummies). */
+    std::size_t p_total{0};
+
+    /** @brief Recorded steps; steps.size() == recorded solver steps + 1. */
+    std::vector<SparseBetaStep> steps;
+
+    /** @brief Densify to the (p_total x steps) coefficient-path matrix.
+     *  O(p_total * steps) memory — small-scale/test use only. */
+    Eigen::MatrixXcd dense() const {
+        Eigen::MatrixXcd M = Eigen::MatrixXcd::Zero(
+            static_cast<Eigen::Index>(p_total),
+            static_cast<Eigen::Index>(steps.size()));
+        for (std::size_t s = 0; s < steps.size(); ++s) {
+            for (std::size_t k = 0; k < steps[s].idx.size(); ++k) {
+                M(static_cast<Eigen::Index>(steps[s].idx[k]),
+                  static_cast<Eigen::Index>(s)) = steps[s].val[k];
+            }
+        }
+        return M;
+    }
+};
+
+// ===================================================================================
+
+/**
  * @brief Abstract base class for all terminating complex variable selection
  * solvers. Provides unified state management and handles the split design
  * matrix (Original Predictors X + Dummy Predictors D) via a unified index
@@ -130,8 +177,21 @@ protected:
     // ==========================================================================
     // Path and Diagnostics
     // ==========================================================================
-    /** @brief Complex coefficient path for beta coefficients. */
-    Eigen::MatrixXcd betaPath_{};
+    /** @brief Recorded sparse coefficient path (solver working scale);
+     *  entry 0 is the all-zero start. */
+    std::vector<SparseBetaStep> betaPathSparse_{};
+
+    /** @brief Running sparse coefficient vector — support indices
+     *  (beta_idx_/beta_val_ aligned; beta_pos_ maps global index -> slot).
+     *  The support may be a SUPERSET of the active set. */
+    std::vector<std::size_t> beta_idx_{};
+
+    /** @brief Values aligned with beta_idx_. */
+    std::vector<Scalar> beta_val_{};
+
+    /** @brief Lookup: global variable index -> slot in beta_idx_/beta_val_.
+     *  Rebuilt from beta_idx_ after deserialization (not serialized). */
+    std::unordered_map<std::size_t, std::size_t> beta_pos_{};
 
     /** @brief Residual sum of squares (sum |r|^2, real) at each step. */
     std::vector<double> RSS_{};
@@ -314,8 +374,11 @@ public:
     /** @brief Return the estimated complex intercept at a given step. */
     virtual Scalar getIntercept(int step = -1) const;
 
-    /** @brief Return the estimated path matrix of complex regression coefficients. */
-    virtual Eigen::MatrixXcd getBetaPath() const;
+    /** @brief Return the sparse coefficient path on the original scale (the
+     *  ONLY path accessor). Consumers that genuinely need a matrix call
+     *  .dense() at the call site, making the O(p_total x steps) allocation
+     *  visible where it is paid. */
+    virtual SparseBetaPath getBetaPathSparse() const;
 
     /** @brief Return the estimated Mallow's Cp values at each step. */
     virtual std::vector<double> getCp() const;
@@ -461,29 +524,57 @@ protected:
     void updateInactiveSet();
 
     // ============================================================================
-    // Beta Path Storage
+    // Beta Path Storage (sparse)
     // ============================================================================
 
     /**
-     * @brief Grow betaPath_ geometrically so appending one column per step is
-     * amortized O(1) instead of a full O(p x steps) copy per step.
-     *
-     * @details New columns are uninitialized; callers must write full columns
-     * indexed by currentStep_ (not by cols(), which may include spare
-     * capacity). Pair with trimBetaPathToRecordedSteps() at the end of
-     * executeStep().
-     *
-     * @param cols_needed Minimum number of columns required.
+     * @brief Reset the sparse path storage and record the all-zero step 0.
+     * Call once at the end of construction.
      */
-    void ensureBetaPathCapacity(std::size_t cols_needed);
+    void initBetaPathStorage();
+
+    /** @brief Current coefficient of global variable @p j (0 if not in support). */
+    Scalar runningBeta(std::size_t j) const;
 
     /**
-     * @brief Shrink betaPath_ back to the recorded path length (RSS_.size())
-     * after execution, restoring the invariant
-     * betaPath_.cols() == recorded steps + 1 for the public accessors and
-     * serialization.
+     * @brief Mutable reference to the coefficient of global variable @p j,
+     * inserting a zero entry if @p j is not yet in the support.
      */
-    void trimBetaPathToRecordedSteps();
+    Scalar& runningBetaRef(std::size_t j);
+
+    /**
+     * @brief Remove @p j from the running support (coefficient becomes exactly
+     * zero). LASSO-style drop machinery; a re-entering variable gets a fresh
+     * zero entry via runningBetaRef().
+     */
+    void removeRunningBeta(std::size_t j);
+
+    /** @brief Clear the running support (all coefficients exactly zero). */
+    void clearRunningBeta();
+
+    /**
+     * @brief Replace the running coefficients with values over the given
+     * indices (full-refit solvers).
+     *
+     * @param idx Global variable indices (typically actives_).
+     * @param values Coefficients aligned with idx.
+     */
+    void setRunningBeta(const std::vector<std::size_t>& idx,
+                        const Eigen::Ref<const Eigen::VectorXcd>& values);
+
+    /**
+     * @brief Snapshot the running coefficients as the next recorded path step.
+     * Call exactly once per recorded step, AFTER all same-step mutations.
+     */
+    void recordBetaStep();
+
+    /**
+     * @brief Build the consumer-facing sparse path: values are divided by
+     * @p pre_divisor first (1.0 for unpenalized solvers — bit-exact no-op;
+     * same order as the former dense accessors) and then de-normalized by
+     * the column norms when normalize_ is set.
+     */
+    SparseBetaPath makeScaledSparsePath(double pre_divisor) const;
 
     // ============================================================================
     // Correlation Utilities
@@ -729,8 +820,10 @@ protected:
             // Step tracking
             CEREAL_NVP(currentStep_), CEREAL_NVP(maxSteps_),
 
-            // Solution path
-            CEREAL_NVP(betaPath_), CEREAL_NVP(actions_),
+            // Solution path (sparse; beta_pos_ is rebuilt below)
+            CEREAL_NVP(betaPathSparse_),
+            CEREAL_NVP(beta_idx_), CEREAL_NVP(beta_val_),
+            CEREAL_NVP(actions_),
             CEREAL_NVP(RSS_), CEREAL_NVP(R2_), CEREAL_NVP(DoF_),
 
             // Active set
@@ -764,6 +857,14 @@ protected:
         scaling_mode_ = static_cast<ScalingMode>(scaling_mode);
         std::istringstream rng_in(rng_state);
         rng_in >> rng_;
+
+        // Rebuild the support lookup from the (de)serialized beta_idx_
+        // (harmless no-op on save: rebuilding from unchanged beta_idx_).
+        beta_pos_.clear();
+        beta_pos_.reserve(beta_idx_.size());
+        for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
+            beta_pos_[beta_idx_[s]] = s;
+        }
     }
 };
 

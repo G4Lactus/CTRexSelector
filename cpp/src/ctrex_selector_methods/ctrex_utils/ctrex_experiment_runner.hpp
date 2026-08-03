@@ -14,10 +14,19 @@
  * aggregates the relative-occurrence statistics of
  * CTrex complex_random_experiments.R:
  *
- * - phi_T_mat (p x T_stop): for each experiment and each c = 1..T_stop, the
- *   first path point where exactly c dummies are active contributes
- *   (|beta_{1..p}| > eps) / K; summed over the K experiments.
- * - Phi (p): relative occurrence at the end of the current path.
+ * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
+ *   FIRST path point with >= t active dummies contributes
+ *   (|beta_{1..p}| > eps) / K; summed over the K experiments. Each path is
+ *   reduced to an ExperimentSummary as soon as its solver finishes
+ *   (streaming aggregation — no dense path is ever materialized).
+ * - Phi (p): the last column of phi_T_mat.
+ *
+ * Two deliberate deviations from the R reference (harmonized with the
+ * real-valued TRexSelector): dummy counts match with >= t instead of == t
+ * (robust when several dummies join in one step), and a path that terminates
+ * before reaching t dummies contributes NOTHING for that t (R falls back to
+ * the last path column, inflating Phi with whatever was active at
+ * termination; skipping is the conservative choice).
  *
  * Design-matrix convention: setDesign() receives the ALREADY STANDARDIZED
  * shared X block, the centered (possibly row-extended) response, and the
@@ -58,13 +67,26 @@ namespace ctrex::ctrex_selector_methods::ctrex_utils {
 // ===================================================================================
 
 /**
+ * @brief Streaming reduction of one experiment's beta path: everything the
+ * aggregation consumes, extracted as soon as the solver finishes so no dense
+ * path is ever materialized.
+ */
+struct ExperimentSummary {
+    /** @brief selected[t-1] = original-variable indices (< p) active at the
+     *  first step with >= t dummies; empty when the path terminated before
+     *  reaching t dummies (zero contribution — the conservative choice). */
+    std::vector<std::vector<std::size_t>> selected;
+};
+
+
+/**
  * @brief Aggregated statistics of the K random experiments.
  */
 struct ExperimentResults {
     /** @brief Cumulative relative occurrences (p x T_stop), summed over K. */
     ctrex::ctrex_utils::types::MatrixXd phi_T_mat;
 
-    /** @brief Relative occurrences at the current path end (p). */
+    /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
     ctrex::ctrex_utils::types::VectorXd Phi;
 };
 
@@ -82,12 +104,10 @@ public:
      * computed over the FIRST p_original solver coefficients).
      * @param eps Numerical zero threshold for |beta| > eps occurrence tests.
      * @param parallel If true, run the K experiments OpenMP-parallel.
-     * @param verbose Verbose diagnostics.
      */
     ExperimentRunner(int K, Eigen::Index p_original, double eps,
-                     bool parallel = true, bool verbose = false)
-        : K_(K), p_original_(p_original), eps_(eps),
-          parallel_(parallel), verbose_(verbose) {
+                     bool parallel = true)
+        : K_(K), p_original_(p_original), eps_(eps), parallel_(parallel) {
         if (K_ < 1) { throw std::invalid_argument("ExperimentRunner: K must be >= 1."); }
     }
 
@@ -174,6 +194,7 @@ public:
         // iterations, and rethrow after the region.
         std::exception_ptr first_error = nullptr;
         std::atomic<bool> has_error{false};
+        std::vector<ExperimentSummary> summaries(static_cast<std::size_t>(K_));
 
         #pragma omp parallel for schedule(dynamic) if(parallel_)
         for (int k = 0; k < K_; ++k) {
@@ -182,6 +203,11 @@ public:
                 auto& solver = solvers_[static_cast<std::size_t>(k)];
                 if (!solver) { solver = makeSolver(k); }
                 solver->executeStep(T_stop, /*early_stop=*/true);
+                // Streaming reduction: summarize this experiment's path right
+                // here (the sparse path itself stays inside the solver for
+                // warm starts; only the summary leaves the loop).
+                summaries[static_cast<std::size_t>(k)] =
+                    summarizePath(solver->getBetaPathSparse(), T_stop);
             } catch (...) {
                 #pragma omp critical(ctrex_runner_error)
                 {
@@ -194,7 +220,7 @@ public:
         }
         if (first_error) { std::rethrow_exception(first_error); }
 
-        return collect(T_stop);
+        return aggregateResults(summaries, T_stop);
     }
 
 protected:
@@ -239,63 +265,91 @@ protected:
     }
 
 private:
-    /** @brief Aggregate phi_T_mat and Phi from the K solution paths. */
-    ExperimentResults collect(std::size_t T_stop) const {
+    /**
+     * @brief Streaming reduction of one experiment's sparse beta path.
+     *
+     * @details For each t = 1..T_stop, records the original predictors with
+     * |beta| > eps at the FIRST step with >= t active dummies. When no step
+     * reaches t dummies (solver terminated early), the experiment contributes
+     * nothing for that t — see the file doc for the deliberate deviations
+     * from the R reference.
+     *
+     * @param bp Sparse beta path from the solver (consumed by value).
+     * @param T_stop Number of dummies terminating each solution path.
+     */
+    ExperimentSummary summarizePath(ctrex::ctsolvers::SparseBetaPath bp,
+                                    std::size_t T_stop) const {
+        const auto p = static_cast<std::size_t>(p_original_);
+
+        ExperimentSummary summary;
+        summary.selected.resize(T_stop);
+
+        const std::size_t num_steps = bp.steps.size();
+        if (num_steps == 0) { return summary; }
+
+        // Count dummies included at each step (support scan; the eps filter
+        // matches the former dense |coefficient| threshold).
+        std::vector<int> dummy_count(num_steps, 0);
+        for (std::size_t step = 0; step < num_steps; ++step) {
+            const auto& st = bp.steps[step];
+            for (std::size_t e = 0; e < st.idx.size(); ++e) {
+                if (st.idx[e] >= p && std::abs(st.val[e]) > eps_) {
+                    ++dummy_count[step];
+                }
+            }
+        }
+
+        for (std::size_t t = 1; t <= T_stop; ++t) {
+            std::size_t step_idx = 0;
+            bool found = false;
+            for (std::size_t s = 0; s < num_steps; ++s) {
+                if (static_cast<std::size_t>(dummy_count[s]) >= t) {
+                    step_idx = s;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) { continue; }
+
+            const auto& st = bp.steps[step_idx];
+            for (std::size_t e = 0; e < st.idx.size(); ++e) {
+                if (st.idx[e] < p && std::abs(st.val[e]) > eps_) {
+                    summary.selected[t - 1].push_back(st.idx[e]);
+                }
+            }
+        }
+        return summary;
+    }
+
+
+    /**
+     * @brief Merge the K experiment summaries into the final results.
+     *
+     * @details Accumulation runs in k-order with the same floating-point
+     * addition order as the former all-paths aggregation, so phi_T_mat is
+     * bit-identical to the non-streaming version.
+     */
+    ExperimentResults aggregateResults(
+        const std::vector<ExperimentSummary>& summaries,
+        std::size_t T_stop) const {
         using ctrex::ctrex_utils::types::MatrixXd;
-        using ctrex::ctrex_utils::types::VectorXd;
+
+        const double inv_K = 1.0 / static_cast<double>(K_);
 
         ExperimentResults results;
         results.phi_T_mat = MatrixXd::Zero(
             p_original_, static_cast<Eigen::Index>(T_stop));
-        results.Phi = VectorXd::Zero(p_original_);
 
-        const double inv_K = 1.0 / static_cast<double>(K_);
-        const Eigen::Index nd = numDummies();
-
-        for (const auto& solver : solvers_) {
-            const Eigen::MatrixXcd path = solver->getBetaPath();
-            const Eigen::Index path_len = path.cols();
-
-            // Number of active dummies along the path (|beta| > eps test on
-            // the dummy rows, matching the R dummy detector)
-            std::vector<Eigen::Index> dummy_num_path(
-                static_cast<std::size_t>(path_len));
-            for (Eigen::Index c = 0; c < path_len; ++c) {
-                dummy_num_path[static_cast<std::size_t>(c)] =
-                    (path.col(c).tail(nd).cwiseAbs().array() > eps_).count();
-            }
-
-            // First path point with exactly c active dummies (fallback: last)
-            for (std::size_t c = 1; c <= T_stop; ++c) {
-                Eigen::Index ind_sol_path = path_len - 1;
-                bool found = false;
-                for (Eigen::Index i = 0; i < path_len; ++i) {
-                    if (dummy_num_path[static_cast<std::size_t>(i)] ==
-                        static_cast<Eigen::Index>(c)) {
-                        ind_sol_path = i;
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found && verbose_) {
-                    CTREX_WARN("ExperimentRunner: path ended before selecting "
-                               << c << " dummies; using last path point.");
-                }
-                for (Eigen::Index j = 0; j < p_original_; ++j) {
-                    if (std::abs(path(j, ind_sol_path)) > eps_) {
-                        results.phi_T_mat(j, static_cast<Eigen::Index>(c - 1)) +=
-                            inv_K;
-                    }
-                }
-            }
-
-            // Relative occurrence at the current path end
-            for (Eigen::Index j = 0; j < p_original_; ++j) {
-                if (std::abs(path(j, path_len - 1)) > eps_) {
-                    results.Phi(j) += inv_K;
+        for (const ExperimentSummary& summary : summaries) {
+            for (std::size_t t = 0; t < summary.selected.size(); ++t) {
+                for (std::size_t j : summary.selected[t]) {
+                    results.phi_T_mat(static_cast<Eigen::Index>(j),
+                                      static_cast<Eigen::Index>(t)) += inv_K;
                 }
             }
         }
+        results.Phi = results.phi_T_mat.col(
+            static_cast<Eigen::Index>(T_stop - 1));
         return results;
     }
 
@@ -303,7 +357,6 @@ private:
     Eigen::Index p_original_;
     double eps_;
     bool parallel_;
-    bool verbose_;
 
     /** @brief Base for per-experiment tie-break seeds (< 0 = nondeterministic). */
     long long tie_seed_base_ = -1;

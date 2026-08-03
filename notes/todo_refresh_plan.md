@@ -12,7 +12,7 @@ Baseline at the time of writing: working tree = uncommitted seeding/λ₂ audit
 
 ## Phase 0 — Commit the audit work
 
-- [ ] Commit the uncommitted 2026-07-11 audit tree (64-bit `mix_seed64` seeding,
+- [x] Commit the uncommitted 2026-07-11 audit tree (64-bit `mix_seed64` seeding,
       `col_offset` prefix-stable HCONCAT, tie-seed wiring via
       `ExperimentRunner::setTieSeedBase`, GVS λ₂ working-scale conversion +
       scaling-mode invariance, Python bindings/stubs, ~155 lines of new tests).
@@ -114,55 +114,55 @@ real-valued case, so the memory argument is *stronger* for us.
 
 ### 2.1 Solver layer (`ctsolver_base`, `ctlars_solver`)
 
-- [ ] New value types (complex variants of the reference):
+- [x] New value types (complex variants of the reference):
       `SparseBetaStep { std::vector<size_t> idx; std::vector<Complex> val; }`
       (cereal-serializable) and
       `SparseBetaPath { size_t p_total; std::vector<SparseBetaStep> steps;
       MatrixXcd dense() const; }`.
-- [ ] Delete `betaPath_` (dense), `ensureBetaPathCapacity()`,
+- [x] Delete `betaPath_` (dense), `ensureBetaPathCapacity()`,
       `trimBetaPathToRecordedSteps()`. Replace with running sparse state:
       `betaPathSparse_`, `beta_idx_`, `beta_val_`, `beta_pos_` (unordered_map,
       NOT serialized — rebuilt from `beta_idx_` in `load()`).
-- [ ] Port the seven-method mutation API: `initBetaPathStorage`, `runningBeta`,
+- [x] Port the seven-method mutation API: `initBetaPathStorage`, `runningBeta`,
       `runningBetaRef`, `removeRunningBeta`, `clearRunningBeta`,
       `setRunningBeta`, `recordBetaStep` (exactly once per recorded step, after
       all same-step mutations), plus `makeScaledSparsePath(pre_divisor)` —
       divide by `pre_divisor` FIRST, then de-normalize by `normsx_`/`normsd_`
       (order is load-bearing for bit-parity with the old accessors).
-- [ ] `getBetaPath()` (dense, by value) — **remove**; only accessor is
+- [x] `getBetaPath()` (dense, by value) — **remove**; only accessor is
       `getBetaPathSparse()` (base impl `makeScaledSparsePath(1.0)`).
       Consumers that need a matrix call `.dense()` at the call site.
-- [ ] `getBeta(int step)` materializes one dense column from
+- [x] `getBeta(int step)` materializes one dense column from
       `betaPathSparse_[use_step]`.
-- [ ] `validateConnected()` drops the "betaPath rows == p_total" check.
-- [ ] CTLARS call sites: ctor init, `updateBetaPath` → running-beta writes +
+- [x] `validateConnected()` drops the "betaPath rows == p_total" check.
+- [x] CTLARS call sites: ctor init, `updateBetaPath` → running-beta writes +
       `recordBetaStep()`, rollback path in the empty-active-set branch.
-- [ ] Serialization round-trip test for the sparse path (cereal), warm-start
+- [x] Serialization round-trip test for the sparse path (cereal), warm-start
       continuation equality vs old behavior pinned BEFORE the switch (golden
       values from the current dense implementation on a fixed seed).
-- [ ] Port `fpc::quiet_nan()` into `fp_classify.hpp` (NaN through
+- [x] Port `fpc::quiet_nan()` into `fp_classify.hpp` (NaN through
       `static volatile uint64_t` + memcpy; `std::numeric_limits::quiet_NaN()`
       is unusable under `-ffast-math`). We already follow the no-NaN-sentinel
       rule; this gives a safe sentinel where one is genuinely needed.
 
 ### 2.2 Runner layer (`ctrex_experiment_runner.hpp`)
 
-- [ ] `ExperimentSummary { std::vector<std::vector<size_t>> selected; }`
+- [x] `ExperimentSummary { std::vector<std::vector<size_t>> selected; }`
       (drop the Screen-TRex-only beta capture fields — screening is out of
       scope for CTRex).
-- [ ] `summarizePath(SparseBetaPath bp, cfg)` **by value** (consumed on
+- [x] `summarizePath(SparseBetaPath bp, cfg)` **by value** (consumed on
       return): dummy_count per step from `idx >= p && |val| > eps`; for each
       t = 1..T_stop record original predictors at the first step reaching t.
-- [ ] `aggregateResults(summaries, cfg)` merges in k-order with the former FP
+- [x] `aggregateResults(summaries, cfg)` merges in k-order with the former FP
       addition order → `phi_T_mat`/`Phi` bit-identical to non-streaming.
-- [ ] **Decision (Fabian):** the reference now deliberately deviates from R —
+- [x] **Decision (Fabian):** the reference now deliberately deviates from R —
       when no step reaches dummy count t, the experiment contributes *nothing*
       for that t. CTRex still has R's fallback-to-last-column with a warning.
-      Adopt the reference deviation, or keep R parity?  → __________
-- [ ] Solver retention: keep warm-start retention (in scope), but paths inside
+      DECIDED (Fabian, 2026-08-03): adopt the reference deviation — harmonize with TRexSelector main, not ancient R behavior. Also adopted: >= t dummy matching and Phi = last column of phi_T_mat.
+- [x] Solver retention: keep warm-start retention (in scope), but paths inside
       solvers are now sparse; the K dense-path copies disappear.
-- [ ] GVS `aggregateResults` consumes `SparseBetaPath` as well.
-- [ ] Python bindings: keep the numpy `getBetaPath` surface, densify inside the
+- [x] GVS `aggregateResults` consumes `SparseBetaPath` as well.
+- [x] Python bindings: keep the numpy `getBetaPath` surface, densify inside the
       wrapper (reference approach); regenerate stubs.
 
 ## Phase 3 — Scope decisions, then feature ports

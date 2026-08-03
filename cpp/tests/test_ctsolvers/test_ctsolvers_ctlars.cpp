@@ -92,7 +92,7 @@ TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
     auto solver = makeSolver();
     solver.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
-    const auto beta_path = solver.getBetaPath();
+    const auto beta_path = solver.getBetaPathSparse().dense();
     const auto& actions = solver.getActions();
     const auto& lambda = solver.getLambda();
 
@@ -161,7 +161,7 @@ TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
 
     EXPECT_EQ(warm.getNumSteps(), cold.getNumSteps());
     EXPECT_EQ(warm.getActives(), cold.getActives());
-    EXPECT_TRUE(warm.getBetaPath().isApprox(cold.getBetaPath(), 1e-10));
+    EXPECT_TRUE(warm.getBetaPathSparse().dense().isApprox(cold.getBetaPathSparse().dense(), 1e-10));
     EXPECT_EQ(warm.getCountActiveDummies(), 3u);
 }
 
@@ -199,7 +199,7 @@ TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
 
     EXPECT_EQ(loaded.getNumSteps(), solver.getNumSteps());
     EXPECT_EQ(loaded.getActives(), solver.getActives());
-    EXPECT_TRUE(loaded.getBetaPath().isApprox(solver.getBetaPath(), 1e-12));
+    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(solver.getBetaPathSparse().dense(), 1e-12));
 }
 
 TEST_F(CTLARSTest, GettersAreConsistent) {
@@ -207,8 +207,8 @@ TEST_F(CTLARSTest, GettersAreConsistent) {
     solver.executeStep(2, true);
 
     // Beta path last column equals getBeta()
-    EXPECT_TRUE(solver.getBeta().isApprox(
-        solver.getBetaPath().col(solver.getBetaPath().cols() - 1)));
+    const auto path_dense = solver.getBetaPathSparse().dense();
+    EXPECT_TRUE(solver.getBeta().isApprox(path_dense.col(path_dense.cols() - 1)));
 
     // Actives split into predictors + dummies
     const auto predictors = solver.getActivePredictorIndices();
@@ -220,7 +220,7 @@ TEST_F(CTLARSTest, GettersAreConsistent) {
     // Path bookkeeping lengths agree (steps + 1 entries)
     EXPECT_EQ(solver.getRSS().size(), solver.getNumSteps() + 1);
     EXPECT_EQ(solver.getR2().size(), solver.getNumSteps() + 1);
-    EXPECT_EQ(static_cast<std::size_t>(solver.getBetaPath().cols()),
+    EXPECT_EQ(solver.getBetaPathSparse().steps.size(),
               solver.getNumSteps() + 1);
     EXPECT_EQ(solver.getLambda().size(), solver.getNumSteps());
 

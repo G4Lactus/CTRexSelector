@@ -73,8 +73,7 @@ CTLARS_Solver::CTLARS_Solver(
 
     // 3. Initialize shared path state variables
     r_ = y_;
-    betaPath_.resize(static_cast<Eigen::Index>(p_total), 1);
-    betaPath_.col(0).setZero();
+    initBetaPathStorage();
 
     double rss = y_.squaredNorm();  // sum |y|^2 (real)
     RSS_.emplace_back(rss);
@@ -176,9 +175,6 @@ void CTLARS_Solver::executeStep(std::size_t T_stop, bool early_stop) {
         updateCorrelations(gamma, a);
         updateInactiveSet();
     }
-
-    // Drop any spare beta-path capacity now that execution stopped
-    trimBetaPathToRecordedSteps();
 }
 
 // ============================================================================
@@ -244,15 +240,13 @@ std::vector<int> CTLARS_Solver::updateActiveSet(const std::vector<std::size_t>& 
 
 
 void CTLARS_Solver::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
-    // Index by currentStep_, not cols(): betaPath_ may hold spare capacity
-    // (geometric growth); the path is trimmed at the end of executeStep().
-    Eigen::VectorXcd beta_new = betaPath_.col(static_cast<Eigen::Index>(currentStep_ - 1));
+    // Advance the running sparse coefficients along the equiangular direction
+    // and snapshot the step (CT-LARS has no same-step drop machinery, so the
+    // snapshot can happen right here).
     for (std::size_t k = 0; k < actives_.size(); ++k) {
-        beta_new(static_cast<Eigen::Index>(actives_[k])) += gamma *
-            w_A(static_cast<Eigen::Index>(k));
+        runningBetaRef(actives_[k]) += gamma * w_A(static_cast<Eigen::Index>(k));
     }
-    ensureBetaPathCapacity(currentStep_ + 1);
-    betaPath_.col(static_cast<Eigen::Index>(currentStep_)) = beta_new;
+    recordBetaStep();
 }
 
 

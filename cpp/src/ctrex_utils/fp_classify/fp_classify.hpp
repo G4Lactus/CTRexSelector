@@ -75,6 +75,23 @@ namespace detail {
     return (detail::to_bits(x) & 0x7FF0'0000'0000'0000u) != 0x7FF0'0000'0000'0000u;
 }
 
+/**
+ * @brief A quiet-NaN VALUE that survives -ffast-math.
+ *
+ * @details std::numeric_limits<double>::quiet_NaN() is unusable as a sentinel
+ * under -ffast-math: the compiler may constant-fold expressions involving it
+ * to arbitrary bits. Routing the bit pattern through a volatile forces the
+ * exact pattern into memory. Pair with fp_classify::isnan for detection
+ * (std::isnan constant-folds to false under -ffinite-math-only).
+ */
+[[nodiscard]] inline double quiet_nan() noexcept {
+    static volatile std::uint64_t bits = 0x7FF8'0000'0000'0000u;
+    double x;
+    std::uint64_t b = bits;
+    std::memcpy(&x, &b, sizeof(x));
+    return x;
+}
+
 // =================================================================================
 // Complex overloads (component-wise classification)
 // =================================================================================
