@@ -310,13 +310,39 @@ Infrastructure (Python leg DONE, CTRex_Examples `b93b96a`):
       (ctrex/ctrex_da/ctrex_gvs) commit both `KEY.png` and `KEY_phase.png`
       (33 images). Exemplar params = generator defaults for now — re-sync
       with each demo's DGP call when the demo lands.
-- [ ] Suite scaffolds `ctrex_gvs/` + `ctrex_da/` with suite-level shared
-      sim modules (gvs_sim_common/da_sim_common analogues) + cpp-leg DGP
-      headers (`dgp_generators.hpp`/`ctrex_gvs_dgps.hpp` mirroring the
-      Python contract), then demos in reference order (gvs 01 Hastie
-      blocks + lambda2/linkage studies; da 01 AR(1) sweeps, da 02+ BT
-      designs, da 06 PRIOR_GROUPS — now on the constrained-sub-clustering
-      semantics, da 07 NN, da 08 EQUI).
+- [x] Python-leg suite scaffolds (CTRex_Examples `079427b`):
+      `gvs_sim_common.py` (cEN/cIEN via CT-LARS row augmentation replaces
+      the TENET/TENET_AUG/TIENET_AUG triple; lambda oracles RidgeCV_1SE /
+      EnetCCD_1SE / EnetCCD_min; linkages Single/Complete/Average/WardD2 —
+      the four the complex library exposes; selector seed -1, documented
+      deviation from the reference GVS trial-seed convention),
+      `da_sim_common.py` (CTLARS-only solver rows, descriptor shape kept
+      for the solver-family port; DA/base runners; grid, gap-x-rho, and
+      two-support writers), suite plotters adapted (cEN/cIEN order).
+      NOTE: CTRexGVSControlParameter has no prior_groups/cv_seed — the
+      reference's GVS block-benchmark oracle comparison (demo 08) will
+      need rethinking (DA PRIOR_GROUPS route or a library extension).
+- [x] demo_ctrex_gvs_01 (Hastie, 150x300, 3 phase-rotated groups of 30,
+      200 MC/cell): FDR under target except cEN's rho=0.99 column
+      (0.115-0.124 at n=150); TPR rises with rho; cIEN collapses at
+      rho=0.99 like the reference TIENET_AUG. FINDING (new vs the real
+      reference): the lambda_2 oracle matters — EnetCCD_1SE/min lift TPP
+      0.74 -> 1.00 at unchanged (cEN) or much lower (cIEN 0.084 -> 0.017)
+      FDP vs the RidgeCV_1SE default. Feeds the lambda2-tuner-evaluation
+      backlog item. Linkage-insensitive (all four identical).
+- [x] demo_ctrex_da_01 (complex AR(1) pole rho e^{i pi/4}, 150x300, s=10,
+      tFDR=0.2, 200 MC/cell): base CTRex FDR climbs 0.12 -> 0.63 with rho
+      (violates from rho >= 0.5); DA+AR1 holds <= 0.09 flat. kappa
+      boundary ceil(log 0.02/log rho) predicts the TPP collapse exactly
+      (gap <= kappa -> TPP ~ 0); Avg T ~ 62 at rho=0.9. Gap grid capped
+      at p/s = 30 (reference gaps 50/100 do not fit p=300).
+- [ ] cpp-leg GVS/DA suites: DGP headers (`ctrex_gvs_dgps.hpp` /
+      `dgp_generators.hpp` mirroring the Python complexification
+      contract), sim-common headers, cpp demo 01 twins.
+- [ ] Remaining demos in reference order: gvs 02-08 (scattered, mixed,
+      rotation traps, t3, AR(1)/ARMA blocks, block bench — pending the
+      prior-groups note above); da 02-08 (BT designs, da 06 PRIOR_GROUPS
+      on the constrained-sub-clustering semantics, da 07 NN, da 08 EQUI).
 - [ ] Later, cheap: ml_methods suite (7 demos), ctsolvers demo_cts_01
       (CT-LARS 4-part, mmap part dropped); overnight-runner scripts once
       suites grow; correlation heatmaps embedded in the suite READMEs.
