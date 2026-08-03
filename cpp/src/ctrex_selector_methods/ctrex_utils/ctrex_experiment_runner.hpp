@@ -42,6 +42,8 @@
 
 // std includes
 #include <atomic>
+#include <complex>
+#include <cstdint>
 #include <exception>
 #include <memory>
 #include <stdexcept>
@@ -55,7 +57,6 @@
 
 // utils includes
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
-#include <ctrex_utils/logging/logger.hpp>
 #include <ctrex_utils/openmp/utils_openmp.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
@@ -167,11 +168,6 @@ public:
         D_blocks_ = std::move(D_blocks);
         solvers_.clear();
         solvers_.resize(static_cast<std::size_t>(K_));
-    }
-
-    /** @brief Number of dummy columns of the current design. */
-    Eigen::Index numDummies() const {
-        return D_blocks_.empty() ? 0 : D_blocks_.front().cols();
     }
 
     /**

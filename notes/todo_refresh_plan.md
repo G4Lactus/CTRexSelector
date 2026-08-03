@@ -165,65 +165,68 @@ real-valued case, so the memory argument is *stronger* for us.
 - [x] Python bindings: keep the numpy `getBetaPath` surface, densify inside the
       wrapper (reference approach); regenerate stubs.
 
-## Phase 3 — Scope decisions, then feature ports
+## Phase 3 — Scope decisions (DECIDED with Fabian, 2026-08-03)
 
-Each item needs a yes/no from Fabian before work starts.
+**No CD family (TCCD/TCENET/TCIENET), no Tikhonov selector for now.**
+**All solver ports deferred: CTLARS remains the single solver, and all
+methods are realized through it** (as GVS already does — cEN/cIEN via row
+augmentation feeding CTLARS). The immediate work is instead: make sure all
+mechanisms are correctly updated and the code is polished.
 
-### 3.1 Complex CD terminating family (CTCCD / CTCENET / CTCIENET) + pathwise CTIENET
+### 3.1 Future solver-family roadmap (deferred — notes for when it opens)
 
-Ref: `b952031`, `eee2584` (~1,400 lines TCCD + integration). Reference solves
-`1/2‖y−Xb‖² + λ₁‖b‖₁ + (λ₂/2)bᵀKb` by CD with T-Rex terminating semantics
-(KKT-guided crossing localization + bisection; recorded solutions are exact
-penalized-lasso minimizers → T-LASSO-equivalent supports, unlike plain LARS).
-Complexification is well-understood (magnitude soft-threshold, Hermitian dots —
-we already have `ComplexEnetGaussian`), but this is a **large** new work item.
-Would also bring: `SolverTypeForCTRex` additions, `applyCdKnobs`, CD
-hyperparameter knobs, `isGreedySolver()` updates.
-Decision: __________
+Desired family when the time comes: CTLASSO, CTENET, CTIENET, CTOMP
+(references: tlasso_solver, tenet_solver(+_AUG), tienet_solver(+_AUG),
+tomp_solver in TRexSelector main).
 
-### 3.2 Complex Tikhonov selector (general sparse PSD K)
+- Base-class machinery those solvers will need: Cholesky DOWNdate (Givens)
+  for LASSO drops, drop-action recording, cycling detection, per-solver
+  getBetaPathSparse override with pre_divisor (d2 for the EN family), refit
+  path via setRunningBeta (OMP). removeRunningBeta/setRunningBeta are
+  already ported (unused by CTLARS).
+- Solver dispatch layer (the runner hardcodes CTLARS in makeSolver):
+  SolverTypeForCTRex enum + dispatch + selector control parameter +
+  isGreedySolver classification.
+- Exchangeable tie-breaking (ref 65c19ff): required by CTOMP — greedy
+  winner-take-all breaks the DA deflation without it. Complex band decision
+  needed (|corr| ranking, Hermitian dot in the distance term).
+- OPEN MATH DECISION (Fabian, before CTLASSO): complex LASSO drop
+  condition — a complex coefficient path beta_j + gamma*w_j generically
+  never crosses zero exactly (the modulus has a positive minimum along the
+  ray). Options: (a) modulus-threshold drop at the minimizing gamma,
+  (b) drop at the real-part zero crossing of the phase-aligned coefficient,
+  (c) structural port of the reference tlasso rule with a documented
+  complex analogue. No complex reference exists (R ctlars deliberately has
+  no drop machinery).
+- Port order when opened: mechanics/dispatch -> CTLASSO -> CTENET ->
+  CTIENET -> CTOMP (+ tie-break) -> GVS solver axes wiring.
+- lambda2 tuners (ienet_cv_ccd / tikhonov_cv_svd) deferred with CD/Tikhonov;
+  the tuner critique may still apply to our GVS oracles — cheap evaluation
+  stays on the list.
 
-Ref: `eee2584` (`trex_tikhonov`, +656). Depends on 3.1 (TCIENET sparse-K mode,
-FOLDED dummy coupling). Reuses the entire base L/T-loop machinery via two hooks
-(`onSelectBegin`, virtual `buildRunnerConfig`). Would also pull in the shared
-cluster-dummy machinery (`trex_cluster_dummies.hpp` / `trex_cluster_hac.hpp`,
-`DummyGenerator` cluster mode) — itself a nice GVS refactor even standalone.
-Decision: __________
+### 3.2 Mechanics correctness + polish (ACTIVE)
 
-### 3.3 New λ₂ tuners: `ienet_cv_ccd`, `tikhonov_cv_svd`
-
-Ref: `9c2f3af` (755 + 757 lines, header-only ml_methods). Motivation in the
-reference: the EN-shaped ridge CV "chose λ₂ orders of magnitude too large on
-dense designs"; the IEN tuner profiles λ₁ out per λ₂ candidate; 1SE is the
-recommended default. **This critique plausibly applies to our GVS
-`RidgeCV_1SE`/`EnetCCD` oracles.** Worth evaluating on our GVS demos/tests
-independent of 3.1/3.2. Cheapest first step: reproduce the failure mode
-(dense design, compare selected λ₂ across oracles).
-Decision: __________
-
-### 3.4 SEEDED L-loop strategy
-
-Ref: `eee2584`/`b120e82` (rename of ONDEMAND, which CTRex never had). Concept:
-re-derive every dummy from the seed instead of storing it (zero persistent
-dummy state, prefix-stable). Our 64-bit `deriveBlockSeed64` + `col_offset`
-seeding is exactly the prerequisite, so this is now cheap to add. Include the
-in-memory rule that came with it: seeded strategy disables T-step warm starts
-(retained solvers would otherwise keep K dummy matrices resident — defeating
-the point); results unchanged, cost is CPU.
-Decision: __________
-
-### 3.5 Exchangeable tie-breaking  (ref: `65c19ff`) — **defer**
-
-Fixes DA FDR for *greedy* solvers (OMP/AFS); CTLARS is path-based and
-unaffected. Only becomes relevant if we add greedy complex solvers. The
-complex port needs a decision on the correlation band
-(`α·σ·sqrt(nj² + nk² − 2|dot|)` with Hermitian dot / modulus). Parked.
-
-### 3.6 Misc small items
-
-- [ ] gtest discovery at ctest time (`DISCOVERY_MODE PRE_TEST`, ref `ed4e6f9`)
-      in `cpp/tests/CMakeLists.txt` — cheap CI robustness.
-- [ ] TENET_AUG-style dispatch generalization: N/A until more solvers exist.
+- [x] Audit DONE (2026-08-03, two independent review agents): port-fidelity
+      review vs the reference found ZERO confirmed deviations across all six
+      ported areas (64-bit seeding, exception propagation, PRIOR_GROUPS,
+      gamma classification, sparse path + streaming aggregation, quiet_nan)
+      including the warm-start/GVS interactions. One observation acted on:
+      WardD2 linkage now REJECTED for DA BT/PRIOR_GROUPS (Ward heights are
+      not correlation distances, rho = 1 - height would leave [0, 1]; GVS
+      keeps WardD2 — R-faithful for its fixed-height cut). Noted, no action:
+      per-run sparse-path copy (parity with reference, perf only); `long`
+      seed is 32-bit on LLP64 (reference has the same limitation); stale
+      gitignored cpp/install tree (regenerate on demand).
+- [x] Polish pass applied (12 findings from the polish review): stale
+      rho_thresh doc, include hygiene (limits/cstdint/complex added, fstream/
+      logger removed), dead numDummies() accessor removed, allFinite gains
+      [[nodiscard]] noexcept, getResiduals drops wrong noexcept, dummygen
+      file doc updated to scaling modes, demo seed no longer truncated to
+      32 bit, GVS rng param-name drift + two-step scaling one-lined.
+      Deferred as RISKY: consolidating the duplicated grouped-design test
+      generator (would change seeded draws; needs a re-verification pass).
+- [x] gtest discovery at ctest time (`DISCOVERY_MODE PRE_TEST`, ref
+      `ed4e6f9`) in `cpp/tests/CMakeLists.txt` — done, verified.
 
 ## Phase 4 — Examples repo: `CTRexSelector_Examples`
 

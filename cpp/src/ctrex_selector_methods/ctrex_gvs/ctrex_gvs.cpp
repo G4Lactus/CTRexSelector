@@ -10,6 +10,7 @@
 
 // std includes
 #include <cmath>
+#include <cstdint>
 #include <random>
 #include <stdexcept>
 
@@ -189,7 +190,7 @@ void CTRexGVSSelector::onSelectBegin() {
 // Cluster-MVN dummy replicate block
 // ============================================================================
 
-ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& gen) const {
+ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
     std::normal_distribution<double> normal(0.0, 1.0);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
@@ -202,8 +203,8 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& gen) const {
         ct::MatrixXcd W(n_, size);
         for (Eigen::Index j = 0; j < size; ++j) {
             for (Eigen::Index i = 0; i < n_; ++i) {
-                W(i, j) = ct::Scalar(normal(gen) * inv_sqrt2,
-                                     normal(gen) * inv_sqrt2);
+                W(i, j) = ct::Scalar(normal(rng) * inv_sqrt2,
+                                     normal(rng) * inv_sqrt2);
             }
         }
 
@@ -335,8 +336,7 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
             for (Eigen::Index j = 0; j < num_dummies; ++j) {
                 block(n_ + p_ + j, j) = ct::Scalar(std::sqrt(lambda2), 0.0);
             }
-            block.bottomRows(block.rows() - n_) *= scale;
-            block.topRows(n_) *= scale;
+            block *= scale;
         } else {
             // cIEN: indicator columns replicated verbatim over the dummy
             // blocks (dummy col j gets the membership of original var j —

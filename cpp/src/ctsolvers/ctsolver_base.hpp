@@ -419,7 +419,7 @@ public:
     const std::vector<std::size_t>& getDoF() const noexcept { return DoF_; }
 
     /** @brief Return the complex residuals at the current step. */
-    Eigen::VectorXcd getResiduals() const noexcept { return r_; }
+    Eigen::VectorXcd getResiduals() const { return r_; }
 
     /**
      * @brief Return the actions taken at each step.

@@ -185,6 +185,14 @@ TEST_F(CTRexDATest, ValidationThrows) {
     bad_labels.prior_groups[0][3] = -1;  // negative label
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_labels, 11, false),
                  std::invalid_argument);
+
+    // WardD2 heights are not correlation distances, so the DA rho grid
+    // rho = 1 - height would leave [0, 1]; rejected for BT/PRIOR_GROUPS.
+    da::CTRexDAControlParameter bad_linkage;
+    bad_linkage.hc_linkage =
+        ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::WardD2;
+    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_linkage, 11, false),
+                 std::invalid_argument);
 }
 
 TEST_F(CTRexDATest, PriorGroupsRuns) {

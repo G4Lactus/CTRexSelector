@@ -56,10 +56,10 @@ int main(int argc, char** argv) {
     ct::MatrixXcd base(n, num_groups), noise(n, p);
     dg::generate_dummies(base, static_cast<std::size_t>(n),
                          static_cast<std::size_t>(num_groups),
-                         static_cast<unsigned>(seed));
+                         static_cast<std::uint64_t>(seed));
     dg::generate_dummies(noise, static_cast<std::size_t>(n),
                          static_cast<std::size_t>(p),
-                         static_cast<unsigned>(seed) + 1u);
+                         static_cast<std::uint64_t>(seed) + 1u);
 
     std::mt19937 gen(static_cast<unsigned>(seed) + 2u);
     std::uniform_real_distribution<double> phase(0.0, 6.283185307);

@@ -28,8 +28,8 @@
  * - ComplexCircularUniform: unit-modulus phase noise exp(i U(0, 2*pi)),
  *   uniformly distributed on the complex unit circle.
  *
- * Note: In the Complex T-Rex, dummy variables are L2-normalized after
- * generation.
+ * Note: In the Complex T-Rex, dummy variables are centered and standardized
+ * after generation per the configured scaling mode (unit L2 or z-score).
  */
 // ===================================================================================
 

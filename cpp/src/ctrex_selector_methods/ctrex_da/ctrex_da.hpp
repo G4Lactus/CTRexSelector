@@ -102,7 +102,10 @@ struct CTRexDAControlParameter {
     /** @brief Skip threshold (EQUI) / AR1 window formula input. */
     double rho_thr_DA = 0.02;
 
-    /** @brief BT clustering linkage (default single). */
+    /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
+     *  Supported: Single, Complete, Average — WardD2 is rejected because its
+     *  merge heights are not correlation distances in [0, 1], which the
+     *  rho = 1 - height grid mapping requires. */
     ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::Single;
 
@@ -129,7 +132,8 @@ struct CTRexDAControlParameter {
  * @brief Dependency-aware selection result (widens the base SelectionResult).
  */
 struct DASelectionResult : ctrex_core::SelectionResult {
-    /** @brief Winning rho threshold (kAutoEstimateCorrelation for AR1/EQUI). */
+    /** @brief Winning rho threshold (for the 2-D methods AR1/EQUI: the
+     *  estimated/given correlation coefficient). */
     double rho_thresh{};
 
     /** @brief The rho calibration grid (empty for AR1/EQUI). */
