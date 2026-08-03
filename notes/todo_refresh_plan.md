@@ -230,55 +230,89 @@ tomp_solver in TRexSelector main).
 
 ## Phase 4 — Examples repo: `CTRex_Examples`
 
-Location (Fabian, 2026-08-03): `/Users/fabianscheidt/Documents/C++/CTRex_Examples`.
-STARTED 2026-08-03 (first commit 4d29d71): install prefix regenerated
-(sparse API verified in the installed headers), repo scaffolded (README,
-LIBRARY_TARGET.txt pinning CTRexSelector main 08be683, cpp CMake project
-with add_demo_target + presets, Python tree), and the first vertical slice
-demo_ctrex_01_single_run lands in BOTH legs with committed outputs.
-Directive (Fabian): demos are REWORKED for the complex field, not copied —
-CN designs, phase-coded coefficients (generalizing +-1 signs), SNR via
-E|X beta|^2, Hermitian correlation semantics. Sizes may be adapted where
-complex FLOP cost (~4x) hurts interactivity (low-dim scenario 1000x500
-instead of 5000x1000, documented in the demo README).
+Location (Fabian, 2026-08-03): `/Users/fabianscheidt/Documents/C++/CTRex_Examples`
+(own git repo, branch main). Directive (Fabian): demos are REWORKED for the
+complex field, not copied — CN designs, phase-coded coefficients
+`exp(i pi k/3)` (generalizing +-1 signs), SNR via `E|X beta|^2`, Hermitian
+correlation semantics. Sizes adapted where complex FLOP cost (~4x) hurts
+interactivity (150x300 for the reference's 300x1000; documented per demo).
 
-Modeled on `TRexSelector_Examples-beyond` (53 demos, per-demo folder layout,
-shared plotters, MC harness, overnight runners; validated-against pinning via
-`LIBRARY_TARGET.txt`). CTRex today has 2 demo files and **no GVS demo**.
+### Status (2026-08-03): plain ctrex suite COMPLETE (demos 01–05, both legs)
 
-Target shape: `cpp/` + `Python/` only (no R — CTRex has no R package; R is
-also the least-synced tree in the reference repo). ~29 of the 53 reference
-demos are in scope:
+- [x] Step 0: `CTRexSelector/cpp/install` prefix regenerated; sparse API
+      verified in the installed headers.
+- [x] Scaffold (4d29d71): README, `LIBRARY_TARGET.txt` (pins CTRexSelector
+      main 08be683 + install commands), `.gitignore`, cpp CMake project
+      (find_package consumer, `add_demo_target` + DEMO_OUTPUT_DIR, presets
+      defaulting CMAKE_PREFIX_PATH to `../../CTRexSelector/cpp/install`,
+      `.clangd`), Python tree, repo-root `.venv` (matplotlib, pandas,
+      editable ctrex package).
+- [x] MC infrastructure (6e3cec6): `ctrex_sim_common.py` (seed spaces
+      DGP=trial_seed / support +500k / coefs +600k / selector seed −1;
+      spawn-context pool, 6-worker cap = cpp `omp_set_num_threads(6)`,
+      1 OpenMP thread per worker), `dgp_ccg_snr.py` (X-then-noise
+      single-stream contract, ddof=1 SNR), shared plotter
+      `ctrex_plt_utils.py` (byte-identical copies in both trees; tidy CSV
+      `solver,metric,snr,value`), cpp `run_mc_trials`/`save_mc_results`
+      (noise via `generate_dummies col_offset=p` — injective seed domain).
+- [x] demo_ctrex_01_single_run (4d29d71): high-dim 150x300 + low-dim
+      1000x500; C++ exact recovery both scenarios; Python low-dim draw
+      FDP 0.25 documented as the FDR-is-an-expectation teaching point.
+- [x] demo_ctrex_02_mc_sim_fixed_support (6e3cec6): series = dummy families
+      CN-Gaussian vs Circ-Uniform (single-solver library — replaces the
+      reference's 14-solver sweep). FDR under target everywhere; TPR
+      transition by SNR ~1; families indistinguishable.
+- [x] demo_ctrex_03_mc_sim_variable_support (96a8d8e): per-trial support,
+      21-point SNR grid, HCONCAT, AvgL/AvgT rows. Full TPR sigmoid; avg L
+      peaks ~7.5 at SNR 0.3 and settles ~2 (calibration effort follows
+      difficulty).
+- [x] demo_ctrex_04_mc_sim_lloop_strategies (0b37f91): STANDARD-10 /
+      HCONCAT-10 vs SKIPL-5/10/20. FINDING: L-calibration buys the FDR
+      safety margin — pinned L erodes it (SKIPL-20 touches the target,
+      T_stop ~70) for marginal transition TPR gain; STANDARD == HCONCAT
+      statistically.
+- [x] demo_ctrex_05_mc_sim_fdr_calibration (0b37f91): REWORKED topic — the
+      reference's 12-family dummy catalogue is real-specific and our two
+      complex families already serve as the 02/03 series; instead tFDR
+      sweep {0.05, 0.10, 0.20}. FINDING: realized FDR scales
+      proportionally at ~half the target across the grid; TPR at SNR 0.5:
+      0.53 -> 0.70 -> 0.82. Plot script passes `--tfdr 0` (per-series
+      targets).
 
-| Suite        | Demos in scope | Notes                                                                                                  |
-|--------------|----------------|--------------------------------------------------------------------------------------------------------|
-| ctrex (core) | 5              | single run, MC fixed/variable support, L-loop strategies, dummy distributions                          |
-| ctrex_da     | 8              | AR(1), BT blocks, heavy-tailed, PRIOR_GROUPS, NN, EQUI                                                 |
-| ctrex_gvs    | 8              | Hastie blocks, scattered, mixed/traps, ARMA, HAC-vs-oracle                                             |
-| ml_methods   | 7              | scaler, pca, svd, ridge, ridge-CV, enet-CV, HAC                                                        |
-| ctsolvers    | 1              | CTLARS 4-part demo (early stop, external normalization, serialization/warm start; drop the mmap part)  |
+All MC demos: 200 trials/cell, committed CSV/TXT results + PNG/PDF figures
+in both legs, per-demo README with findings; cross-leg parity is
+protocol-level, not bit-level (numpy vs mix_seed64 streams).
 
-Transfers nearly verbatim: folder convention (README with DGP math +
-correlation heatmap + results table, `simulation_results/{data,plots}`), tidy
-CSV schema `solver,metric,snr,value`, per-suite plotters shared C++/Python,
-seed-space convention (DGP = trial_seed, support +500k, coefs +600k, selector
-seed −1 for valid MC FDR), `TREX_NUM_WORKERS` budget, `_overnight_lib.sh`
-reaping logic, `add_demo_target` CMake macro with `DEMO_OUTPUT_DIR`.
+### Next: ctrex_gvs and ctrex_da suites (Fabian's directive)
 
-Needs complex redesign:
+Remaining infrastructure before their first demos:
 
-- DGPs: circularly-symmetric complex normal (properness decision), complex
-  AR/ARMA innovations, SNR via `E|Xβ|²`.
-- Correlation heatmaps: Hermitian covariance; magnitude/phase or
-  real/imag two-panel rendering.
-- Dummy-distribution catalogue: complex families (CN, circular-uniform,
-  complex Rademacher/QPSK, uniform on the complex sphere) — only worth a demo
-  if the library exposes them (today: ComplexGaussian, ComplexCircularUniform).
-- Complex amplitude/phase formatting in printed tables.
+- [ ] Complex grouped/correlated DGP generators (`dgp_generators` analogue):
+      Hastie-style equicorrelated blocks, AR(1)/Toeplitz, phase-rotated
+      group copies (prototype exists in the library's DA tests/demo),
+      equicorrelation; complex innovations, properness decision per DGP.
+- [ ] Correlation-heatmap plotter (`corr_plt_utils` analogue): Hermitian
+      correlation; RENDERING DECISION (Fabian): |rho| magnitude single
+      panel vs magnitude/phase two-panel.
+- [ ] Suite scaffolds `ctrex_gvs/` + `ctrex_da/` with suite-level shared
+      DGP/sim modules, then demos in reference order (gvs 01 Hastie
+      blocks + lambda2/linkage studies; da 01 AR(1) sweeps, da 02+ BT
+      designs, da 06 PRIOR_GROUPS — now on the constrained-sub-clustering
+      semantics, da 07 NN, da 08 EQUI).
+- [ ] Later, cheap: ml_methods suite (7 demos), ctsolvers demo_cts_01
+      (CT-LARS 4-part, mmap part dropped); overnight-runner scripts once
+      suites grow; correlation heatmaps embedded in the suite READMEs.
 
-- [ ] Decision (Fabian): build now, or after Phases 1–2 land? __________
-- [ ] Start small: repo scaffold + `LIBRARY_TARGET.txt` + one suite
-      (suggestion: ctrex core 01–03) before mass-porting.
+Reference-scope table (for orientation; ~29 of 53 reference demos in scope,
+cpp + Python only, no R):
+
+| Suite        | In scope | Status                                        |
+|--------------|----------|-----------------------------------------------|
+| ctrex (core) | 5        | DONE (01–05; 05 topic reworked to tFDR sweep) |
+| ctrex_gvs    | 8        | next                                          |
+| ctrex_da     | 8        | next                                          |
+| ml_methods   | 7        | later                                         |
+| ctsolvers    | 1        | later                                         |
 
 ## Watch list (no action)
 
@@ -290,13 +324,14 @@ Needs complex redesign:
   CTRex scope (original design decision).
 - Dynamic tree cut: permanently dropped (2026-07-06 directive) — do not revisit.
 
-## Suggested execution order
+## Execution record
 
-1. Phase 0 (commit) — immediately.
-2. Phase 1.1 (exceptions) → 1.2 (PRIOR_GROUPS) → 1.3 (gamma logging), each
-   with tests, one commit per item.
-3. Phase 2 (sparse path) as one coherent branch; pin golden values from the
-   dense implementation first.
-4. Phase 3 decisions with Fabian, then whichever items are approved
-   (3.3 evaluation is cheap and can run early).
-5. Phase 4 examples repo, once the library surface has settled.
+Phases 0–3 completed 2026-08-03 (library repo): audit committed as three
+bisectable commits; exception propagation, PRIOR_GROUPS sub-clustering,
+gamma classification; sparse beta-path + streaming aggregation (goldens
+verified); mechanics audit (zero port deviations) + polish + WardD2
+rejection for DA. Phase 4 in progress (CTRex_Examples repo): plain ctrex
+suite done, GVS/DA suites next — see the Phase 4 status section above.
+Deferred backlog: solver family (§3.1 roadmap incl. the complex-LASSO drop
+question), λ₂ tuner evaluation, duplicated test-DGP consolidation
+(RISKY, needs re-baselining), upstream int64 seed widening.
