@@ -98,11 +98,11 @@ CTRex today: the `gamma == max()` fallback at `ctlars_solver.cpp:352` is
 completely **silent**. Port the classification (logging only, no numerical
 change):
 
-- [ ] inactive set empty → `logInfo("Inactive set empty; taking terminal LS step.")`
+- [x] inactive set empty → `logInfo("Inactive set empty; taking terminal LS step.")`
       (benign: terminal least-squares step, expected on small designs)
-- [ ] candidates existed but every root filtered → `logWarning("No valid gamma
+- [x] candidates existed but every root filtered → `logWarning("No valid gamma
       among N inactive candidates; using fallback step.")` (genuine degeneracy)
-- [ ] fallback step `{Cmax / A_A_, a}` unchanged in both branches.
+- [x] fallback step `{Cmax / A_A_, a}` unchanged in both branches.
 
 ## Phase 2 — Sparse beta-path + streaming aggregation  (ref: `6c1a4be`, `e16bef2`, `bc9f6f9`)
 

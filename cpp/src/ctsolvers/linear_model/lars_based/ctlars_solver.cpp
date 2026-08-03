@@ -350,7 +350,19 @@ std::pair<double, Eigen::VectorXcd> CTLARS_Solver::computeStepSize(
     }
 
     if (gamma == std::numeric_limits<double>::max()) {
-        // Least-squares projection step (inactive set empty or no valid root)
+        // Least-squares projection step. Two distinct events land here
+        // (classification per TRexSelector 541bd88):
+        if (num_inactives == 0) {
+            // Benign: on small designs (p + num_dummies <= n - 1) the T-loop
+            // drives the path until every variable is active; Cmax / A_A is
+            // then the CORRECT terminal least-squares step, not an anomaly.
+            logInfo("Inactive set empty; taking terminal LS step.");
+        } else {
+            // Genuine degeneracy: candidates existed, but every step-size
+            // root was filtered (<= eps or non-finite).
+            logWarning(concatMsg("No valid gamma among ", num_inactives,
+                                 " inactive candidates; using fallback step."));
+        }
         return {Cmax / A_A_, a};
     }
 
