@@ -38,6 +38,7 @@
 
 // std includes
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -271,8 +272,17 @@ protected:
     /** @brief Voting grid V = 0.5, 0.5 + 1/K, ... (< 1 - eps). */
     ctrex::ctrex_utils::types::VectorXd makeVotingGrid() const;
 
-    /** @brief Deterministic per-(iteration, experiment) dummy seed. */
-    unsigned int dummySeed(int lloop_iteration, int experiment) const;
+    /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.
+     *
+     *  Packs (l_tag << 32 | k) into disjoint bit fields and mixes with the
+     *  resolved base seed via mix_seed64, so block seeds live in a 64-bit
+     *  domain (no birthday collisions between blocks, experiments, or the
+     *  per-column engine seeds derived from them). Convention: STANDARD and
+     *  SKIPL use l_tag = L-iteration; HCONCAT uses l_tag = 0 for all blocks
+     *  (prefix-stable — expansions continue the same seed domain via the
+     *  global column offset). */
+    std::uint64_t deriveBlockSeed64(std::size_t experiment_k,
+                                    std::size_t l_tag) const;
 
     /** @brief Restore X to the original scale and release the buffer claim.
      *  Idempotent (no-op if X is already denormalized). Subclasses that
@@ -311,8 +321,14 @@ protected:
     /** @brief Control parameters. */
     CTRexControlParameter ctrl_{};
 
-    /** @brief Base seed for dummy generation. */
-    unsigned int seed_base_{};
+    /** @brief Resolved 64-bit base seed for dummy generation: the user seed
+     *  when seed >= 0, else two packed hardware-entropy draws. */
+    std::uint64_t seed_base_{};
+
+    /** @brief User-supplied seed as given (-1 = unseeded). Kept for
+     *  components that must stay hardware-random on unseeded runs (solver
+     *  tie-breaking). */
+    long user_seed_{-1};
 
     /** @brief Verbose flag. */
     bool verbose_{};

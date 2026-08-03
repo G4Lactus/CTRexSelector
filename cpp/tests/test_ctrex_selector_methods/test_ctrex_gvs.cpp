@@ -176,6 +176,57 @@ TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
                  std::invalid_argument);
 }
 
+TEST_F(CTRexGVSTest, ScalingModeParity) {
+    // L2 and ZSCORE runs must produce the identical selection for BOTH
+    // lambda oracles: the auto-computed lambda_2 is converted to the working
+    // column scale (factor n - 1 between the modes), which makes the
+    // augmented systems global scalar multiples of each other, and LARS
+    // paths are invariant under global column scaling. Regression for the
+    // missing scale_adjust (the parent's 5ad5425 class of bug).
+    for (auto method : {tg::LambdaSelectionMethod::RidgeCV_1SE,
+                        tg::LambdaSelectionMethod::EnetCCD_1SE}) {
+        for (auto type : {tg::GVSType::cEN, tg::GVSType::cIEN}) {
+            tg::CTRexGVSControlParameter ctrl;
+            ctrl.ctrex_ctrl.K = 20;
+            ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+            ctrl.gvs_type = type;
+            ctrl.lambda_method = method;
+
+            Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+
+            tc::SelectionResult res_l2, res_z;
+            double lambda_l2 = 0.0, lambda_z = 0.0;
+            {
+                ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::L2;
+                tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+                res_l2 = s.select();
+                lambda_l2 = s.getGVSInfo().lambda2_used;
+            }
+            {
+                ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+                tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+                res_z = s.select();
+                lambda_z = s.getGVSInfo().lambda2_used;
+            }
+
+            EXPECT_TRUE((res_l2.selected_var.array() ==
+                         res_z.selected_var.array()).all())
+                << "method " << static_cast<int>(method)
+                << ", type " << static_cast<int>(type);
+            EXPECT_EQ(res_l2.T_stop, res_z.T_stop)
+                << "method " << static_cast<int>(method)
+                << ", type " << static_cast<int>(type);
+
+            // The working-scale lambdas differ by exactly (n - 1)
+            const double expected = static_cast<double>(n_ - 1);
+            EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected)
+                << "method " << static_cast<int>(method)
+                << ", type " << static_cast<int>(type);
+        }
+    }
+}
+
 TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     tg::CTRexGVSControlParameter ctrl;
     ctrl.ctrex_ctrl.K = 20;

@@ -64,10 +64,13 @@ protected:
         }
     }
 
-    da::DASelectionResult runDA(da::DAMethod method) {
+    da::DASelectionResult runDA(
+        da::DAMethod method,
+        tc::dn::ScalingMode scaling_mode = tc::dn::ScalingMode::L2) {
         da::CTRexDAControlParameter ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.ctrex_ctrl.scaling_mode = scaling_mode;
         ctrl.method = method;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
@@ -132,6 +135,21 @@ TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
                            static_cast<double>(selected);
         // Loose bound: tFDR = 0.2 with finite-sample slack on a small design.
         EXPECT_LE(fdp, 0.5);
+    }
+}
+
+TEST_F(CTRexDATest, ScalingModeParity) {
+    // The DA estimators (AR1/EQUI/NN/BT) are scale-invariant and the plain
+    // dummies are standardized per mode, so L2 and ZSCORE runs must select
+    // identically (mirrors the parent's DA ScalingModeParity test).
+    for (auto method : {da::DAMethod::AR1, da::DAMethod::BT}) {
+        const auto res_l2 = runDA(method, tc::dn::ScalingMode::L2);
+        const auto res_z = runDA(method, tc::dn::ScalingMode::ZSCORE);
+        EXPECT_TRUE((res_l2.selected_var.array() ==
+                     res_z.selected_var.array()).all())
+            << "method " << static_cast<int>(method);
+        EXPECT_EQ(res_l2.T_stop, res_z.T_stop)
+            << "method " << static_cast<int>(method);
     }
 }
 

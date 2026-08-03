@@ -43,6 +43,7 @@
 #include <ctsolvers/linear_model/lars_based/ctlars_solver.hpp>
 
 // utils includes
+#include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_utils/logging/logger.hpp>
 #include <ctrex_utils/openmp/utils_openmp.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
@@ -91,6 +92,17 @@ public:
     /** @brief Deleted copy (owns solver state). */
     ExperimentRunner(const ExperimentRunner&) = delete;
     ExperimentRunner& operator=(const ExperimentRunner&) = delete;
+
+    /**
+     * @brief Set the base for deterministic per-experiment tie-break seeds.
+     *
+     * @details Pass the user's selector seed: when >= 0, every freshly
+     * constructed solver of experiment k gets the tie-break seed
+     * mix_seed64(base, k), so reproducible runs get reproducible tie-break
+     * shuffles in pruneTiedDummies. When < 0 (default), solvers keep their
+     * nondeterministic random_device tie-break seeding.
+     */
+    void setTieSeedBase(long long base) { tie_seed_base_ = base; }
 
     /**
      * @brief (Re)set the experiment design; discards all existing solvers.
@@ -172,6 +184,17 @@ public:
                 solver = std::make_unique<lars::CTLARS_Solver>(
                     Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
                     /*verbose=*/false);
+                // Per-experiment deterministic tie-break seed (user-seeded
+                // runs); tie_seed_base_ < 0 keeps the solver's random_device
+                // default. Only on fresh construction — warm-started solvers
+                // must keep their tie-break stream across the T-loop.
+                if (tie_seed_base_ >= 0) {
+                    solver->setTieSeed(static_cast<std::uint32_t>(
+                        ctrex::ctrex_utils::datageneration::dummygen::mix_seed64(
+                            static_cast<std::uint64_t>(tie_seed_base_),
+                            static_cast<std::uint64_t>(k))
+                        & 0x7FFFFFFFULL));
+                }
             }
             solver->executeStep(T_stop, /*early_stop=*/true);
         }
@@ -245,6 +268,9 @@ private:
     double eps_;
     bool parallel_;
     bool verbose_;
+
+    /** @brief Base for per-experiment tie-break seeds (< 0 = nondeterministic). */
+    long long tie_seed_base_ = -1;
 
     /** @brief Non-owning views of the shared design block and response
      *  (rebound by setDesign via placement new). */

@@ -42,6 +42,7 @@
 // ===================================================================================
 
 // std includes
+#include <random>
 #include <vector>
 
 // Eigen includes
@@ -97,7 +98,13 @@ struct CTRexGVSControlParameter {
      *  (R hc_tree_cut_height, default 0.5). */
     double corr_max = 0.5;
 
-    /** @brief L2 penalty; negative = auto via the configured lambda oracle. */
+    /** @brief L2 penalty; negative = auto via the configured lambda oracle.
+     *  A fixed value (>= 0) is interpreted in the WORKING column scale
+     *  (ctrex_ctrl.scaling_mode): under ZSCORE the columns have squared norm
+     *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
+     *  be multiplied by (n - 1) by the caller if the same effective
+     *  shrinkage is desired. Auto-computed values are converted to the
+     *  working scale internally (GVS selection is scaling-mode invariant). */
     double lambda_2 = -1.0;
 
     /** @brief Oracle used when lambda_2 < 0 (default: complex ridge CV). */
@@ -111,6 +118,12 @@ struct CTRexGVSControlParameter {
 
     /** @brief Ridge CV folds (R call site: 10). */
     int cv_nfolds = 10;
+
+    /** @brief Seed for the CV fold permutation; negative = derive from the
+     *  selector seed (deterministic when the selector seed is >= 0, hardware
+     *  entropy otherwise). Lives in its own derivation domain, separate from
+     *  the 64-bit dummy block seeds. */
+    long cv_seed = -1;
 };
 
 
@@ -167,14 +180,20 @@ protected:
     void buildDesign(Eigen::Index num_dummies, int lloop_iteration) override;
 
 private:
-    /** @brief Draw one n x p cluster-MVN dummy replicate block. */
-    ctrex::ctrex_utils::types::MatrixXcd drawClusterDummyBlock(unsigned int seed) const;
+    /** @brief Draw one n x p cluster-MVN dummy replicate block from an
+     *  already-seeded engine (blocks of one experiment share one stream). */
+    ctrex::ctrex_utils::types::MatrixXcd drawClusterDummyBlock(
+        std::mt19937& rng) const;
 
     /** @brief Assemble + standardize the augmented shared X block and response. */
     void buildAugmentedBase(Eigen::Index num_dummies);
 
     CTRexGVSControlParameter gvs_ctrl_;
     GVSInfo gvs_info_{};
+
+    /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
+     *  derived from the selector seed, else hardware entropy). */
+    unsigned int resolved_cv_seed_{};
 
     /** @brief Per-cluster variable indices (cluster order). */
     std::vector<std::vector<Eigen::Index>> clusters_;

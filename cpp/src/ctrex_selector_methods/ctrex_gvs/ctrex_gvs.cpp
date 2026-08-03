@@ -61,6 +61,19 @@ CTRexGVSSelector::CTRexGVSSelector(
         throw std::invalid_argument(
             "CTRexGVSSelector: corr_max must be in (0, 1).");
     }
+
+    // Resolve the CV fold-permutation seed. Derived through the 32-bit
+    // mix_seed from the USER seed while dummy block seeds live in the 64-bit
+    // mix_seed64 domain of seed_base_, so the two derivation domains cannot
+    // produce equal engine seeds by construction.
+    if (gvs_ctrl_.cv_seed >= 0) {
+        resolved_cv_seed_ = static_cast<unsigned int>(gvs_ctrl_.cv_seed);
+    } else if (user_seed_ >= 0) {
+        resolved_cv_seed_ =
+            dg::mix_seed(static_cast<std::uint32_t>(user_seed_), 1u);
+    } else {
+        resolved_cv_seed_ = std::random_device{}();
+    }
 }
 
 
@@ -110,29 +123,59 @@ void CTRexGVSSelector::onSelectBegin() {
         cluster_chol_.push_back(llt.matrixL());
     }
 
-    // 3. lambda_2: given, or auto via the configured oracle, with
-    //    seed-deterministic folds on the standardized data.
+    // 3. lambda_2: given (working-scale units, see the control parameter
+    //    doc), or auto via the configured oracle with seed-deterministic
+    //    folds. Auto-computed lambdas are calibrated on a FIXED column scale
+    //    and then converted to the working scale: the ridge penalty balances
+    //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
+    //    lambda transfers between the scales by the factor (n - 1). With
+    //    that conversion the augmented system [c X; sqrt(lambda_2) I] is a
+    //    global scalar multiple across scaling modes, LARS paths are
+    //    invariant under global column scaling, and the GVS selection is
+    //    scaling-mode invariant (pinned by the ScalingModeParity test).
+    const double sd2 = (n_ > 1) ? static_cast<double>(n_ - 1) : 1.0;
+    const bool working_l2 = (ctrl_.scaling_mode == dn::ScalingMode::L2);
     if (gvs_ctrl_.lambda_2 >= 0.0) {
         gvs_info_.lambda2_used = gvs_ctrl_.lambda_2;
     } else if (gvs_ctrl_.lambda_method == LambdaSelectionMethod::RidgeCV_1SE) {
+        // lambdaCV has no internal standardization, so calibrate it on the R
+        // reference scale (ZSCORE columns, squared norm n - 1) regardless of
+        // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
+        // under L2 the centered columns differ only by the uniform factor
+        // sqrt(n - 1), and the resulting lambda converts back by 1/(n - 1).
         const auto folds = ms::makeFoldAssignment(
-            n_, gvs_ctrl_.cv_nfolds, dg::mix_seed(seed_base_, 0xC5u));
-        const auto cv = ms::lambdaCV(*X_, y_centered_, folds,
-                                     gvs_ctrl_.cv_epsilon, gvs_ctrl_.cv_L);
-        gvs_info_.lambda2_used = cv.lambda_1se;
+            n_, gvs_ctrl_.cv_nfolds, resolved_cv_seed_);
+        double lambda_zscore = 0.0;
+        if (working_l2) {
+            const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
+            lambda_zscore = ms::lambdaCV(X_zscore, y_centered_, folds,
+                                         gvs_ctrl_.cv_epsilon,
+                                         gvs_ctrl_.cv_L).lambda_1se;
+        } else {
+            lambda_zscore = ms::lambdaCV(*X_, y_centered_, folds,
+                                         gvs_ctrl_.cv_epsilon,
+                                         gvs_ctrl_.cv_L).lambda_1se;
+        }
+        gvs_info_.lambda2_used =
+            working_l2 ? lambda_zscore / sd2 : lambda_zscore;
     } else {
-        // Complex glmnet-style CCD ridge CV; convert the glmnet-scale lambda to
-        // LARS units via lambda_2_lars = lambda * p / 2 (reference convention).
+        // Complex glmnet-style CCD ridge CV. ComplexEnetCV standardizes
+        // internally, so its lambda is invariant to the working column scale;
+        // lambda * p / 2 converts to LARS units on the UNIT-L2 scale (R
+        // lm_dummy convention), and the (n - 1) factor converts to the
+        // working scale under ZSCORE (TRexSelector scale_adjust).
         ms::ComplexEnetCV cv;
         cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
                /*n_lambda=*/gvs_ctrl_.cv_L,
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
-               /*seed=*/dg::mix_seed(seed_base_, 0xC5u));
+               /*seed=*/resolved_cv_seed_);
         const double lam =
             (gvs_ctrl_.lambda_method == LambdaSelectionMethod::EnetCCD_1SE)
                 ? cv.cv_1se()
                 : cv.cv_min();
-        gvs_info_.lambda2_used = lam * static_cast<double>(p_) / 2.0;
+        const double scale_adjust = working_l2 ? 1.0 : sd2;
+        gvs_info_.lambda2_used =
+            lam * static_cast<double>(p_) / 2.0 * scale_adjust;
     }
 
     if (verbose_) {
@@ -146,9 +189,8 @@ void CTRexGVSSelector::onSelectBegin() {
 // Cluster-MVN dummy replicate block
 // ============================================================================
 
-ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(unsigned int seed) const {
+ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& gen) const {
     ct::MatrixXcd block(n_, p_);
-    std::mt19937 gen(seed);
     std::normal_distribution<double> normal(0.0, 1.0);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
 
@@ -253,10 +295,26 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
             D_raw.leftCols(old_cols) =
                 retained_raw_dummies_[static_cast<std::size_t>(k)];
         }
+
+        // Seed the FULL mt19937 state via std::seed_seq. Seeding mt19937
+        // from a single 32-bit value leaves nearby seeds able to emit
+        // correlated initial output — fatal for T-Rex, whose FDR calibration
+        // assumes the K dummy realisations are mutually independent and
+        // independent of X. seed_seq scrambles the supplied entropy words
+        // across the entire 624-word generator state, so every (experiment
+        // k, L-iteration) draws a decorrelated stream; the replicate blocks
+        // of one experiment are consecutive draws from that one stream.
+        std::seed_seq seq{
+            static_cast<std::uint32_t>(seed_base_ & 0xFFFFFFFFu),
+            static_cast<std::uint32_t>(seed_base_ >> 32),
+            static_cast<std::uint32_t>(k),
+            static_cast<std::uint32_t>(lloop_iteration),
+            0x9E3779B9u  // golden-ratio constant for extra avalanche mixing
+        };
+        std::mt19937 rng(seq);
+
         for (Eigen::Index w = old_cols / p_; w < w_max; ++w) {
-            D_raw.middleCols(w * p_, p_) = drawClusterDummyBlock(
-                dg::mix_seed(dummySeed(lloop_iteration, k),
-                             static_cast<std::size_t>(w)));
+            D_raw.middleCols(w * p_, p_) = drawClusterDummyBlock(rng);
         }
         raw[static_cast<std::size_t>(k)] = std::move(D_raw);
     }

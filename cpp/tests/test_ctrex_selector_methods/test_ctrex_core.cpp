@@ -120,6 +120,19 @@ TEST_F(CTRexCoreTest, ReproducibleWithSeed) {
     EXPECT_TRUE(a.Phi_mat.isApprox(b.Phi_mat));
 }
 
+TEST_F(CTRexCoreTest, SeedsBeyond32BitsDoNotAlias) {
+    // Regression: the seed used to be truncated with
+    // static_cast<unsigned int>, so seeds differing by 2^32 aliased to
+    // identical runs. The occurrence statistics of two such seeds must now
+    // differ (the selection itself may coincide on easy data).
+    const auto a = runSelector(tc::LLoopStrategy::SKIPL, 0.2, 99);
+    const auto b = runSelector(tc::LLoopStrategy::SKIPL, 0.2,
+                               99L + (1L << 32));
+    const bool identical_runs = (a.Phi_mat.rows() == b.Phi_mat.rows()) &&
+                                a.Phi_mat.isApprox(b.Phi_mat);
+    EXPECT_FALSE(identical_runs);
+}
+
 TEST_F(CTRexCoreTest, PureNoiseSelectsLittle) {
     // Null model: response independent of X
     datagen::SyntheticCCGConfig config;
@@ -210,6 +223,34 @@ TEST_F(CTRexCoreTest, ZScoreScalingUnitSd) {
         EXPECT_NEAR(sd, 1.0, 1e-10)
             << "ScalingMode::ZSCORE must produce unit-SD columns";
     }
+}
+
+TEST_F(CTRexCoreTest, XRestoredAfterSelectZScore) {
+    // The restore round-trip must also be exact under ZSCORE, where the
+    // stored divisor is the sample SD rather than the column norm.
+    const ct::MatrixXcd X_before = data_.X;
+    tc::CTRexControlParameter ctrl;
+    ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+    ctrl.max_dummy_multiplier = 3;
+    ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        selector.select();
+        EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
+            << "select() must restore the ZSCORE-normalized X buffer.";
+    }
+
+    // Destructor path (select() never run)
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        EXPECT_FALSE(data_.X.isApprox(X_before, 1e-12));
+    }
+    EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
+        << "the destructor must restore the ZSCORE-normalized X buffer.";
 }
 
 TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {

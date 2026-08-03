@@ -133,12 +133,21 @@ CTRexSelector::CTRexSelector(
                             ctrl_.scaling_mode);
     X_is_normalized_ = true;
 
+    // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
+    // seeds >= 2^32 must not alias), or two packed hardware-entropy draws so
+    // unseeded runs get a full 64-bit base (a single random_device draw would
+    // confine block seeds to a 2^32 subspace).
+    user_seed_ = seed;
     seed_base_ = (seed < 0)
-        ? std::random_device{}()
-        : static_cast<unsigned int>(seed);
+        ? ((static_cast<std::uint64_t>(std::random_device{}()) << 32)
+           | static_cast<std::uint64_t>(std::random_device{}()))
+        : static_cast<std::uint64_t>(seed);
 
     runner_ = std::make_unique<tu::ExperimentRunner>(
         ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments, verbose_);
+    // User-seeded runs get deterministic per-experiment solver tie-break
+    // shuffles; unseeded runs keep the solvers' random_device default.
+    runner_->setTieSeedBase(static_cast<long long>(user_seed_));
 
     // Construction succeeded: keep the buffer claim (released on denormalize).
     claim_guard.armed = false;
@@ -187,12 +196,12 @@ ct::VectorXd CTRexSelector::makeVotingGrid() const {
 }
 
 
-unsigned int CTRexSelector::dummySeed(int lloop_iteration, int experiment) const {
-    return dg::mix_seed(
-        seed_base_,
-        static_cast<std::size_t>(lloop_iteration) *
-            static_cast<std::size_t>(ctrl_.K) +
-            static_cast<std::size_t>(experiment));
+std::uint64_t CTRexSelector::deriveBlockSeed64(std::size_t experiment_k,
+                                               std::size_t l_tag) const {
+    const std::uint64_t packed =
+        (static_cast<std::uint64_t>(l_tag) << 32)
+        | (static_cast<std::uint64_t>(experiment_k) & 0xFFFFFFFFULL);
+    return dg::mix_seed64(seed_base_, packed);
 }
 
 
@@ -205,7 +214,11 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
 
     if (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT &&
         !retained_dummies_.empty()) {
-        // Expand the retained standardized dummy blocks by the new columns
+        // Expand the retained standardized dummy blocks by the new columns.
+        // Same per-experiment base as the initial block (l_tag = 0); fresh
+        // columns are distinguished by their global column offset, so the
+        // grown block lives in one injective seed domain (no duplicate
+        // columns across expansions, prefix-stable vs a one-shot build).
         const Eigen::Index old_cols = retained_dummies_.front().cols();
         const Eigen::Index new_cols = num_dummies - old_cols;
         if (new_cols <= 0) {
@@ -216,8 +229,11 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
             ct::MatrixXcd fresh(n_, new_cols);
             dg::generate_dummies(fresh, static_cast<std::size_t>(n_),
                                  static_cast<std::size_t>(new_cols),
-                                 dummySeed(lloop_iteration, k),
-                                 ctrl_.dummy_distribution);
+                                 deriveBlockSeed64(static_cast<std::size_t>(k),
+                                                   /*l_tag=*/0),
+                                 ctrl_.dummy_distribution,
+                                 /*col_offset=*/
+                                 static_cast<std::size_t>(old_cols));
             dn::centerAndNormalizeMatrix(fresh, ctrl_.eps, verbose_,
                                          ctrl_.scaling_mode);
 
@@ -226,12 +242,20 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }
     } else {
-        // Fresh standardized dummy blocks (STANDARD / SKIPL / first HCONCAT)
+        // Fresh standardized dummy blocks (STANDARD / SKIPL / first HCONCAT).
+        // HCONCAT blocks live in the prefix-stable l_tag = 0 seed domain so
+        // later expansions continue it; the other strategies tag each
+        // L-iteration (disjoint bit field in the block seed).
+        const std::size_t l_tag =
+            (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT)
+                ? 0
+                : static_cast<std::size_t>(lloop_iteration);
         for (int k = 0; k < ctrl_.K; ++k) {
             ct::MatrixXcd block(n_, num_dummies);
             dg::generate_dummies(block, static_cast<std::size_t>(n_),
                                  static_cast<std::size_t>(num_dummies),
-                                 dummySeed(lloop_iteration, k),
+                                 deriveBlockSeed64(static_cast<std::size_t>(k),
+                                                   l_tag),
                                  ctrl_.dummy_distribution);
             dn::centerAndNormalizeMatrix(block, ctrl_.eps, verbose_,
                                          ctrl_.scaling_mode);
