@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <complex>
+#include <cstdint>
+#include <set>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
@@ -61,6 +63,47 @@ TEST_F(DummyGenTest, CircularUniformHasUnitModulus) {
         // Uniform phase implies E[z] approx 0
         EXPECT_NEAR(std::abs(col.mean()), 0.0, 0.1);
     }
+}
+
+TEST_F(DummyGenTest, MixSeed64IsDeterministicSpreadAndInjective) {
+    EXPECT_EQ(dg::mix_seed64(1, 0), dg::mix_seed64(1, 0));
+    EXPECT_NE(dg::mix_seed64(1, 0), dg::mix_seed64(1, 1));
+    EXPECT_NE(dg::mix_seed64(1, 0), dg::mix_seed64(2, 0));
+
+    // Injective in the index for a fixed base (dense spot check)
+    std::set<std::uint64_t> seen;
+    for (std::uint64_t i = 0; i < 10000; ++i) {
+        seen.insert(dg::mix_seed64(42, i));
+    }
+    EXPECT_EQ(seen.size(), 10000u);
+}
+
+TEST_F(DummyGenTest, SeedsBeyond32BitsDoNotAlias) {
+    // Two bases with identical low 32 bits must produce different draws
+    // (regression: a 32-bit pipeline would truncate them to the same seed).
+    const std::uint64_t base = 42;
+    ct::MatrixXcd D2(n_, p_);
+    dg::generate_dummies(D_, n_, p_, base);
+    dg::generate_dummies(D2, n_, p_, base + (1ULL << 32));
+    EXPECT_FALSE(D_.isApprox(D2));
+}
+
+TEST_F(DummyGenTest, ColOffsetGrowthIsPrefixStable) {
+    // Incremental growth under the SAME base with the global column offset
+    // must reproduce the one-shot generation bit-exactly (HCONCAT contract).
+    const std::uint64_t base = 4711;
+    dg::generate_dummies(D_, n_, p_, base);
+
+    constexpr std::size_t p1 = 5;
+    ct::MatrixXcd grown(n_, p_);
+    auto left = grown.leftCols(static_cast<Eigen::Index>(p1));
+    dg::generate_dummies(left, n_, p1, base);
+    auto right = grown.rightCols(static_cast<Eigen::Index>(p_ - p1));
+    dg::generate_dummies(right, n_, p_ - p1, base,
+                         dg::Distribution::ComplexGaussian(),
+                         /*col_offset=*/p1);
+
+    EXPECT_TRUE((D_.array() == grown.array()).all());
 }
 
 TEST_F(DummyGenTest, GenerationIsReproducibleAndColumnsIndependent) {
