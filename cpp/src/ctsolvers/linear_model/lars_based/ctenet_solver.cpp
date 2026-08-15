@@ -1,0 +1,521 @@
+// ============================================================================
+// ctenet_solver.cpp
+// ============================================================================
+/**
+ * @file ctenet_solver.cpp
+ *
+ * @brief Implementation of the Complex Terminating Elastic Net (CT-ENET)
+ * solver via the CT-LARS-EN algorithm with L2-modified Hermitian Cholesky
+ * updates and dummy variables.
+ */
+// ============================================================================
+
+// std includes
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+// ctsolvers includes
+#include <ctsolvers/linear_model/lars_based/ctenet_solver.hpp>
+
+// utils includes
+#include <ctrex_utils/openmp/utils_openmp.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
+
+// ============================================================================
+
+// Embedded into ctrex::ctsolvers::linear_model::lars_based namespace
+namespace ctrex::ctsolvers::linear_model::lars_based {
+
+namespace fpc = ctrex::ctrex_utils::fp_classify;
+
+// ============================================================================
+// Constructors
+// ============================================================================
+
+CTENET_Solver::CTENET_Solver(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& D,
+    Eigen::Map<Eigen::VectorXcd>& y,
+    double lambda2,
+    bool normalize,
+    bool intercept,
+    bool verbose,
+    ScalingMode scaling_mode
+)
+    : CTLARS_Solver(X, D, y, normalize, intercept, verbose, scaling_mode),
+      lambda2_(validateLambda2(lambda2)),
+      d1_(std::sqrt(lambda2)),
+      d2_(1.0 / std::sqrt(1.0 + lambda2)),
+      l1norm_(0.0) {
+
+    std::size_t p_total = p_original_ + num_dummies_;
+
+    // EN-specific: ridge allows a full-rank active set (Zou & Hastie 2005)
+    // if (lambda2 > 0) maxvars = p_total
+    // if (lambda2 == 0) maxvars = min(p_total, effective_n)
+    std::size_t pcols_available = p_total - dropped_indices_.size();
+    if (lambda2_ > 0.0) {
+        max_actives_ = pcols_available;
+    } else {
+        max_actives_ = std::min(pcols_available, effective_n_);
+    }
+
+    // Max steps setup (8x is the Hastie rule supporting variable cycling)
+    maxSteps_ = 8 * max_actives_;
+
+    // EN-specific: initialize augmented residuals r = [y; 0_{p_total}]
+    r_.resize(static_cast<Eigen::Index>(y_.size()) +
+              static_cast<Eigen::Index>(p_total));
+    r_.head(y_.size()) = y_;
+    r_.tail(static_cast<Eigen::Index>(p_total)).setZero();
+
+    // The CTLARS base constructor already computed correlations_ = X^H y
+    // over all inactive columns; at initialization the EN formula only
+    // rescales them by d2 (r_obs = y, penalty residual = 0), so no second
+    // O(np) pass is needed.
+    correlations_ *= d2_;
+}
+
+
+double CTENET_Solver::validateLambda2(double x) {
+    if (x < 0.0) {
+        throw std::invalid_argument("Ridge penalty lambda2 must be non-negative");
+    }
+    return x;
+}
+
+
+// ============================================================================
+// Core executeStep()
+// ============================================================================
+
+void CTENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+    validateConnected();
+    EigenSingleThreadGuard eigen_single_thread_guard;
+
+    while (
+        currentStep_ < maxSteps_ &&
+        !inactives_.empty() &&
+        actives_.size() < max_actives_ &&
+        (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)
+    ) {
+
+        // ========================================================
+        // STEP 1: Max correlation modulus among inactives
+        // ========================================================
+        auto [Cmax, new_vars] = findTiedMaxCorrelations();
+        if (new_vars.empty() || Cmax < 100 * eps_) {
+            logInfo("No variables to add or max |corr| approx. 0; exiting.");
+            break;
+        }
+        pruneTiedDummies(new_vars, T_stop, early_stop);
+
+        // Match the ctlars R reference: exactly ONE variable joins per step
+        // (deliberate deviation from the real-valued TENET tie-add).
+        if (new_vars.size() > 1) { new_vars.resize(1); }
+
+        // ========================================================
+        // STEP 2: Active set update
+        // ========================================================
+
+        // Exact L1 tracking: initialize at step 0
+        // (matches R: penalty <- max(abs(Cvec)))
+        if (currentStep_ == 0 && lambda_.empty()) {
+            lambda_.push_back(Cmax);
+        }
+
+        currentStep_++;
+        actions_.emplace_back(updateActiveSet(new_vars));
+
+        if (actives_.empty() || R_.size() == 0) {
+            logWarning("Active set or Cholesky is empty; aborting.");
+            // Roll back the aborted step (the initial lambda_ entry is
+            // kept; rejections remain recorded in dropped_indices_) and
+            // rebuild inactives_ so dropped columns cannot be re-selected.
+            actions_.pop_back();
+            currentStep_--;
+            updateInactiveSet();
+            break;
+        }
+
+        // ========================================================
+        // STEP 3: Equi-angular computation (phase-aligned)
+        // ========================================================
+        Eigen::VectorXcd phase_vec = phaseVector();
+        Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
+
+        // ========================================================
+        // STEP 4: Split equiangular vector u = [u1; u2]
+        // ========================================================
+        Eigen::VectorXcd u1 = equiangularVectorU1(w_A);
+        Eigen::VectorXcd u2 = equiangularVectorU2(w_A);
+
+        // ========================================================
+        // STEP 5: Update max_actives_ if collinear variables were
+        // discovered. For EN (lambda2 > 0) all non-collinear variables
+        // can be active.
+        // ========================================================
+        if (any_dropped_) {
+            std::size_t p_total = p_original_ + num_dummies_;
+            max_actives_ = (lambda2_ > 0)
+                ? p_total - dropped_indices_.size()
+                : std::min(p_total - dropped_indices_.size(), effective_n_);
+        }
+
+        // ========================================================
+        // STEP 6: Compute step size gamma (entry + drop candidates)
+        // ========================================================
+        std::vector<bool> drops(actives_.size(), false);
+        double gamma_entry = computeStepSizeEN(Cmax, u1, u2);
+        double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+
+        // ========================================================
+        // STEP 7: State updates
+        // ========================================================
+
+        // Update beta path (running coefficients; snapshot after drops)
+        updateBetaPath(w_A, gamma);
+
+        // Update augmented residuals
+        r_.head(u1.size()) -= gamma * u1;
+        r_.tail(u2.size()) -= gamma * u2;
+
+        // Update penalty/lambda: penalty[k] = penalty[k-1] - |gamma * A|
+        // -> tracks the decreasing L1 constraint along the path
+        double next_lambda = lambda_.back() - std::abs(gamma * A_A_);
+        lambda_.push_back(std::max(0.0, next_lambda));
+
+        // Update diagnostics (observation part only)
+        double rss = r_.head(y_.size()).squaredNorm();
+        RSS_.push_back(rss);
+        R2_.push_back(1.0 - rss / RSS_[0]);
+
+        // L1 norm (sum of moduli) of the active coefficients (running
+        // state holds this step's values; drops below zero their entries)
+        l1norm_ = 0.0;
+        for (std::size_t j : actives_) {
+            l1norm_ += std::abs(runningBeta(j));
+        }
+        l1norm_ /= d2_;
+
+        // ========================================================
+        // STEP 8: EN correlation refresh, drops, snapshot
+        // ========================================================
+        updateCorrelationsENET();
+        processLassoDrops(drops);
+        // Record after the drops so this step's snapshot has the dropped
+        // coefficients at exactly zero (absent from the support).
+        recordBetaStep();
+
+        // CT-ENET: record dummy count and DoF after all adds/removes
+        updateDummyTracking();
+        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+
+        // ========================================================
+        // STEP 9: Update inactive set (collinearity rebuild)
+        // ========================================================
+        updateInactiveSet();
+    }
+}
+
+
+// ============================================================================
+// EN-specific Cholesky & Correlation Updates
+// ============================================================================
+
+void CTENET_Solver::updateCorrelationsENET() {
+    // EN-specific correlation formula (Zou & Hastie 2005) over the
+    // augmented residual [r_obs; r_coef]:
+    // C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2
+    // (no conjugate on r_coef — the penalty basis vectors are real).
+    Eigen::Index n = X_->rows();
+    Eigen::VectorXcd r_obs = r_.head(n);
+    Eigen::VectorXcd r_coef = r_.tail(r_.size() - n);
+
+    #pragma omp parallel for schedule(static)
+    for (std::size_t i = 0; i < inactives_.size(); ++i) {
+        std::size_t j = inactives_[i];
+        Eigen::Index jj = static_cast<Eigen::Index>(j);
+        Scalar corr_obs = getColumn(j).dot(r_obs);
+        Scalar corr_pen = d1_ * r_coef(jj);
+        correlations_(jj) = (corr_obs + corr_pen) * d2_;
+        // Full recompute: any stale Kahan compensation must be cleared so
+        // a later incremental stream can never apply it to a fresh value.
+        correlation_compensation_(jj) = Scalar(0.0, 0.0);
+    }
+}
+
+
+Eigen::MatrixXcd CTENET_Solver::updateR(
+    const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
+
+    std::size_t m = actives_.size();
+
+    // Elastic-net Hermitian Gram with (1 + lambda2) scaling
+    double d3 = 1.0 + lambda2_;
+    double xtx = (xnew.squaredNorm() + lambda2_) / d3;  // real diagonal
+    double norm_xnew = std::sqrt(xtx);
+
+    // First variable case: create a (1,1) matrix (scalar)
+    if (R_.size() == 0 || m == 0) {
+        Eigen::MatrixXcd newR(1, 1);
+        newR(0, 0) = Scalar(norm_xnew, 0.0);
+        last_updateR_rank_ = 1;
+        return newR;
+    }
+
+    // New Gram column: g_k = x_k^H x_new / d3 (Eigen dot conjugates the
+    // left factor; no lambda2 term off the diagonal)
+    Eigen::VectorXcd cross_prod(static_cast<Eigen::Index>(m));
+    for (std::size_t k = 0; k < m; ++k) {
+        cross_prod(static_cast<Eigen::Index>(k)) =
+            getColumn(actives_[k]).dot(xnew) / d3;
+    }
+
+    // Solve R^H r = g; the new pivot is real: rpp^2 = xtx - r^H r
+    Eigen::VectorXcd r = backsolveAdjoint(R_, cross_prod);
+    double rpp_sq = xtx - r.squaredNorm();
+    double rpp{};
+    int new_rank = static_cast<int>(R_.rows());
+
+    if (rpp_sq < eps * xtx) {
+        // xnew is numerically in span(X_A): defensive eps, no rank increment
+        rpp = eps;
+    } else {
+        rpp = std::sqrt(rpp_sq);
+        ++new_rank;
+    }
+
+    Eigen::MatrixXcd newR = Eigen::MatrixXcd::Zero(
+        static_cast<Eigen::Index>(m) + 1, static_cast<Eigen::Index>(m) + 1);
+    newR.topLeftCorner(static_cast<Eigen::Index>(m),
+                       static_cast<Eigen::Index>(m)) = R_;
+    newR.block(0, static_cast<Eigen::Index>(m),
+               static_cast<Eigen::Index>(m), 1) = r;
+    newR(static_cast<Eigen::Index>(m), static_cast<Eigen::Index>(m)) =
+        Scalar(rpp, 0.0);
+
+    last_updateR_rank_ = new_rank;
+    return newR;
+}
+
+
+Eigen::VectorXcd CTENET_Solver::equiangularVectorU1(
+    const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
+
+    Eigen::VectorXcd u1 = Eigen::VectorXcd::Zero(X_->rows());
+    for (std::size_t k = 0; k < actives_.size(); ++k) {
+        u1 += w_A(static_cast<Eigen::Index>(k)) * getColumn(actives_[k]) * d2_;
+    }
+    return u1;
+}
+
+
+Eigen::VectorXcd CTENET_Solver::equiangularVectorU2(
+    const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
+
+    double factor = d1_ * d2_;
+    std::size_t p_total = p_original_ + num_dummies_;
+    Eigen::VectorXcd u2 =
+        Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(p_total));
+    for (std::size_t k = 0; k < actives_.size(); ++k) {
+        u2(static_cast<Eigen::Index>(actives_[k])) +=
+            w_A(static_cast<Eigen::Index>(k)) * factor;
+    }
+    return u2;
+}
+
+
+double CTENET_Solver::computeStepSizeEN(
+    double Cmax,
+    const Eigen::Ref<const Eigen::VectorXcd>& u1,
+    const Eigen::Ref<const Eigen::VectorXcd>& u2) const {
+
+    // Case 1: active set saturated: take the full step
+    if (actives_.size() >= max_actives_) { return Cmax / A_A_; }
+
+    // Case 2: joining times over the inactives via the complex
+    // equi-correlation quadratic |C_j - gamma a_j| = Cmax - gamma A_A
+    // (finite initialization — no inf sentinels under -ffast-math)
+    double gamma_min = Cmax / A_A_;
+
+    for (std::size_t j : inactives_) {
+        Eigen::Index jj = static_cast<Eigen::Index>(j);
+
+        // EN-modified projection: a_j = d2 * (x_j^H u1 + d1 * u2(j))
+        Scalar a_j = d2_ * (getColumn(j).dot(u1) + d1_ * u2(jj));
+        Scalar c_j = correlations_(jj);
+
+        // Complex equi-correlation quadratic (guards from the ctlars R
+        // reference; same relationship CT-LARS has to the real TLARS)
+        const double qa = std::norm(a_j) - A_A_ * A_A_ + eps_;
+        const double qb = -2.0 * (std::real(std::conj(a_j) * c_j) -
+                                  Cmax * A_A_);
+        const double qc = std::norm(c_j) - Cmax * Cmax;
+        const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
+                                     1e-2 * eps_);
+        const double sqrt_disc = std::sqrt(disc);
+
+        const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
+        const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
+
+        if (g1 > eps_ && fpc::isfinite(g1) && g1 < gamma_min) {
+            gamma_min = g1;
+        }
+        if (g2 > eps_ && fpc::isfinite(g2) && g2 < gamma_min) {
+            gamma_min = g2;
+        }
+    }
+
+    return gamma_min;
+}
+
+
+void CTENET_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
+    // EN-specific correlation for potential re-entry over the augmented
+    // residual: C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2
+    Eigen::Index n = X_->rows();
+    Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
+    Scalar corr_obs = getColumn(dropped_var).dot(r_.head(n));
+    Scalar corr_pen = d1_ * r_(n + j);
+    correlations_(j) = (corr_obs + corr_pen) * d2_;
+    correlation_compensation_(j) = Scalar(0.0, 0.0);
+}
+
+
+// ============================================================================
+// Output & Accessors
+// ============================================================================
+
+std::vector<double> CTENET_Solver::getCp() const {
+    std::vector<double> cp_out;
+
+    // If no RSS or DoF information, return empty
+    if (RSS_.empty() || DoF_.empty()) { return cp_out; }
+
+    // Derive n from serialized state so Cp is available on disconnected
+    // solvers
+    std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
+    double rss_final = RSS_.back();
+    double p_total = static_cast<double>(p_original_ + num_dummies_);
+
+    if (!fpc::isfinite(rss_final) || rss_final <= 0) {
+        cp_out.assign(RSS_.size(), fpc::quiet_nan());
+        return cp_out;
+    }
+
+    // The residual-variance estimate rss_final / (n - p_total - 1)
+    // requires n > p_total + 1; in the high-dimensional regime (typical
+    // for CT-Rex) Cp is undefined — return NaN instead of garbage.
+    if (static_cast<double>(n) - p_total - 1.0 <= 0.0) {
+        cp_out.assign(RSS_.size(), fpc::quiet_nan());
+        return cp_out;
+    }
+
+    cp_out.reserve(RSS_.size());
+    for (std::size_t k = 0; k < RSS_.size(); ++k) {
+        double dof = static_cast<double>(DoF_[k]);
+
+        if (DoF_[k] < n && RSS_[k] > 0 && fpc::isfinite(RSS_[k])) {
+            // Matches R enet: ((n - m - 1) * RSS) / RSS_final - n + 2 * df
+            double cp_val =
+                ((static_cast<double>(n) - p_total - 1.0) * RSS_[k]) /
+                    rss_final -
+                static_cast<double>(n) + 2.0 * dof;
+            cp_out.push_back(cp_val);
+        } else {
+            cp_out.push_back(fpc::quiet_nan());
+        }
+    }
+
+    return cp_out;
+}
+
+
+Eigen::VectorXcd CTENET_Solver::getBeta(int step) const {
+    if (betaPathSparse_.empty()) {
+        throw std::runtime_error(
+            concatMsg(solverTypeToString(), "::getBeta: No path available.")
+        );
+    }
+    std::size_t use_step = (step < 0) ? betaPathSparse_.size() - 1
+                                      : static_cast<std::size_t>(step);
+    if (use_step >= betaPathSparse_.size()) {
+        throw std::invalid_argument(
+            concatMsg(solverTypeToString(), "::getBeta: step ", step,
+                      " out of range [0, ", betaPathSparse_.size() - 1, "].")
+        );
+    }
+
+    // Recover naive elastic-net coefficients (beta_pure = beta_aug / d2)
+    // BEFORE de-normalization — the order is load-bearing.
+    Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
+        static_cast<Eigen::Index>(p_original_ + num_dummies_));
+    const SparseBetaStep& s = betaPathSparse_[use_step];
+    for (std::size_t k = 0; k < s.idx.size(); ++k) {
+        coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
+    }
+    coef /= d2_;
+
+    if (normalize_) {
+        if (normsx_.size() > 0) coef.head(p_original_).array() /= normsx_.array();
+        if (normsd_.size() > 0) coef.tail(num_dummies_).array() /= normsd_.array();
+    }
+    return coef;
+}
+
+
+SparseBetaPath CTENET_Solver::getBetaPathSparse() const {
+    // EN-specific: divide by d2 = 1/sqrt(1+lambda2) first, then
+    // de-normalize by the column norms (pre_divisor seam). Matches R enet
+    // post-processing: beta.pure <- beta.pure / d2
+    return makeScaledSparsePath(d2_);
+}
+
+
+double CTENET_Solver::getAlpha() const {
+    // Mixing parameter alpha = lambda1 / (lambda1 + lambda2)
+    if (lambda_.empty()) { return 1.0; }
+
+    // lambda_ holds the initial penalty plus one entry per step; the
+    // current value lives at index currentStep_.
+    std::size_t idx = std::min(currentStep_, lambda_.size() - 1);
+
+    double lambda1 = lambda_[idx];
+    double total = lambda1 + lambda2_;
+    // Guard against division by zero (both penalties zero)
+    if (total < eps_) { return 1.0; }
+    return lambda1 / total;
+}
+
+
+// ============================================================================
+// Serialization
+// ============================================================================
+
+void CTENET_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+
+
+CTENET_Solver CTENET_Solver::load(const std::string& filename,
+                                  Eigen::Map<Eigen::MatrixXcd>& X,
+                                  Eigen::Map<Eigen::MatrixXcd>& D) {
+    return loadImpl<CTENET_Solver>(filename, X, D);
+}
+
+
+void CTENET_Solver::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
+                              Eigen::Map<Eigen::MatrixXcd>& D) {
+    CTSolver_Base::reconnect(X, D);
+
+    std::size_t p_total = p_original_ + num_dummies_;
+    std::size_t expected_r_size = X.rows() + p_total;
+    if (r_.size() > 0 &&
+        static_cast<std::size_t>(r_.size()) != expected_r_size) {
+        throw std::runtime_error("Augmented residual dimension mismatch.");
+    }
+}
+
+// ============================================================================
+} /* End of namespace ctrex::ctsolvers::linear_model::lars_based */

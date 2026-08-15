@@ -15,6 +15,9 @@
 #   - CTLASSO: Complex Terminating LASSO (CT-LASSO). CT-LARS plus the
 #              complex modulus-minimum drop rule (LASSO modification with
 #              cycling; drop machinery hosted in the CT-LARS layer).
+#   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Native CT-LARS-EN
+#              with the Hermitian Gram modification (X^H X + l2 I)/(1+l2),
+#              augmented residual, and the shared drop machinery.
 #
 # Organization:
 # -------------
@@ -33,6 +36,7 @@ add_library(ctrex_ctsolvers STATIC
     "solver_utils/solver_preprocessing.cpp"
     "linear_model/lars_based/ctlars_solver.cpp"
     "linear_model/lars_based/ctlasso_solver.cpp"
+    "linear_model/lars_based/ctenet_solver.cpp"
 )
 
 # Set target alias for consistent naming
@@ -114,6 +118,7 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlars_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlasso_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_solver.hpp
 )
 # ==============================================================================
 
