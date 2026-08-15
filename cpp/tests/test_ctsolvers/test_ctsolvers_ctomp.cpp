@@ -1,0 +1,305 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <complex>
+#include <random>
+#include <vector>
+
+#include <Eigen/Dense>
+
+#include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctsolvers/ctsolvers.hpp>
+
+namespace omp_ns = ctrex::ctsolvers::linear_model::omp_based;
+namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
+namespace ct = ctrex::ctrex_utils::types;
+
+namespace ctrex::test::ctsolvers {
+
+/**
+ * @brief CT-OMP fixture: correlated complex design, pre-standardized
+ * (normalize=false), CN dummies. Includes an in-test brute-force OMP
+ * oracle (argmax |x^H r| + dense LS refit) used for both the complex and
+ * the real-degenerate parity checks — no cross-repo coupling.
+ */
+class CTOMPTest : public ::testing::Test {
+protected:
+    static constexpr Eigen::Index n_ = 80;
+    static constexpr Eigen::Index p_ = 15;
+    static constexpr Eigen::Index num_dummies_ = 15;
+
+    ct::MatrixXcd X_, D_;
+    ct::VectorXcd y_;
+
+    void buildData(bool real_valued, unsigned seed) {
+        std::mt19937_64 rng(seed);
+        std::normal_distribution<double> gauss(0.0, 1.0);
+        const double rho = 0.5;
+        const double innov = std::sqrt(1.0 - rho * rho);
+        auto draw = [&]() {
+            return real_valued
+                ? ct::Scalar(gauss(rng), 0.0)
+                : ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+        };
+
+        X_.resize(n_, p_);
+        for (Eigen::Index i = 0; i < n_; ++i) {
+            X_(i, 0) = draw();
+            for (Eigen::Index j = 1; j < p_; ++j) {
+                X_(i, j) = rho * X_(i, j - 1) + innov * draw();
+            }
+        }
+        D_.resize(n_, num_dummies_);
+        for (Eigen::Index i = 0; i < n_; ++i) {
+            for (Eigen::Index j = 0; j < num_dummies_; ++j) {
+                D_(i, j) = draw();
+            }
+        }
+
+        ct::VectorXcd beta = ct::VectorXcd::Zero(p_);
+        const double amps[4] = {2.0, -1.5, 1.0, 0.8};
+        for (int k = 0; k < 4; ++k) {
+            beta(k) = real_valued
+                ? ct::Scalar(amps[k], 0.0)
+                : ct::Scalar(amps[k], 0.0) *
+                      std::exp(ct::Scalar(0.0, M_PI * k / 3.0));
+        }
+        y_.resize(n_);
+        ct::VectorXcd noise(n_);
+        for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
+        y_ = X_ * beta + 0.5 * noise;
+
+        scaler::scaleXInPlace(X_);
+        scaler::scaleXInPlace(D_);
+        scaler::centerYInPlace(y_);
+    }
+
+    omp_ns::CTOMP_Solver makeSolver() {
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        return omp_ns::CTOMP_Solver(Xm, Dm, ym, /*normalize=*/false,
+                                    /*intercept=*/false, /*verbose=*/false);
+    }
+
+    ct::MatrixXcd fullDesign() const {
+        ct::MatrixXcd Z(n_, p_ + num_dummies_);
+        Z << X_, D_;
+        return Z;
+    }
+
+    /**
+     * @brief Brute-force OMP oracle: argmax |x_j^H r|, dense LS refit,
+     * exact residual; returns the selection order.
+     */
+    std::vector<Eigen::Index> bruteForceOMP(std::size_t steps) const {
+        const ct::MatrixXcd Z = fullDesign();
+        ct::VectorXcd r = y_;
+        std::vector<Eigen::Index> order;
+        for (std::size_t s = 0; s < steps; ++s) {
+            Eigen::Index best = -1;
+            double best_corr = -1.0;
+            for (Eigen::Index j = 0; j < Z.cols(); ++j) {
+                if (std::find(order.begin(), order.end(), j) != order.end()) {
+                    continue;
+                }
+                const double c = std::abs(Z.col(j).dot(r));
+                if (c > best_corr) { best_corr = c; best = j; }
+            }
+            order.push_back(best);
+
+            ct::MatrixXcd Za(n_, static_cast<Eigen::Index>(order.size()));
+            for (std::size_t k = 0; k < order.size(); ++k) {
+                Za.col(static_cast<Eigen::Index>(k)) = Z.col(order[k]);
+            }
+            const ct::VectorXcd beta =
+                (Za.adjoint() * Za).ldlt().solve(Za.adjoint() * y_);
+            r = y_ - Za * beta;
+        }
+        return order;
+    }
+};
+
+TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    auto solver = makeSolver();
+    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+
+    ASSERT_GT(solver.getNumSteps(), 4u);
+    const auto& actions = solver.getActions();
+
+    // Selection order must match the brute-force oracle step by step
+    const auto oracle = bruteForceOMP(solver.getNumSteps());
+    std::size_t oi = 0;
+    for (const auto& step : actions) {
+        for (int a : step) {
+            ASSERT_GT(a, 0) << "no drops in OMP";
+            ASSERT_LT(oi, oracle.size());
+            EXPECT_EQ(static_cast<Eigen::Index>(a - 1), oracle[oi])
+                << "selection order diverges at pick " << oi;
+            ++oi;
+        }
+    }
+}
+
+TEST_F(CTOMPTest, RealDegenerationStaysReal) {
+    buildData(/*real_valued=*/true, /*seed=*/20260815u);
+    auto solver = makeSolver();
+    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+
+    const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
+    EXPECT_LE(path.imag().cwiseAbs().maxCoeff(), 1e-12)
+        << "real inputs must yield a real path";
+
+    const auto oracle = bruteForceOMP(solver.getNumSteps());
+    std::size_t oi = 0;
+    for (const auto& step : solver.getActions()) {
+        for (int a : step) {
+            EXPECT_EQ(static_cast<Eigen::Index>(a - 1), oracle[oi]) << oi;
+            ++oi;
+        }
+    }
+}
+
+TEST_F(CTOMPTest, PathInvariants) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    auto solver = makeSolver();
+    solver.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+
+    EXPECT_EQ(solver.getCountActiveDummies(), 3u);
+
+    // RSS monotone non-increasing (LS refit on a growing support)
+    const auto& rss = solver.getRSS();
+    for (std::size_t k = 1; k < rss.size(); ++k) {
+        EXPECT_LE(rss[k], rss[k - 1] + 1e-10) << "step " << k;
+    }
+
+    // Defining OMP property: residual orthogonal to the active span
+    const ct::MatrixXcd Z = fullDesign();
+    const ct::VectorXcd r = solver.getResiduals();
+    for (std::size_t j : solver.getActives()) {
+        EXPECT_LT(std::abs(Z.col(static_cast<Eigen::Index>(j)).dot(r)), 1e-9)
+            << "active variable " << j << " not orthogonal to residual";
+    }
+
+    // DoF == active-set size per step; alignment
+    EXPECT_EQ(solver.getDoF().back(), solver.getActives().size());
+    EXPECT_EQ(solver.getActions().size(), solver.getNumSteps());
+}
+
+TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    // Make column 1 an exact phase rotation of column 0: the band term
+    // n0^2 + n1^2 - 2|x_0^H x_1| is exactly 0, so any alpha > 0 puts both
+    // in the tie set.
+    X_.col(1) = X_.col(0) * std::exp(ct::Scalar(0.0, 0.7));
+    // y aligned with the pair so it is the top pick
+    y_ = X_.col(0) + ct::VectorXcd::Constant(n_, ct::Scalar(0.0, 0.0));
+    scaler::scaleXInPlace(X_);
+    scaler::centerYInPlace(y_);
+
+    std::vector<int> first_pick;
+    for (uint32_t seed = 1; seed <= 12; ++seed) {
+        auto solver = makeSolver();
+        solver.setExchangeableTie(/*alpha=*/0.25);
+        solver.setTieSeed(seed);
+        solver.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        first_pick.push_back(solver.getActions()[0][0]);
+    }
+
+    // Both members of the exchangeable pair appear across seeds
+    const bool saw0 = std::find(first_pick.begin(), first_pick.end(), 1) !=
+                      first_pick.end();
+    const bool saw1 = std::find(first_pick.begin(), first_pick.end(), 2) !=
+                      first_pick.end();
+    EXPECT_TRUE(saw0 && saw1)
+        << "exchangeable phase-tied pair must be randomized across seeds";
+
+    // With alpha = 0 the pick is deterministic
+    auto det1 = makeSolver();
+    det1.setTieSeed(1u);
+    det1.executeStep(1, true);
+    auto det2 = makeSolver();
+    det2.setTieSeed(99u);
+    det2.executeStep(1, true);
+    EXPECT_EQ(det1.getActions()[0][0], det2.getActions()[0][0])
+        << "alpha = 0 must be deterministic";
+}
+
+TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+
+    // Uncorrelated top pick: |corr| between distinct AR(0.5) columns and
+    // an independent replacement stays below the 0.9 floor.
+    {
+        std::mt19937_64 rng(4242u);
+        std::normal_distribution<double> gauss(0.0, 1.0);
+        for (Eigen::Index i = 0; i < n_; ++i) {
+            X_(i, 0) = ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+        }
+        y_ = X_.col(0);
+        scaler::scaleXInPlace(X_);
+        scaler::centerYInPlace(y_);
+
+        std::vector<int> picks;
+        for (uint32_t seed = 1; seed <= 8; ++seed) {
+            auto solver = makeSolver();
+            solver.setExchangeableTie(/*alpha=*/0.25, /*floor=*/0.9);
+            solver.setTieSeed(seed);
+            solver.executeStep(1, true);
+            picks.push_back(solver.getActions()[0][0]);
+        }
+        for (int a : picks) {
+            EXPECT_EQ(a, picks[0])
+                << "below-floor neighbors must not be randomized";
+        }
+    }
+
+    // Dummy top pick: never randomized (deterministic dummy selection)
+    {
+        buildData(/*real_valued=*/false, /*seed=*/777u);
+        y_ = D_.col(3);  // align response with a dummy
+        scaler::scaleXInPlace(X_);
+        scaler::scaleXInPlace(D_);
+        scaler::centerYInPlace(y_);
+
+        std::vector<int> picks;
+        for (uint32_t seed = 1; seed <= 6; ++seed) {
+            auto solver = makeSolver();
+            solver.setExchangeableTie(/*alpha=*/0.25);
+            solver.setTieSeed(seed);
+            solver.executeStep(1, true);
+            picks.push_back(solver.getActions()[0][0]);
+        }
+        for (int a : picks) {
+            EXPECT_EQ(a, picks[0]) << "dummy pick must stay deterministic";
+        }
+        EXPECT_GT(picks[0], static_cast<int>(p_))
+            << "the aligned dummy must be the pick";
+    }
+}
+
+TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+
+    auto cold = makeSolver();
+    cold.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+
+    auto warm = makeSolver();
+    warm.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+
+    const std::string path = ::testing::TempDir() + "ctomp_checkpoint.bin";
+    warm.save(path);
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    auto loaded = omp_ns::CTOMP_Solver::load(path, Xm, Dm);
+    loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+
+    EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
+    EXPECT_EQ(loaded.getActives(), cold.getActives());
+    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
+        cold.getBetaPathSparse().dense(), 1e-12));
+}
+
+} /* End of namespace ctrex::test::ctsolvers */

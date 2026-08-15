@@ -28,6 +28,11 @@
 #              group-block augmentation [X; B] (wrapper over CT-LASSO);
 #              machine-precision equivalent to the native CTIENET.
 #
+#   OMP (Orthogonal Matching Pursuit) based solvers:
+#   - CTOMP:   Complex Terminating OMP. Greedy selection by |x^H r|,
+#              full complex LS refit per step, exchangeable tie-break
+#              support (phase-blind Hermitian band).
+#
 # Organization:
 # -------------
 # src/ctsolvers/
@@ -49,6 +54,7 @@ add_library(ctrex_ctsolvers STATIC
     "linear_model/lars_based/ctenet_aug_solver.cpp"
     "linear_model/lars_based/ctienet_solver.cpp"
     "linear_model/lars_based/ctienet_aug_solver.cpp"
+    "linear_model/omp_based/ctomp_solver.cpp"
 )
 
 # Set target alias for consistent naming
@@ -134,6 +140,8 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_aug_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_aug_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/omp_based.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/omp_based/ctomp_solver.hpp
 )
 # ==============================================================================
 
