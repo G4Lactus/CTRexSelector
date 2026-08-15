@@ -350,4 +350,58 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// DA + CTOMP: the exchangeable tie-break exists BECAUSE greedy
+// winner-take-all concentrates the per-experiment occurrence mass on one
+// member of a correlated cluster, degenerating the DA deflation
+// delta = 2 - min|Phi_j - Phi_k| toward the identity. With the band on,
+// statistically exchangeable picks are randomized and the occurrence mass
+// spreads across the cluster again.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
+    namespace sd = tc::sd;
+
+    auto run = [&](double alpha) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.ctrex_ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+        ctrl.ctrex_ctrl.solver_params.exch_tie_alpha = alpha;
+        ctrl.method = da::DAMethod::AR1;
+
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11,
+                                     /*verbose=*/false);
+        selector.select();
+        return selector.getDAResult();
+    };
+
+    // Occurrence profile of active group 0 (columns 0..grp_size_-1, all
+    // phase-rotated copies of one base signal) at the final T row.
+    auto group0_phi = [&](const da::DASelectionResult& res) {
+        return res.Phi_mat.row(res.Phi_mat.rows() - 1)
+            .head(grp_size_).eval();
+    };
+
+    const auto res_off = run(/*alpha=*/0.0);
+    const auto res_on = run(/*alpha=*/0.25);
+
+    // Both runs complete with the DA machinery intact
+    EXPECT_EQ(res_off.selected_var.size(), p_);
+    EXPECT_EQ(res_on.selected_var.size(), p_);
+
+    const auto phi_off = group0_phi(res_off);
+    const auto phi_on = group0_phi(res_on);
+
+    // Winner-take-all: at most one member of the exchangeable cluster
+    // carries dominant occurrence mass.
+    EXPECT_LE((phi_off.array() >= 0.5).count(), 1)
+        << "alpha = 0 must concentrate the occurrence mass";
+
+    // Randomized picks: the mass spreads across several cluster members.
+    EXPECT_GE((phi_on.array() >= 0.15).count(), 2)
+        << "alpha = 0.25 must spread the occurrence mass";
+}
+
 }  // namespace ctrex::test::ctrex_selector_methods
