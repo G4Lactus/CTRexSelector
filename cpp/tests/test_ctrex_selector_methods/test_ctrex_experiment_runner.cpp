@@ -38,7 +38,7 @@ public:
     int throw_at = 1;
 
 protected:
-    std::unique_ptr<lars::CTLARS_Solver> makeSolver(int k) override {
+    std::unique_ptr<ctrex::ctsolvers::CTSolver_Base> makeSolver(int k) override {
         if (k == throw_at) {
             throw std::invalid_argument("probe: injected solver failure");
         }

@@ -148,6 +148,9 @@ CTRexSelector::CTRexSelector(
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs keep the solvers' random_device default.
     runner_->setTieSeedBase(static_cast<long long>(user_seed_));
+    // Route the configured solver type + hyperparameters to every fresh
+    // experiment solver (default CTLARS = pre-dispatch behavior).
+    runner_->setSolverSpec(ctrl_.solver_type, ctrl_.solver_params);
 
     // Construction succeeded: keep the buffer claim (released on denormalize).
     claim_guard.armed = false;

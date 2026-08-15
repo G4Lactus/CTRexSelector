@@ -53,7 +53,10 @@
 #include <Eigen/Dense>
 
 // ctsolvers includes
-#include <ctsolvers/linear_model/lars_based/ctlars_solver.hpp>
+#include <ctsolvers/ctsolvers.hpp>
+
+// selector methods includes
+#include <ctrex_selector_methods/ctrex_utils/ctrex_solver_dispatch.hpp>
 
 // utils includes
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
@@ -129,6 +132,21 @@ public:
      * nondeterministic random_device tie-break seeding.
      */
     void setTieSeedBase(long long base) { tie_seed_base_ = base; }
+
+    /**
+     * @brief Select the solver type (and its hyperparameters) used for
+     * every fresh experiment solver.
+     *
+     * @details Default: CTLARS with default hyperparameters — bit-identical
+     * to the pre-dispatch behavior. Existing warm-started solvers are NOT
+     * rebuilt; call before setDesign() (which clears them) so the choice
+     * applies to the whole run.
+     */
+    void setSolverSpec(solver_dispatch::SolverTypeForCTRex type,
+                       solver_dispatch::SolverHyperparameters params = {}) {
+        solver_type_ = type;
+        solver_params_ = std::move(params);
+    }
 
     /**
      * @brief (Re)set the experiment design; discards all existing solvers.
@@ -231,9 +249,9 @@ protected:
      * injection seam (tests, future solver variants); called inside the
      * parallel region, so overrides must be thread-safe.
      */
-    virtual std::unique_ptr<ctrex::ctsolvers::linear_model::lars_based::CTLARS_Solver>
+    virtual std::unique_ptr<ctrex::ctsolvers::CTSolver_Base>
     makeSolver(int k) {
-        namespace lars = ctrex::ctsolvers::linear_model::lars_based;
+        namespace sd = solver_dispatch;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(
             const_cast<ctrex::ctrex_utils::types::Scalar*>(X_block_.data()),
@@ -243,21 +261,29 @@ protected:
         Eigen::Map<Eigen::VectorXcd> ym(
             const_cast<ctrex::ctrex_utils::types::Scalar*>(y_.data()),
             y_.size());
-        auto solver = std::make_unique<lars::CTLARS_Solver>(
-            Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false,
-            /*verbose=*/false);
+
         // Per-experiment deterministic tie-break seed (user-seeded runs);
         // tie_seed_base_ < 0 keeps the solver's random_device default. Only
         // on fresh construction — warm-started solvers must keep their
-        // tie-break stream across the T-loop.
+        // tie-break stream across the T-loop. The seed is applied inside
+        // the dispatch factory ON THE CONCRETE TYPE (the AUG wrappers
+        // shadow setTieSeed to forward it to their inner solver).
+        long long tie_seed = -1;
         if (tie_seed_base_ >= 0) {
-            solver->setTieSeed(static_cast<std::uint32_t>(
+            tie_seed = static_cast<long long>(
                 ctrex::ctrex_utils::datageneration::dummygen::mix_seed64(
                     static_cast<std::uint64_t>(tie_seed_base_),
                     static_cast<std::uint64_t>(k))
-                & 0x7FFFFFFFULL));
+                & 0x7FFFFFFFULL);
         }
-        return solver;
+
+        sd::SolverConfig cfg{
+            Xm, Dm, ym,
+            /*normalize=*/false, /*intercept=*/false, /*verbose=*/false,
+            ctrex::ctsolvers::ScalingMode::L2,
+            solver_params_,
+            tie_seed};
+        return sd::makeSolverByType(solver_type_, cfg);
     }
 
 private:
@@ -362,8 +388,15 @@ private:
     Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::ctrex_utils::types::MatrixXcd> D_blocks_{};
-    std::vector<std::unique_ptr<ctrex::ctsolvers::linear_model::lars_based::CTLARS_Solver>>
-        solvers_{};
+    std::vector<std::unique_ptr<ctrex::ctsolvers::CTSolver_Base>> solvers_{};
+
+    /** @brief Solver type for fresh experiment solvers (default CTLARS =
+     *  pre-dispatch behavior). */
+    solver_dispatch::SolverTypeForCTRex solver_type_ =
+        solver_dispatch::SolverTypeForCTRex::CTLARS;
+
+    /** @brief Hyperparameters forwarded to the dispatch factory. */
+    solver_dispatch::SolverHyperparameters solver_params_{};
 };
 
 // ===================================================================================

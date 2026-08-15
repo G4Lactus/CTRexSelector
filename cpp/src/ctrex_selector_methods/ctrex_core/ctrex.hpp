@@ -63,6 +63,35 @@ namespace ctrex::ctrex_selector_methods::ctrex_core {
 // Namespace alias for the data normalizer (scaling modes, parameters)
 namespace dn = ctrex::ctrex_selector_methods::ctrex_utils::data_normalizer;
 
+// Namespace alias for the solver dispatch layer (solver types, hyperparams)
+namespace sd = ctrex::ctrex_selector_methods::ctrex_utils::solver_dispatch;
+
+// ===================================================================================
+
+/**
+ * @brief Classify a solver type as greedy (winner-take-all per step).
+ *
+ * @details Greedy solvers (the OMP family) run into a noise trap in the
+ * T-loop: they keep admitting variables until the maximum number of
+ * dummies is selected instead of terminating, so they need the
+ * stagnation-stop guard (AUTO default) and, under CT-Rex DA, the
+ * exchangeable tie-break. Equiangular LARS-path solvers terminate
+ * properly on their own.
+ */
+inline constexpr bool isGreedySolver(sd::SolverTypeForCTRex st) noexcept {
+    switch (st) {
+        case sd::SolverTypeForCTRex::CTLARS:
+        case sd::SolverTypeForCTRex::CTLASSO:
+        case sd::SolverTypeForCTRex::CTENET:
+        case sd::SolverTypeForCTRex::CTENET_AUG:
+        case sd::SolverTypeForCTRex::CTIENET:
+        case sd::SolverTypeForCTRex::CTIENET_AUG:
+            return false;
+        default:
+            return true;  // CTOMP and any future greedy family member
+    }
+}
+
 // ===================================================================================
 
 /**
@@ -109,6 +138,14 @@ struct CTRexControlParameter {
 
     /** @brief Numerical zero threshold. */
     double eps = ctrex::ctrex_utils::types::kEps;
+
+    /** @brief Solver used for the K random experiments (default CTLARS —
+     *  the pre-dispatch behavior). CTIENET/CTIENET_AUG are GVS-only. */
+    sd::SolverTypeForCTRex solver_type = sd::SolverTypeForCTRex::CTLARS;
+
+    /** @brief Solver hyperparameters (lambda2 for the EN family,
+     *  exchangeable tie-break for greedy solvers, ...). */
+    sd::SolverHyperparameters solver_params{};
 };
 
 
