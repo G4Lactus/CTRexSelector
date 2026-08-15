@@ -11,9 +11,11 @@
  */
 // ===================================================================================
 
-#include <ctsolvers/linear_model/lars_based/ctlars_solver.hpp>   // IWYU pragma: export
-#include <ctsolvers/linear_model/lars_based/ctlasso_solver.hpp>  // IWYU pragma: export
-#include <ctsolvers/linear_model/lars_based/ctenet_solver.hpp>   // IWYU pragma: export
+#include <ctsolvers/linear_model/lars_based/ctlars_solver.hpp>       // IWYU pragma: export
+#include <ctsolvers/linear_model/lars_based/ctlasso_solver.hpp>      // IWYU pragma: export
+#include <ctsolvers/linear_model/lars_based/ctenet_solver.hpp>       // IWYU pragma: export
+#include <ctsolvers/linear_model/lars_based/ctenet_aug_solver.hpp>   // IWYU pragma: export
+#include <ctsolvers/linear_model/lars_based/ctienet_aug_solver.hpp>  // IWYU pragma: export
 
 // ===================================================================================
 #endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_HPP */

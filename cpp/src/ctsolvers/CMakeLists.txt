@@ -18,6 +18,11 @@
 #   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Native CT-LARS-EN
 #              with the Hermitian Gram modification (X^H X + l2 I)/(1+l2),
 #              augmented residual, and the shared drop machinery.
+#   - CTENETAug:  CT-ENET via row augmentation (wrapper over an inner
+#              CT-LASSO on d2*[X; d1*I]); machine-precision equivalent to
+#              the native CTENET.
+#   - CTIENETAug: Complex Informed Elastic Net via the Theorem-1
+#              group-block augmentation [X; B] (wrapper over CT-LASSO).
 #
 # Organization:
 # -------------
@@ -37,6 +42,8 @@ add_library(ctrex_ctsolvers STATIC
     "linear_model/lars_based/ctlars_solver.cpp"
     "linear_model/lars_based/ctlasso_solver.cpp"
     "linear_model/lars_based/ctenet_solver.cpp"
+    "linear_model/lars_based/ctenet_aug_solver.cpp"
+    "linear_model/lars_based/ctienet_aug_solver.cpp"
 )
 
 # Set target alias for consistent naming
@@ -119,6 +126,8 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlars_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlasso_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_aug_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_aug_solver.hpp
 )
 # ==============================================================================
 
