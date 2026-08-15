@@ -40,6 +40,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 // Eigen includes
@@ -146,6 +147,22 @@ struct CTRexControlParameter {
     /** @brief Solver hyperparameters (lambda2 for the EN family,
      *  exchangeable tie-break for greedy solvers, ...). */
     sd::SolverHyperparameters solver_params{};
+
+    /**
+     * @brief T-loop stagnation stop. AUTO (nullopt, default): resolved by
+     * solver family in the constructor — ON for greedy solvers
+     * (isGreedySolver), OFF for LARS-path solvers. Greedy solvers run
+     * into a noise trap in the T-loop (they keep admitting variables
+     * until the maximum number of dummies is selected instead of
+     * terminating); the stagnation guard breaks the loop after
+     * tloop_max_stagnant_steps non-increasing conservative selection
+     * counts.
+     */
+    std::optional<bool> tloop_stagnation_stop = std::nullopt;
+
+    /** @brief Consecutive non-increasing T-loop iterations before the
+     *  stagnation stop fires. */
+    std::size_t tloop_max_stagnant_steps = 5;
 };
 
 
@@ -248,6 +265,12 @@ public:
      * @return SelectionResult with the selected variables and diagnostics.
      */
     virtual SelectionResult select();
+
+    /** @brief The RESOLVED stagnation-stop setting (AUTO already replaced
+     *  by the solver-family default in the constructor). */
+    bool getStagnationCheck() const {
+        return ctrl_.tloop_stagnation_stop.value_or(false);
+    }
 
 protected:
     // ==========================================================================

@@ -113,6 +113,18 @@ CTRexSelector::CTRexSelector(
             "CTRexSelector: max_dummy_multiplier must be >= 1.");
     }
 
+    // Resolve the AUTO stagnation default by solver family: greedy solvers
+    // need the noise-trap guard; equiangular LARS-path solvers terminate
+    // properly on their own.
+    if (!ctrl_.tloop_stagnation_stop.has_value()) {
+        ctrl_.tloop_stagnation_stop = isGreedySolver(ctrl_.solver_type);
+    } else if (!ctrl_.tloop_stagnation_stop.value() &&
+               isGreedySolver(ctrl_.solver_type) && verbose_) {
+        CTREX_WARN("[CTRex] stagnation stop explicitly disabled for a "
+                   "greedy solver — the T-loop may run to max_T "
+                   "(noise trap).");
+    }
+
     // Claim X's buffer BEFORE mutating it: throws if another live selector
     // already holds this matrix normalized. Released when X is denormalized
     // (end of select() or destructor). The scope guard releases the claim if
@@ -371,6 +383,24 @@ SelectionResult CTRexSelector::select() {
                   static_cast<double>(n_) / 2.0))))
         : static_cast<std::size_t>(num_dummies);
 
+    // Stagnation baseline from the seed row (v* = LARGEST feasible voting
+    // level; the count below is the most conservative selection count — a
+    // diagnostic for the greedy-solver noise trap, never used for the
+    // final selection).
+    std::size_t prev_num_selected = 0;
+    std::size_t stagnant_iterations = 0;
+    {
+        Eigen::Index v_star_idx = 0;
+        for (Eigen::Index i = 0; i < V_len; ++i) {
+            if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
+        }
+        const double v_star = V(v_star_idx);
+        if (v_star > ctrl_.eps) {
+            prev_num_selected =
+                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
+        }
+    }
+
     std::size_t T_stop = 1;
     while (eval.FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T) {
         ++T_stop;
@@ -379,6 +409,22 @@ SelectionResult CTRexSelector::select() {
         eval = evaluateExperiment(rand_exp, static_cast<Eigen::Index>(T_stop),
                                   num_dummies, V);
 
+        // Stagnation metric at the largest feasible voting level (fallback
+        // index 0 when nothing is feasible; the count is then only used
+        // for the comparison).
+        Eigen::Index v_star_idx = 0;
+        for (Eigen::Index i = 0; i < V_len; ++i) {
+            if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
+        }
+        const double v_star = V(v_star_idx);
+        std::size_t num_selected = 0;
+        if (v_star > ctrl_.eps) {
+            num_selected =
+                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
+        }
+
+        // Accumulate the row BEFORE the stagnation check so Phi_mat rows
+        // stay aligned with T_stop even when the early stop fires.
         Phi_mat.conservativeResize(Phi_mat.rows() + 1, Eigen::NoChange);
         Phi_mat.row(Phi_mat.rows() - 1) = eval.Phi.transpose();
 
@@ -387,10 +433,35 @@ SelectionResult CTRexSelector::select() {
 
         appendAccumulators(eval);
 
+        // Stagnation check (AUTO already resolved by solver family in the
+        // constructor)
+        bool stagnation_break = false;
+        if (ctrl_.tloop_stagnation_stop.value_or(false) && T_stop > 1) {
+            if (num_selected <= prev_num_selected) {
+                ++stagnant_iterations;
+                if (stagnant_iterations >= ctrl_.tloop_max_stagnant_steps) {
+                    if (verbose_) {
+                        CTREX_INFO("[CTRex] T-loop EARLY STOP: stagnation "
+                                   "detected");
+                    }
+                    stagnation_break = true;
+                }
+            } else {
+                stagnant_iterations = 0;
+            }
+        }
+        prev_num_selected = num_selected;
+
         if (verbose_) {
             CTREX_INFO("[CTRex] T-loop: T_stop = " << T_stop
-                       << ", FDP_hat(max V) = " << eval.FDP_hat(V_len - 1));
+                       << ", FDP_hat(max V) = " << eval.FDP_hat(V_len - 1)
+                       << (stagnant_iterations > 0
+                               ? " (stagnant: " +
+                                     std::to_string(stagnant_iterations) + ")"
+                               : ""));
         }
+
+        if (stagnation_break) { break; }
     }
 
     // ========================================================
