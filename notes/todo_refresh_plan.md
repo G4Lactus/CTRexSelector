@@ -173,36 +173,56 @@ methods are realized through it** (as GVS already does — cEN/cIEN via row
 augmentation feeding CTLARS). The immediate work is instead: make sure all
 mechanisms are correctly updated and the code is polished.
 
-### 3.1 Future solver-family roadmap (deferred — notes for when it opens)
+### 3.1 Solver family — DONE (2026-08-15, 11 commits 79d6aae..b6054c4)
 
-Desired family when the time comes: CTLASSO, CTENET, CTIENET, CTOMP
-(references: tlasso_solver, tenet_solver(+_AUG), tienet_solver(+_AUG),
-tomp_solver in TRexSelector main).
+Roster (Fabian's scope): CTLARS, CTLASSO, CTENET (+CTENET_AUG),
+CTIENET (+CTIENET_AUG), CTOMP. NO CD/TCD family, no Tikhonov (ignore all
+TCD* developments — Fabian, plan approval).
 
-- Base-class machinery those solvers will need: Cholesky DOWNdate (Givens)
-  for LASSO drops, drop-action recording, cycling detection, per-solver
-  getBetaPathSparse override with pre_divisor (d2 for the EN family), refit
-  path via setRunningBeta (OMP). removeRunningBeta/setRunningBeta are
-  already ported (unused by CTLARS).
-- Solver dispatch layer (the runner hardcodes CTLARS in makeSolver):
-  SolverTypeForCTRex enum + dispatch + selector control parameter +
-  isGreedySolver classification.
-- Exchangeable tie-breaking (ref 65c19ff): required by CTOMP — greedy
-  winner-take-all breaks the DA deflation without it. Complex band decision
-  needed (|corr| ranking, Hermitian dot in the distance term).
-- OPEN MATH DECISION (Fabian, before CTLASSO): complex LASSO drop
-  condition — a complex coefficient path beta_j + gamma*w_j generically
-  never crosses zero exactly (the modulus has a positive minimum along the
-  ray). Options: (a) modulus-threshold drop at the minimizing gamma,
-  (b) drop at the real-part zero crossing of the phase-aligned coefficient,
-  (c) structural port of the reference tlasso rule with a documented
-  complex analogue. No complex reference exists (R ctlars deliberately has
-  no drop machinery).
-- Port order when opened: mechanics/dispatch -> CTLASSO -> CTENET ->
-  CTIENET -> CTOMP (+ tie-break) -> GVS solver axes wiring.
-- lambda2 tuners (ienet_cv_ccd / tikhonov_cv_svd) deferred with CD/Tikhonov;
-  the tuner critique may still apply to our GVS oracles — cheap evaluation
-  stays on the list.
+Decisions and findings of the port:
+
+- Complex LASSO drop rule (Fabian): MODULUS MINIMUM —
+  z_i = -Re(conj(w_i) beta_i)/|w_i|^2, candidate window (eps, gamma_hat);
+  reduces EXACTLY to the real -beta/w. No extra threshold.
+- REFERENCE-FAITHFUL WART kept (Fabian's decision; FLAG UPSTREAM to the
+  real TRexSelector): at a drop breakpoint the dropped variable's
+  correlation is still exactly at the equicorrelation level, so TLASSO
+  immediately re-adds it next step and the re-entered coefficient can ride
+  a non-lasso branch (sign(beta) != sign(c) for many steps; the z = 0
+  crossing is filtered by z > eps). Verified BIT-IDENTICAL between our
+  CTLASSO (real-degenerate) and the reference TLASSO; it explains the
+  reference's own validation divergence (0.24-0.47) from CRAN tlars on
+  drop-heavy SPCA data — R-lars semantics treat a drop as its own
+  breakpoint (move along the reduced active set, no add). Our KKT test
+  exempts exactly this branch; everything else strict.
+- Test oracles (no R needed — Fabian's choice after the SPCA rdump
+  fixtures proved unusable, the reference validator fails its own gates):
+  LASSO-KKT self-check on real-degenerate data (equicorrelation + sign
+  alignment), EN-KKT via the equivalent augmented lasso, native-vs-AUG
+  machine precision (<1e-10) for BOTH EN and IEN, brute-force OMP oracle,
+  DA occurrence-spread test for the tie-break.
+- COMPLEX-ONLY consistency fix (found by the IEN equivalence oracle):
+  complex drops zero nonzero-modulus coefficients whose phantom stays in
+  the never-adjusted residual; CTIENET's sigma refresh rebuild keeps it
+  via a per-group drop-offset accumulator fed by the new dormant
+  onCoefficientDropped hook (exactly zero in real arithmetic).
+- Dispatch = FRESH-CONSTRUCTION FACTORY only (runner owns warm starts);
+  setTieSeed/setExchangeableTie applied on the CONCRETE type (AUG wrappers
+  shadow setTieSeed non-virtually to forward to their inner solver).
+- Exchangeable tie-break band: phase-blind |x_j^H x_k| modulus
+  (generalizing the reference's sign-blind |dot|); dummy picks never
+  randomized. Stagnation stop: optional<bool> AUTO via isGreedySolver.
+- GVS on the solver-encapsulated architecture: plain X + CENTER-ONLY dummy
+  blocks (realized norms kept — the missed eee2584 convention), en_solver /
+  ien_solver knobs, flat prior_groups Route 1, buildAugmentedBase deleted.
+  ALL pre-existing GVS tests passed UNCHANGED (incl. ScalingModeParity).
+- Python: full family bound (lars_based + new omp_based submodule),
+  dispatch surface + stagnation fields, GVS knobs incl. the previously
+  unbound cv_seed; stubs regenerated. 161/161 C++ debug+release, 66 pytest.
+
+Still deferred: CTGP/CTMP/CTAFS greedy siblings, lambda2 tuner evaluation
+(ienet_cv_ccd / tikhonov_cv_svd critique may still apply to our GVS
+oracles — cheap evaluation stays on the list).
 
 ### 3.2 Mechanics correctness + polish (ACTIVE)
 
