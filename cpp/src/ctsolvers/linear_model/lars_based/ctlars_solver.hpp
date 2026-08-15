@@ -38,8 +38,21 @@
  * - Active phases are recomputed from the CURRENT correlations each step.
  * - Exactly one variable joins the active set per step.
  * - Dummy-count termination: stop when count_active_dummies_ >= T_stop.
- * - No LASSO drop step (pure additive LARS), no lambda path storage beyond
- *   the per-step C_max sequence.
+ * - No LASSO drop step in CT-LARS itself (pure additive LARS), no lambda
+ *   path storage beyond the per-step C_max sequence.
+ *
+ * Shared drop machinery: like the real-valued TLARS_Solver reference, this
+ * class HOSTS the LASSO-style drop machinery (computeGammaSignChange /
+ * processLassoDrops / refreshDroppedCorrelation) for its cycling
+ * descendants (CT-LASSO, CT-ENET, CT-IENET); CT-LARS never calls it.
+ *
+ * Complex phase bookkeeping: the reference stores entry-time signs in a
+ * Sign_ vector (pushed on activation, erased on drop). CT-LARS instead
+ * recomputes phases via phaseVector() from correlations_(actives_[i]),
+ * which are FROZEN at their activation values (updateCorrelations only
+ * touches inactive entries) — the complex equivalent of entry-time signs.
+ * Drops therefore need no phase-vector bookkeeping: shrinking actives_
+ * shrinks the phase vector automatically.
  */
 // ===================================================================================
 
@@ -89,6 +102,10 @@ protected:
 
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
     std::size_t kahan_refresh_interval_{20};
+
+    /** @brief Monotonic counter of variable removals. Stays 0 in plain
+     *  CT-LARS; maintained by cycling descendants (CT-LASSO, CT-ENET). */
+    std::size_t num_removals_{0};
 
 public:
 
@@ -198,6 +215,23 @@ public:
      */
     std::size_t getKahanRefreshInterval() const noexcept { return kahan_refresh_interval_; }
 
+    /**
+     * @brief Get total number of variable removals (negative actions).
+     * @return Monotonic count of all drops throughout the solution path
+     *         (always 0 for non-cycling solvers).
+     */
+    std::size_t getNumRemovals() const noexcept { return num_removals_; }
+
+    /**
+     * @brief Get cycling ratio (removals / additions).
+     * @return Ratio, or 0.0 if no additions yet.
+     */
+    double getCyclingRatio() const {
+        if (num_additions_ == 0) { return 0.0; }
+        return static_cast<double>(num_removals_) /
+               static_cast<double>(num_additions_);
+    }
+
     // ============================================================================
     // De-/Serialization
     // ============================================================================
@@ -218,7 +252,8 @@ public:
             CEREAL_NVP(lambda_),
             CEREAL_NVP(correlation_compensation_),
             CEREAL_NVP(A_A_),
-            CEREAL_NVP(kahan_refresh_interval_)
+            CEREAL_NVP(kahan_refresh_interval_),
+            CEREAL_NVP(num_removals_)
         );
     }
 
@@ -282,8 +317,12 @@ protected:
     std::vector<int> updateActiveSet(const std::vector<std::size_t>& new_vars);
 
     /**
-     * @brief Update and record the solution path coefficients after each
-     *        algorithmic step.
+     * @brief Advance the running solution-path coefficients along the
+     *        equiangular direction.
+     *
+     * @details Does NOT record the step snapshot; the caller records it
+     * (after any same-step LASSO drops in cycling descendants) via
+     * recordBetaStep().
      *
      * @param w_A Current equiangular direction weights (for actives,
      *            phases already folded in: w = A_A * G^-1 s).
@@ -345,6 +384,66 @@ protected:
     virtual std::pair<double, Eigen::VectorXcd> computeStepSize(
         double Cmax,
         const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+
+    // ============================================================================
+    // Shared LASSO-style drop machinery (used by cycling descendants:
+    // CT-LASSO, CT-ENET, CT-IENET; CT-LARS itself never calls it)
+    // ============================================================================
+
+    /**
+     * @brief Compute the minimum positive step size to a coefficient
+     *        "zero crossing" (LASSO modification of the LARS step),
+     *        complex modulus-minimum rule.
+     *
+     * @details Along the coefficient ray beta_i + gamma * w_i (gamma real),
+     * a complex coefficient generically never hits zero exactly. The complex
+     * drop rule (decided 2026-08-15; no complex reference exists — the
+     * LARS4DMD companion code has no drop machinery) drops at the
+     * modulus-minimizing step
+     *   z_i = -Re(conj(w_i) beta_i) / |w_i|^2,
+     * the path's closest approach to the origin, which minimizes the
+     * discontinuity introduced by zeroing the coefficient. For real data
+     * this reduces EXACTLY to the real reference's zero crossing -beta/w.
+     *
+     * @param gamhat Step size from the LARS entry logic.
+     * @param drops  Output: marks active variables dropping at the returned
+     *               step size (size = |actives_|).
+     * @param w_A    Equiangular direction weights for the active set.
+     *
+     * @return Smallest positive modulus-minimum step size, or gamhat if no
+     *         active coefficient reaches its minimum before the next entry.
+     */
+    double computeGammaSignChange(double gamhat,
+                                  std::vector<bool>& drops,
+                                  const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+
+    /**
+     * @brief Remove drop-marked variables from the active set.
+     *
+     * @details Processes drops in reverse index order: downdates the
+     * Hermitian Cholesky factor, zeroes the running coefficient (before the
+     * caller's recordBetaStep(), so the recorded snapshot omits the dropped
+     * variable), records a negative action, re-adds the variable to
+     * inactives_ (cycling re-entry), refreshes its correlation via
+     * refreshDroppedCorrelation(), and updates the dummy and removal
+     * counters. Deliberately does NOT touch any_dropped_ /
+     * dropped_indices_ — those carry collinearity-rejection semantics.
+     *
+     * @param drops Boolean vector marking which active variables to drop.
+     */
+    void processLassoDrops(std::vector<bool>& drops);
+
+    /**
+     * @brief Refresh correlations_ for a variable removed from the active set
+     * so it can compete for re-entry (its entry is stale from activation time).
+     *
+     * @details Default: plain Hermitian correlation with the current residual
+     * plus a Kahan-compensation reset (mandatory — the incremental stream
+     * would otherwise apply a stale compensation to the fresh value).
+     * Penalized descendants (CT-ENET, CT-IENET) override with their
+     * augmented formulas.
+     */
+    virtual void refreshDroppedCorrelation(std::size_t dropped_var);
 };
 
 // ===================================================================================

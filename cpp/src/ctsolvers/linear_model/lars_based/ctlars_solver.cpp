@@ -158,6 +158,7 @@ void CTLARS_Solver::executeStep(std::size_t T_stop, bool early_stop) {
         // STEP 4: Updates paths and residuals
         // ========================================================
         updateBetaPath(w_A, gamma);
+        recordBetaStep();
         r_ -= gamma * u;
 
         // ========================================================
@@ -240,13 +241,12 @@ std::vector<int> CTLARS_Solver::updateActiveSet(const std::vector<std::size_t>& 
 
 
 void CTLARS_Solver::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
-    // Advance the running sparse coefficients along the equiangular direction
-    // and snapshot the step (CT-LARS has no same-step drop machinery, so the
-    // snapshot can happen right here).
+    // Advance the running sparse coefficients in place; the caller records
+    // the step snapshot (after any same-step LASSO drops in cycling
+    // descendants) via recordBetaStep().
     for (std::size_t k = 0; k < actives_.size(); ++k) {
         runningBetaRef(actives_[k]) += gamma * w_A(static_cast<Eigen::Index>(k));
     }
-    recordBetaStep();
 }
 
 
@@ -361,6 +361,94 @@ std::pair<double, Eigen::VectorXcd> CTLARS_Solver::computeStepSize(
     }
 
     return {gamma, a};
+}
+
+
+// ============================================================================
+// Shared LASSO-style drop machinery
+// ============================================================================
+
+double CTLARS_Solver::computeGammaSignChange(
+    double gamhat,
+    std::vector<bool>& drops,
+    const Eigen::Ref<const Eigen::VectorXcd>& w_A) const
+{
+    // The running sparse coefficients still hold the previous step here —
+    // updateBetaPath() has not run yet for this step.
+    //
+    // Complex modulus-minimum rule: along beta_i + gamma * w_i the modulus
+    // attains its minimum at z_i = -Re(conj(w_i) beta_i) / |w_i|^2 (the
+    // path's closest approach to zero). For real data this reduces exactly
+    // to the reference zero crossing -beta / w.
+    const Eigen::Index m = static_cast<Eigen::Index>(actives_.size());
+    Eigen::VectorXd z(m);
+    for (Eigen::Index i = 0; i < m; ++i) {
+        const Scalar beta_i = runningBeta(actives_[static_cast<std::size_t>(i)]);
+        const Scalar w_i = w_A(i);
+        z(i) = -(std::conj(w_i) * beta_i).real() / std::norm(w_i);
+    }
+
+    // Find the smallest positive candidate before the next variable entry
+    // (a zero w_i yields a non-finite z_i and is filtered here).
+    double zmin = gamhat;
+    bool any_crossing = false;
+    for (Eigen::Index i = 0; i < m; ++i) {
+        if (fpc::isfinite(z(i)) && z(i) > eps_ && z(i) < zmin) {
+            zmin = z(i);
+            any_crossing = true;
+        }
+    }
+
+    if (any_crossing) {
+        gamhat = zmin;
+        for (Eigen::Index i = 0; i < m; ++i) {
+            drops[static_cast<std::size_t>(i)] =
+                fpc::isfinite(z(i)) && (std::abs(z(i) - zmin) <= eps_);
+        }
+    }
+    return gamhat;
+}
+
+
+void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
+    // Process drops in reverse order to maintain index stability
+    for (std::size_t i = actives_.size(); i-- > 0;) {
+        if (!drops[i]) { continue; }
+        std::size_t dropped_var = actives_[i];
+
+        // Track if dropping a dummy (inverts the updateActiveSet increment)
+        if (dropped_var >= dummy_start_idx_ && count_active_dummies_ > 0) {
+            count_active_dummies_--;
+            logInfo(concatMsg("Dummy variable ", dropped_var,
+                              " removed from active set (count: ",
+                              count_active_dummies_, ")"));
+        }
+
+        // Downdate Cholesky factor and zero the coefficient at this step
+        // (the drop happens before the caller's recordBetaStep(), so the
+        // recorded snapshot omits the dropped variable).
+        R_ = downdateR(R_, i, eps_);
+        removeRunningBeta(dropped_var);
+
+        // Record negative action (removal) and re-add to inactives_
+        // (cycling re-entry). NOTE: deliberately NOT touching any_dropped_ /
+        // dropped_indices_ — those carry collinearity-rejection semantics.
+        actions_.back().push_back(actionDrop(dropped_var));
+        inactives_.push_back(dropped_var);
+
+        // Refresh correlation for potential re-entry
+        refreshDroppedCorrelation(dropped_var);
+
+        actives_.erase(actives_.begin() + static_cast<Eigen::Index>(i));
+        num_removals_++;
+    }
+}
+
+
+void CTLARS_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
+    Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
+    correlations_(j) = getColumn(dropped_var).dot(r_);
+    correlation_compensation_(j) = Scalar(0.0, 0.0);
 }
 
 

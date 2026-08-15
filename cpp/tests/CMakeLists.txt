@@ -52,6 +52,7 @@ add_ctrex_test(test_ctrex_ml_methods_enet test_ctrex_ml_methods/test_ctrex_ml_me
 
 # 4. Add tests for CTSolvers
 add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/test_ctsolvers_ctlars.cpp)
+add_ctrex_test(test_ctsolvers_drop_machinery test_ctsolvers/test_ctsolvers_drop_machinery.cpp)
 
 # 5. R-reference fixture tests
 add_ctrex_test(test_ctrex_ml_methods_r_fixtures test_ctrex_ml_methods/test_ctrex_ml_methods_r_fixtures.cpp)
