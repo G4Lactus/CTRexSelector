@@ -119,6 +119,51 @@ inline void bind_ctrex_core(py::module& m) {
         .def("get_type", &dg::Distribution::get_type);
 
     // ------------------------------------------------------------------
+    // Solver dispatch surface
+    // ------------------------------------------------------------------
+    namespace sd = ctrex::ctrex_selector_methods::ctrex_utils::solver_dispatch;
+
+    py::enum_<sd::SolverTypeForCTRex>(m, "SolverTypeForCTRex",
+            "Solver used for the K random experiments.")
+        .value("CTLARS", sd::SolverTypeForCTRex::CTLARS,
+               "Complex terminating LARS (default).")
+        .value("CTLASSO", sd::SolverTypeForCTRex::CTLASSO,
+               "Complex terminating LASSO (modulus-minimum drops).")
+        .value("CTENET", sd::SolverTypeForCTRex::CTENET,
+               "Native Gram-modification complex elastic net.")
+        .value("CTENET_AUG", sd::SolverTypeForCTRex::CTENET_AUG,
+               "Row-augmented complex elastic net.")
+        .value("CTIENET", sd::SolverTypeForCTRex::CTIENET,
+               "Native pathwise complex informed EN (GVS-only).")
+        .value("CTIENET_AUG", sd::SolverTypeForCTRex::CTIENET_AUG,
+               "Group-augmented complex informed EN (GVS-only).")
+        .value("CTOMP", sd::SolverTypeForCTRex::CTOMP,
+               "Complex terminating orthogonal matching pursuit.")
+        .export_values();
+
+    py::class_<sd::SolverHyperparameters>(m, "SolverHyperparameters",
+            "Solver-specific hyperparameters travelling with the type.")
+        .def(py::init<>())
+        .def_readwrite("lambda2", &sd::SolverHyperparameters::lambda2,
+                       "Ridge / group penalty (EN/IEN families; working "
+                       "column scale).")
+        .def_readwrite("tol", &sd::SolverHyperparameters::tol,
+                       "Numerical tolerance forwarded to the solver.")
+        .def_readwrite("use_lars_inner",
+                       &sd::SolverHyperparameters::use_lars_inner,
+                       "AUG wrappers: pure CT-LARS inner solver.")
+        .def_readwrite("exch_tie_alpha",
+                       &sd::SolverHyperparameters::exch_tie_alpha,
+                       "Exchangeable tie-break band width (greedy solvers "
+                       "under CT-Rex DA; recommended 0.25 there; 0 = off).")
+        .def_readwrite("exch_tie_floor",
+                       &sd::SolverHyperparameters::exch_tie_floor,
+                       "Minimum |correlation| for exchangeable ties.")
+        .def_readwrite("groups", &sd::SolverHyperparameters::groups,
+                       "Group assignment for CTIENET/CTIENET_AUG (0-based "
+                       "contiguous, length p; GVS supplies it).");
+
+    // ------------------------------------------------------------------
     // Control parameters
     // ------------------------------------------------------------------
     py::class_<tc::CTRexControlParameter>(m, "CTRexControlParameter",
@@ -149,7 +194,21 @@ inline void bind_ctrex_core(py::module& m) {
                        "Column scaling convention (default L2; ZSCORE = R "
                        "scale_x). Identical selections for the plain CTRex.")
         .def_readwrite("eps", &tc::CTRexControlParameter::eps,
-                       "Numerical zero threshold.");
+                       "Numerical zero threshold.")
+        .def_readwrite("solver_type", &tc::CTRexControlParameter::solver_type,
+                       "Solver used for the K random experiments (default "
+                       "CTLARS).")
+        .def_readwrite("solver_params",
+                       &tc::CTRexControlParameter::solver_params,
+                       "Solver hyperparameters (lambda2, tie-break, ...).")
+        .def_readwrite("tloop_stagnation_stop",
+                       &tc::CTRexControlParameter::tloop_stagnation_stop,
+                       "T-loop stagnation stop; None = AUTO by solver "
+                       "family (ON for greedy solvers).")
+        .def_readwrite("tloop_max_stagnant_steps",
+                       &tc::CTRexControlParameter::tloop_max_stagnant_steps,
+                       "Consecutive non-increasing iterations before the "
+                       "stagnation stop fires (default 5).");
 
     // ------------------------------------------------------------------
     // SelectionResult

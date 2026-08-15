@@ -4,7 +4,8 @@ Terminating solvers (CT-LARS)
 from __future__ import annotations
 import typing
 from . import lars_based
-__all__: list[str] = ['L2', 'ScalingMode', 'ZSCORE', 'lars_based']
+from . import omp_based
+__all__: list[str] = ['L2', 'ScalingMode', 'ZSCORE', 'lars_based', 'omp_based']
 class ScalingMode:
     """
     Column-scaling convention of the solver preprocessing.

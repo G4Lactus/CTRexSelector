@@ -12,6 +12,7 @@ MODULES = [
     "ctrex_selector_neo.ctrex_selector_methods",
     "ctrex_selector_neo.ctsolvers",
     "ctrex_selector_neo.ctsolvers.lars_based",
+    "ctrex_selector_neo.ctsolvers.omp_based",
     "ctrex_selector_neo.utils",
 ]
 

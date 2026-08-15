@@ -13,12 +13,16 @@ from .._core.ctrex_selector_methods import (
     DAMethod,
     DASelectionResult,
     DummyDistribution,
+    ENSolverType,
     GVSInfo,
     GVSType,
+    IENSolverType,
     LambdaSelectionMethod,
     LLoopStrategy,
     ScalingMode,
     SelectionResult,
+    SolverHyperparameters,
+    SolverTypeForCTRex,
 )
 
 __all__ = [
@@ -32,10 +36,14 @@ __all__ = [
     "DAMethod",
     "DASelectionResult",
     "DummyDistribution",
+    "ENSolverType",
     "GVSInfo",
     "GVSType",
+    "IENSolverType",
     "LambdaSelectionMethod",
     "LLoopStrategy",
     "ScalingMode",
     "SelectionResult",
+    "SolverHyperparameters",
+    "SolverTypeForCTRex",
 ]

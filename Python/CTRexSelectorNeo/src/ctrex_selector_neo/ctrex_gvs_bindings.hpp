@@ -64,9 +64,25 @@ inline void bind_ctrex_gvs(py::module& m) {
     // ------------------------------------------------------------------
     py::enum_<tg::GVSType>(m, "GVSType", "GVS penalty flavor.")
         .value("cEN", tg::GVSType::cEN,
-               "Complex Elastic Net (identity row augmentation).")
+               "Complex Elastic Net (ridge penalty in the solver).")
         .value("cIEN", tg::GVSType::cIEN,
-               "Complex Informed Elastic Net (cluster-indicator rows).")
+               "Complex Informed Elastic Net (group penalty in the solver).")
+        .export_values();
+
+    py::enum_<tg::ENSolverType>(m, "ENSolverType",
+            "Solver realizing the cEN penalty.")
+        .value("CTENET", tg::ENSolverType::CTENET,
+               "Native Gram-modification CT-LARS-EN (default).")
+        .value("CTENET_AUG", tg::ENSolverType::CTENET_AUG,
+               "Row-augmented wrapper (inner CT-LASSO).")
+        .export_values();
+
+    py::enum_<tg::IENSolverType>(m, "IENSolverType",
+            "Solver realizing the cIEN penalty.")
+        .value("CTIENET", tg::IENSolverType::CTIENET,
+               "Native pathwise CT-LARS-IEN.")
+        .value("CTIENET_AUG", tg::IENSolverType::CTIENET_AUG,
+               "Theorem-1 group-augmented wrapper (default).")
         .export_values();
 
     py::enum_<tg::LambdaSelectionMethod>(m, "LambdaSelectionMethod",
@@ -91,6 +107,18 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def(py::init<>())
         .def_readwrite("gvs_type", &tg::CTRexGVSControlParameter::gvs_type,
                        "Penalty flavor (default cEN).")
+        .def_readwrite("en_solver", &tg::CTRexGVSControlParameter::en_solver,
+                       "cEN solver realization (default native CTENET).")
+        .def_readwrite("ien_solver",
+                       &tg::CTRexGVSControlParameter::ien_solver,
+                       "cIEN solver realization (default CTIENET_AUG).")
+        .def_readwrite("aug_use_lars_inner",
+                       &tg::CTRexGVSControlParameter::aug_use_lars_inner,
+                       "AUG wrappers: pure CT-LARS inner solver.")
+        .def_readwrite("prior_groups",
+                       &tg::CTRexGVSControlParameter::prior_groups,
+                       "Optional flat prior cluster labels (length p, "
+                       "0-based contiguous); empty = auto-cluster (HAC).")
         .def_readwrite("hc_linkage", &tg::CTRexGVSControlParameter::hc_linkage,
                        "Clustering linkage (default Single).")
         .def_readwrite("corr_max", &tg::CTRexGVSControlParameter::corr_max,
@@ -105,7 +133,10 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def_readwrite("cv_L", &tg::CTRexGVSControlParameter::cv_L,
                        "Ridge CV grid density (default 100).")
         .def_readwrite("cv_nfolds", &tg::CTRexGVSControlParameter::cv_nfolds,
-                       "Ridge CV folds (default 10).");
+                       "Ridge CV folds (default 10).")
+        .def_readwrite("cv_seed", &tg::CTRexGVSControlParameter::cv_seed,
+                       "Seed for the CV fold permutation; negative = derive "
+                       "from the selector seed.");
 
     py::class_<tg::GVSInfo>(m, "GVSInfo",
             "GVS diagnostics (valid after select()).")

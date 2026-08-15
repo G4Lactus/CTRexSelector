@@ -7,7 +7,7 @@ import ctrex_selector_neo._core.ml_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'ZSCORE', 'cEN', 'cIEN']
+__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
 class BTSelectionMode:
     """
     Cell-selection policy for BT-style 3-D selection.
@@ -118,6 +118,38 @@ class CTRexControlParameter:
     def scaling_mode(self, arg0: ScalingMode) -> None:
         ...
     @property
+    def solver_params(self) -> SolverHyperparameters:
+        """
+        Solver hyperparameters (lambda2, tie-break, ...).
+        """
+    @solver_params.setter
+    def solver_params(self, arg0: SolverHyperparameters) -> None:
+        ...
+    @property
+    def solver_type(self) -> SolverTypeForCTRex:
+        """
+        Solver used for the K random experiments (default CTLARS).
+        """
+    @solver_type.setter
+    def solver_type(self, arg0: SolverTypeForCTRex) -> None:
+        ...
+    @property
+    def tloop_max_stagnant_steps(self) -> int:
+        """
+        Consecutive non-increasing iterations before the stagnation stop fires (default 5).
+        """
+    @tloop_max_stagnant_steps.setter
+    def tloop_max_stagnant_steps(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def tloop_stagnation_stop(self) -> bool | None:
+        """
+        T-loop stagnation stop; None = AUTO by solver family (ON for greedy solvers).
+        """
+    @tloop_stagnation_stop.setter
+    def tloop_stagnation_stop(self, arg0: bool | None) -> None:
+        ...
+    @property
     def use_max_T_stop(self) -> bool:
         """
         Cap T_stop at min(num_dummies, ceil(n/2)).
@@ -204,6 +236,14 @@ class CTRexGVSControlParameter:
     def __init__(self) -> None:
         ...
     @property
+    def aug_use_lars_inner(self) -> bool:
+        """
+        AUG wrappers: pure CT-LARS inner solver.
+        """
+    @aug_use_lars_inner.setter
+    def aug_use_lars_inner(self, arg0: bool) -> None:
+        ...
+    @property
     def corr_max(self) -> float:
         """
         Tree cut at height 1 - corr_max (default 0.5).
@@ -236,6 +276,22 @@ class CTRexGVSControlParameter:
     def cv_nfolds(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
+    def cv_seed(self) -> int:
+        """
+        Seed for the CV fold permutation; negative = derive from the selector seed.
+        """
+    @cv_seed.setter
+    def cv_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def en_solver(self) -> ENSolverType:
+        """
+        cEN solver realization (default native CTENET).
+        """
+    @en_solver.setter
+    def en_solver(self, arg0: ENSolverType) -> None:
+        ...
+    @property
     def gvs_type(self) -> GVSType:
         """
         Penalty flavor (default cEN).
@@ -252,6 +308,14 @@ class CTRexGVSControlParameter:
     def hc_linkage(self, arg0: ctrex_selector_neo._core.ml_methods.LinkageMethod) -> None:
         ...
     @property
+    def ien_solver(self) -> IENSolverType:
+        """
+        cIEN solver realization (default CTIENET_AUG).
+        """
+    @ien_solver.setter
+    def ien_solver(self, arg0: IENSolverType) -> None:
+        ...
+    @property
     def lambda_2(self) -> float:
         """
         L2 penalty; negative = auto via the lambda oracle.
@@ -266,6 +330,14 @@ class CTRexGVSControlParameter:
         """
     @lambda_method.setter
     def lambda_method(self, arg0: LambdaSelectionMethod) -> None:
+        ...
+    @property
+    def prior_groups(self) -> list[int]:
+        """
+        Optional flat prior cluster labels (length p, 0-based contiguous); empty = auto-cluster (HAC).
+        """
+    @prior_groups.setter
+    def prior_groups(self, arg0: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
         ...
 class CTRexGVSSelector(CTRexSelector):
     """
@@ -435,6 +507,45 @@ class DummyDistribution:
         ...
     def get_type(self) -> DummyDistribution.Type:
         ...
+class ENSolverType:
+    """
+    Solver realizing the cEN penalty.
+    
+    Members:
+    
+      CTENET : Native Gram-modification CT-LARS-EN (default).
+    
+      CTENET_AUG : Row-augmented wrapper (inner CT-LASSO).
+    """
+    CTENET: typing.ClassVar[ENSolverType]  # value = <ENSolverType.CTENET: 0>
+    CTENET_AUG: typing.ClassVar[ENSolverType]  # value = <ENSolverType.CTENET_AUG: 1>
+    __members__: typing.ClassVar[dict[str, ENSolverType]]  # value = {'CTENET': <ENSolverType.CTENET: 0>, 'CTENET_AUG': <ENSolverType.CTENET_AUG: 1>}
+    def __eq__(self, other: typing.Any) -> bool:
+        ...
+    def __getstate__(self) -> int:
+        ...
+    def __hash__(self) -> int:
+        ...
+    def __index__(self) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self) -> int:
+        ...
+    def __ne__(self, other: typing.Any) -> bool:
+        ...
+    def __repr__(self) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __str__(self) -> str:
+        ...
+    @property
+    def name(self) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
 class GVSInfo:
     """
     GVS diagnostics (valid after select()).
@@ -465,13 +576,52 @@ class GVSType:
     
     Members:
     
-      cEN : Complex Elastic Net (identity row augmentation).
+      cEN : Complex Elastic Net (ridge penalty in the solver).
     
-      cIEN : Complex Informed Elastic Net (cluster-indicator rows).
+      cIEN : Complex Informed Elastic Net (group penalty in the solver).
     """
     __members__: typing.ClassVar[dict[str, GVSType]]  # value = {'cEN': <GVSType.cEN: 0>, 'cIEN': <GVSType.cIEN: 1>}
     cEN: typing.ClassVar[GVSType]  # value = <GVSType.cEN: 0>
     cIEN: typing.ClassVar[GVSType]  # value = <GVSType.cIEN: 1>
+    def __eq__(self, other: typing.Any) -> bool:
+        ...
+    def __getstate__(self) -> int:
+        ...
+    def __hash__(self) -> int:
+        ...
+    def __index__(self) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self) -> int:
+        ...
+    def __ne__(self, other: typing.Any) -> bool:
+        ...
+    def __repr__(self) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __str__(self) -> str:
+        ...
+    @property
+    def name(self) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class IENSolverType:
+    """
+    Solver realizing the cIEN penalty.
+    
+    Members:
+    
+      CTIENET : Native pathwise CT-LARS-IEN.
+    
+      CTIENET_AUG : Theorem-1 group-augmented wrapper (default).
+    """
+    CTIENET: typing.ClassVar[IENSolverType]  # value = <IENSolverType.CTIENET: 0>
+    CTIENET_AUG: typing.ClassVar[IENSolverType]  # value = <IENSolverType.CTIENET_AUG: 1>
+    __members__: typing.ClassVar[dict[str, IENSolverType]]  # value = {'CTIENET': <IENSolverType.CTIENET: 0>, 'CTIENET_AUG': <IENSolverType.CTIENET_AUG: 1>}
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:
@@ -675,8 +825,123 @@ class SelectionResult:
         """
         Voting grid.
         """
+class SolverHyperparameters:
+    """
+    Solver-specific hyperparameters travelling with the type.
+    """
+    def __init__(self) -> None:
+        ...
+    @property
+    def exch_tie_alpha(self) -> float:
+        """
+        Exchangeable tie-break band width (greedy solvers under CT-Rex DA; recommended 0.25 there; 0 = off).
+        """
+    @exch_tie_alpha.setter
+    def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def exch_tie_floor(self) -> float:
+        """
+        Minimum |correlation| for exchangeable ties.
+        """
+    @exch_tie_floor.setter
+    def exch_tie_floor(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def groups(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
+        """
+        Group assignment for CTIENET/CTIENET_AUG (0-based contiguous, length p; GVS supplies it).
+        """
+    @groups.setter
+    def groups(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"]) -> None:
+        ...
+    @property
+    def lambda2(self) -> float:
+        """
+        Ridge / group penalty (EN/IEN families; working column scale).
+        """
+    @lambda2.setter
+    def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def tol(self) -> float:
+        """
+        Numerical tolerance forwarded to the solver.
+        """
+    @tol.setter
+    def tol(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def use_lars_inner(self) -> bool:
+        """
+        AUG wrappers: pure CT-LARS inner solver.
+        """
+    @use_lars_inner.setter
+    def use_lars_inner(self, arg0: bool) -> None:
+        ...
+class SolverTypeForCTRex:
+    """
+    Solver used for the K random experiments.
+    
+    Members:
+    
+      CTLARS : Complex terminating LARS (default).
+    
+      CTLASSO : Complex terminating LASSO (modulus-minimum drops).
+    
+      CTENET : Native Gram-modification complex elastic net.
+    
+      CTENET_AUG : Row-augmented complex elastic net.
+    
+      CTIENET : Native pathwise complex informed EN (GVS-only).
+    
+      CTIENET_AUG : Group-augmented complex informed EN (GVS-only).
+    
+      CTOMP : Complex terminating orthogonal matching pursuit.
+    """
+    CTENET: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTENET: 2>
+    CTENET_AUG: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTENET_AUG: 3>
+    CTIENET: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTIENET: 4>
+    CTIENET_AUG: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTIENET_AUG: 5>
+    CTLARS: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTLARS: 0>
+    CTLASSO: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTLASSO: 1>
+    CTOMP: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTOMP: 6>
+    __members__: typing.ClassVar[dict[str, SolverTypeForCTRex]]  # value = {'CTLARS': <SolverTypeForCTRex.CTLARS: 0>, 'CTLASSO': <SolverTypeForCTRex.CTLASSO: 1>, 'CTENET': <SolverTypeForCTRex.CTENET: 2>, 'CTENET_AUG': <SolverTypeForCTRex.CTENET_AUG: 3>, 'CTIENET': <SolverTypeForCTRex.CTIENET: 4>, 'CTIENET_AUG': <SolverTypeForCTRex.CTIENET_AUG: 5>, 'CTOMP': <SolverTypeForCTRex.CTOMP: 6>}
+    def __eq__(self, other: typing.Any) -> bool:
+        ...
+    def __getstate__(self) -> int:
+        ...
+    def __hash__(self) -> int:
+        ...
+    def __index__(self) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self) -> int:
+        ...
+    def __ne__(self, other: typing.Any) -> bool:
+        ...
+    def __repr__(self) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __str__(self) -> str:
+        ...
+    @property
+    def name(self) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
 AR1: DAMethod  # value = <DAMethod.AR1: 0>
 BT: DAMethod  # value = <DAMethod.BT: 2>
+CTENET: ENSolverType  # value = <ENSolverType.CTENET: 0>
+CTENET_AUG: ENSolverType  # value = <ENSolverType.CTENET_AUG: 1>
+CTIENET: IENSolverType  # value = <IENSolverType.CTIENET: 0>
+CTIENET_AUG: IENSolverType  # value = <IENSolverType.CTIENET_AUG: 1>
+CTLARS: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTLARS: 0>
+CTLASSO: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTLASSO: 1>
+CTOMP: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTOMP: 6>
 EQUI: DAMethod  # value = <DAMethod.EQUI: 1>
 EnetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_1SE: 1>
 EnetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
