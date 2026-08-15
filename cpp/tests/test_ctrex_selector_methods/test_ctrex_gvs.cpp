@@ -243,4 +243,119 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     EXPECT_EQ(result.selected_var.size(), p_);
 }
 
+// ---------------------------------------------------------------------------
+// Solver-encapsulated architecture: the en_solver / ien_solver knobs pick
+// machine-precision-equivalent solver realizations, so the SELECTIONS must
+// coincide (same seed => same dummies => same paths).
+// ---------------------------------------------------------------------------
+TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
+    auto run = [&](tg::ENSolverType en_solver) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.gvs_type = tg::GVSType::cEN;
+        ctrl.en_solver = en_solver;
+        ctrl.corr_max = 0.5;
+
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        return selector.select();
+    };
+
+    const auto res_native = run(tg::ENSolverType::CTENET);
+    const auto res_aug = run(tg::ENSolverType::CTENET_AUG);
+    EXPECT_TRUE((res_native.selected_var.array() ==
+                 res_aug.selected_var.array()).all())
+        << "native CTENET and CTENET_AUG must select identically";
+}
+
+TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
+    auto run = [&](tg::IENSolverType ien_solver) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.ien_solver = ien_solver;
+        ctrl.corr_max = 0.5;
+
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        return selector.select();
+    };
+
+    const auto res_aug = run(tg::IENSolverType::CTIENET_AUG);
+    const auto res_native = run(tg::IENSolverType::CTIENET);
+    EXPECT_TRUE((res_native.selected_var.array() ==
+                 res_aug.selected_var.array()).all())
+        << "native CTIENET and CTIENET_AUG must select identically";
+    EXPECT_EQ(res_aug.selected_var.size(), p_);
+}
+
+// ---------------------------------------------------------------------------
+// Route 1: prior_groups skips the HAC and uses the labels directly.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
+    tg::CTRexGVSControlParameter ctrl;
+    ctrl.ctrex_ctrl.K = 20;
+    ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+    ctrl.gvs_type = tg::GVSType::cEN;
+    // Oracle labels: the TRUE groups (0-based)
+    ctrl.prior_groups.resize(static_cast<std::size_t>(p_));
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        ctrl.prior_groups[static_cast<std::size_t>(j)] = j / grp_size_;
+    }
+
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    selector.select();
+
+    const auto& info = selector.getGVSInfo();
+    EXPECT_EQ(info.max_clusters, static_cast<int>(num_groups_));
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        EXPECT_EQ(info.cluster_labels[static_cast<std::size_t>(j)],
+                  static_cast<int>(j / grp_size_) + 1)
+            << "prior label not honored at variable " << j;
+    }
+}
+
+TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
+    auto make = [&](std::vector<Eigen::Index> groups) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.prior_groups = std::move(groups);
+
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        selector.select();  // validation fires in onSelectBegin
+    };
+
+    // Wrong length
+    EXPECT_THROW(make(std::vector<Eigen::Index>(
+                     static_cast<std::size_t>(p_ - 1), 0)),
+                 std::invalid_argument);
+    // Negative id
+    {
+        std::vector<Eigen::Index> bad(static_cast<std::size_t>(p_), 0);
+        bad[0] = -1;
+        EXPECT_THROW(make(std::move(bad)), std::invalid_argument);
+    }
+    // Non-contiguous ids
+    {
+        std::vector<Eigen::Index> bad(static_cast<std::size_t>(p_), 0);
+        bad[0] = 5;
+        EXPECT_THROW(make(std::move(bad)), std::invalid_argument);
+    }
+}
+
 } /* End of namespace ctrex::test::ctrex_selector_methods */

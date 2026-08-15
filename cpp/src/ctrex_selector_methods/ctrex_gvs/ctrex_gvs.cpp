@@ -83,12 +83,48 @@ CTRexGVSSelector::CTRexGVSSelector(
 // ============================================================================
 
 void CTRexGVSSelector::onSelectBegin() {
-    // 1. Hierarchical clustering on the coherence distance of the
-    //    standardized predictors, fixed cut at height 1 - corr_max
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
-    const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
-    gvs_info_.cluster_labels =
-        hc::cutreeByHeight(merges, p_, 1.0 - gvs_ctrl_.corr_max);
+    // 1. Grouping. Route 1 (prior_groups non-empty): the user labels are
+    //    hard oracle groups — the clustering is skipped entirely. Route 2
+    //    (default): hierarchical clustering on the coherence distance of
+    //    the standardized predictors, fixed cut at height 1 - corr_max.
+    if (!gvs_ctrl_.prior_groups.empty()) {
+        if (static_cast<Eigen::Index>(gvs_ctrl_.prior_groups.size()) != p_) {
+            throw std::invalid_argument(
+                "CTRexGVSSelector: prior_groups length must equal p.");
+        }
+        Eigen::Index max_id = -1;
+        for (auto g : gvs_ctrl_.prior_groups) {
+            if (g < 0) {
+                throw std::invalid_argument(
+                    "CTRexGVSSelector: prior_groups must be 0-based "
+                    "non-negative ids.");
+            }
+            max_id = std::max(max_id, g);
+        }
+        std::vector<bool> seen(static_cast<std::size_t>(max_id + 1), false);
+        for (auto g : gvs_ctrl_.prior_groups) {
+            seen[static_cast<std::size_t>(g)] = true;
+        }
+        for (std::size_t m = 0; m < seen.size(); ++m) {
+            if (!seen[m]) {
+                throw std::invalid_argument(
+                    "CTRexGVSSelector: prior_groups ids are non-contiguous "
+                    "(id " + std::to_string(m) + " is missing).");
+            }
+        }
+        // Public label convention is 1-based (HAC cutree parity)
+        gvs_info_.cluster_labels.assign(static_cast<std::size_t>(p_), 0);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            gvs_info_.cluster_labels[static_cast<std::size_t>(j)] =
+                static_cast<int>(
+                    gvs_ctrl_.prior_groups[static_cast<std::size_t>(j)]) + 1;
+        }
+    } else {
+        const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
+        const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
+        gvs_info_.cluster_labels =
+            hc::cutreeByHeight(merges, p_, 1.0 - gvs_ctrl_.corr_max);
+    }
     clusters_ = hc::clustersFromLabels(gvs_info_.cluster_labels);
 
     gvs_info_.max_clusters = static_cast<int>(clusters_.size());
@@ -218,56 +254,7 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
 
 
 // ============================================================================
-// Augmented base (shared X block + response)
-// ============================================================================
-
-void CTRexGVSSelector::buildAugmentedBase(Eigen::Index num_dummies) {
-    const double lambda2 = gvs_info_.lambda2_used;
-    const Eigen::Index p_dummy = p_ + num_dummies;
-
-    if (gvs_ctrl_.gvs_type == GVSType::cEN) {
-        // X block: (n + p_dummy) x p, rows n+j carry sqrt(lambda2) at col j
-        // (j < p), everything scaled by 1/sqrt(1 + lambda2)
-        const double scale = 1.0 / std::sqrt(1.0 + lambda2);
-        X_aug_ = ct::MatrixXcd::Zero(n_ + p_dummy, p_);
-        X_aug_.topRows(n_) = *X_;
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            X_aug_(n_ + j, j) = ct::Scalar(std::sqrt(lambda2), 0.0);
-        }
-        X_aug_ *= scale;
-
-        y_aug_ = ct::VectorXcd::Zero(n_ + p_dummy);
-        y_aug_.head(n_) = y_centered_;
-    } else {
-        // cIEN: (n + max_clusters) x p; informed rows
-        // sqrt(lambda2) / sqrt(cluster_size) * indicator
-        const auto num_clusters =
-            static_cast<Eigen::Index>(clusters_.size());
-        X_aug_ = ct::MatrixXcd::Zero(n_ + num_clusters, p_);
-        X_aug_.topRows(n_) = *X_;
-        for (Eigen::Index z = 0; z < num_clusters; ++z) {
-            const double row_scale = std::sqrt(lambda2) /
-                std::sqrt(static_cast<double>(
-                    clusters_[static_cast<std::size_t>(z)].size()));
-            for (auto j : clusters_[static_cast<std::size_t>(z)]) {
-                X_aug_(n_ + z, j) = ct::Scalar(row_scale, 0.0);
-            }
-        }
-
-        y_aug_ = ct::VectorXcd::Zero(n_ + num_clusters);
-        y_aug_.head(n_) = y_centered_;
-    }
-
-    // Re-standardize the augmented X block (selector scaling mode) and
-    // re-center y (R does scale_x(X_dummy) and y - mean(y) after augmentation)
-    dn::centerAndNormalizeMatrix(X_aug_, ctrl_.eps, verbose_,
-                                 ctrl_.scaling_mode);
-    scaler::centerYInPlace(y_aug_);
-}
-
-
-// ============================================================================
-// buildDesign: MVN dummies + augmentation per experiment
+// buildDesign: MVN dummies (center-only) + per-L-iteration solver spec
 // ============================================================================
 
 void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
@@ -277,10 +264,6 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
             "CTRexGVSSelector: num_dummies must be a multiple of p.");
     }
     const Eigen::Index w_max = num_dummies / p_;
-    const double lambda2 = gvs_info_.lambda2_used;
-
-    buildAugmentedBase(num_dummies);
-    const Eigen::Index n_aug = X_aug_.rows();
 
     // 1. Raw n-row dummy draws per experiment (HCONCAT retains earlier blocks)
     std::vector<ct::MatrixXcd> raw(static_cast<std::size_t>(ctrl_.K));
@@ -323,47 +306,52 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
         retained_raw_dummies_ = raw;
     }
 
-    // 2. Augment and standardize the per-experiment dummy blocks
+    // 2. Center-only dummy blocks: subtract the complex column means and
+    //    KEEP the realized column norms — the chi fluctuation of a dummy
+    //    draw is part of the dummy null (reference convention; the old
+    //    R-style re-normalization is gone with the row augmentation).
     std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrl_.K));
     for (int k = 0; k < ctrl_.K; ++k) {
-        ct::MatrixXcd block = ct::MatrixXcd::Zero(n_aug, num_dummies);
-        block.topRows(n_) = raw[static_cast<std::size_t>(k)];
-
-        if (gvs_ctrl_.gvs_type == GVSType::cEN) {
-            // Identity rows for the dummy columns:
-            // global row n + p + j carries sqrt(lambda2), scaled 1/sqrt(1+l2)
-            const double scale = 1.0 / std::sqrt(1.0 + lambda2);
-            for (Eigen::Index j = 0; j < num_dummies; ++j) {
-                block(n_ + p_ + j, j) = ct::Scalar(std::sqrt(lambda2), 0.0);
-            }
-            block *= scale;
-        } else {
-            // cIEN: indicator columns replicated verbatim over the dummy
-            // blocks (dummy col j gets the membership of original var j —
-            // replicated R quirk)
-            for (Eigen::Index z = 0;
-                 z < static_cast<Eigen::Index>(clusters_.size()); ++z) {
-                const double row_scale = std::sqrt(lambda2) /
-                    std::sqrt(static_cast<double>(
-                        clusters_[static_cast<std::size_t>(z)].size()));
-                for (auto j : clusters_[static_cast<std::size_t>(z)]) {
-                    for (Eigen::Index w = 0; w < w_max; ++w) {
-                        block(n_ + z, w * p_ + j) =
-                            ct::Scalar(row_scale, 0.0);
-                    }
-                }
-            }
+        ct::MatrixXcd block = std::move(raw[static_cast<std::size_t>(k)]);
+        for (Eigen::Index j = 0; j < block.cols(); ++j) {
+            block.col(j).array() -= block.col(j).mean();
         }
-
-        dn::centerAndNormalizeMatrix(block, ctrl_.eps, verbose_,
-                                     ctrl_.scaling_mode);
         blocks[static_cast<std::size_t>(k)] = std::move(block);
     }
 
+    // 3. Per-L-iteration solver spec: the penalty lives in the solver now.
+    //    cEN: en_solver knob (native CTENET or the row-augmented wrapper);
+    //    cIEN: ien_solver knob with the 0-based group labels. Spec BEFORE
+    //    setDesign (which clears the warm-started solvers).
+    namespace sdisp = ctrex_core::sd;
+    sdisp::SolverHyperparameters hp;
+    hp.lambda2 = gvs_info_.lambda2_used;
+    hp.use_lars_inner = gvs_ctrl_.aug_use_lars_inner;
+
+    sdisp::SolverTypeForCTRex type;
+    if (gvs_ctrl_.gvs_type == GVSType::cEN) {
+        type = (gvs_ctrl_.en_solver == ENSolverType::CTENET)
+            ? sdisp::SolverTypeForCTRex::CTENET
+            : sdisp::SolverTypeForCTRex::CTENET_AUG;
+    } else {
+        type = (gvs_ctrl_.ien_solver == IENSolverType::CTIENET)
+            ? sdisp::SolverTypeForCTRex::CTIENET
+            : sdisp::SolverTypeForCTRex::CTIENET_AUG;
+        // 0-based contiguous group labels (public convention is 1-based)
+        hp.groups.resize(p_);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            hp.groups(j) =
+                gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
+        }
+    }
+    runner_->setSolverSpec(type, std::move(hp));
+
+    // 4. Shared design: the PLAIN standardized X and centered response.
     runner_->setDesign(
-        Eigen::Map<const Eigen::MatrixXcd>(X_aug_.data(), X_aug_.rows(),
-                                           X_aug_.cols()),
-        Eigen::Map<const Eigen::VectorXcd>(y_aug_.data(), y_aug_.size()),
+        Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(),
+                                           X_->cols()),
+        Eigen::Map<const Eigen::VectorXcd>(y_centered_.data(),
+                                           y_centered_.size()),
         std::move(blocks));
 }
 

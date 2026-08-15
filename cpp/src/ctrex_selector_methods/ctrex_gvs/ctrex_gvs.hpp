@@ -9,35 +9,45 @@
  *
  * @brief Complex T-Rex selector with Grouped Variable Selection (GVS).
  *
- * @details Port of the CTrex R reference "ctrex+GVS" method:
+ * @details Complex T-Rex GVS on the SOLVER-ENCAPSULATED architecture of
+ * the real-valued TRexSelector reference (post-eee2584 mechanics):
  *
- * 1. Hierarchical clustering of the (standardized) predictors on the
- *    coherence distance 1 - |rho| (uncentered Hermitian moment, R-faithful),
- *    fixed-height cut at 1 - corr_max (the R reference's optional dynamic
- *    tree cut is intentionally not supported).
+ * 1. Grouping: EITHER hierarchical clustering of the (standardized)
+ *    predictors on the coherence distance 1 - |rho| with a fixed-height
+ *    cut at 1 - corr_max (Route 2, default; the R reference's dynamic
+ *    tree cut is intentionally not supported), OR a user-supplied flat
+ *    prior cluster assignment (Route 1, prior_groups — oracle groupings
+ *    for benchmarks).
  * 2. Cluster-aware dummies: per replicate block, per cluster, complex MVN
  *    draws whose covariance equals the within-cluster Hermitian moment
- *    matrix (complex Cholesky factor times CN(0, I)); dummy columns are laid
- *    out cluster-contiguously (R update_cmplx_gvs_dummies layout).
- * 3. Elastic-net style row augmentation feeding the SAME CT-LARS solver
- *    (no dedicated elastic-net solver, exactly like the R reference):
- *    - cEN:  X_aug = (1/sqrt(1+lambda_2)) * [X_dummy; sqrt(lambda_2) I],
- *            y_aug = [y; 0_(p_dummy)]      (Zou-Hastie augmented lasso).
- *    - cIEN: informed rows sqrt(lambda_2) * diag(1/sqrt(cluster_sizes)) *
- *            [cluster indicators, replicated over the dummy blocks],
- *            y_aug = [y; 0_(max_clusters)].
- *    The augmented system is re-standardized (scale_x) and y re-centered.
+ *    matrix (complex Cholesky factor times CN(0, I)); dummy columns are
+ *    laid out cluster-contiguously (R update_cmplx_gvs_dummies layout).
+ * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
+ *    standardized X, CENTER-ONLY dummy blocks (the realized column norms
+ *    are KEPT — the chi fluctuation is part of the dummy null, reference
+ *    convention), and the centered response; the penalty lives in the
+ *    solver:
+ *    - cEN:  en_solver knob — native CTENET (Gram modification) or
+ *            CTENET_AUG (row-augmented wrapper); machine-precision
+ *            equivalent paths.
+ *    - cIEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
+ *            wrapper, default, reference-demo-faithful) or the native
+ *            pathwise CTIENET; equivalent paths.
  * 4. lambda_2 from complex ridge CV (lambda_1se) unless given explicitly.
  *
  * @note Deviations from R (documented): lambda_2 is computed ONCE at
- * select() start with seed-deterministic folds (R re-runs the CV with fresh
- * random folds at every L iteration — a fold-noise artifact); the dynamic
- * tree cut is not ported (fixed-height cut only).
+ * select() start with seed-deterministic folds (R re-runs the CV with
+ * fresh random folds at every L iteration — a fold-noise artifact); the
+ * dynamic tree cut is not ported; the R reference's re-standardization of
+ * the AUGMENTED system is gone with the augmentation itself (the
+ * solver-encapsulated architecture solves the exact EN/IEN Lagrangian
+ * instead of R's per-column-reweighted variant).
  *
- * @note R quirk replicated on purpose: the cIEN indicator columns for the
- * dummy blocks are the verbatim per-variable indicators (dummy column j gets
- * the cluster membership of ORIGINAL variable j), although the drawn dummy
- * columns are laid out cluster-contiguously.
+ * @note Deviation from the real-valued C++ reference (documented): the
+ * reference hands the IEN-AUG wrapper RAW dummy blocks and lets the
+ * wrapper center its owned copies; our runner constructs all solvers with
+ * normalize=false/intercept=false, so GVS centers ALL dummy blocks itself
+ * — mathematically identical, one centering site.
  */
 // ===================================================================================
 
@@ -65,8 +75,28 @@ namespace ctrex::ctrex_selector_methods::ctrex_gvs {
  * @brief GVS penalty flavor.
  */
 enum class GVSType {
-    cEN,   // Complex Elastic Net (identity row augmentation)
-    cIEN   // Complex Informed Elastic Net (cluster-indicator row augmentation)
+    cEN,   // Complex Elastic Net (ridge penalty in the solver)
+    cIEN   // Complex Informed Elastic Net (group penalty in the solver)
+};
+
+
+/**
+ * @brief Solver realizing the cEN penalty (machine-precision equivalent
+ * paths; the native Gram modification avoids the augmented-row blow-up).
+ */
+enum class ENSolverType {
+    CTENET,      // Native Gram-modification CT-LARS-EN (default)
+    CTENET_AUG   // Row-augmented wrapper (inner CT-LASSO)
+};
+
+
+/**
+ * @brief Solver realizing the cIEN penalty (equivalent paths; the
+ * group-augmented wrapper is the reference-demo-faithful default).
+ */
+enum class IENSolverType {
+    CTIENET,      // Native pathwise CT-LARS-IEN
+    CTIENET_AUG   // Theorem-1 group-augmented wrapper (default)
 };
 
 
@@ -89,6 +119,24 @@ struct CTRexGVSControlParameter {
 
     /** @brief Penalty flavor (default cEN, matching the R default). */
     GVSType gvs_type = GVSType::cEN;
+
+    /** @brief cEN solver realization (default: native CTENET). */
+    ENSolverType en_solver = ENSolverType::CTENET;
+
+    /** @brief cIEN solver realization (default: CTIENET_AUG,
+     *  reference-demo-faithful). */
+    IENSolverType ien_solver = IENSolverType::CTIENET_AUG;
+
+    /** @brief AUG wrappers only: use a pure CT-LARS inner solver instead
+     *  of the default CT-LASSO (diagnostic / parity option). */
+    bool aug_use_lars_inner = false;
+
+    /** @brief Optional prior cluster assignment (length p, 0-based
+     *  contiguous ids in [0, M-1]). Empty (default) triggers Route 2
+     *  (auto-clustering via HAC); non-empty skips the clustering and uses
+     *  the labels directly (Route 1 — oracle groupings for benchmarks).
+     *  The per-cluster dummy covariances are still estimated from X. */
+    std::vector<Eigen::Index> prior_groups{};
 
     /** @brief Clustering linkage (R default "single"). */
     ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
@@ -173,10 +221,12 @@ public:
     const GVSInfo& getGVSInfo() const noexcept { return gvs_info_; }
 
 protected:
-    /** @brief Clustering, per-cluster Cholesky factors, and lambda_2 CV. */
+    /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
+     *  Cholesky factors, and lambda_2 CV. */
     void onSelectBegin() override;
 
-    /** @brief Cluster-MVN dummies + cEN/cIEN row augmentation. */
+    /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
+     *  per-L-iteration solver spec (penalty lives in the solver). */
     void buildDesign(Eigen::Index num_dummies, int lloop_iteration) override;
 
 private:
@@ -184,9 +234,6 @@ private:
      *  already-seeded engine (blocks of one experiment share one stream). */
     ctrex::ctrex_utils::types::MatrixXcd drawClusterDummyBlock(
         std::mt19937& rng) const;
-
-    /** @brief Assemble + standardize the augmented shared X block and response. */
-    void buildAugmentedBase(Eigen::Index num_dummies);
 
     CTRexGVSControlParameter gvs_ctrl_;
     GVSInfo gvs_info_{};
@@ -200,12 +247,6 @@ private:
 
     /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H). */
     std::vector<ctrex::ctrex_utils::types::MatrixXcd> cluster_chol_;
-
-    /** @brief Augmented + standardized shared X block of the current L iteration. */
-    ctrex::ctrex_utils::types::MatrixXcd X_aug_;
-
-    /** @brief Augmented + centered response of the current L iteration. */
-    ctrex::ctrex_utils::types::VectorXcd y_aug_;
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */
     std::vector<ctrex::ctrex_utils::types::MatrixXcd> retained_raw_dummies_;
