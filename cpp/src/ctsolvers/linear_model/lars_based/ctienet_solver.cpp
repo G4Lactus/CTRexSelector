@@ -139,6 +139,95 @@ void CTIENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
            (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)) {
 
         // ========================================================
+        // STEP 0: Drop-recovery step (R-lars drop-breakpoint
+        // semantics, adopted 2026-08-15 with the reference fix; see
+        // CTLASSO_Solver::executeStep). No variable joins: the path
+        // moves along the REDUCED active set with the IEN-modified
+        // correlation level until an inactive genuinely catches up.
+        // ========================================================
+        if (drop_recovery_pending_ && !actives_.empty()) {
+            drop_recovery_pending_ = false;
+
+            // IEN-modified correlation level of the reduced active set
+            double Cmax_active = 0.0;
+            for (std::size_t a_idx : actives_) {
+                const int g_a = group_of_unified_[a_idx];
+                const Scalar c_a = getColumn(a_idx).dot(r_) -
+                                   l2_over_pm_(g_a) * group_sums_(g_a);
+                Cmax_active = std::max(Cmax_active, std::abs(c_a));
+            }
+            if (Cmax_active < 100 * eps_) {
+                logInfo("Active |corr| approx. 0 after drop; terminating.");
+                break;
+            }
+
+            currentStep_++;
+            lambda_.push_back(Cmax_active);
+            actions_.emplace_back();  // no ADD; cascading drops append
+
+            // Exclude the just-dropped variables from candidacy for THIS
+            // step (see last_dropped_vars_); re-added with an exact
+            // correlation refresh after the move.
+            std::vector<std::size_t> excluded;
+            for (std::size_t v : last_dropped_vars_) {
+                auto it = std::find(inactives_.begin(), inactives_.end(), v);
+                if (it != inactives_.end()) {
+                    excluded.push_back(v);
+                    inactives_.erase(it);
+                }
+            }
+
+            Eigen::VectorXcd phase_vec = phaseVector();
+            Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
+            Eigen::VectorXcd u = equiangularVector(w_A);
+            computeGroupDirSums(w_A);
+
+            auto [gamma_entry, a] = computeStepSizeIEN(Cmax_active, u);
+
+            // The excluded variables cannot be ADDED this step, but they
+            // still BOUND it (genuine mid-step catch-up on near-tie data)
+            std::vector<std::pair<Scalar, Scalar>> excluded_ac;
+            for (std::size_t v : excluded) {
+                const int g_v = group_of_unified_[v];
+                excluded_ac.emplace_back(
+                    getColumn(v).dot(u) +
+                        l2_over_pm_(g_v) * group_dir_sums_(g_v),
+                    correlations_(static_cast<Eigen::Index>(v)));
+            }
+            gamma_entry = capGammaByExcluded(gamma_entry, Cmax_active,
+                                             excluded_ac);
+
+            std::vector<bool> drops(actives_.size(), false);
+            double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+
+            updateBetaPath(w_A, gamma);
+            r_ -= gamma * u;
+            group_sums_ += gamma * group_dir_sums_;
+
+            updateCorrelationsIEN(gamma, a);
+
+            // Re-admit the excluded variables with EXACT correlations
+            for (std::size_t v : excluded) {
+                inactives_.push_back(v);
+                refreshDroppedCorrelation(v);
+            }
+
+            const std::size_t removals_before = num_removals_;
+            processLassoDrops(drops);
+            recordBetaStep();
+            drop_recovery_pending_ = (num_removals_ > removals_before);
+
+            double rss_rec = r_.squaredNorm();
+            RSS_.push_back(rss_rec);
+            R2_.push_back(1.0 - rss_rec / RSS_[0]);
+            updateDummyTracking();
+            DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            updateInactiveSet();
+            continue;
+        }
+        drop_recovery_pending_ = false;  // actives emptied: fall through
+
+        // ========================================================
         // STEP 1: Max modified-correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = findTiedMaxCorrelations();
@@ -209,10 +298,14 @@ void CTIENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 9: CT-LASSO drops, then snapshot
         // ========================================================
+        const std::size_t removals_before = num_removals_;
         processLassoDrops(drops);
         // Record after the drops so this step's snapshot has the dropped
         // coefficients at exactly zero (absent from the support).
         recordBetaStep();
+        // A drop ends the breakpoint: the NEXT iteration is a recovery
+        // step along the reduced active set (no addition; see STEP 0).
+        drop_recovery_pending_ = (num_removals_ > removals_before);
 
         // ========================================================
         // STEP 10: Update diagnostics and tracking

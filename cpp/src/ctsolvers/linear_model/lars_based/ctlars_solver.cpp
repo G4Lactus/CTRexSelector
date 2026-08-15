@@ -411,10 +411,14 @@ double CTLARS_Solver::computeGammaSignChange(
 
 
 void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
+    // Track this call's drops for the recovery-step candidate exclusion
+    last_dropped_vars_.clear();
+
     // Process drops in reverse order to maintain index stability
     for (std::size_t i = actives_.size(); i-- > 0;) {
         if (!drops[i]) { continue; }
         std::size_t dropped_var = actives_[i];
+        last_dropped_vars_.push_back(dropped_var);
 
         // Track if dropping a dummy (inverts the updateActiveSet increment)
         if (dropped_var >= dummy_start_idx_ && count_active_dummies_ > 0) {
@@ -446,6 +450,34 @@ void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
         actives_.erase(actives_.begin() + static_cast<Eigen::Index>(i));
         num_removals_++;
     }
+}
+
+
+double CTLARS_Solver::capGammaByExcluded(
+    double gamma, double Cmax,
+    const std::vector<std::pair<Scalar, Scalar>>& ac,
+    double floor_rel) const {
+
+    const double floor = floor_rel * (Cmax / A_A_);
+    for (const auto& [a_v, c_v] : ac) {
+        // Complex equi-correlation quadratic (same guards as
+        // computeStepSize); keep the smallest root above the relative
+        // floor — the gamma ~ 0 root is the excluded variable's own
+        // fp-noise crossing at the breakpoint it just left.
+        const double qa = std::norm(a_v) - A_A_ * A_A_ + eps_;
+        const double qb = -2.0 * (std::real(std::conj(a_v) * c_v) -
+                                  Cmax * A_A_);
+        const double qc = std::norm(c_v) - Cmax * Cmax;
+        const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
+                                     1e-2 * eps_);
+        const double sqrt_disc = std::sqrt(disc);
+        const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
+        const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
+
+        if (g1 > floor && fpc::isfinite(g1) && g1 < gamma) { gamma = g1; }
+        if (g2 > floor && fpc::isfinite(g2) && g2 < gamma) { gamma = g2; }
+    }
+    return gamma;
 }
 
 

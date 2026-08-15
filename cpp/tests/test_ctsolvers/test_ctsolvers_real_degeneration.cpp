@@ -36,17 +36,10 @@ namespace ctrex::test::ctsolvers {
  * so the path genuinely exercises drops (asserted), and appended dummy
  * columns so the T-Rex early-stopping machinery is in play.
  *
- * REFERENCE-FAITHFUL EXEMPTION (Fabian, 2026-08-15): the real-valued
- * reference TLASSO immediately re-adds a just-dropped variable at the same
- * breakpoint (its correlation is still exactly at the equicorrelation
- * level, and the solver adds a variable every step); the re-entered
- * coefficient can then move against its correlation sign — a non-lasso
- * branch (the z = 0 crossing is filtered by z > eps). Our port reproduces
- * this BIT-IDENTICALLY (verified against the reference solver), and the
- * decision is to stay reference-faithful rather than fix the semantics.
- * The sign-alignment check therefore exempts variables after such an
- * immediate re-entry (drop at step s, re-add at step s+1); everything
- * else stays strict, so the check still gates the normal drop machinery.
+ * With the drop-recovery semantics (adopted 2026-08-15 together with the
+ * upstream fix) the KKT conditions are gated STRICTLY — no exemptions: a
+ * drop ends the breakpoint, so no variable can re-enter at the same
+ * point and ride a non-lasso branch.
  */
 class RealDegenerationTest : public ::testing::Test {
 protected:
@@ -135,23 +128,6 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
         << "fixture produced no drops; the KKT sign check would not "
            "discriminate LASSO from LARS";
 
-    // Reference-faithful exemption: variables re-added at the step right
-    // after their drop ride a non-lasso branch (see the fixture doc); the
-    // sign check skips them from the re-entry step onward.
-    const auto& actions = solver.getActions();
-    std::vector<bool> exempt(
-        static_cast<std::size_t>(p_ + num_dummies_), false);
-    for (std::size_t s = 0; s + 1 < actions.size(); ++s) {
-        for (int a : actions[s]) {
-            if (a >= 0) { continue; }
-            const int dropped = -a;
-            const auto& next = actions[s + 1];
-            if (std::find(next.begin(), next.end(), dropped) != next.end()) {
-                exempt[static_cast<std::size_t>(dropped - 1)] = true;
-            }
-        }
-    }
-
     const ct::MatrixXcd Z = fullDesign();
     const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
     ASSERT_GE(path.cols(), 3);
@@ -179,10 +155,9 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
             EXPECT_NEAR(std::abs(c(j)), Cmax, corr_tol * std::max(1.0, Cmax))
                 << "step " << k << " variable " << j;
             // (b) LASSO sign alignment (real): sign(beta_j) == sign(c_j),
-            // meaningful only while the correlation is above noise level
-            // and for variables outside the immediate-re-entry exemption
+            // meaningful only while the correlation is above noise level.
+            // STRICT — no re-entry exemption (drop-recovery semantics).
             if (std::abs(c(j)) <= 1e-10) { continue; }
-            if (exempt[static_cast<std::size_t>(j)]) { continue; }
             EXPECT_GT(beta_k(j).real() * c(j).real(), 0.0)
                 << "step " << k << " variable " << j
                 << ": sign(beta) != sign(c) — LASSO KKT violated";

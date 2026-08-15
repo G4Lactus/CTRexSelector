@@ -42,17 +42,15 @@
  * CT-LARS one-join-per-step rule (ctlars-R parity). The difference is
  * measure-zero on generic data.
  *
- * REFERENCE-FAITHFUL WART (Fabian's decision, 2026-08-15): at a drop
- * breakpoint the dropped variable's correlation is still exactly at the
- * equicorrelation level, so the NEXT iteration immediately re-adds it
- * (the solver adds a variable every step; R-lars semantics would instead
- * move along the reduced active set first). The re-entered coefficient
- * can then travel against its correlation phase — a non-lasso branch
- * (its zero crossing z = 0 is filtered by z > eps). The real-valued
- * reference TLASSO behaves BIT-IDENTICALLY (verified 2026-08-15 on an
- * AR(1) fixture, and the mechanism explains the reference's own
- * validation divergence from CRAN tlars on drop-heavy data). Kept for
- * reference parity; flagged upstream.
+ * DROP-RECOVERY SEMANTICS (adopted 2026-08-15 together with the upstream
+ * fix, TRexSelector-beyond ffcfd62): a drop ends the breakpoint — the
+ * next step adds NO variable and moves along the REDUCED active set
+ * until an inactive genuinely catches up (R-lars / CRAN-tlars
+ * semantics). This replaces the earlier reference-faithful behavior in
+ * which the just-dropped variable (still exactly at the equicorrelation
+ * level) was re-added immediately and rode a non-lasso branch. On
+ * real-degenerate data the path now satisfies the LASSO KKT conditions
+ * strictly (see test_ctsolvers_real_degeneration.cpp — no exemptions).
  */
 // ===================================================================================
 

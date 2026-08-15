@@ -28,8 +28,8 @@ namespace ctrex::test::ctsolvers {
  *   r_coef = -d1 * d2^2 * beta_orig,
  * and the EN correlation C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2. On
  * real-degenerate data every nonzero coefficient must sit at the maximal
- * |C| (equicorrelation) with sign(beta_j) == sign(C_j) — subject to the
- * same reference-faithful immediate-re-entry exemption as CT-LASSO.
+ * |C| (equicorrelation) with sign(beta_j) == sign(C_j) — gated STRICTLY
+ * under the drop-recovery semantics (adopted 2026-08-15).
  */
 class CTENETTest : public ::testing::Test {
 protected:
@@ -106,23 +106,6 @@ protected:
         return Z;
     }
 
-    /** @brief Immediate-re-entry exemption set (reference-faithful wart). */
-    static std::vector<bool> exemptionSet(
-        const std::vector<std::vector<int>>& actions, std::size_t p_total) {
-        std::vector<bool> exempt(p_total, false);
-        for (std::size_t s = 0; s + 1 < actions.size(); ++s) {
-            for (int a : actions[s]) {
-                if (a >= 0) { continue; }
-                const int dropped = -a;
-                const auto& next = actions[s + 1];
-                if (std::find(next.begin(), next.end(), dropped) !=
-                    next.end()) {
-                    exempt[static_cast<std::size_t>(dropped - 1)] = true;
-                }
-            }
-        }
-        return exempt;
-    }
 };
 
 TEST_F(CTENETTest, Lambda2ZeroCollapsesToCTLASSO) {
@@ -153,9 +136,6 @@ TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
     ASSERT_GE(solver.getNumRemovals(), 1u)
         << "fixture produced no drops; weak coverage of the EN drop path";
 
-    const auto exempt = exemptionSet(
-        solver.getActions(), static_cast<std::size_t>(p_ + num_dummies_));
-
     const ct::MatrixXcd Z = fullDesign();
     const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
     ASSERT_GE(path.cols(), 3);
@@ -182,7 +162,7 @@ TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
             EXPECT_NEAR(std::abs(C(j)), Cmax, corr_tol * std::max(1.0, Cmax))
                 << "step " << k << " variable " << j;
             if (std::abs(C(j)) <= 1e-10) { continue; }
-            if (exempt[static_cast<std::size_t>(j)]) { continue; }
+            // STRICT — no re-entry exemption (drop-recovery semantics)
             EXPECT_GT(beta_orig(j).real() * C(j).real(), 0.0)
                 << "step " << k << " variable " << j
                 << ": sign(beta) != sign(C) — EN KKT violated";

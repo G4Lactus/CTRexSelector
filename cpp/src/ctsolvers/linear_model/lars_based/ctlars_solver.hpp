@@ -58,6 +58,7 @@
 
 // std includes
 #include <string>
+#include <utility>
 #include <vector>
 
 // Eigen includes
@@ -106,6 +107,29 @@ protected:
     /** @brief Monotonic counter of variable removals. Stays 0 in plain
      *  CT-LARS; maintained by cycling descendants (CT-LASSO, CT-ENET). */
     std::size_t num_removals_{0};
+
+    /** @brief Pending drop-recovery step (adopted 2026-08-15 with the
+     *  reference fix, TRexSelector-beyond ffcfd62), shared by the cycling
+     *  descendants (CT-LASSO, CT-ENET, CT-IENET): set when the previous
+     *  step ended in a drop. The next executeStep iteration then adds NO
+     *  variable and moves along the REDUCED active set until an inactive
+     *  genuinely catches up — the R-lars / CRAN-tlars drop-breakpoint
+     *  semantics. Without it, the just-dropped variable (still exactly at
+     *  the equicorrelation level) is re-added immediately and its
+     *  coefficient rides a non-lasso branch (phase-misaligned with its
+     *  correlation). Stays false in plain CT-LARS (no drops). Serialized
+     *  so warm starts resume correctly. */
+    bool drop_recovery_pending_{false};
+
+    /** @brief Variables dropped by the MOST RECENT processLassoDrops call.
+     *  The following recovery step excludes them from candidacy: a dropped
+     *  variable cannot catch up at the very breakpoint it left (its
+     *  correlation falls strictly below the active level along the reduced
+     *  direction — Efron's lemma); only a scale-DEPENDENT fp-noise root of
+     *  the step-size quadratic says otherwise, which would break the
+     *  scaling-mode invariance of the selection. Genuine re-entry happens
+     *  at a later breakpoint. Serialized for warm-start correctness. */
+    std::vector<std::size_t> last_dropped_vars_{};
 
 public:
 
@@ -253,7 +277,9 @@ public:
             CEREAL_NVP(correlation_compensation_),
             CEREAL_NVP(A_A_),
             CEREAL_NVP(kahan_refresh_interval_),
-            CEREAL_NVP(num_removals_)
+            CEREAL_NVP(num_removals_),
+            CEREAL_NVP(drop_recovery_pending_),
+            CEREAL_NVP(last_dropped_vars_)
         );
     }
 
@@ -432,6 +458,32 @@ protected:
      * @param drops Boolean vector marking which active variables to drop.
      */
     void processLassoDrops(std::vector<bool>& drops);
+
+    /**
+     * @brief Cap a recovery-step gamma at the earliest GENUINE catch-up
+     * of the excluded (just-dropped) variables.
+     *
+     * @details The excluded variables cannot be ADDED during the recovery
+     * step, but they must still BOUND it: on near-tie data a dropped
+     * variable can genuinely overtake the decaying active level mid-step,
+     * and overshooting past that point makes the next entry lambda jump
+     * upward (non-monotone path). Roots below
+     * floor_rel * (Cmax / A_A) are the scale-invariant fp-noise band of
+     * the just-dropped variable's gamma = 0 crossing and are ignored.
+     *
+     * @param gamma Step size from the (excluded-free) entry computation.
+     * @param Cmax Current active correlation level.
+     * @param ac Per-excluded-variable (a_v, c_v) pairs: projection onto
+     *           the equiangular vector and current correlation, both in
+     *           the solver's modified-correlation convention.
+     * @param floor_rel Relative root floor (default 1e-6).
+     *
+     * @return min(gamma, earliest genuine excluded catch-up).
+     */
+    double capGammaByExcluded(
+        double gamma, double Cmax,
+        const std::vector<std::pair<Scalar, Scalar>>& ac,
+        double floor_rel = 1e-6) const;
 
     /**
      * @brief Refresh correlations_ for a variable removed from the active set
