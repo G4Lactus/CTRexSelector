@@ -12,6 +12,9 @@
 #              Math per Graff et al. (LARS4DMD, Algorithm 2); architecture per
 #              the real-valued TRexSelector TLARS solver (rank-1 Hermitian
 #              Cholesky updates, Kahan-compensated correlations).
+#   - CTLASSO: Complex Terminating LASSO (CT-LASSO). CT-LARS plus the
+#              complex modulus-minimum drop rule (LASSO modification with
+#              cycling; drop machinery hosted in the CT-LARS layer).
 #
 # Organization:
 # -------------
@@ -29,6 +32,7 @@ add_library(ctrex_ctsolvers STATIC
     "ctsolver_base.cpp"
     "solver_utils/solver_preprocessing.cpp"
     "linear_model/lars_based/ctlars_solver.cpp"
+    "linear_model/lars_based/ctlasso_solver.cpp"
 )
 
 # Set target alias for consistent naming
@@ -109,6 +113,7 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/solver_utils/solver_preprocessing.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlars_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlasso_solver.hpp
 )
 # ==============================================================================
 
