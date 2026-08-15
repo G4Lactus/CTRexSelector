@@ -56,6 +56,7 @@ add_ctrex_test(test_ctsolvers_drop_machinery test_ctsolvers/test_ctsolvers_drop_
 add_ctrex_test(test_ctsolvers_real_degeneration test_ctsolvers/test_ctsolvers_real_degeneration.cpp)
 add_ctrex_test(test_ctsolvers_ctenet test_ctsolvers/test_ctsolvers_ctenet.cpp)
 add_ctrex_test(test_ctsolvers_aug_wrappers test_ctsolvers/test_ctsolvers_aug_wrappers.cpp)
+add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/test_ctsolvers_ctienet.cpp)
 
 # 5. R-reference fixture tests
 add_ctrex_test(test_ctrex_ml_methods_r_fixtures test_ctrex_ml_methods/test_ctrex_ml_methods_r_fixtures.cpp)

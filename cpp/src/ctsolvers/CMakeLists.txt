@@ -21,8 +21,12 @@
 #   - CTENETAug:  CT-ENET via row augmentation (wrapper over an inner
 #              CT-LASSO on d2*[X; d1*I]); machine-precision equivalent to
 #              the native CTENET.
+#   - CTIENET: Complex Terminating Informed Elastic Net (native pathwise
+#              CT-LARS-IEN; group penalty absorbed into Gram/correlations
+#              via complex sigma_m/tau_m group sums).
 #   - CTIENETAug: Complex Informed Elastic Net via the Theorem-1
-#              group-block augmentation [X; B] (wrapper over CT-LASSO).
+#              group-block augmentation [X; B] (wrapper over CT-LASSO);
+#              machine-precision equivalent to the native CTIENET.
 #
 # Organization:
 # -------------
@@ -43,6 +47,7 @@ add_library(ctrex_ctsolvers STATIC
     "linear_model/lars_based/ctlasso_solver.cpp"
     "linear_model/lars_based/ctenet_solver.cpp"
     "linear_model/lars_based/ctenet_aug_solver.cpp"
+    "linear_model/lars_based/ctienet_solver.cpp"
     "linear_model/lars_based/ctienet_aug_solver.cpp"
 )
 
@@ -127,6 +132,7 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlasso_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_aug_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_solver.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_aug_solver.hpp
 )
 # ==============================================================================

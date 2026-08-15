@@ -444,6 +444,22 @@ protected:
      * augmented formulas.
      */
     virtual void refreshDroppedCorrelation(std::size_t dropped_var);
+
+    /**
+     * @brief Hook invoked by processLassoDrops() with the value of the
+     * coefficient about to be zeroed (BEFORE removeRunningBeta).
+     *
+     * @details The complex modulus-minimum drop zeroes a coefficient of
+     * generically NONZERO modulus; the residual keeps the phantom
+     * contribution (matching the reference, which never adjusts r_ on
+     * drops — a no-op in real arithmetic where drops occur at exact
+     * zeros). Descendants maintaining state derived from the running
+     * coefficients (CT-IENET's group sums) override this to keep their
+     * derived state consistent with the residual convention. Default:
+     * no-op.
+     */
+    virtual void onCoefficientDropped(std::size_t /*dropped_var*/,
+                                      const Scalar& /*value*/) {}
 };
 
 // ===================================================================================

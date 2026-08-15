@@ -426,8 +426,12 @@ void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
 
         // Downdate Cholesky factor and zero the coefficient at this step
         // (the drop happens before the caller's recordBetaStep(), so the
-        // recorded snapshot omits the dropped variable).
+        // recorded snapshot omits the dropped variable). Descendants that
+        // maintain state derived from the running coefficients observe the
+        // zeroed value first (complex drops zero a nonzero-modulus
+        // coefficient — the discontinuity must stay accounted for).
         R_ = downdateR(R_, i, eps_);
+        onCoefficientDropped(dropped_var, runningBeta(dropped_var));
         removeRunningBeta(dropped_var);
 
         // Record negative action (removal) and re-add to inactives_
