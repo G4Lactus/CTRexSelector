@@ -1,0 +1,344 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <complex>
+#include <random>
+#include <stdexcept>
+
+#include <Eigen/Dense>
+#include <Eigen/SparseCore>
+
+#include <ctrex_ml_methods/model_selection/ienet_cv_ccd.hpp>
+#include <ctrex_utils/types/ctrex_types.hpp>
+
+namespace ms = ctrex::ctrex_ml_methods::model_selection;
+namespace ct = ctrex::ctrex_utils::types;
+
+namespace ctrex::test::ml_methods {
+
+namespace {
+
+// Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
+ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
+    std::mt19937 gen(seed);
+    std::normal_distribution<double> nd(0.0, 1.0);
+    ct::MatrixXcd M(n, p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) {
+            M(i, j) = ct::Scalar(nd(gen), nd(gen));
+        }
+    }
+    return M;
+}
+
+// Grouped complex design: g groups of size gs, within-group correlated
+// columns (shared base + noise), plus a sparse phase-coded signal.
+struct GroupedData {
+    ct::MatrixXcd X;
+    ct::VectorXcd y;
+    Eigen::VectorXi groups;
+};
+
+GroupedData makeGroupedData(Eigen::Index n, Eigen::Index n_groups,
+                            Eigen::Index grp_size, unsigned seed) {
+    const Eigen::Index p = n_groups * grp_size;
+    const ct::MatrixXcd base = randomComplex(n, n_groups, seed);
+    const ct::MatrixXcd noise = randomComplex(n, p, seed + 1);
+
+    GroupedData d;
+    d.X.resize(n, p);
+    d.groups.resize(p);
+    for (Eigen::Index g = 0; g < n_groups; ++g) {
+        for (Eigen::Index k = 0; k < grp_size; ++k) {
+            const Eigen::Index j = g * grp_size + k;
+            d.X.col(j) = base.col(g) + 0.4 * noise.col(j);
+            d.groups(j) = static_cast<int>(g);
+        }
+    }
+    // Signal: first column of the first three groups, phase-coded.
+    const double pi = 3.14159265358979323846;
+    d.y = ct::VectorXcd::Zero(n);
+    for (int s = 0; s < 3 && s < n_groups; ++s) {
+        const ct::Scalar coef =
+            2.0 * std::exp(ct::Scalar(0.0, pi * s / 3.0));
+        d.y += d.X.col(static_cast<Eigen::Index>(s) * grp_size) * coef;
+    }
+    d.y += 0.3 * randomComplex(n, 1, seed + 2).col(0);
+    return d;
+}
+
+// Rebuild the tuner-internal solver scale (centered X, unit-L2 columns;
+// centered but NOT unit-SD y) for external KKT verification.
+void toSolverScale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
+                   ct::MatrixXcd& Xs, ct::VectorXcd& yc) {
+    Xs = X;
+    for (Eigen::Index j = 0; j < Xs.cols(); ++j) {
+        Xs.col(j).array() -= Xs.col(j).mean();
+        const double nrm = Xs.col(j).norm();
+        if (nrm > 1e-10) { Xs.col(j) /= nrm; }
+    }
+    yc = y.array() - y.mean();
+}
+
+// Sparse group-mean penalty W = sum_m 1_m 1_m^T / p_m as a complex matrix.
+Eigen::SparseMatrix<ct::Scalar> groupMeanK(const Eigen::VectorXi& groups) {
+    const Eigen::Index p = groups.size();
+    const int M = groups.maxCoeff() + 1;
+    Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
+    for (Eigen::Index j = 0; j < p; ++j) { psz(groups(j)) += 1.0; }
+
+    std::vector<Eigen::Triplet<ct::Scalar>> trip;
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index k = 0; k < p; ++k) {
+            if (groups(j) == groups(k)) {
+                trip.emplace_back(j, k,
+                                  ct::Scalar(1.0 / psz(groups(j)), 0.0));
+            }
+        }
+    }
+    Eigen::SparseMatrix<ct::Scalar> K(p, p);
+    K.setFromTriplets(trip.begin(), trip.end());
+    return K;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// ComplexIenGaussian (CCD path solver)
+// ---------------------------------------------------------------------------
+
+TEST(ComplexIenGaussian, ComplexKKTFixedPoint) {
+    // The CD fixed point must satisfy the complex IEN KKT conditions with
+    // the modified correlation c_j = x_j^H r - lambda2 (W beta)_j on the
+    // solver scale: active coordinates phase-aligned at |c_j| = lambda1,
+    // inactive within the lambda1 ball.
+    const auto d = makeGroupedData(48, 4, 4, 91);
+    const double lambda2 = 0.7;
+
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    toSolverScale(d.X, d.y, Xs, yc);
+
+    // Anchor the grid at the true c_max of the solver scale.
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+    ct::VectorXd grid(3);
+    grid << 0.6 * c_max, 0.3 * c_max, 0.1 * c_max;
+
+    ms::ComplexIenGaussian en;
+    en.fit(d.X, d.y, lambda2, d.groups, grid, /*max_iter=*/200000,
+           /*tol=*/1e-10);
+    ASSERT_TRUE(en.converged());
+
+    const int M = d.groups.maxCoeff() + 1;
+    Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
+    for (Eigen::Index j = 0; j < d.groups.size(); ++j) {
+        psz(d.groups(j)) += 1.0;
+    }
+
+    for (Eigen::Index l = 0; l < grid.size(); ++l) {
+        const double l1 = en.lambda1s()(l);
+        const ct::VectorXcd beta = en.coef_std().col(l);
+        const ct::VectorXcd r = yc - Xs * beta;
+
+        ct::VectorXcd sigma = ct::VectorXcd::Zero(M);
+        for (Eigen::Index j = 0; j < beta.size(); ++j) {
+            sigma(d.groups(j)) += beta(j);
+        }
+
+        for (Eigen::Index j = 0; j < beta.size(); ++j) {
+            const ct::Scalar wbeta_j =
+                sigma(d.groups(j)) / psz(d.groups(j));
+            const ct::Scalar c_j = Xs.col(j).dot(r) - lambda2 * wbeta_j;
+            if (std::abs(beta(j)) > 1e-9) {
+                // c_j = lambda1 * beta_j/|beta_j| (+ the diagonal part of
+                // the penalty already inside wbeta_j).
+                const ct::Scalar phase = beta(j) / std::abs(beta(j));
+                EXPECT_LT(std::abs(c_j - l1 * phase), 1e-6 * (1.0 + l1))
+                    << "active KKT violated at (l=" << l << ", j=" << j
+                    << ")";
+            } else {
+                EXPECT_LE(std::abs(c_j), l1 * (1.0 + 1e-9) + 1e-7)
+                    << "inactive KKT violated at (l=" << l << ", j=" << j
+                    << ")";
+            }
+        }
+    }
+}
+
+TEST(ComplexIenGaussian, RealDegenerateStaysReal) {
+    // Real-valued input (zero imaginary parts) must produce an essentially
+    // real coefficient path: the complex CCD degenerates to the reference's
+    // real algorithm.
+    auto d = makeGroupedData(40, 3, 4, 17);
+    d.X = d.X.real().cast<ct::Scalar>();
+    d.y = d.y.real().cast<ct::Scalar>();
+
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    toSolverScale(d.X, d.y, Xs, yc);
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+    ct::VectorXd grid(4);
+    grid << 0.8 * c_max, 0.4 * c_max, 0.2 * c_max, 0.1 * c_max;
+
+    ms::ComplexIenGaussian en;
+    en.fit(d.X, d.y, 0.5, d.groups, grid);
+    EXPECT_LT(en.coef_std().imag().cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_GT(en.coef_std().real().cwiseAbs().maxCoeff(), 0.0)
+        << "path must be nontrivial for the realness check to mean much";
+}
+
+TEST(ComplexIenGaussian, GroupModeMatchesGeneralSparseK) {
+    // The group-mean bookkeeping and the general sparse-K accumulator are
+    // two implementations of the same penalty: with K = W the paths must
+    // agree to machine precision.
+    const auto d = makeGroupedData(44, 4, 3, 33);
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    toSolverScale(d.X, d.y, Xs, yc);
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+    ct::VectorXd grid(5);
+    grid << 0.9 * c_max, 0.5 * c_max, 0.25 * c_max, 0.12 * c_max,
+        0.06 * c_max;
+
+    ms::ComplexIenGaussian grp, gen;
+    grp.fit(d.X, d.y, 1.3, d.groups, grid);
+    gen.fit(d.X, d.y, 1.3, groupMeanK(d.groups), grid);
+
+    ASSERT_EQ(grp.coef_std().cols(), gen.coef_std().cols());
+    EXPECT_LT((grp.coef_std() - gen.coef_std()).cwiseAbs().maxCoeff(), 1e-8);
+}
+
+TEST(ComplexIenGaussian, WarmStartLeavesFixedPointUnchanged) {
+    // Warm-starting from a neighboring lambda2 must converge to the same
+    // (unique, strictly convex for lambda2 > 0 on the group support) fixed
+    // point as a cold start.
+    const auto d = makeGroupedData(40, 3, 4, 55);
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    toSolverScale(d.X, d.y, Xs, yc);
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+    ct::VectorXd grid(4);
+    grid << 0.7 * c_max, 0.35 * c_max, 0.15 * c_max, 0.08 * c_max;
+
+    ms::ComplexIenGaussian a;
+    a.fit(d.X, d.y, 0.4, d.groups, grid);
+    const ct::MatrixXcd warm = a.coef_std();
+
+    ms::ComplexIenGaussian cold, warmed;
+    cold.fit(d.X, d.y, 0.9, d.groups, grid);
+    warmed.setWarmStart(&warm);
+    warmed.fit(d.X, d.y, 0.9, d.groups, grid);
+
+    EXPECT_LT((cold.coef_std() - warmed.coef_std()).cwiseAbs().maxCoeff(),
+              1e-5);
+    EXPECT_LE(warmed.n_sweeps(), cold.n_sweeps())
+        << "warm start must not increase the sweep count";
+}
+
+TEST(ComplexIenGaussian, TruncationRulesAndValidation) {
+    const auto d = makeGroupedData(30, 3, 3, 77);
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    toSolverScale(d.X, d.y, Xs, yc);
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+
+    // dfmax = 1: the path must stop right after the support first exceeds
+    // one variable, and constant-extend beyond.
+    ct::VectorXd grid = ct::VectorXd::LinSpaced(12, 0.05, 0.95) * c_max;
+    ms::ComplexIenGaussian en;
+    en.fit(d.X, d.y, 0.3, d.groups, grid, 100000, 1e-7,
+           /*fdev=*/0.0, /*devmax=*/1.0, /*dfmax=*/1);
+    EXPECT_LT(en.n_computed(), grid.size());
+    EXPECT_TRUE(en.stopped_on_dfmax());
+    const Eigen::Index nc = en.n_computed();
+    for (Eigen::Index l = nc; l < grid.size(); ++l) {
+        EXPECT_TRUE(
+            en.coef_std().col(l).isApprox(en.coef_std().col(nc - 1), 0.0))
+            << "truncated column " << l << " must constant-extend";
+    }
+
+    // Validation throws.
+    ms::ComplexIenGaussian bad;
+    ct::VectorXd ok_grid(1);
+    ok_grid << 0.5 * c_max;
+    Eigen::VectorXi bad_groups = d.groups;
+    bad_groups(0) = 99;  // non-contiguous
+    EXPECT_THROW(bad.fit(d.X, d.y, 0.5, bad_groups, ok_grid),
+                 std::invalid_argument);
+    EXPECT_THROW(bad.fit(d.X, d.y, -1.0, d.groups, ok_grid),
+                 std::invalid_argument);
+    ct::VectorXd zero_grid(1);
+    zero_grid << 0.0;  // lambda1 = 0 backbone is refused
+    EXPECT_THROW(bad.fit(d.X, d.y, 0.5, d.groups, zero_grid),
+                 std::invalid_argument);
+
+    // Non-Hermitian diagonal in the general mode is refused.
+    Eigen::SparseMatrix<ct::Scalar> K(d.X.cols(), d.X.cols());
+    K.insert(0, 0) = ct::Scalar(1.0, 0.5);
+    EXPECT_THROW(bad.fit(d.X, d.y, 0.5, K, ok_grid), std::invalid_argument);
+}
+
+// ---------------------------------------------------------------------------
+// ComplexIenetCV (2D CV wrapper)
+// ---------------------------------------------------------------------------
+
+TEST(ComplexIenetCV, DeterministicProfiledSelection) {
+    const auto d = makeGroupedData(60, 4, 4, 123);
+
+    ms::ComplexIenetCV cv_a, cv_b;
+    cv_a.fit(d.X, d.y, d.groups, /*n_folds=*/5, /*n_lambda2=*/20,
+             /*lambda2_ratio=*/1e4, /*n_lambda1=*/15,
+             /*lambda1_min_ratio=*/-1.0, /*seed=*/7);
+    cv_b.fit(d.X, d.y, d.groups, 5, 20, 1e4, 15, -1.0, 7);
+
+    // Same seed => identical curves and picks (the level-1 warm-start
+    // residual rebuild keeps the scan run-to-run deterministic).
+    EXPECT_TRUE(cv_a.cv_mse().isApprox(cv_b.cv_mse(), 0.0));
+    EXPECT_DOUBLE_EQ(cv_a.cv_min(), cv_b.cv_min());
+    EXPECT_DOUBLE_EQ(cv_a.cv_1se(), cv_b.cv_1se());
+
+    // Structural contracts: ascending lambda2 grid, 1SE at or above min,
+    // profiled lambda1 on the shared path, ragged path lengths within K1.
+    EXPECT_GE(cv_a.cv_1se(), cv_a.cv_min());
+    EXPECT_GE(cv_a.index_1se(), cv_a.index_min());
+    for (Eigen::Index k = 1; k < cv_a.lambdas().size(); ++k) {
+        EXPECT_GT(cv_a.lambdas()(k), cv_a.lambdas()(k - 1));
+    }
+    for (Eigen::Index k = 0; k < cv_a.path_lengths().size(); ++k) {
+        EXPECT_GE(cv_a.path_lengths()(k), 1);
+        EXPECT_LE(cv_a.path_lengths()(k), cv_a.lambda1s().size());
+    }
+
+    // Diagnostics surface: n=60, 5 folds -> n_train_min=48, cap 38 > p=16,
+    // so the run is LOW-DIMENSIONAL with the cap inert.
+    const auto diag = cv_a.diagnostics();
+    EXPECT_TRUE(diag.ran);
+    EXPECT_TRUE(diag.low_dimensional);
+    EXPECT_EQ(diag.support_cap, 38);
+}
+
+TEST(ComplexIenetCV, GroupAndSparseKAgreeOnPicks) {
+    const auto d = makeGroupedData(50, 3, 4, 321);
+
+    ms::ComplexIenetCV grp, gen;
+    grp.fit(d.X, d.y, d.groups, 5, 15, 1e3, 12, -1.0, 3);
+    gen.fit(d.X, d.y, groupMeanK(d.groups), 5, 15, 1e3, 12, -1.0, 3);
+
+    EXPECT_DOUBLE_EQ(grp.cv_min(), gen.cv_min());
+    EXPECT_DOUBLE_EQ(grp.cv_1se(), gen.cv_1se());
+    EXPECT_LT((grp.cv_mse() - gen.cv_mse()).cwiseAbs().maxCoeff(), 1e-8);
+}
+
+TEST(ComplexIenetCV, ValidationThrows) {
+    const auto d = makeGroupedData(30, 3, 3, 11);
+    ms::ComplexIenetCV cv;
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, /*n_folds=*/1),
+                 std::invalid_argument);
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, /*n_lambda2=*/0),
+                 std::invalid_argument);
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, /*lambda2_ratio=*/-1.0),
+                 std::invalid_argument);
+    EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+}
+
+}  // namespace ctrex::test::ml_methods

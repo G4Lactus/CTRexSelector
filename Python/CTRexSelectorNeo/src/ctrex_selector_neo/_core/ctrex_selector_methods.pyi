@@ -7,7 +7,7 @@ import ctrex_selector_neo._core.ml_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'NONE', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
+__all__: list[str] = ['AR1', 'AUTO', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'IenetCCD_1SE', 'IenetCCD_min', 'L2', 'LLoopStrategy', 'Lambda2CVDiagnostics', 'LambdaSelectionMethod', 'NN', 'NONE', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
 class BTSelectionMode:
     """
     Cell-selection policy for BT-style 3-D selection.
@@ -276,6 +276,22 @@ class CTRexGVSControlParameter:
     def cv_epsilon(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
+    def cv_n_lambda1(self) -> int:
+        """
+        IenetCCD_* only: nuisance lambda_1 path length (default 40; profiled out).
+        """
+    @cv_n_lambda1.setter
+    def cv_n_lambda1(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_n_lambda2(self) -> int:
+        """
+        IenetCCD_* only: lambda_2 grid size of the 2D scan (default 100; warm-started, sublinear cost).
+        """
+    @cv_n_lambda2.setter
+    def cv_n_lambda2(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
     def cv_nfolds(self) -> int:
         """
         Ridge CV folds (default 10).
@@ -334,7 +350,7 @@ class CTRexGVSControlParameter:
     @property
     def lambda_method(self) -> LambdaSelectionMethod:
         """
-        Oracle used when lambda_2 < 0.
+        Oracle used when lambda_2 < 0 (default AUTO: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE).
         """
     @lambda_method.setter
     def lambda_method(self, arg0: LambdaSelectionMethod) -> None:
@@ -356,6 +372,10 @@ class CTRexGVSSelector(CTRexSelector):
     def getGVSInfo(self) -> GVSInfo:
         """
         GVS diagnostics (lambda_2 used, clusters).
+        """
+    def getLambda2CVDiagnostics(self) -> Lambda2CVDiagnostics:
+        """
+        Health record of the lambda_2 CV tuner run (structural fields filled by the IenetCCD_* oracles only).
         """
 class CTRexSelector:
     """
@@ -698,22 +718,60 @@ class LLoopStrategy:
     @property
     def value(self) -> int:
         ...
+class Lambda2CVDiagnostics:
+    """
+    Health record of one lambda_2 CV tuner run.
+    """
+    @property
+    def low_dimensional(self) -> bool:
+        """
+        p <= support_cap: the cap cannot bind.
+        """
+    @property
+    def n_profile_at_edge(self) -> int:
+        """
+        lambda_2 values whose profiled lambda_1 optimum landed on a truncation edge (0 = healthy).
+        """
+    @property
+    def ran(self) -> bool:
+        """
+        A CV tuner ran (False: lambda_2 was user-supplied).
+        """
+    @property
+    def seconds(self) -> float:
+        """
+        Wall-clock seconds spent resolving lambda_2.
+        """
+    @property
+    def support_cap(self) -> int:
+        """
+        Support cap (glmnet dfmax) applied, or -1.
+        """
 class LambdaSelectionMethod:
     """
-    Oracle for the auto-selected L2 penalty lambda_2.
+    Oracle for the auto-selected L2 penalty lambda_2. The EN-shaped oracles calibrate in the identity-ridge geometry — wrong for the cIEN track; the IenetCCD_* oracles run the IEN-geometry 2D CV. Prefer the 1SE rules (prediction-CV is biased toward small lambda_2; *_min can pin to the grid edge).
     
     Members:
     
-      RidgeCV_1SE : Complex ridge CV lambda_1se (R CTrex default).
+      RidgeCV_1SE : Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE band; kept for parity).
     
       EnetCCD_1SE : Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
     
       EnetCCD_min : Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+    
+      IenetCCD_1SE : IEN-geometry 2D CCD CV lambda.1se on the solver scale (cIEN only; recommended for the cIEN track).
+    
+      IenetCCD_min : IEN-geometry 2D CCD CV lambda.min on the solver scale (cIEN only).
+    
+      AUTO : Track default (the control default): cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE.
     """
+    AUTO: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.AUTO: 5>
     EnetCCD_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.EnetCCD_1SE: 1>
     EnetCCD_min: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
+    IenetCCD_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.IenetCCD_1SE: 3>
+    IenetCCD_min: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.IenetCCD_min: 4>
     RidgeCV_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.RidgeCV_1SE: 0>
-    __members__: typing.ClassVar[dict[str, LambdaSelectionMethod]]  # value = {'RidgeCV_1SE': <LambdaSelectionMethod.RidgeCV_1SE: 0>, 'EnetCCD_1SE': <LambdaSelectionMethod.EnetCCD_1SE: 1>, 'EnetCCD_min': <LambdaSelectionMethod.EnetCCD_min: 2>}
+    __members__: typing.ClassVar[dict[str, LambdaSelectionMethod]]  # value = {'RidgeCV_1SE': <LambdaSelectionMethod.RidgeCV_1SE: 0>, 'EnetCCD_1SE': <LambdaSelectionMethod.EnetCCD_1SE: 1>, 'EnetCCD_min': <LambdaSelectionMethod.EnetCCD_min: 2>, 'IenetCCD_1SE': <LambdaSelectionMethod.IenetCCD_1SE: 3>, 'IenetCCD_min': <LambdaSelectionMethod.IenetCCD_min: 4>, 'AUTO': <LambdaSelectionMethod.AUTO: 5>}
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:
@@ -945,6 +1003,7 @@ class SolverTypeForCTRex:
     def value(self) -> int:
         ...
 AR1: DAMethod  # value = <DAMethod.AR1: 0>
+AUTO: LambdaSelectionMethod  # value = <LambdaSelectionMethod.AUTO: 5>
 BT: DAMethod  # value = <DAMethod.BT: 2>
 CTENET: ENSolverType  # value = <ENSolverType.CTENET: 0>
 CTENET_AUG: ENSolverType  # value = <ENSolverType.CTENET_AUG: 1>
@@ -958,6 +1017,8 @@ EnetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_1SE
 EnetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
 FeasibleOnly: BTSelectionMode  # value = <BTSelectionMode.FeasibleOnly: 0>
 HCONCAT: LLoopStrategy  # value = <LLoopStrategy.HCONCAT: 2>
+IenetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.IenetCCD_1SE: 3>
+IenetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.IenetCCD_min: 4>
 L2: ScalingMode  # value = <ScalingMode.L2: 0>
 NN: DAMethod  # value = <DAMethod.NN: 3>
 NONE: ScalingMode  # value = <ScalingMode.NONE: 2>

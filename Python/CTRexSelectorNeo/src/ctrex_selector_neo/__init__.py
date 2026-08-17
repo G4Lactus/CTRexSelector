@@ -41,6 +41,7 @@ from .ctrex_selector_methods import (
     GVSInfo,
     GVSType,
     IENSolverType,
+    Lambda2CVDiagnostics,
     LambdaSelectionMethod,
     LLoopStrategy,
     ScalingMode,
@@ -179,6 +180,16 @@ class CTRexGVSSelector(CTRexSelector):
         """GVS diagnostics (lambda_2 used, clusters); valid after select()."""
         return self._selector.getGVSInfo()
 
+    @property
+    def lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
+        """Health record of the lambda_2 CV tuner run; valid after select().
+
+        ``ran`` is False when lambda_2 was user-supplied; the structural
+        fields (n_profile_at_edge, support_cap, low_dimensional) are filled
+        by the IenetCCD_* oracles only.
+        """
+        return self._selector.getLambda2CVDiagnostics()
+
 
 class CTRexDASelector(CTRexSelector):
     """Dependency-aware Complex T-Rex selector (AR1/EQUI/BT/NN/PRIOR_GROUPS)."""
@@ -219,6 +230,7 @@ __all__ = [
     "GVSInfo",
     "GVSType",
     "IENSolverType",
+    "Lambda2CVDiagnostics",
     "LambdaSelectionMethod",
     "LLoopStrategy",
     "ScalingMode",

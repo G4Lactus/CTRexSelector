@@ -52,12 +52,21 @@ public:
                    selector_.get())
             ->getGVSInfo();
     }
+
+    const ctrex::ctrex_ml_methods::model_selection::Lambda2CVDiagnostics&
+    getLambda2CVDiagnostics() const {
+        return static_cast<
+                   const ctrex::ctrex_selector_methods::ctrex_gvs::CTRexGVSSelector*>(
+                   selector_.get())
+            ->getLambda2CVDiagnostics();
+    }
 };
 
 
 inline void bind_ctrex_gvs(py::module& m) {
     namespace tg = ctrex::ctrex_selector_methods::ctrex_gvs;
     namespace hac = ctrex::ctrex_ml_methods::clustering::hierarchical;
+    namespace ml_ms = ctrex::ctrex_ml_methods::model_selection;
 
     // ------------------------------------------------------------------
     // Enums
@@ -86,13 +95,27 @@ inline void bind_ctrex_gvs(py::module& m) {
         .export_values();
 
     py::enum_<tg::LambdaSelectionMethod>(m, "LambdaSelectionMethod",
-            "Oracle for the auto-selected L2 penalty lambda_2.")
+            "Oracle for the auto-selected L2 penalty lambda_2. The "
+            "EN-shaped oracles calibrate in the identity-ridge geometry — "
+            "wrong for the cIEN track; the IenetCCD_* oracles run the "
+            "IEN-geometry 2D CV. Prefer the 1SE rules (prediction-CV is "
+            "biased toward small lambda_2; *_min can pin to the grid edge).")
         .value("RidgeCV_1SE", tg::LambdaSelectionMethod::RidgeCV_1SE,
-               "Complex ridge CV lambda_1se (R CTrex default).")
+               "Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE band; "
+               "kept for parity).")
         .value("EnetCCD_1SE", tg::LambdaSelectionMethod::EnetCCD_1SE,
                "Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.")
         .value("EnetCCD_min", tg::LambdaSelectionMethod::EnetCCD_min,
                "Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.")
+        .value("IenetCCD_1SE", tg::LambdaSelectionMethod::IenetCCD_1SE,
+               "IEN-geometry 2D CCD CV lambda.1se on the solver scale "
+               "(cIEN only; recommended for the cIEN track).")
+        .value("IenetCCD_min", tg::LambdaSelectionMethod::IenetCCD_min,
+               "IEN-geometry 2D CCD CV lambda.min on the solver scale "
+               "(cIEN only).")
+        .value("AUTO", tg::LambdaSelectionMethod::AUTO,
+               "Track default (the control default): cEN -> EnetCCD_1SE, "
+               "cIEN -> IenetCCD_1SE.")
         .export_values();
 
     // NOTE: the clustering LinkageMethod enum is bound in ml_methods; the
@@ -127,16 +150,42 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "L2 penalty; negative = auto via the lambda oracle.")
         .def_readwrite("lambda_method",
                        &tg::CTRexGVSControlParameter::lambda_method,
-                       "Oracle used when lambda_2 < 0.")
+                       "Oracle used when lambda_2 < 0 (default AUTO: "
+                       "cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE).")
         .def_readwrite("cv_epsilon", &tg::CTRexGVSControlParameter::cv_epsilon,
                        "Ridge CV grid ratio (default 1e-3).")
         .def_readwrite("cv_L", &tg::CTRexGVSControlParameter::cv_L,
                        "Ridge CV grid density (default 100).")
         .def_readwrite("cv_nfolds", &tg::CTRexGVSControlParameter::cv_nfolds,
                        "Ridge CV folds (default 10).")
+        .def_readwrite("cv_n_lambda2",
+                       &tg::CTRexGVSControlParameter::cv_n_lambda2,
+                       "IenetCCD_* only: lambda_2 grid size of the 2D scan "
+                       "(default 100; warm-started, sublinear cost).")
+        .def_readwrite("cv_n_lambda1",
+                       &tg::CTRexGVSControlParameter::cv_n_lambda1,
+                       "IenetCCD_* only: nuisance lambda_1 path length "
+                       "(default 40; profiled out).")
         .def_readwrite("cv_seed", &tg::CTRexGVSControlParameter::cv_seed,
                        "Seed for the CV fold permutation; negative = derive "
                        "from the selector seed.");
+
+    py::class_<ml_ms::Lambda2CVDiagnostics>(m, "Lambda2CVDiagnostics",
+            "Health record of one lambda_2 CV tuner run.")
+        .def_readonly("ran", &ml_ms::Lambda2CVDiagnostics::ran,
+                      "A CV tuner ran (False: lambda_2 was user-supplied).")
+        .def_readonly("seconds", &ml_ms::Lambda2CVDiagnostics::seconds,
+                      "Wall-clock seconds spent resolving lambda_2.")
+        .def_readonly("n_profile_at_edge",
+                      &ml_ms::Lambda2CVDiagnostics::n_profile_at_edge,
+                      "lambda_2 values whose profiled lambda_1 optimum "
+                      "landed on a truncation edge (0 = healthy).")
+        .def_readonly("support_cap",
+                      &ml_ms::Lambda2CVDiagnostics::support_cap,
+                      "Support cap (glmnet dfmax) applied, or -1.")
+        .def_readonly("low_dimensional",
+                      &ml_ms::Lambda2CVDiagnostics::low_dimensional,
+                      "p <= support_cap: the cap cannot bind.");
 
     py::class_<tg::GVSInfo>(m, "GVSInfo",
             "GVS diagnostics (valid after select()).")
@@ -165,7 +214,12 @@ inline void bind_ctrex_gvs(py::module& m) {
              py::keep_alive<1, 2>(), py::keep_alive<1, 3>())
         .def("getGVSInfo", &PyCTRexGVSSelector::getGVSInfo,
              py::return_value_policy::copy,
-             "GVS diagnostics (lambda_2 used, clusters).");
+             "GVS diagnostics (lambda_2 used, clusters).")
+        .def("getLambda2CVDiagnostics",
+             &PyCTRexGVSSelector::getLambda2CVDiagnostics,
+             py::return_value_policy::copy,
+             "Health record of the lambda_2 CV tuner run (structural "
+             "fields filled by the IenetCCD_* oracles only).");
 }
 
 #endif /* CTREX_PYTHON_CTREX_GVS_BINDINGS_HPP */

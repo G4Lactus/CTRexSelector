@@ -56,11 +56,55 @@ def test_gvs_enet_ccd_oracle(grouped_data, fast_control):
     assert result.selected_var.shape == (p,)
 
 
+def test_gvs_ienet_oracle_and_diagnostics(grouped_data, fast_control):
+    X, y, _, p, _ = grouped_data
+    gvs_ctrl = cx.CTRexGVSControlParameter()
+    gvs_ctrl.gvs_type = cx.GVSType.cIEN
+    gvs_ctrl.lambda_method = cx.LambdaSelectionMethod.IenetCCD_1SE
+    gvs_ctrl.cv_n_lambda2 = 15  # keep the 2D scan cheap in tests
+    gvs_ctrl.cv_n_lambda1 = 12
+    selector = cx.CTRexGVSSelector(X, y, tFDR=0.2, gvs_control=gvs_ctrl,
+                                   ctrex_control=fast_control,
+                                   seed=11, verbose=False)
+    result = selector.select()
+    assert selector.gvs_info.lambda2_used > 0.0
+    assert result.selected_var.shape == (p,)
+    diag = selector.lambda2_cv_diagnostics
+    assert diag.ran
+    assert diag.seconds > 0.0
+    assert diag.support_cap > 0
+
+
+def test_gvs_ienet_oracle_requires_ien_track(grouped_data, fast_control):
+    X, y, _, _, _ = grouped_data
+    gvs_ctrl = cx.CTRexGVSControlParameter()
+    gvs_ctrl.gvs_type = cx.GVSType.cEN
+    gvs_ctrl.lambda_method = cx.LambdaSelectionMethod.IenetCCD_1SE
+    selector = cx.CTRexGVSSelector(X, y, tFDR=0.2, gvs_control=gvs_ctrl,
+                                   ctrex_control=fast_control,
+                                   seed=11, verbose=False)
+    with pytest.raises(ValueError):
+        selector.select()
+
+
+def test_gvs_explicit_lambda2_skips_tuner(grouped_data, fast_control):
+    X, y, _, _, _ = grouped_data
+    gvs_ctrl = cx.CTRexGVSControlParameter()
+    gvs_ctrl.lambda_2 = 0.42
+    selector = cx.CTRexGVSSelector(X, y, tFDR=0.2, gvs_control=gvs_ctrl,
+                                   ctrex_control=fast_control,
+                                   seed=11, verbose=False)
+    selector.select()
+    assert not selector.lambda2_cv_diagnostics.ran
+
+
 @pytest.mark.parametrize("gvs_type", [cx.GVSType.cEN, cx.GVSType.cIEN])
 def test_gvs_types(grouped_data, fast_control, gvs_type):
     X, y, _, p, _ = grouped_data
     gvs_ctrl = cx.CTRexGVSControlParameter()
     gvs_ctrl.gvs_type = gvs_type
+    gvs_ctrl.cv_n_lambda2 = 15  # not a tuner test: keep the 2D scan cheap
+    gvs_ctrl.cv_n_lambda1 = 12
     selector = cx.CTRexGVSSelector(X, y, tFDR=0.2, gvs_control=gvs_ctrl,
                                    ctrex_control=fast_control,
                                    seed=11, verbose=False)

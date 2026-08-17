@@ -78,6 +78,10 @@ protected:
         ctrl.gvs_type = type;
         ctrl.hc_linkage = linkage;
         ctrl.corr_max = 0.5;
+        // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap (the
+        // full 100 x 40 default is a debug-build time sink).
+        ctrl.cv_n_lambda2 = 8;
+        ctrl.cv_n_lambda1 = 8;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
@@ -273,6 +277,131 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
     }
 }
 
+TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
+    // AUTO (the default) must behave exactly like the explicit track
+    // default: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE (same seed => same
+    // folds => identical lambda_2 and selection).
+    auto run = [&](tg::GVSType type, tg::LambdaSelectionMethod method,
+                   double& lambda_out) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+        ctrl.gvs_type = type;
+        ctrl.lambda_method = method;
+        ctrl.cv_n_lambda2 = 8;   // keep the IEN 2D scan cheap in tests
+        ctrl.cv_n_lambda1 = 8;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        const auto res = s.select();
+        lambda_out = s.getGVSInfo().lambda2_used;
+        return res;
+    };
+
+    for (auto type : {tg::GVSType::cEN, tg::GVSType::cIEN}) {
+        const auto expected = (type == tg::GVSType::cIEN)
+            ? tg::LambdaSelectionMethod::IenetCCD_1SE
+            : tg::LambdaSelectionMethod::EnetCCD_1SE;
+        double lambda_auto = 0.0, lambda_explicit = 0.0;
+        const auto res_auto =
+            run(type, tg::LambdaSelectionMethod::AUTO, lambda_auto);
+        const auto res_explicit = run(type, expected, lambda_explicit);
+        EXPECT_DOUBLE_EQ(lambda_auto, lambda_explicit)
+            << "type " << static_cast<int>(type);
+        EXPECT_TRUE((res_auto.selected_var.array() ==
+                     res_explicit.selected_var.array()).all())
+            << "type " << static_cast<int>(type);
+    }
+}
+
+TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
+    // Misuse gate: the IEN-geometry oracles consume the group structure and
+    // must refuse the cEN track.
+    {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.gvs_type = tg::GVSType::cEN;
+        ctrl.lambda_method = tg::LambdaSelectionMethod::IenetCCD_1SE;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        EXPECT_THROW(s.select(), std::invalid_argument);
+    }
+
+    // cIEN + IenetCCD_1SE end-to-end: positive solver-scale lambda_2 and a
+    // populated tuner health record (structural fields are IEN-only).
+    {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.lambda_method = tg::LambdaSelectionMethod::IenetCCD_1SE;
+        ctrl.cv_n_lambda2 = 8;
+        ctrl.cv_n_lambda1 = 8;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        const auto result = s.select();
+        EXPECT_GT(s.getGVSInfo().lambda2_used, 0.0);
+        EXPECT_EQ(result.selected_var.size(), p_);
+        const auto& diag = s.getLambda2CVDiagnostics();
+        EXPECT_TRUE(diag.ran);
+        EXPECT_GT(diag.seconds, 0.0);
+        EXPECT_GT(diag.support_cap, 0);
+    }
+
+    // User-supplied lambda_2: no tuner runs, the record says so.
+    {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.lambda_2 = 0.42;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        s.select();
+        EXPECT_FALSE(s.getLambda2CVDiagnostics().ran);
+    }
+}
+
+TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
+    // The IEN tuner standardizes internally, so its solver-scale pick is
+    // invariant to the working column scale; the working-scale conversion
+    // (factor n - 1 under ZSCORE) then makes the GVS selection
+    // scaling-mode invariant, exactly as for the EN-shaped oracles.
+    tg::CTRexGVSControlParameter ctrl;
+    ctrl.ctrex_ctrl.K = 20;
+    ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+    ctrl.gvs_type = tg::GVSType::cIEN;
+    ctrl.lambda_method = tg::LambdaSelectionMethod::IenetCCD_1SE;
+    ctrl.cv_n_lambda2 = 8;
+    ctrl.cv_n_lambda1 = 8;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+
+    tc::SelectionResult res_l2, res_z;
+    double lambda_l2 = 0.0, lambda_z = 0.0;
+    {
+        ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::L2;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        res_l2 = s.select();
+        lambda_l2 = s.getGVSInfo().lambda2_used;
+    }
+    {
+        ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+        res_z = s.select();
+        lambda_z = s.getGVSInfo().lambda2_used;
+    }
+
+    EXPECT_TRUE((res_l2.selected_var.array() == res_z.selected_var.array())
+                    .all());
+    EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
+    const double expected = static_cast<double>(n_ - 1);
+    EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected);
+}
+
 TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     tg::CTRexGVSControlParameter ctrl;
     ctrl.ctrex_ctrl.K = 20;
@@ -326,6 +455,9 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         ctrl.gvs_type = tg::GVSType::cIEN;
         ctrl.ien_solver = ien_solver;
         ctrl.corr_max = 0.5;
+        // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap.
+        ctrl.cv_n_lambda2 = 8;
+        ctrl.cv_n_lambda1 = 8;
 
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;

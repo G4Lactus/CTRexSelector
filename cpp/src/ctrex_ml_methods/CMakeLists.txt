@@ -82,6 +82,8 @@ target_sources(ctrex_ml_methods PUBLIC
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/clustering/hierarchical/hclust.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/enet_cv_ccd.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/ienet_cv_ccd.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/lambda2_cv_diagnostics.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/ridge_cv.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/pca/pca.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ridge_regression/ridge.hpp

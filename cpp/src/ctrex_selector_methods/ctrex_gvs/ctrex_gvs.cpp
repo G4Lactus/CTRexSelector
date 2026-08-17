@@ -10,6 +10,7 @@
 
 // std includes
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -20,6 +21,7 @@
 
 // ml_methods includes
 #include <ctrex_ml_methods/model_selection/enet_cv_ccd.hpp>
+#include <ctrex_ml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <ctrex_ml_methods/model_selection/ridge_cv.hpp>
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
 #include <ctrex_ml_methods/stats/complex_moments.hpp>
@@ -195,9 +197,58 @@ void CTRexGVSSelector::onSelectBegin() {
         case dn::ScalingMode::NONE:   working_unit_l2 = true;  break;
         case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
     }
+
+    // Resolve the AUTO track default (cEN -> EnetCCD_1SE, the EN-geometry
+    // glmnet oracle; cIEN -> IenetCCD_1SE, the IEN-geometry tuner) and gate
+    // the IEN-geometry oracles: with EN-shaped calibration better groups
+    // make IEN worse (reference demo-08 finding), and conversely the
+    // IenetCCD_* oracles consume the group structure, which the cEN track
+    // does not have in its penalty.
+    LambdaSelectionMethod method = gvs_ctrl_.lambda_method;
+    if (method == LambdaSelectionMethod::AUTO) {
+        method = (gvs_ctrl_.gvs_type == GVSType::cIEN)
+            ? LambdaSelectionMethod::IenetCCD_1SE
+            : LambdaSelectionMethod::EnetCCD_1SE;
+    }
+    const bool ien_method = (method == LambdaSelectionMethod::IenetCCD_1SE ||
+                             method == LambdaSelectionMethod::IenetCCD_min);
+    if (ien_method && gvs_ctrl_.gvs_type != GVSType::cIEN) {
+        throw std::invalid_argument(
+            "CTRexGVSSelector: the IEN-geometry lambda_2 oracles "
+            "(IenetCCD_*) require gvs_type = cIEN (they consume the group "
+            "structure).");
+    }
+
+    lambda2_cv_diag_ = ms::Lambda2CVDiagnostics{};
+    const auto tuner_t0 = std::chrono::steady_clock::now();
     if (gvs_ctrl_.lambda_2 >= 0.0) {
         gvs_info_.lambda2_used = gvs_ctrl_.lambda_2;
-    } else if (gvs_ctrl_.lambda_method == LambdaSelectionMethod::RidgeCV_1SE) {
+    } else if (ien_method) {
+        // IEN-geometry 2D (lambda_2 x lambda_1) CV with lambda_1 profiled
+        // out; well-posed in any p/n regime. The tuner standardizes
+        // internally to the solver scale (centered, unit-L2 columns), so its
+        // pick is on the solver scale directly — NO p/2 conversion, only the
+        // ZSCORE working-scale factor. The lambda_2 grid size is
+        // cv_n_lambda2 (NOT cv_L — the scan is a 2D surface); the nuisance
+        // lambda_1 path length is cv_n_lambda1. Warm-started across
+        // lambda_2 with the glmnet fdev/devmax/dfmax truncation of a
+        // full-data reference scan (cv.glmnet grid-once semantics).
+        Eigen::VectorXi groups0(p_);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            groups0(j) =
+                gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
+        }
+        ms::ComplexIenetCV cv;
+        cv.fit(*X_, y_centered_, groups0, gvs_ctrl_.cv_nfolds,
+               gvs_ctrl_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
+               gvs_ctrl_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
+               resolved_cv_seed_);
+        lambda2_cv_diag_ = cv.diagnostics();
+        const double l2 = (method == LambdaSelectionMethod::IenetCCD_min)
+            ? cv.cv_min()
+            : cv.cv_1se();
+        gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
+    } else if (method == LambdaSelectionMethod::RidgeCV_1SE) {
         // lambdaCV has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
         // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
@@ -230,13 +281,20 @@ void CTRexGVSSelector::onSelectBegin() {
                /*n_lambda=*/gvs_ctrl_.cv_L,
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
-        const double lam =
-            (gvs_ctrl_.lambda_method == LambdaSelectionMethod::EnetCCD_1SE)
-                ? cv.cv_1se()
-                : cv.cv_min();
+        const double lam = (method == LambdaSelectionMethod::EnetCCD_1SE)
+            ? cv.cv_1se()
+            : cv.cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
         gvs_info_.lambda2_used =
             lam * static_cast<double>(p_) / 2.0 * scale_adjust;
+    }
+
+    // Tuner health record: ran + wall-clock for every auto oracle (the
+    // IenetCCD_* branch already filled the structural fields).
+    if (gvs_ctrl_.lambda_2 < 0.0) {
+        lambda2_cv_diag_.ran = true;
+        lambda2_cv_diag_.seconds = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - tuner_t0).count();
     }
 
     if (verbose_) {

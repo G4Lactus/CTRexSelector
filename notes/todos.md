@@ -2,56 +2,50 @@
 
 Open work only; completed phases live in git history
 (`notes/todo_refresh_plan.md` @ 77b13f1 holds the full 2026-08-03 plan with
-its execution record). Baseline: c023909, 168/168 C++ debug+release,
+its execution record; the center/scaling audit + ScalingMode::NONE unit-L2
+contract landed as 06b2c63). Baseline: 06b2c63, 170/170 C++ debug+release,
 66 pytest, both packages rebuilt and locally installed.
 
 ---
 
-## 1. Center/scaling policy audit (2026-08-17) — DONE, resolved same day
+## 1. Library — next (Fabian-approved order)
 
-Question: do the selector's center/scaling policies communicate correctly to
-the terminating solvers inside CTRex / DA / GVS calls? (Solver-side
-centering/scaling as an on-demand option is fine — Fabian.)
+λ₂ cross-validation check — DONE 2026-08-17. Audit: ComplexEnetCV is
+glmnet-faithful (fold-SEM 1SE, correct complex adaptations, p/2 +
+working-scale conversion match upstream); RidgeCV_1SE is R-faithful incl.
+its grid-spread "1SE" quirk (not a fold SE — upstream deleted the tuner;
+ours stays as documented legacy). The upstream geometry critique CONFIRMED
+for cIEN (EN-shaped calibration is the wrong geometry for the group-mean
+penalty). DECIDED (Fabian): complex port of the sped-up ienet_cv_ccd in
+BOTH modes (group-mean + general sparse Hermitian K — the latter is
+CTIKNET's future tuner: ComplexIenGaussian / ComplexIenetCV, grid-once
+reference scan, warm starts across λ₂, dfmax support cap, λ₁ profiled out,
+Lambda2CVDiagnostics health record) + track-dependent AUTO default
+(cEN → EnetCCD_1SE, cIEN → IenetCCD_1SE; IenetCCD_* gated to cIEN;
+solver-scale λ₂, no p/2, ZSCORE factor only). Found + fixed along the way:
+AUTO's EnetCCD branch initially read the unresolved method and picked
+cv_min. tikhonov_cv_svd NOT ported (structurally uninformative for
+p − M ≥ n_train; revisit only with CTIKNET if needed). 181/181 C++
+debug+release, 69 pytest, stubs regenerated.
 
-**Verified clean:** the runner's `makeSolver` is the ONLY solver
-construction site in all three selector paths and hardwires
-`normalize=false` — solvers never re-center/re-scale selector data, and the
-solver-side preprocessing layer is unreachable from selector calls (the old
-Q1 "back door" does not exist). Core routes X/y/dummies through one
-`(ctrl.center, ctrl.scaling_mode)` policy; DA clusters on raw coherence at
-both sites; GVS dummy covariance tracks the working scale, and its
-unconditional center-only dummy convention is correct under both
-`ctrl.center` settings.
-
-**Found + fixed (DECIDED Fabian, 2026-08-17): `ScalingMode::NONE` now
-carries an explicit unit-L2 contract.** Previously NONE was silently lumped
-with ZSCORE (raw CN(0,1) dummy scale; GVS EnetCCD λ₂ `scale_adjust = n−1`),
-so a unit-L2-prescaled design got ~sqrt(n)-long dummies and a (n−1)×-off
-λ₂. Now: base-path dummies follow the unit-L2 standard under NONE (honoring
-`ctrl.center`); GVS λ₂ handles the three modes explicitly with NONE = L2
-working scale; `normalizeX` warns once when NONE columns stray from unit-L2
-(band [0.25, 4]) and keeps the dead-predictor warning active; docs state
-the contract (normalizer enum, GVS `lambda_2`, solver_preprocessing bypass
-note, Python bindings + regenerated stubs). Bit-parity pinned by two new
-tests: NONE-on-unit-L2 ≡ L2 for the core path and for GVS (both λ oracles).
-170/170 C++ debug+release, 66 pytest.
-
-## 2. Library — next (Fabian-approved order)
-
-- [ ] CTIKNET complex port + CV-methods check. Fold in the parked numerics
+- [ ] CTIKNET complex port + CV-methods check. The general-K mode of
+      ComplexIenetCV is ready as its λ₂ tuner; evaluate tikhonov_cv_svd
+      only if the n > p regime matters there. Fold in the parked numerics
       observation: rank-bound endgames can produce ~1e14 betas on
       degenerate seeds in both native and AUG (revisit with the CTIKNET
       package).
-- [ ] λ₂ tuner evaluation (cheap): the ienet_cv_ccd / tikhonov_cv_svd
-      critique may apply to our GVS oracles; demo_ctrex_gvs_01 already
-      shows the oracle matters (EnetCCD_1SE/min lift TPP 0.74 → 1.00 vs
-      RidgeCV_1SE).
+- [ ] λ₂ oracle EVALUATION on the demo side (moved to the Examples repo
+      work): demo_ctrex_gvs_01 showed the oracle matters (EnetCCD_1SE/min
+      lift TPP 0.74 → 1.00 vs RidgeCV_1SE); rerun the GVS suite under the
+      new AUTO defaults and compare IenetCCD vs EnetCCD on the cIEN track
+      (demo-08 block bench is the designed vehicle; diagnostics now
+      exposed via getLambda2CVDiagnostics).
 
 Deferred backlog: CTGP/CTMP/CTAFS greedy siblings; duplicated test-DGP
 consolidation (RISKY — changes seeded draws, needs re-baselining); upstream
 int64 seed widening.
 
-## 3. Examples repo (`CTRex_Examples`)
+## 2. Examples repo (`CTRex_Examples`)
 
 - [ ] Demo-side cleanup after c023909: remove the OMP_STACKSIZE workaround
       + wrong stack-overflow comment from demo 07; optional prior_groups

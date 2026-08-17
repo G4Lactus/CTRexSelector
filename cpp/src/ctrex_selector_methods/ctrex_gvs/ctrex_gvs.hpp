@@ -63,6 +63,7 @@
 
 // ml_methods includes
 #include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
+#include <ctrex_ml_methods/model_selection/lambda2_cv_diagnostics.hpp>
 
 // ===================================================================================
 
@@ -102,11 +103,29 @@ enum class IENSolverType {
 
 /**
  * @brief Oracle for the auto-selected L2 penalty lambda_2.
+ *
+ * @details EN-shaped oracles (RidgeCV_1SE, EnetCCD_*) calibrate lambda_2 in
+ * the identity-ridge geometry; for the cIEN track that geometry is WRONG
+ * (the CTIENET penalty is the group-mean K, and with EN-shaped calibration
+ * better groups make IEN worse — the reference's demo-08 finding). The
+ * IenetCCD_* oracles run the 2D (lambda_2 x lambda_1) CV in the exact IEN
+ * solver objective with lambda_1 profiled out and return SOLVER-SCALE
+ * lambda_2 (no p/2 conversion; only the ZSCORE working-scale factor).
+ * Prediction-CV is biased toward small lambda_2 for terminating selectors
+ * (it validates shrinkage, not support recovery) — the *_min rules can pin
+ * to the lower grid edge; prefer the 1SE rules.
+ *
+ * RidgeCV_1SE is the legacy R CTrex oracle, kept selectable for parity: its
+ * "1SE" band is the SD of the CV curve across the lambda grid (an R quirk,
+ * not a fold standard error) — the reference has since dropped it.
  */
 enum class LambdaSelectionMethod {
-    RidgeCV_1SE,  // Complex ridge CV lambda_1se (R CTrex default; used directly).
-    EnetCCD_1SE,  // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
-    EnetCCD_min   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+    RidgeCV_1SE,   // Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE).
+    EnetCCD_1SE,   // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
+    EnetCCD_min,   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+    IenetCCD_1SE,  // IEN-geometry 2D CCD CV lambda.1se, solver scale (cIEN only).
+    IenetCCD_min,  // IEN-geometry 2D CCD CV lambda.min, solver scale (cIEN only).
+    AUTO           // Track default: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE.
 };
 
 
@@ -158,8 +177,11 @@ struct CTRexGVSControlParameter {
      *  is scaling-mode invariant). */
     double lambda_2 = -1.0;
 
-    /** @brief Oracle used when lambda_2 < 0 (default: complex ridge CV). */
-    LambdaSelectionMethod lambda_method = LambdaSelectionMethod::RidgeCV_1SE;
+    /** @brief Oracle used when lambda_2 < 0. Default AUTO resolves by track:
+     *  cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE (the IEN-geometry tuner;
+     *  see the LambdaSelectionMethod doc). IenetCCD_* with gvs_type == cEN
+     *  throws (they consume the group structure). */
+    LambdaSelectionMethod lambda_method = LambdaSelectionMethod::AUTO;
 
     /** @brief Ridge CV grid ratio (R call site: 1e-3). */
     double cv_epsilon = 1e-3;
@@ -169,6 +191,16 @@ struct CTRexGVSControlParameter {
 
     /** @brief Ridge CV folds (R call site: 10). */
     int cv_nfolds = 10;
+
+    /** @brief IenetCCD_* only: lambda_2 grid size of the 2D scan (NOT cv_L —
+     *  the scan is a 2D surface; warm-started across lambda_2, so cost grows
+     *  sublinearly; reference default 100). */
+    Eigen::Index cv_n_lambda2 = 100;
+
+    /** @brief IenetCCD_* only: nuisance lambda_1 path length (profiled out;
+     *  the reference measured 40 as the smallest value reproducing the
+     *  100-point picks — cost is U-shaped in this parameter). */
+    Eigen::Index cv_n_lambda1 = 40;
 
     /** @brief Seed for the CV fold permutation; negative = derive from the
      *  selector seed (deterministic when the selector seed is >= 0, hardware
@@ -223,6 +255,12 @@ public:
     /** @brief GVS diagnostics (valid after select()). */
     const GVSInfo& getGVSInfo() const noexcept { return gvs_info_; }
 
+    /** @brief Health record of the lambda_2 CV tuner run (valid after
+     *  select(); `ran == false` when lambda_2 was user-supplied). The
+     *  structural fields are filled by the IenetCCD_* oracles only. */
+    const ctrex::ctrex_ml_methods::model_selection::Lambda2CVDiagnostics&
+    getLambda2CVDiagnostics() const noexcept { return lambda2_cv_diag_; }
+
 protected:
     /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
      *  Cholesky factors, and lambda_2 CV. */
@@ -240,6 +278,10 @@ private:
 
     CTRexGVSControlParameter gvs_ctrl_;
     GVSInfo gvs_info_{};
+
+    /** @brief lambda_2 tuner health record (see getLambda2CVDiagnostics). */
+    ctrex::ctrex_ml_methods::model_selection::Lambda2CVDiagnostics
+        lambda2_cv_diag_{};
 
     /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
      *  derived from the selector seed, else hardware entropy). */
