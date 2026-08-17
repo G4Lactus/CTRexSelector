@@ -13,12 +13,6 @@ editable current.
 
 ## 1. Library — next (Fabian-approved order)
 
-- [ ] CTIKNET complex port + CV-methods check. The general-K mode of
-      ComplexIenetCV (a149531) is ready as its λ₂ tuner; evaluate
-      tikhonov_cv_svd only if the n > p regime matters there. Fold in the
-      parked numerics observation: rank-bound endgames can produce ~1e14
-      betas on degenerate seeds in both native and AUG (revisit with the
-      CTIKNET package).
 - [ ] λ₂ oracle EVALUATION on the demo side (Examples repo work):
       demo_ctrex_gvs_01 showed the oracle matters (EnetCCD_1SE/min lift
       TPP 0.74 → 1.00 vs RidgeCV_1SE); rerun the GVS suite under the new
@@ -37,7 +31,10 @@ int64 seed widening.
       oracle variant; re-run demos 02/03/07 (demo 02's committed results
       include CTENET_AUG in a roster the reference's plain suite avoids;
       demo 07's committed GVS results are garbage); bump LIBRARY_TARGET to
-      a149531 (install prefix regenerated on it 2026-08-17).
+      cd6043f (last library-code commit; install prefix regenerated on it
+      2026-08-17; NOTE: white dummies are now always centered, so committed
+      base-path demo results shift by the O(1/sqrt(n)) correction on
+      re-run — expected, not a regression).
 - [ ] cpp-leg GVS/DA suites: DGP headers (`ctrex_gvs_dgps.hpp` /
       `dgp_generators.hpp` mirroring the Python complexification contract),
       sim-common headers, cpp demo 01 twins.
@@ -54,6 +51,19 @@ int64 seed widening.
 
 Reference-scope: ~29 of 53 reference demos in scope (cpp + Python, no R).
 ctrex core 5/5 DONE; gvs 1/8, da 1/8 done; ml_methods 0/7, ctsolvers 0/1.
+
+## 3. Last on the list (DECIDED Fabian, 2026-08-17: deferred behind Examples)
+
+- [ ] CTIKNET complex port + CV-methods check — general Hermitian PSD K
+      penalty (banded/Laplacian smoothness priors; K = I ≡ cEN,
+      group-K ≡ GVS-cIEN as anchor oracles), realized via the LARS row
+      augmentation [X; sqrt(λ₂)·Γ] (no CD family). The general-K mode of
+      ComplexIenetCV (a149531) is ready as its λ₂ tuner; evaluate
+      tikhonov_cv_svd only if the n > p regime matters there. Fold in the
+      parked numerics observation: rank-bound endgames can produce ~1e14
+      betas on degenerate seeds in both native and AUG (a PD K regularizes
+      exactly those endgames). Nothing depends on it — pick up when an
+      application asks for non-group structure priors.
 
 ## Watch list (no action)
 
