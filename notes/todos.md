@@ -2,44 +2,29 @@
 
 Open work only; completed phases live in git history
 (`notes/todo_refresh_plan.md` @ 77b13f1 holds the full 2026-08-03 plan with
-its execution record; the center/scaling audit + ScalingMode::NONE unit-L2
-contract landed as 06b2c63). Baseline: 06b2c63, 170/170 C++ debug+release,
-66 pytest, both packages rebuilt and locally installed.
+its execution record; center/scaling audit + ScalingMode::NONE unit-L2
+contract = 06b2c63; λ₂ CV audit + complex ienet_cv_ccd tuner + AUTO track
+default = a149531; white dummies always centered — reference convention,
+ctrl.center = X/y-only intercept statement — = the commit after a149531).
+Baseline: 182/182 C++ debug+release, 69 pytest, cpp install prefix + Python
+editable current.
 
 ---
 
 ## 1. Library — next (Fabian-approved order)
 
-λ₂ cross-validation check — DONE 2026-08-17. Audit: ComplexEnetCV is
-glmnet-faithful (fold-SEM 1SE, correct complex adaptations, p/2 +
-working-scale conversion match upstream); RidgeCV_1SE is R-faithful incl.
-its grid-spread "1SE" quirk (not a fold SE — upstream deleted the tuner;
-ours stays as documented legacy). The upstream geometry critique CONFIRMED
-for cIEN (EN-shaped calibration is the wrong geometry for the group-mean
-penalty). DECIDED (Fabian): complex port of the sped-up ienet_cv_ccd in
-BOTH modes (group-mean + general sparse Hermitian K — the latter is
-CTIKNET's future tuner: ComplexIenGaussian / ComplexIenetCV, grid-once
-reference scan, warm starts across λ₂, dfmax support cap, λ₁ profiled out,
-Lambda2CVDiagnostics health record) + track-dependent AUTO default
-(cEN → EnetCCD_1SE, cIEN → IenetCCD_1SE; IenetCCD_* gated to cIEN;
-solver-scale λ₂, no p/2, ZSCORE factor only). Found + fixed along the way:
-AUTO's EnetCCD branch initially read the unresolved method and picked
-cv_min. tikhonov_cv_svd NOT ported (structurally uninformative for
-p − M ≥ n_train; revisit only with CTIKNET if needed). 181/181 C++
-debug+release, 69 pytest, stubs regenerated.
-
 - [ ] CTIKNET complex port + CV-methods check. The general-K mode of
-      ComplexIenetCV is ready as its λ₂ tuner; evaluate tikhonov_cv_svd
-      only if the n > p regime matters there. Fold in the parked numerics
-      observation: rank-bound endgames can produce ~1e14 betas on
-      degenerate seeds in both native and AUG (revisit with the CTIKNET
-      package).
-- [ ] λ₂ oracle EVALUATION on the demo side (moved to the Examples repo
-      work): demo_ctrex_gvs_01 showed the oracle matters (EnetCCD_1SE/min
-      lift TPP 0.74 → 1.00 vs RidgeCV_1SE); rerun the GVS suite under the
-      new AUTO defaults and compare IenetCCD vs EnetCCD on the cIEN track
-      (demo-08 block bench is the designed vehicle; diagnostics now
-      exposed via getLambda2CVDiagnostics).
+      ComplexIenetCV (a149531) is ready as its λ₂ tuner; evaluate
+      tikhonov_cv_svd only if the n > p regime matters there. Fold in the
+      parked numerics observation: rank-bound endgames can produce ~1e14
+      betas on degenerate seeds in both native and AUG (revisit with the
+      CTIKNET package).
+- [ ] λ₂ oracle EVALUATION on the demo side (Examples repo work):
+      demo_ctrex_gvs_01 showed the oracle matters (EnetCCD_1SE/min lift
+      TPP 0.74 → 1.00 vs RidgeCV_1SE); rerun the GVS suite under the new
+      AUTO defaults and compare IenetCCD vs EnetCCD on the cIEN track
+      (demo-08 block bench is the designed vehicle; diagnostics exposed
+      via getLambda2CVDiagnostics).
 
 Deferred backlog: CTGP/CTMP/CTAFS greedy siblings; duplicated test-DGP
 consolidation (RISKY — changes seeded draws, needs re-baselining); upstream
@@ -52,7 +37,7 @@ int64 seed widening.
       oracle variant; re-run demos 02/03/07 (demo 02's committed results
       include CTENET_AUG in a roster the reference's plain suite avoids;
       demo 07's committed GVS results are garbage); bump LIBRARY_TARGET to
-      c023909.
+      a149531 (install prefix regenerated on it 2026-08-17).
 - [ ] cpp-leg GVS/DA suites: DGP headers (`ctrex_gvs_dgps.hpp` /
       `dgp_generators.hpp` mirroring the Python complexification contract),
       sim-common headers, cpp demo 01 twins.

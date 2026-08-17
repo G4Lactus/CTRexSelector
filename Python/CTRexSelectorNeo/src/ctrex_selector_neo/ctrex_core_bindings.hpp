@@ -202,7 +202,8 @@ inline void bind_ctrex_core(py::module& m) {
                        "(steering / Vandermonde / Fourier dictionaries) have "
                        "no intercept, and centering annihilates constant "
                        "atoms. Enable only when the model has a complex "
-                       "intercept to absorb.")
+                       "intercept to absorb. X and y only — white dummy "
+                       "blocks are ALWAYS centered (reference convention).")
         .def_readwrite("scaling_mode",
                        &tc::CTRexControlParameter::scaling_mode,
                        "Column scaling convention (default L2; ZSCORE = "

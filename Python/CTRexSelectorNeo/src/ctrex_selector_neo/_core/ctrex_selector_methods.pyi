@@ -64,7 +64,7 @@ class CTRexControlParameter:
     @property
     def center(self) -> bool:
         """
-        Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model has a complex intercept to absorb.
+        Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model has a complex intercept to absorb. X and y only — white dummy blocks are ALWAYS centered (reference convention).
         """
     @center.setter
     def center(self, arg0: bool) -> None:

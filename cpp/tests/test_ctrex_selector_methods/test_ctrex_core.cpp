@@ -7,6 +7,7 @@
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
 #include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
 #include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
+#include <ctrex_selector_methods/ctrex_utils/ctrex_experiment_runner.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
 namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
@@ -285,6 +286,61 @@ TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
     EXPECT_EQ(res_l2.num_dummies, res_none.num_dummies);
     EXPECT_TRUE(res_l2.Phi_mat.isApprox(res_none.Phi_mat, 0.0))
         << "NONE on a unit-L2 design must reproduce L2 bit-for-bit.";
+}
+
+namespace {
+// Probe exposing buildDesign and the runner's dummy blocks: pins the
+// white-dummy standardization convention.
+class DummyConventionProbe : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+    using tc::CTRexSelector::buildDesign;
+    const std::vector<ct::MatrixXcd>& dummyBlocks() const {
+        return runner_->getDummyBlocks();
+    }
+};
+}  // namespace
+
+TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
+    // Reference convention (TRexSelector-beyond): white dummies are exact
+    // zero-mean with exact working-scale norms, INDEPENDENT of ctrl.center
+    // (which is purely the X/y intercept statement).
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+    {
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = 4;
+        ctrl.center = false;  // the DESIGN stays uncentered ...
+        DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
+        probe.buildDesign(/*num_dummies=*/p_, /*lloop_iteration=*/1);
+        for (const auto& block : probe.dummyBlocks()) {
+            for (Eigen::Index j = 0; j < block.cols(); ++j) {
+                EXPECT_LT(std::abs(block.col(j).mean()), 1e-13)
+                    << "... but dummy column " << j
+                    << " must be exactly centered anyway";
+                EXPECT_NEAR(block.col(j).norm(), 1.0, 1e-12)
+                    << "unit-L2 dummy norm, column " << j;
+            }
+        }
+    }
+
+    // ZSCORE working scale: centered unit-SD dummy columns.
+    {
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = 4;
+        ctrl.center = false;
+        ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+        DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
+        probe.buildDesign(p_, 1);
+        const double sd_norm = std::sqrt(static_cast<double>(n_ - 1));
+        for (const auto& block : probe.dummyBlocks()) {
+            for (Eigen::Index j = 0; j < block.cols(); ++j) {
+                EXPECT_LT(std::abs(block.col(j).mean()), 1e-13);
+                EXPECT_NEAR(block.col(j).norm(), sd_norm, 1e-10);
+            }
+        }
+    }
 }
 
 TEST_F(CTRexCoreTest, DefaultL2ScalingUnitNorms) {

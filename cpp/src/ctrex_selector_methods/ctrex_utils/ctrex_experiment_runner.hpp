@@ -188,6 +188,11 @@ public:
         solvers_.resize(static_cast<std::size_t>(K_));
     }
 
+    /** @brief Read-only view of the per-experiment dummy blocks (diagnostic;
+     *  used by tests to pin the dummy standardization convention). */
+    const std::vector<ctrex::ctrex_utils::types::MatrixXcd>&
+    getDummyBlocks() const noexcept { return D_blocks_; }
+
     /**
      * @brief Run (or warm-continue) all K experiments up to T_stop dummies
      * and aggregate the occurrence statistics.

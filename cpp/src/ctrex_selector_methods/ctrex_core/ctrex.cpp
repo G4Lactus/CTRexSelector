@@ -264,11 +264,16 @@ std::uint64_t CTRexSelector::deriveBlockSeed64(std::size_t experiment_k,
 void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
     std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrl_.K));
 
-    // Dummy blocks are synthetic nulls and must never stay raw: under
+    // White dummy blocks are synthetic nulls and follow the reference
+    // convention (Fabian, 2026-08-17): ALWAYS centered and scaled — exact
+    // zero mean and exact working-scale norms by construction, independent
+    // of ctrl.center, which remains purely the X/y intercept statement
+    // (dummies are random draws, never constant atoms). Under
     // ScalingMode::NONE (user-managed design) they follow the unit-L2
     // standard, so a unit-L2-commensurate design behaves identically to
-    // ScalingMode::L2 (Fabian, 2026-08-17). L2/ZSCORE keep the design's
-    // own convention.
+    // ScalingMode::L2; L2/ZSCORE keep the design's own convention. GVS
+    // overrides buildDesign with center-only cluster-MVN dummies (realized
+    // norms kept).
     const dn::ScalingMode dummy_mode =
         (ctrl_.scaling_mode == dn::ScalingMode::NONE)
             ? dn::ScalingMode::L2
@@ -296,7 +301,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  ctrl_.dummy_distribution,
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols));
-            dn::normalizeMatrix(fresh, ctrl_.center, ctrl_.eps, verbose_,
+            dn::normalizeMatrix(fresh, /*center=*/true, ctrl_.eps, verbose_,
                                 dummy_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
@@ -319,7 +324,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  deriveBlockSeed64(static_cast<std::size_t>(k),
                                                    l_tag),
                                  ctrl_.dummy_distribution);
-            dn::normalizeMatrix(block, ctrl_.center, ctrl_.eps, verbose_,
+            dn::normalizeMatrix(block, /*center=*/true, ctrl_.eps, verbose_,
                                 dummy_mode);
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }

@@ -136,14 +136,19 @@ struct CTRexControlParameter {
      *  library targets (steering / Vandermonde / Fourier dictionaries) have
      *  no intercept, and centering annihilates any constant atom (e.g. the
      *  broadside steering vector), leaving a dead zero column. Enable only
-     *  when your model contains a complex intercept you want absorbed. */
+     *  when your model contains a complex intercept you want absorbed.
+     *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
+     *  (synthetic nulls with exact zero mean, reference convention —
+     *  random draws are never constant atoms). */
     bool center = false;
 
     /** @brief Column scaling convention applied to X (in place) and to the
-     *  dummy blocks. Default L2; ZSCORE divides by the sample SD instead of
-     *  the norm (both yield identical selections for the plain CTRex —
-     *  uniform column rescaling leaves the LARS path order invariant);
-     *  NONE leaves the columns untouched (user-managed scaling). */
+     *  dummy blocks (which are additionally always centered). Default L2;
+     *  ZSCORE divides by the sample SD instead of the norm (both yield
+     *  identical selections for the plain CTRex — uniform column rescaling
+     *  leaves the LARS path order invariant); NONE leaves the DESIGN
+     *  columns untouched (user-managed scaling; dummies then follow the
+     *  unit-L2 standard). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Numerical zero threshold. */
@@ -294,9 +299,11 @@ protected:
      * it to the runner.
      *
      * @details Default (plain CTRex): shared standardized X block, centered y,
-     * and per-experiment standardized complex dummy blocks per the configured
-     * distribution and L-loop strategy. GVS overrides this with cluster-MVN
-     * dummies and cEN/cIEN row augmentation.
+     * and per-experiment complex dummy blocks per the configured distribution
+     * and L-loop strategy — white dummies are ALWAYS centered and scaled to
+     * the working convention (exact zero mean + exact norms, independent of
+     * ctrl.center; reference convention). GVS overrides this with center-only
+     * cluster-MVN dummies (realized norms kept) and the cEN/cIEN solver spec.
      *
      * @param num_dummies Number of dummies of this L iteration.
      * @param lloop_iteration 1-based L iteration counter (seeding tag).
