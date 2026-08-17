@@ -358,4 +358,45 @@ TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
     }
 }
 
+TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
+    // Regression for the demo-07 crash class: a steering matrix contains an
+    // exactly constant column (the broadside atom). Under the old
+    // center-by-default preprocessing this column became exactly zero, its
+    // coherence 0/0 = NaN, and the NaN-poisoned distance matrix drove the
+    // NN-chain into out-of-range indexing. The GVS selector must complete on
+    // such a design — with the default preprocessing AND with explicit
+    // centering (clustering runs on the raw column directions either way).
+    ct::MatrixXcd X_const = X_;
+    X_const.col(7).setConstant(ct::Scalar(0.125, 0.0));
+
+    std::vector<std::vector<int>> labels_by_center;
+    for (const bool center : {false, true}) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.ctrex_ctrl.center = center;
+        ctrl.gvs_type = tg::GVSType::cEN;
+        ctrl.hc_linkage = hcl::LinkageMethod::WardD2;
+        ctrl.corr_max = 0.5;
+        ctrl.lambda_2 = 0.1;  // fixed: keep the test off the CV path
+
+        ct::MatrixXcd X = X_const;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+
+        tc::SelectionResult result;
+        ASSERT_NO_THROW(result = selector.select())
+            << "GVS must survive a constant atom (center = " << center << ")";
+        EXPECT_EQ(result.selected_var.size(), p_);
+        labels_by_center.push_back(selector.getGVSInfo().cluster_labels);
+    }
+
+    // The clustering runs on the RAW column directions, so the labels must
+    // be independent of the centering option.
+    EXPECT_EQ(labels_by_center[0], labels_by_center[1])
+        << "cluster labels must not depend on ctrl.center";
+}
+
 } /* End of namespace ctrex::test::ctrex_selector_methods */

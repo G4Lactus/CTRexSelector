@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <complex>
+#include <limits>
 #include <random>
 #include <vector>
 
 #include <Eigen/Dense>
 
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
@@ -209,6 +211,124 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
     EXPECT_EQ(loaded.getGroups(), cold.getGroups());
     EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
         cold.getBetaPathSparse().dense(), 1e-12));
+}
+
+TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
+    // Rank-bound regime (complex analogue of the reference 4af971a rank-
+    // bound tests): n = 16 rows against p + L = 30 columns saturates the
+    // active set at max_actives_ = effective_n + M with singleton groups
+    // (= 25 here; verified to hit the saturated computeStepSizeIEN branch
+    // three times on this seed). At the bound, joining must be disabled and
+    // the terminal Cmax/A step taken (R-lars gamhat semantics): entry roots
+    // of spanned columns degenerate to 0/0 there, and fp noise could
+    // otherwise end the path at a phantom breakpoint or produce garbage
+    // steps.
+    //
+    // Oracles (validated against the solver's conventions):
+    // - saturation is actually reached (else the branch never runs),
+    // - the path terminates well within the step budget,
+    // - every path coefficient stays finite, with a moderate terminal
+    //   magnitude on this well-conditioned seed,
+    // - the IEN equi-correlation invariant |z_j^H (y - Z b) -
+    //   (lambda2/p_m) sigma_{g(j)}| equal across actives holds at every
+    //   knot UP TO THE FIRST DROP. (After a drop it cannot hold: a complex
+    //   coefficient's modulus minimum along the step is generically
+    //   nonzero, so the drop jumps the fit — inherent to complex-domain
+    //   drop semantics, unlike real drops at exact zero crossings.)
+    constexpr Eigen::Index n = 16, p = 10, L = 20;
+    std::mt19937_64 rng(2u);
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    auto draw = [&]() {
+        return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+    };
+
+    ct::MatrixXcd X(n, p), D(n, L);
+    for (Eigen::Index i = 0; i < n; ++i) {
+        for (Eigen::Index j = 0; j < p; ++j) { X(i, j) = draw(); }
+        for (Eigen::Index j = 0; j < L; ++j) { D(i, j) = draw(); }
+    }
+    ct::VectorXcd y = ct::Scalar(3.0, 0.0) * X.col(0) -
+                      ct::Scalar(2.0, 0.5) * X.col(1) +
+                      ct::Scalar(1.0, -1.0) * X.col(2);
+    for (Eigen::Index i = 0; i < n; ++i) { y(i) += 0.1 * draw(); }
+
+    scaler::scaleXInPlace(X);
+    scaler::scaleXInPlace(D);
+    scaler::centerYInPlace(y);
+
+    Eigen::VectorXi singleton_groups(p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        singleton_groups(j) = static_cast<int>(j);
+    }
+    const double lambda2 = 0.5;
+
+    ct::MatrixXcd X1 = X, D1 = D; ct::VectorXcd y1 = y;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n, p), Dm(D1.data(), n, L);
+    Eigen::Map<Eigen::VectorXcd> ym(y1.data(), n);
+    lars::CTIENET_Solver native(Xm, Dm, ym, lambda2, singleton_groups,
+                                /*normalize=*/false, /*intercept=*/false,
+                                /*verbose=*/false);
+    native.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+
+    // Saturation reached (beyond the plain effective-n limit, so the
+    // +M rank extension and the terminal branch were exercised), and the
+    // path terminated well inside the step budget (8 * max_actives).
+    const auto& actions = native.getActions();
+    std::size_t actives = 0, max_actives_seen = 0;
+    Eigen::Index first_drop_knot = -1;
+    for (std::size_t s = 0; s < actions.size(); ++s) {
+        for (int action : actions[s]) {
+            if (action > 0) { ++actives; }
+            else if (action < 0) {
+                --actives;
+                if (first_drop_knot < 0) {
+                    first_drop_knot = static_cast<Eigen::Index>(s) + 1;
+                }
+            }
+        }
+        max_actives_seen = std::max(max_actives_seen, actives);
+    }
+    ASSERT_GE(max_actives_seen, static_cast<std::size_t>(n) + 2u)
+        << "rank bound not reached; retune the design seed";
+    EXPECT_LT(native.getNumSteps(), 200u) << "step-budget runaway";
+
+    // Finite path, moderate terminal magnitude on this seed.
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+    const Eigen::MatrixXcd bp = native.getBetaPathSparse().dense();
+    for (Eigen::Index c = 0; c < bp.cols(); ++c) {
+        for (Eigen::Index r = 0; r < bp.rows(); ++r) {
+            ASSERT_TRUE(fpc::isfinite(bp(r, c).real()) &&
+                        fpc::isfinite(bp(r, c).imag()))
+                << "non-finite path entry at (" << r << ", " << c << ")";
+        }
+    }
+    EXPECT_LT(bp.col(bp.cols() - 1).cwiseAbs().maxCoeff(), 1e3)
+        << "terminal segment exploded";
+
+    // Equi-correlation invariant at every knot before the first drop.
+    ASSERT_GT(first_drop_knot, 3) << "drops start too early on this seed";
+    ct::MatrixXcd Z(n, p + L);
+    Z << X, D;
+    for (Eigen::Index k = 1; k < std::min<Eigen::Index>(first_drop_knot,
+                                                        bp.cols()); ++k) {
+        const ct::VectorXcd beta = bp.col(k);
+        const ct::VectorXcd resid = y - Z * beta;
+        ct::VectorXcd sigma = ct::VectorXcd::Zero(p);
+        for (Eigen::Index j = 0; j < p + L; ++j) {
+            sigma(j % p) += beta(j);  // dummies p+t share group t % p
+        }
+        double lo = std::numeric_limits<double>::max(), hi = 0.0;
+        for (Eigen::Index j = 0; j < p + L; ++j) {
+            if (std::abs(beta(j)) > 1e-12) {
+                const double level = std::abs(Z.col(j).dot(resid) -
+                                              lambda2 * sigma(j % p));
+                lo = std::min(lo, level);
+                hi = std::max(hi, level);
+            }
+        }
+        EXPECT_LT((hi - lo) / std::max(hi, 1e-12), 1e-6)
+            << "equi-correlation violated at knot " << k;
+    }
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

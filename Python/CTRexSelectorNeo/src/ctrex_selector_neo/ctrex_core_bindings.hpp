@@ -82,9 +82,11 @@ inline void bind_ctrex_core(py::module& m) {
             "Column scaling convention applied to X (in place) and to the "
             "dummy blocks.")
         .value("L2", tc::dn::ScalingMode::L2,
-               "Unit-L2 columns (default; real-valued reference behavior).")
+               "Unit-L2 columns (default).")
         .value("ZSCORE", tc::dn::ScalingMode::ZSCORE,
-               "Unit-SD columns (CTrex R reference scale_x).")
+               "Unit-SD columns.")
+        .value("NONE", tc::dn::ScalingMode::NONE,
+               "Leave the columns untouched (user-managed scaling).")
         .export_values();
 
     py::enum_<tc::LLoopStrategy>(m, "LLoopStrategy",
@@ -189,10 +191,19 @@ inline void bind_ctrex_core(py::module& m) {
         .def_readwrite("parallel_rnd_experiments",
                        &tc::CTRexControlParameter::parallel_rnd_experiments,
                        "Run the K experiments OpenMP-parallel.")
+        .def_readwrite("center",
+                       &tc::CTRexControlParameter::center,
+                       "Center X and y before scaling (complex intercept "
+                       "absorption). Default False: sensing models "
+                       "(steering / Vandermonde / Fourier dictionaries) have "
+                       "no intercept, and centering annihilates constant "
+                       "atoms. Enable only when the model has a complex "
+                       "intercept to absorb.")
         .def_readwrite("scaling_mode",
                        &tc::CTRexControlParameter::scaling_mode,
-                       "Column scaling convention (default L2; ZSCORE = R "
-                       "scale_x). Identical selections for the plain CTRex.")
+                       "Column scaling convention (default L2; ZSCORE = "
+                       "unit-SD; NONE = user-managed). L2 and ZSCORE give "
+                       "identical selections for the plain CTRex.")
         .def_readwrite("eps", &tc::CTRexControlParameter::eps,
                        "Numerical zero threshold.")
         .def_readwrite("solver_type", &tc::CTRexControlParameter::solver_type,

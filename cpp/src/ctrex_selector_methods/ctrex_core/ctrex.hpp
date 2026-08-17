@@ -130,11 +130,20 @@ struct CTRexControlParameter {
     /** @brief Run the K random experiments OpenMP-parallel. */
     bool parallel_rnd_experiments = true;
 
+    /** @brief Center X and y before scaling (complex intercept absorption).
+     *  Centering is a MODEL statement: it implicitly fits an unpenalized
+     *  complex intercept. Default OFF — the complex sensing models this
+     *  library targets (steering / Vandermonde / Fourier dictionaries) have
+     *  no intercept, and centering annihilates any constant atom (e.g. the
+     *  broadside steering vector), leaving a dead zero column. Enable only
+     *  when your model contains a complex intercept you want absorbed. */
+    bool center = false;
+
     /** @brief Column scaling convention applied to X (in place) and to the
-     *  dummy blocks. Default L2 (real-valued reference behavior); ZSCORE
-     *  matches the CTrex R reference (scale_x). Both yield identical
-     *  selections for the plain CTRex (uniform column rescaling leaves the
-     *  LARS path order invariant). */
+     *  dummy blocks. Default L2; ZSCORE divides by the sample SD instead of
+     *  the norm (both yield identical selections for the plain CTRex —
+     *  uniform column rescaling leaves the LARS path order invariant);
+     *  NONE leaves the columns untouched (user-managed scaling). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Numerical zero threshold. */
@@ -349,6 +358,23 @@ protected:
      *  restore X inside their own overrides must call this instead of
      *  denormalizing directly, so the buffer claim is released. */
     void denormalizeAndReleaseX();
+
+    /** @brief Coherence distance matrix of the RAW column directions.
+     *  Coherence-based clustering must run on the raw columns: correlation
+     *  is invariant to the column scaling but NOT to centering, and a
+     *  centered constant atom degenerates to a zero column with 0/0
+     *  coherence. The raw Gram is computed from the working design via the
+     *  rank-2 normalization correction (means/scales in norm_params_) — the
+     *  raw n x p matrix is never materialized, so this stays O(p^2) extra
+     *  memory for huge designs. With centering off (the default) the
+     *  correction vanishes identically. */
+    ctrex::ctrex_utils::types::MatrixXd rawCoherenceDistanceMatrix() const;
+
+    /** @brief Same as rawCoherenceDistanceMatrix() restricted to a column
+     *  subset (the coherence of a pair depends only on the two columns, so
+     *  clustering a subset on its own distance matrix is exact). */
+    ctrex::ctrex_utils::types::MatrixXd rawCoherenceDistanceMatrix(
+        const std::vector<Eigen::Index>& cols) const;
 
     // ==========================================================================
     // Data members

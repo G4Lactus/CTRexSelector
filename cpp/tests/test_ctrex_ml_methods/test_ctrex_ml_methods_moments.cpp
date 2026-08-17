@@ -74,4 +74,54 @@ TEST_F(ComplexMomentsTest, DistanceMatrixProperties) {
     EXPECT_NEAR(dist2(0, 1), 0.0, 1e-10);
 }
 
+TEST_F(ComplexMomentsTest, DenormalizedMomentMatchesRawMoment) {
+    // The rank-2 Gram correction must reproduce the raw second moment
+    // exactly (up to rounding) from the normalized working matrix plus the
+    // per-column affine parameters — without materializing the raw matrix.
+    ct::VectorXcd means(p_);
+    ct::VectorXd scales(p_);
+    ct::MatrixXcd X_work = X_;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        means(j) = X_work.col(j).mean();
+        X_work.col(j).array() -= means(j);
+        scales(j) = X_work.col(j).norm();
+        X_work.col(j) /= scales(j);
+    }
+
+    const ct::MatrixXcd from_working =
+        stats::hermitianSecondMomentDenormalized(X_work, means, scales);
+    const ct::MatrixXcd from_raw = stats::hermitianSecondMoment(X_);
+    EXPECT_TRUE(from_working.isApprox(from_raw, 1e-12));
+
+    // Zero means (no centering): pure diagonal rescaling of the working
+    // moment.
+    const ct::MatrixXcd no_center = stats::hermitianSecondMomentDenormalized(
+        X_work, ct::VectorXcd::Zero(p_), scales);
+    const ct::MatrixXcd expected =
+        scales.asDiagonal() * stats::hermitianSecondMoment(X_work) *
+        scales.asDiagonal();
+    EXPECT_TRUE(no_center.isApprox(expected, 1e-12));
+}
+
+TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
+    // A zero column makes the correlation 0/0; the NaNs used to propagate
+    // silently into the clustering distance (the demo-07 crash class). This
+    // is exactly what centering does to a constant column.
+    ct::MatrixXcd X_dead = X_;
+    X_dead.col(2).setZero();
+    EXPECT_THROW(
+        stats::complexCorrelation(stats::hermitianSecondMoment(X_dead)),
+        std::invalid_argument);
+    EXPECT_THROW(stats::correlationDistanceMatrix(X_dead),
+                 std::invalid_argument);
+
+    // A centered CONSTANT column is the canonical way to produce the zero
+    // column: guard fires on it too.
+    ct::MatrixXcd X_const = X_;
+    X_const.col(4).setConstant(ct::Scalar(0.25, 0.0));
+    X_const.col(4).array() -= X_const.col(4).mean();
+    EXPECT_THROW(stats::correlationDistanceMatrix(X_const),
+                 std::invalid_argument);
+}
+
 } /* End of namespace ctrex::test::ml_methods */

@@ -38,11 +38,11 @@ double sdFactor(Eigen::Index n, ScalingMode mode) {
 } // namespace
 
 
-void centerAndNormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
-                         NormalizationParams& params,
-                         double eps,
-                         bool verbose,
-                         ScalingMode mode) {
+void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
+                NormalizationParams& params,
+                bool center,
+                double eps,
+                ScalingMode mode) {
     const Eigen::Index p = X.cols();
     const Eigen::Index n = X.rows();
     const double sd_factor = sdFactor(n, mode);
@@ -52,24 +52,38 @@ void centerAndNormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
 
     #pragma omp parallel for if (p > 100)
     for (Eigen::Index j = 0; j < p; ++j) {
-        // Complex column mean, then center
-        const ctrex::ctrex_utils::types::Scalar mean_j = X.col(j).mean();
-        params.X_means(j) = mean_j;
-        X.col(j).array() -= mean_j;
+        // Optional centering (intercept absorption); zero mean stored
+        // otherwise so denormalizeX inverts both variants uniformly.
+        if (center) {
+            const ctrex::ctrex_utils::types::Scalar mean_j = X.col(j).mean();
+            params.X_means(j) = mean_j;
+            X.col(j).array() -= mean_j;
+        } else {
+            params.X_means(j) = ctrex::ctrex_utils::types::Scalar(0.0, 0.0);
+        }
 
-        // Scale divisor of the centered column:
-        //   L2     -> ||x_c||
-        //   ZSCORE -> ||x_c|| / sqrt(n-1)  (magnitude-based sample SD)
-        double scale_j = std::sqrt(X.col(j).squaredNorm() / (sd_factor * sd_factor));
+        // Scale divisor:
+        //   L2     -> ||x||
+        //   ZSCORE -> ||x|| / sqrt(n-1)  (magnitude-based sample SD)
+        //   NONE   -> 1
+        double scale_j = (mode == ScalingMode::NONE)
+            ? 1.0
+            : std::sqrt(X.col(j).squaredNorm() / (sd_factor * sd_factor));
 
         if (scale_j < eps) {
-            if (verbose) {
-                #pragma omp critical
-                {
-                    CTREX_WARN("Column " << j << " has near-zero scale ("
-                               << scale_j << "). Setting scale to 1.0 to "
-                               "avoid division by zero.");
-                }
+            // Deliberately NOT gated on verbose: a (near-)zero column is a
+            // dead predictor — it can never be selected, and it is almost
+            // always an upstream modeling accident (a constant atom killed
+            // by centering, here or before the call).
+            #pragma omp critical
+            {
+                CTREX_WARN("Column " << j << " has near-zero scale ("
+                           << scale_j << "). Setting scale to 1.0 to "
+                           "avoid division by zero; the column is a dead "
+                           "predictor."
+                           << (center ? " A constant column becomes zero "
+                                        "under centering — is ctrl.center "
+                                        "intended?" : ""));
             }
             scale_j = 1.0;
         }
@@ -80,19 +94,24 @@ void centerAndNormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
 }
 
 
-void centerAndNormalizeMatrix(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> M,
-                              double eps,
-                              bool verbose,
-                              ScalingMode mode) {
+void normalizeMatrix(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> M,
+                     bool center,
+                     double eps,
+                     bool verbose,
+                     ScalingMode mode) {
     const Eigen::Index p = M.cols();
     const Eigen::Index n = M.rows();
     const double sd_factor = sdFactor(n, mode);
 
     #pragma omp parallel for if (p > 100)
     for (Eigen::Index j = 0; j < p; ++j) {
-        M.col(j).array() -= M.col(j).mean();
+        if (center) {
+            M.col(j).array() -= M.col(j).mean();
+        }
 
-        double scale_j = std::sqrt(M.col(j).squaredNorm() / (sd_factor * sd_factor));
+        double scale_j = (mode == ScalingMode::NONE)
+            ? 1.0
+            : std::sqrt(M.col(j).squaredNorm() / (sd_factor * sd_factor));
         if (scale_j < eps) {
             if (verbose) {
                 #pragma omp critical
@@ -120,7 +139,12 @@ void denormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
 }
 
 
-void centerY(ctrex::ctrex_utils::types::VectorXcd& y, NormalizationParams& params) {
+void centerY(ctrex::ctrex_utils::types::VectorXcd& y, NormalizationParams& params,
+             bool center) {
+    if (!center) {
+        params.y_mean = ctrex::ctrex_utils::types::Scalar(0.0, 0.0);
+        return;
+    }
     const ctrex::ctrex_utils::types::Scalar y_mean = y.mean();
     params.y_mean = y_mean;
     y.array() -= y_mean;

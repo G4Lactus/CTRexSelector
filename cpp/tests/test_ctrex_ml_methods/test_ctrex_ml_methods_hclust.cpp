@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <random>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
 #include <ctrex_ml_methods/stats/complex_moments.hpp>
 
@@ -115,6 +117,25 @@ TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
                 << "method failed at column " << j;
         }
     }
+}
+
+TEST_F(HClustTest, RejectsNonFiniteDistances) {
+    // A NaN distance silently breaks the NN-chain invariant (no nearest
+    // neighbor is ever found) and degenerates into out-of-range indexing —
+    // the demo-07 crash class. The input must be rejected loudly.
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+
+    ct::MatrixXd bad = D_;
+    bad(1, 3) = fpc::quiet_nan();
+    bad(3, 1) = fpc::quiet_nan();
+    EXPECT_THROW(hc::hclust(bad, hc::LinkageMethod::WardD2),
+                 std::invalid_argument);
+
+    ct::MatrixXd inf_dist = D_;
+    inf_dist(0, 2) = std::numeric_limits<double>::infinity();
+    inf_dist(2, 0) = std::numeric_limits<double>::infinity();
+    EXPECT_THROW(hc::hclust(inf_dist, hc::LinkageMethod::Single),
+                 std::invalid_argument);
 }
 
 } /* End of namespace ctrex::test::ml_methods */

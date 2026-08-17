@@ -190,15 +190,63 @@ TEST_F(CTRexCoreTest, XNormalizedDuringLifetimeRestoredOnDestruction) {
         tc::CTRexSelector selector(Xm, ym, 0.2, {}, 7, false);
 
         // While the selector lives (select() not yet run), X holds the
-        // normalized data: centered columns, visibly different from before.
+        // normalized data: unit-L2 columns, NOT centered (centering is a
+        // model statement and off by default), visibly different from
+        // before.
         for (Eigen::Index j = 0; j < p_; ++j) {
-            EXPECT_LT(std::abs(data_.X.col(j).mean()), 1e-10);
+            EXPECT_NEAR(data_.X.col(j).norm(), 1.0, 1e-10);
+            const double scale = X_before.col(j).norm();
+            EXPECT_LT(std::abs(data_.X.col(j).mean() -
+                               X_before.col(j).mean() / scale), 1e-10)
+                << "default preprocessing must NOT center column " << j;
         }
         EXPECT_FALSE(data_.X.isApprox(X_before, 1e-12));
     }
     // Destructor restored the buffer without select() having run.
     EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
         << "the destructor must restore X if select() never ran.";
+}
+
+TEST_F(CTRexCoreTest, CenterOptInCentersColumnsAndRestoresExactly) {
+    // ctrl.center = true is the complex-intercept statement: columns (and
+    // the internal y copy) are mean-centered before scaling, and the
+    // restore round-trip stays exact.
+    const ct::MatrixXcd X_before = data_.X;
+    tc::CTRexControlParameter ctrl;
+    ctrl.center = true;
+    ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+    ctrl.max_dummy_multiplier = 3;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            EXPECT_LT(std::abs(data_.X.col(j).mean()), 1e-10)
+                << "ctrl.center = true must center column " << j;
+        }
+        selector.select();
+    }
+    EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
+        << "select() must restore the centered X buffer exactly.";
+}
+
+TEST_F(CTRexCoreTest, ScalingModeNoneLeavesBufferUntouched) {
+    // NONE + no centering: the working matrix IS the caller's matrix; the
+    // identity round-trip must hold bit-for-bit.
+    const ct::MatrixXcd X_before = data_.X;
+    tc::CTRexControlParameter ctrl;
+    ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+    ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+    ctrl.max_dummy_multiplier = 3;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        EXPECT_TRUE(data_.X.isApprox(X_before, 0.0))
+            << "ScalingMode::NONE must leave the buffer untouched.";
+        selector.select();
+    }
+    EXPECT_TRUE(data_.X.isApprox(X_before, 0.0));
 }
 
 TEST_F(CTRexCoreTest, DefaultL2ScalingUnitNorms) {

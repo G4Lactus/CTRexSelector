@@ -7,7 +7,7 @@ import ctrex_selector_neo._core.ml_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
+__all__: list[str] = ['AR1', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'L2', 'LLoopStrategy', 'LambdaSelectionMethod', 'NN', 'NONE', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
 class BTSelectionMode:
     """
     Cell-selection policy for BT-style 3-D selection.
@@ -62,6 +62,14 @@ class CTRexControlParameter:
     def K(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
+    def center(self) -> bool:
+        """
+        Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model has a complex intercept to absorb.
+        """
+    @center.setter
+    def center(self, arg0: bool) -> None:
+        ...
+    @property
     def dummy_distribution(self) -> DummyDistribution:
         """
         Complex dummy distribution.
@@ -112,7 +120,7 @@ class CTRexControlParameter:
     @property
     def scaling_mode(self) -> ScalingMode:
         """
-        Column scaling convention (default L2; ZSCORE = R scale_x). Identical selections for the plain CTRex.
+        Column scaling convention (default L2; ZSCORE = unit-SD; NONE = user-managed). L2 and ZSCORE give identical selections for the plain CTRex.
         """
     @scaling_mode.setter
     def scaling_mode(self, arg0: ScalingMode) -> None:
@@ -735,16 +743,19 @@ class LambdaSelectionMethod:
 class ScalingMode:
     """
     Column scaling convention applied to X (in place) and to the dummy blocks.
-    
+
     Members:
-    
-      L2 : Unit-L2 columns (default; real-valued reference behavior).
-    
-      ZSCORE : Unit-SD columns (CTrex R reference scale_x).
+
+      L2 : Unit-L2 columns (default).
+
+      ZSCORE : Unit-SD columns.
+
+      NONE : Leave the columns untouched (user-managed scaling).
     """
     L2: typing.ClassVar[ScalingMode]  # value = <ScalingMode.L2: 0>
+    NONE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.NONE: 2>
     ZSCORE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.ZSCORE: 1>
-    __members__: typing.ClassVar[dict[str, ScalingMode]]  # value = {'L2': <ScalingMode.L2: 0>, 'ZSCORE': <ScalingMode.ZSCORE: 1>}
+    __members__: typing.ClassVar[dict[str, ScalingMode]]  # value = {'L2': <ScalingMode.L2: 0>, 'ZSCORE': <ScalingMode.ZSCORE: 1>, 'NONE': <ScalingMode.NONE: 2>}
     def __eq__(self, other: typing.Any) -> bool:
         ...
     def __getstate__(self) -> int:

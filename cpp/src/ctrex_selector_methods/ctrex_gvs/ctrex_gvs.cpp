@@ -9,6 +9,7 @@
 // ============================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -120,7 +121,13 @@ void CTRexGVSSelector::onSelectBegin() {
                     gvs_ctrl_.prior_groups[static_cast<std::size_t>(j)]) + 1;
         }
     } else {
-        const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
+        // Cluster on the coherence of the RAW column directions: correlation
+        // is invariant to the column scaling but NOT to centering, and a
+        // centered constant atom (e.g. the broadside steering vector)
+        // degenerates to a zero column with 0/0 coherence. Computed via the
+        // rank-2 Gram correction — no raw-matrix copy; the working matrix
+        // *X_ stays untouched and the solvers see the preprocessed design.
+        const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
         const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
         gvs_info_.cluster_labels =
             hc::cutreeByHeight(merges, p_, 1.0 - gvs_ctrl_.corr_max);
@@ -145,9 +152,15 @@ void CTRexGVSSelector::onSelectBegin() {
         }
         ct::MatrixXcd sigma = stats::hermitianSecondMoment(X_sub);
 
-        // Robust complex Cholesky (ridge the diagonal on failure)
+        // Robust complex Cholesky (ridge the diagonal on failure). The ridge
+        // needs a positive floor: a cluster of all-zero columns (e.g. a
+        // constant atom killed by opt-in centering) has an all-zero sigma,
+        // and a purely relative ridge would start at exactly 0 and never
+        // grow — an infinite retry loop. The floor also keeps the loop a
+        // terminating geometric escalation when maxCoeff is subnormal.
         Eigen::LLT<ct::MatrixXcd> llt(sigma);
-        double ridge = 1e-12 * sigma.diagonal().real().maxCoeff();
+        const double max_diag = sigma.diagonal().real().maxCoeff();
+        double ridge = 1e-12 * std::max(max_diag, 1.0);
         while (llt.info() != Eigen::Success) {
             sigma.diagonal().array() += ct::Scalar(ridge, 0.0);
             llt.compute(sigma);

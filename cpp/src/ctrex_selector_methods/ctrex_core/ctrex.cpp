@@ -19,6 +19,9 @@
 #include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ctrex_utils/ctrex_fdp.hpp>
 
+// ml_methods includes
+#include <ctrex_ml_methods/stats/complex_moments.hpp>
+
 // utils includes
 #include <ctrex_utils/logging/logger.hpp>
 
@@ -137,12 +140,14 @@ CTRexSelector::CTRexSelector(
         ~ClaimGuard() { if (armed) { releaseBuffer(ptr); } }
     } claim_guard{X_->data()};
 
-    // Normalize X in place (invertible; see denormalizeAndReleaseX) and
-    // center an internal copy of y.
+    // Normalize X in place (invertible; see denormalizeAndReleaseX). The
+    // internal working copy of y and the columns of X are centered only when
+    // the model has an intercept to absorb (ctrl_.center — one statement,
+    // applied to both or neither).
     y_centered_ = y;
-    dn::centerY(y_centered_, norm_params_);
-    dn::centerAndNormalizeX(*X_, norm_params_, ctrl_.eps, verbose_,
-                            ctrl_.scaling_mode);
+    dn::centerY(y_centered_, norm_params_, ctrl_.center);
+    dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.eps,
+                   ctrl_.scaling_mode);
     X_is_normalized_ = true;
 
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
@@ -182,6 +187,38 @@ CTRexSelector::~CTRexSelector() {
 // ============================================================================
 // Denormalize + release the shared-buffer claim (single source of truth)
 // ============================================================================
+
+ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix() const {
+    namespace stats = ctrex::ctrex_ml_methods::stats;
+    if (!X_is_normalized_) {
+        return stats::correlationDistanceMatrix(*X_);
+    }
+    return stats::coherenceDistanceFromMoment(
+        stats::hermitianSecondMomentDenormalized(
+            *X_, norm_params_.X_means, norm_params_.X_scales));
+}
+
+
+ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix(
+    const std::vector<Eigen::Index>& cols) const {
+    namespace stats = ctrex::ctrex_ml_methods::stats;
+
+    const auto size = static_cast<Eigen::Index>(cols.size());
+    ct::MatrixXcd sub(n_, size);
+    ct::VectorXcd sub_means = ct::VectorXcd::Zero(size);
+    ct::VectorXd sub_scales = ct::VectorXd::Ones(size);
+    for (Eigen::Index c = 0; c < size; ++c) {
+        const Eigen::Index j = cols[static_cast<std::size_t>(c)];
+        sub.col(c) = X_->col(j);
+        if (X_is_normalized_) {
+            sub_means(c) = norm_params_.X_means(j);
+            sub_scales(c) = norm_params_.X_scales(j);
+        }
+    }
+    return stats::coherenceDistanceFromMoment(
+        stats::hermitianSecondMomentDenormalized(sub, sub_means, sub_scales));
+}
+
 
 void CTRexSelector::denormalizeAndReleaseX() {
     if (X_is_normalized_) {
@@ -249,8 +286,8 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  ctrl_.dummy_distribution,
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols));
-            dn::centerAndNormalizeMatrix(fresh, ctrl_.eps, verbose_,
-                                         ctrl_.scaling_mode);
+            dn::normalizeMatrix(fresh, ctrl_.center, ctrl_.eps, verbose_,
+                                ctrl_.scaling_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
             block << retained_dummies_[static_cast<std::size_t>(k)], fresh;
@@ -272,8 +309,8 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  deriveBlockSeed64(static_cast<std::size_t>(k),
                                                    l_tag),
                                  ctrl_.dummy_distribution);
-            dn::centerAndNormalizeMatrix(block, ctrl_.eps, verbose_,
-                                         ctrl_.scaling_mode);
+            dn::normalizeMatrix(block, ctrl_.center, ctrl_.eps, verbose_,
+                                ctrl_.scaling_mode);
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }
     }

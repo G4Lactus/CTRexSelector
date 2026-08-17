@@ -245,7 +245,10 @@ void CTRexDASelector::setupDA_EQUI() {
 void CTRexDASelector::setupDA_BT() {
     use_BT_style_ = true;
 
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(*X_);
+    // Coherence clustering runs on the RAW column directions (correlation is
+    // scaling-invariant but not centering-invariant; computed via the rank-2
+    // Gram correction, no raw-matrix copy).
+    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_ctrl_.hc_linkage);
 
     // Merge heights are ascending; rho = 1 - height. Building the reversed
@@ -421,13 +424,10 @@ void CTRexDASelector::setupDA_PriorGroups() {
 
 std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
     const std::vector<Eigen::Index>& cols) const {
-    // Materialize the column subset; the correlation distance depends only on
-    // the two columns of each pair, so clustering the subset is exact.
-    ct::MatrixXcd sub((*X_).rows(), static_cast<Eigen::Index>(cols.size()));
-    for (std::size_t c = 0; c < cols.size(); ++c) {
-        sub.col(static_cast<Eigen::Index>(c)) = (*X_).col(cols[c]);
-    }
-    return hac::hclust(stats::correlationDistanceMatrix(sub),
+    // Subset coherence on the RAW column directions (rank-2 Gram correction,
+    // no raw-matrix copy); the correlation distance depends only on the two
+    // columns of each pair, so clustering the subset is exact.
+    return hac::hclust(rawCoherenceDistanceMatrix(cols),
                        da_ctrl_.hc_linkage);
 }
 

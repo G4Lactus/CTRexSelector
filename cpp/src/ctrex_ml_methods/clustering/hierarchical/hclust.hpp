@@ -41,12 +41,14 @@
 #include <limits>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
 #include <Eigen/Dense>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -142,13 +144,15 @@ private:
  * @return p - 1 merges sorted by height with canonical cluster ids
  * (observations 0..p-1; sorted merge t creates cluster p + t).
  *
- * @throws std::invalid_argument for non-square input or p < 2.
+ * @throws std::invalid_argument for non-square input, p < 2, or non-finite
+ * distances.
  */
 inline std::vector<MergeStep> hclust(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXd>& dist,
     LinkageMethod method
 ) {
     using ctrex::ctrex_utils::types::MatrixXd;
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
 
     const Eigen::Index p = dist.rows();
     if (dist.cols() != p) {
@@ -156,6 +160,22 @@ inline std::vector<MergeStep> hclust(
     }
     if (p < 2) {
         throw std::invalid_argument("hclust: need at least two objects.");
+    }
+
+    // A NaN distance silently breaks the NN-chain invariant (every comparison
+    // is false, so no nearest neighbor is ever found) and the merge-sorting
+    // comparator; both degenerate into out-of-range indexing. Reject loudly
+    // instead. Bit-based check (fp_classify): this header may be compiled by
+    // consumers under -ffast-math, where std::isfinite constant-folds away.
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < p; ++i) {
+            if (!fpc::isfinite(dist(i, j))) {
+                throw std::invalid_argument(
+                    "hclust: distance matrix contains non-finite entries "
+                    "(first at row " + std::to_string(i) + ", column " +
+                    std::to_string(j) + ").");
+            }
+        }
     }
 
     // Working distances; Ward's recurrence runs on squared distances
@@ -194,8 +214,10 @@ inline std::vector<MergeStep> hclust(
                 (chain.size() >= 2) ? chain[chain.size() - 2] : Eigen::Index{-1};
 
             // Nearest active neighbor of a, preferring the predecessor on
-            // ties. Finite sentinel (not infinity): infinity comparisons are
-            // UB under the Release -ffast-math flags.
+            // ties. Finite sentinel (not infinity): this header may be
+            // compiled by consumers under -ffast-math, where infinity
+            // comparisons are unreliable. Input finiteness is validated
+            // above, so a nearest neighbor always exists here.
             Eigen::Index nn = -1;
             double best = std::numeric_limits<double>::max();
             if (prev >= 0) {
