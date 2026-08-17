@@ -195,6 +195,12 @@ Decisions and findings of the port:
   drop-heavy SPCA data — R-lars semantics treat a drop as its own
   breakpoint (move along the reduced active set, no add). Our KKT test
   exempts exactly this branch; everything else strict.
+  SUPERSEDED 2026-08-15 (drop-recovery round): the wart was FIXED, not
+  kept — R-lars drop-breakpoint semantics adopted upstream
+  (TRexSelector-beyond ffcfd62 + 13d84a8, all five validation rows at
+  machine precision vs CRAN tlars) and mirrored here (eaa67bd); the KKT
+  exemptions were REMOVED, the oracles gate strictly. The CTIENET
+  rank-bound saturation branch (upstream 4af971a) followed in c023909.
 - Test oracles (no R needed — Fabian's choice after the SPCA rdump
   fixtures proved unusable, the reference validator fails its own gates):
   LASSO-KKT self-check on real-degenerate data (equicorrelation + sign
@@ -247,6 +253,64 @@ oracles — cheap evaluation stays on the list).
       generator (would change seeded draws; needs a re-verification pass).
 - [x] gtest discovery at ctest time (`DISCOVERY_MODE PRE_TEST`, ref
       `ed4e6f9`) in `cpp/tests/CMakeLists.txt` — done, verified.
+
+### 3.3 New-land round — demo-07 root cause (DONE 2026-08-17, commit c023909)
+
+DIRECTION CHANGE (Fabian): the old R code is left behind; design decisions
+are made on their own merits from here on. Triggered by the demo-07 GVS
+crash, whose root cause was NOT a stack overflow (the OMP_STACKSIZE
+diagnosis in the demo was wrong): constant theta=0 steering atom ->
+default centering zeroed it in place -> complexCorrelation 0/0 -> NaN
+row+column in the coherence distance -> hclust NN-chain nn = -1 ->
+(size_t)-1 wrap indexing -> wild SIGBUS/SEGV. A second independent bug
+made surviving trials hang: the GVS cluster-Cholesky ridge retry starts at
+1e-12 * maxCoeff(diag) = exactly 0 for an all-zero cluster covariance and
+never grows.
+
+- CENTERING IS A MODEL STATEMENT (intercept absorption), not data hygiene:
+  `CTRexControlParameter::center`, default OFF (sensing designs have no
+  intercept; centering annihilates constant atoms); X and y follow the
+  same switch. `ScalingMode::NONE` added. normalizeX/normalizeMatrix
+  replace centerAndNormalize*; the near-zero-scale warning always fires.
+  Upstream-preprocessed data: the caller's matrix IS the design — a column
+  killed by the user's own centering warns at construction, throws loudly
+  at the GVS clustering guard, and is silently unselectable in plain CTRex.
+- GVS + DA cluster on the RAW column directions via base
+  `rawCoherenceDistanceMatrix()` (full + subset): rank-2 Gram correction
+  from stored means/scales,
+  `raw(i,j) = s_i s_j G_ij + s_i conj(c_i) m_j + s_j conj(m_i) c_j + n conj(m_i) m_j`
+  — no raw-matrix copy (Fabian rejected the copy for huge data);
+  correction vanishes with means = 0.
+  Cluster labels invariant to ctrl.center (tested).
+- Loud guards (fp_classify bit-based, fast-math-consumer-proof):
+  complexCorrelation throws on non-finite/(near-)zero variance (relative
+  1e-12 floor); hclust rejects non-finite distances; GVS ridge floor.
+- Build: -ffast-math / /fp:fast REMOVED (Fabian's flag policy — hard IEEE
+  breaking not necessary; Release = -O3 -funroll-loops [+ -march=native
+  non-portable]). fpc:: stays mandatory in HEADERS (consumers may still
+  compile them with fast-math — the examples currently do).
+- CTIENET rank-bound saturation branch (upstream 4af971a) + test. Test
+  findings: the complex equi-correlation invariant holds only UP TO THE
+  FIRST DROP (complex drops zero a nonzero-modulus coefficient — the fit
+  jumps; inherent, unlike real zero-crossing drops); native-vs-AUG parity
+  fp-diverges in collinear-cascade regimes (do not assert at the bound);
+  rank-bound endgames can produce ~1e14 betas on degenerate seeds in BOTH
+  native and AUG (pre-existing numerics observation, revisit with the
+  CTIKNET package).
+- 168/168 debug+release (7 new tests); demo-07 first GVS cell verified
+  fixed (crash/hang -> 20 trials / 1.5 s). Both packages rebuilt from
+  scratch on c023909; cpp installed via local-install (portable) preset;
+  Python editable + fresh wheel, 66 pytest.
+- Upstream communication: TRexSelector-beyond "TODO before main merge.txt"
+  4.14 + `notes/to_communicate_to_TRexBeyond.txt` (implementation detail
+  for the port).
+
+NEXT (Fabian-approved order): (1) CTIKNET complex port + CV-methods check;
+(2) demo side — remove the OMP_STACKSIZE workaround + wrong comment from
+demo 07, optional prior_groups oracle variant, re-run demos 02/03/07,
+bump LIBRARY_TARGET to c023909 (demo 02's committed results include
+CTENET_AUG in a roster the reference's plain suite avoids; demo 07's
+committed GVS results are garbage).
 
 ## Phase 4 — Examples repo: `CTRex_Examples`
 
@@ -399,3 +463,14 @@ suite done, GVS/DA suites next — see the Phase 4 status section above.
 Deferred backlog: solver family (§3.1 roadmap incl. the complex-LASSO drop
 question), λ₂ tuner evaluation, duplicated test-DGP consolidation
 (RISKY, needs re-baselining), upstream int64 seed widening.
+
+Solver family completed 2026-08-15 (§3.1, 11 commits) and drop-recovery
+semantics adopted same day (eaa67bd, mirroring upstream ffcfd62 + 13d84a8
+— the §3.1 TLASSO wart was fixed everywhere, not kept). New-land round
+completed 2026-08-17 (§3.3, c023909): demo-07 root cause (centering /
+NaN coherence / ridge-loop hang), opt-in centering + ScalingMode::NONE,
+raw-direction clustering via the rank-2 Gram correction, loud NaN guards,
+-ffast-math dropped, CTIENET rank-bound saturation branch. 168/168
+debug+release, both packages rebuilt from scratch and locally installed.
+Next: CTIKNET port + CV-methods check, then the demo-side cleanup
+(§3.3 NEXT list).
