@@ -227,6 +227,52 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
     }
 }
 
+TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
+    // ScalingMode::NONE contract (unit-L2-commensurate design): NONE on a
+    // pre-unit-L2-normalized copy must select identically to L2 on the raw
+    // design, with the auto lambda_2 on the same unit-L2 working scale for
+    // BOTH oracles — NONE is deliberately NOT lumped with ZSCORE.
+    ct::MatrixXcd X_unit = X_;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        X_unit.col(j) /= X_unit.col(j).norm();
+    }
+
+    for (auto method : {tg::LambdaSelectionMethod::RidgeCV_1SE,
+                        tg::LambdaSelectionMethod::EnetCCD_1SE}) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
+        ctrl.lambda_method = method;
+
+        tc::SelectionResult res_l2, res_none;
+        double lambda_l2 = 0.0, lambda_none = 0.0;
+        {
+            ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::L2;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+            tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+            res_l2 = s.select();
+            lambda_l2 = s.getGVSInfo().lambda2_used;
+        }
+        {
+            ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X_unit.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+            tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
+            res_none = s.select();
+            lambda_none = s.getGVSInfo().lambda2_used;
+        }
+
+        EXPECT_TRUE((res_l2.selected_var.array() ==
+                     res_none.selected_var.array()).all())
+            << "method " << static_cast<int>(method);
+        EXPECT_EQ(res_l2.T_stop, res_none.T_stop)
+            << "method " << static_cast<int>(method);
+        EXPECT_NEAR(lambda_none / lambda_l2, 1.0, 1e-9)
+            << "method " << static_cast<int>(method);
+    }
+}
+
 TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     tg::CTRexGVSControlParameter ctrl;
     ctrl.ctrex_ctrl.K = 20;

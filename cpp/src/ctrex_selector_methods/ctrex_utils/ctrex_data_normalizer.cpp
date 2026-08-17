@@ -50,7 +50,14 @@ void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
     params.X_means.resize(p);
     params.X_scales.resize(p);
 
-    #pragma omp parallel for if (p > 100)
+    // ScalingMode::NONE contract tripwire (user-managed scaling): the dummy
+    // blocks follow the unit-L2 standard, so the design columns should be
+    // unit-L2-commensurate. The band [0.25, 4] is deliberately loose — it
+    // never trips on legitimately unit-L2 data, but catches z-scored input
+    // (column norm sqrt(n - 1)) and raw-amplitude designs.
+    Eigen::Index stray_columns = 0;
+
+    #pragma omp parallel for if (p > 100) reduction(+ : stray_columns)
     for (Eigen::Index j = 0; j < p; ++j) {
         // Optional centering (intercept absorption); zero mean stored
         // otherwise so denormalizeX inverts both variants uniformly.
@@ -65,12 +72,21 @@ void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
         // Scale divisor:
         //   L2     -> ||x||
         //   ZSCORE -> ||x|| / sqrt(n-1)  (magnitude-based sample SD)
-        //   NONE   -> 1
-        double scale_j = (mode == ScalingMode::NONE)
-            ? 1.0
-            : std::sqrt(X.col(j).squaredNorm() / (sd_factor * sd_factor));
+        //   NONE   -> 1  (columns untouched; contract check on ||x||)
+        const double norm_j = std::sqrt(X.col(j).squaredNorm());
+        double scale_j =
+            (mode == ScalingMode::NONE) ? 1.0 : norm_j / sd_factor;
 
-        if (scale_j < eps) {
+        // Dead-predictor detection stays active under NONE (the column is
+        // just as unselectable there), keyed on the raw norm since the
+        // stored divisor is pinned to 1.
+        const double dead_j = (mode == ScalingMode::NONE) ? norm_j : scale_j;
+        if (mode == ScalingMode::NONE && dead_j >= eps &&
+            (norm_j < 0.25 || norm_j > 4.0)) {
+            ++stray_columns;
+        }
+
+        if (dead_j < eps) {
             // Deliberately NOT gated on verbose: a (near-)zero column is a
             // dead predictor — it can never be selected, and it is almost
             // always an upstream modeling accident (a constant atom killed
@@ -78,7 +94,7 @@ void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
             #pragma omp critical
             {
                 CTREX_WARN("Column " << j << " has near-zero scale ("
-                           << scale_j << "). Setting scale to 1.0 to "
+                           << dead_j << "). Setting scale to 1.0 to "
                            "avoid division by zero; the column is a dead "
                            "predictor."
                            << (center ? " A constant column becomes zero "
@@ -90,6 +106,14 @@ void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
         params.X_scales(j) = scale_j;
 
         X.col(j) /= scale_j;
+    }
+
+    if (stray_columns > 0) {
+        CTREX_WARN("ScalingMode::NONE: " << stray_columns << " of " << p
+                   << " design columns have L2 norms outside [0.25, 4]. "
+                   "The dummy blocks follow the unit-L2 standard, so the "
+                   "user-managed design should be unit-L2-commensurate "
+                   "(for z-scored data use ScalingMode::ZSCORE instead).");
     }
 }
 

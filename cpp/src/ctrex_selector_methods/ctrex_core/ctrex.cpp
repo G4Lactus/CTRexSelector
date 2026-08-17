@@ -264,6 +264,16 @@ std::uint64_t CTRexSelector::deriveBlockSeed64(std::size_t experiment_k,
 void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
     std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrl_.K));
 
+    // Dummy blocks are synthetic nulls and must never stay raw: under
+    // ScalingMode::NONE (user-managed design) they follow the unit-L2
+    // standard, so a unit-L2-commensurate design behaves identically to
+    // ScalingMode::L2 (Fabian, 2026-08-17). L2/ZSCORE keep the design's
+    // own convention.
+    const dn::ScalingMode dummy_mode =
+        (ctrl_.scaling_mode == dn::ScalingMode::NONE)
+            ? dn::ScalingMode::L2
+            : ctrl_.scaling_mode;
+
     if (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT &&
         !retained_dummies_.empty()) {
         // Expand the retained standardized dummy blocks by the new columns.
@@ -287,7 +297,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols));
             dn::normalizeMatrix(fresh, ctrl_.center, ctrl_.eps, verbose_,
-                                ctrl_.scaling_mode);
+                                dummy_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
             block << retained_dummies_[static_cast<std::size_t>(k)], fresh;
@@ -310,7 +320,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                                    l_tag),
                                  ctrl_.dummy_distribution);
             dn::normalizeMatrix(block, ctrl_.center, ctrl_.eps, verbose_,
-                                ctrl_.scaling_mode);
+                                dummy_mode);
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }
     }

@@ -183,20 +183,31 @@ void CTRexGVSSelector::onSelectBegin() {
     //    global scalar multiple across scaling modes, LARS paths are
     //    invariant under global column scaling, and the GVS selection is
     //    scaling-mode invariant (pinned by the ScalingModeParity test).
+    //    Three working-scale cases (ctrl.scaling_mode): L2 columns have
+    //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
+    //    the documented unit-L2-commensurate contract and is deliberately
+    //    treated as the L2 standard — NOT lumped with ZSCORE (Fabian,
+    //    2026-08-17).
     const double sd2 = (n_ > 1) ? static_cast<double>(n_ - 1) : 1.0;
-    const bool working_l2 = (ctrl_.scaling_mode == dn::ScalingMode::L2);
+    bool working_unit_l2 = false;
+    switch (ctrl_.scaling_mode) {
+        case dn::ScalingMode::L2:
+        case dn::ScalingMode::NONE:   working_unit_l2 = true;  break;
+        case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
+    }
     if (gvs_ctrl_.lambda_2 >= 0.0) {
         gvs_info_.lambda2_used = gvs_ctrl_.lambda_2;
     } else if (gvs_ctrl_.lambda_method == LambdaSelectionMethod::RidgeCV_1SE) {
         // lambdaCV has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
         // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
-        // under L2 the centered columns differ only by the uniform factor
-        // sqrt(n - 1), and the resulting lambda converts back by 1/(n - 1).
+        // under L2 (and NONE via the unit-L2 contract) the columns differ
+        // only by the uniform factor sqrt(n - 1), and the resulting lambda
+        // converts back by 1/(n - 1).
         const auto folds = ms::makeFoldAssignment(
             n_, gvs_ctrl_.cv_nfolds, resolved_cv_seed_);
         double lambda_zscore = 0.0;
-        if (working_l2) {
+        if (working_unit_l2) {
             const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
             lambda_zscore = ms::lambdaCV(X_zscore, y_centered_, folds,
                                          gvs_ctrl_.cv_epsilon,
@@ -207,7 +218,7 @@ void CTRexGVSSelector::onSelectBegin() {
                                          gvs_ctrl_.cv_L).lambda_1se;
         }
         gvs_info_.lambda2_used =
-            working_l2 ? lambda_zscore / sd2 : lambda_zscore;
+            working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
     } else {
         // Complex glmnet-style CCD ridge CV. ComplexEnetCV standardizes
         // internally, so its lambda is invariant to the working column scale;
@@ -223,7 +234,7 @@ void CTRexGVSSelector::onSelectBegin() {
             (gvs_ctrl_.lambda_method == LambdaSelectionMethod::EnetCCD_1SE)
                 ? cv.cv_1se()
                 : cv.cv_min();
-        const double scale_adjust = working_l2 ? 1.0 : sd2;
+        const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
         gvs_info_.lambda2_used =
             lam * static_cast<double>(p_) / 2.0 * scale_adjust;
     }

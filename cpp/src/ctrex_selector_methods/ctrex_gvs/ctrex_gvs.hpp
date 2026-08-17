@@ -151,8 +151,11 @@ struct CTRexGVSControlParameter {
      *  (ctrex_ctrl.scaling_mode): under ZSCORE the columns have squared norm
      *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
      *  be multiplied by (n - 1) by the caller if the same effective
-     *  shrinkage is desired. Auto-computed values are converted to the
-     *  working scale internally (GVS selection is scaling-mode invariant). */
+     *  shrinkage is desired. Under NONE the working scale is the unit-L2
+     *  standard (see the ScalingMode::NONE contract; both fixed and
+     *  auto-computed values are treated exactly as under L2). Auto-computed
+     *  values are converted to the working scale internally (GVS selection
+     *  is scaling-mode invariant). */
     double lambda_2 = -1.0;
 
     /** @brief Oracle used when lambda_2 < 0 (default: complex ridge CV). */

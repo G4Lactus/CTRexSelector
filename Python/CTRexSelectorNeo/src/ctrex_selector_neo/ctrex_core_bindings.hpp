@@ -86,7 +86,11 @@ inline void bind_ctrex_core(py::module& m) {
         .value("ZSCORE", tc::dn::ScalingMode::ZSCORE,
                "Unit-SD columns.")
         .value("NONE", tc::dn::ScalingMode::NONE,
-               "Leave the columns untouched (user-managed scaling).")
+               "Leave the design columns untouched (user-managed scaling). "
+               "Contract: the design should be unit-L2-commensurate — the "
+               "dummy blocks follow the unit-L2 standard, and a warning "
+               "fires when column norms stray far from 1 (z-scored data "
+               "should use ZSCORE instead).")
         .export_values();
 
     py::enum_<tc::LLoopStrategy>(m, "LLoopStrategy",
@@ -202,8 +206,10 @@ inline void bind_ctrex_core(py::module& m) {
         .def_readwrite("scaling_mode",
                        &tc::CTRexControlParameter::scaling_mode,
                        "Column scaling convention (default L2; ZSCORE = "
-                       "unit-SD; NONE = user-managed). L2 and ZSCORE give "
-                       "identical selections for the plain CTRex.")
+                       "unit-SD; NONE = user-managed with a unit-L2 "
+                       "contract — see the ScalingMode.NONE doc). L2 and "
+                       "ZSCORE give identical selections for the plain "
+                       "CTRex; NONE on a unit-L2 design equals L2.")
         .def_readwrite("eps", &tc::CTRexControlParameter::eps,
                        "Numerical zero threshold.")
         .def_readwrite("solver_type", &tc::CTRexControlParameter::solver_type,

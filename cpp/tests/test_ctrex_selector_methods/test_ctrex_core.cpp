@@ -249,6 +249,44 @@ TEST_F(CTRexCoreTest, ScalingModeNoneLeavesBufferUntouched) {
     EXPECT_TRUE(data_.X.isApprox(X_before, 0.0));
 }
 
+TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
+    // ScalingMode::NONE contract: the dummy blocks follow the unit-L2
+    // standard, so running NONE on a pre-unit-L2-normalized design must be
+    // bit-identical to running the default L2 mode on the raw design (same
+    // seed => same dummy draws => same paths).
+    tc::CTRexControlParameter ctrl;
+    ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+    ctrl.max_dummy_multiplier = 3;
+
+    tc::SelectionResult res_l2;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        res_l2 = selector.select();
+    }
+
+    ct::MatrixXcd X_unit = data_.X;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        X_unit.col(j) /= X_unit.col(j).norm();
+    }
+    ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+    tc::SelectionResult res_none;
+    {
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_unit.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        res_none = selector.select();
+    }
+
+    EXPECT_TRUE((res_l2.selected_var.array() ==
+                 res_none.selected_var.array()).all());
+    EXPECT_EQ(res_l2.T_stop, res_none.T_stop);
+    EXPECT_EQ(res_l2.num_dummies, res_none.num_dummies);
+    EXPECT_TRUE(res_l2.Phi_mat.isApprox(res_none.Phi_mat, 0.0))
+        << "NONE on a unit-L2 design must reproduce L2 bit-for-bit.";
+}
+
 TEST_F(CTRexCoreTest, DefaultL2ScalingUnitNorms) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);

@@ -51,9 +51,12 @@ enum class ScalingMode {
      *  sqrt(sum |x|^2 / (n-1)), i.e. z-scoring to unit variance. A unit-SD
      *  column equals sqrt(n-1) times the corresponding unit-L2 column. */
     ZSCORE,
-    /** @brief Leave the columns untouched (user-managed scaling). The dummy
-     *  blocks are still generated on their own scale, so use this only with
-     *  a design whose columns are already commensurate. */
+    /** @brief Leave the design columns untouched (user-managed scaling).
+     *  CONTRACT: the design should be unit-L2-commensurate — the selector's
+     *  dummy blocks follow the unit-L2 standard under NONE, so a unit-L2
+     *  design behaves identically to ScalingMode::L2. normalizeX warns once
+     *  when column norms stray far from 1 (z-scored data should use
+     *  ScalingMode::ZSCORE instead). */
     NONE
 };
 
@@ -85,6 +88,9 @@ struct NormalizationParams {
  * silently kills any constant column — hence centering is opt-in. Parallel
  * across columns via OpenMP for large p. When centering is off, the stored
  * means are exactly zero, so denormalizeX() inverts both variants uniformly.
+ * Under ScalingMode::NONE the columns stay untouched, but the unit-L2
+ * contract check warns once when column norms stray far from 1 and the
+ * dead-predictor warning stays active (keyed on the raw column norm).
  *
  * @param X Complex matrix to normalize (modified in place).
  * @param params Output: column means (zero when center == false) and scale

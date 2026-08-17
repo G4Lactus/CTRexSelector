@@ -120,7 +120,7 @@ class CTRexControlParameter:
     @property
     def scaling_mode(self) -> ScalingMode:
         """
-        Column scaling convention (default L2; ZSCORE = unit-SD; NONE = user-managed). L2 and ZSCORE give identical selections for the plain CTRex.
+        Column scaling convention (default L2; ZSCORE = unit-SD; NONE = user-managed with a unit-L2 contract — see the ScalingMode.NONE doc). L2 and ZSCORE give identical selections for the plain CTRex; NONE on a unit-L2 design equals L2.
         """
     @scaling_mode.setter
     def scaling_mode(self, arg0: ScalingMode) -> None:
@@ -743,14 +743,14 @@ class LambdaSelectionMethod:
 class ScalingMode:
     """
     Column scaling convention applied to X (in place) and to the dummy blocks.
-
+    
     Members:
-
+    
       L2 : Unit-L2 columns (default).
-
+    
       ZSCORE : Unit-SD columns.
-
-      NONE : Leave the columns untouched (user-managed scaling).
+    
+      NONE : Leave the design columns untouched (user-managed scaling). Contract: the design should be unit-L2-commensurate — the dummy blocks follow the unit-L2 standard, and a warning fires when column norms stray far from 1 (z-scored data should use ZSCORE instead).
     """
     L2: typing.ClassVar[ScalingMode]  # value = <ScalingMode.L2: 0>
     NONE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.NONE: 2>
@@ -960,6 +960,7 @@ FeasibleOnly: BTSelectionMode  # value = <BTSelectionMode.FeasibleOnly: 0>
 HCONCAT: LLoopStrategy  # value = <LLoopStrategy.HCONCAT: 2>
 L2: ScalingMode  # value = <ScalingMode.L2: 0>
 NN: DAMethod  # value = <DAMethod.NN: 3>
+NONE: ScalingMode  # value = <ScalingMode.NONE: 2>
 PRIOR_GROUPS: DAMethod  # value = <DAMethod.PRIOR_GROUPS: 4>
 RFaithful: BTSelectionMode  # value = <BTSelectionMode.RFaithful: 1>
 RidgeCV_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.RidgeCV_1SE: 0>

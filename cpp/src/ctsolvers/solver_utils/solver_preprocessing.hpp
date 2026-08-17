@@ -15,6 +15,13 @@
  * is real — either the L2 norm sqrt(sum |x|^2) (ScalingMode::L2) or the
  * magnitude-based sample standard deviation sqrt(sum |x|^2 / (n - 1))
  * (ScalingMode::ZSCORE, matching the ctlars R reference's scale_x).
+ *
+ * This layer is the solvers' OWN on-demand standardize option (the coupled
+ * normalize flag centers AND scales, R ctlars semantics). The CT-Rex
+ * selector methods never route through it: their ExperimentRunner
+ * constructs every solver with normalize = false and hands over
+ * selector-standardized data (see ctrex_data_normalizer for the selector's
+ * scaling policy, including ScalingMode::NONE).
  */
  // ============================================================================
 
