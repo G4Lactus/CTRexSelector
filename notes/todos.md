@@ -13,6 +13,17 @@ editable current.
 
 ## 1. Library — next (Fabian-approved order)
 
+- [ ] Rename the Python package: CTRexSelectorNeo → CTRexSelector, and
+      drop the "Neo" appendix from ALL internal callings (import package
+      ctrex_selector_neo → ctrex_selector, source dir, pyproject/dist
+      name, bindings, stubs, tests, notes). Rationale (Fabian,
+      2026-08-17): the "Neo" suffix is a flag of the real-valued
+      TRexSelector software to distinguish its new package from
+      already-installed ones — the complex package has no such collision.
+      Downstream on execution: CTRex_Examples imports + both venv
+      reinstalls (library + Examples) + the LIBRARY_TARGET install
+      instructions. Best done BEFORE the new Examples suites land, to
+      avoid import churn in fresh demo code.
 - [ ] λ₂ oracle EVALUATION on the demo side (Examples repo work):
       demo_ctrex_gvs_01 showed the oracle matters (EnetCCD_1SE/min lift
       TPP 0.74 → 1.00 vs RidgeCV_1SE); rerun the GVS suite under the new
