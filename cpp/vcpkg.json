@@ -2,7 +2,7 @@
     "name": "ctrex-selector",
     "version": "0.1.0",
     "description": "Complex-Valued T-Rex Selector for FDR-controlled variable selection in high-dimensional complex-valued regression",
-    "license": "GPL-3.0-only",
+    "license": "GPL-3.0-or-later",
     "dependencies": [
         "eigen3",
         "cereal",

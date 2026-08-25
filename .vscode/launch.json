@@ -41,7 +41,7 @@
             "MIMode": "gdb"
         }
     },
-    // Release build under the debugger (optimized, -ffast-math — symbols coarse)
+    // Release build under the debugger (optimized — symbols coarse)
     {
         "name": "Release demo_ctrex",
         "type": "cppdbg",

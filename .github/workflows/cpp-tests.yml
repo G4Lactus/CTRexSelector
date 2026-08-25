@@ -1,0 +1,132 @@
+name: C++ Tests
+
+on:
+  push:
+    paths:
+      - 'cpp/**'
+      - '.github/workflows/cpp-tests.yml'
+  pull_request:
+    paths:
+      - 'cpp/**'
+      - '.github/workflows/cpp-tests.yml'
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # -----------------------------------------------------------------------
+      # Ubuntu: all C++ dependencies via apt. No Boost (CTRexSelector dropped
+      # it); OpenBLAS/LAPACK back Eigen because CTREX_USE_BLAS_LAPACK defaults
+      # to ON off-Windows.
+      # -----------------------------------------------------------------------
+      - name: Install dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libeigen3-dev \
+            libcereal-dev \
+            libgtest-dev \
+            libomp-dev \
+            libopenblas-dev \
+            liblapack-dev
+
+      # -----------------------------------------------------------------------
+      # macOS: Homebrew; Homebrew LLVM for OpenMP (Apple Clang ships none).
+      # The CMake lists pin libomp to /opt/homebrew/opt/llvm (arm64 runners).
+      # -----------------------------------------------------------------------
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install eigen cereal googletest llvm libomp
+
+      # -----------------------------------------------------------------------
+      # Windows: dependencies come from vcpkg (manifest cpp/vcpkg.json) during
+      # configure; cache the vcpkg binary archives to keep reruns fast
+      # -----------------------------------------------------------------------
+      - name: Cache vcpkg binary archives (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('cpp/vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+
+      # -----------------------------------------------------------------------
+      # Configure
+      # -----------------------------------------------------------------------
+      - name: Configure (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S cpp -B cpp/build/ci \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCTREX_PORTABLE_BUILD=ON
+
+      - name: Configure (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cmake -S cpp -B cpp/build/ci \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$(brew --prefix llvm)/bin/clang" \
+            -DCMAKE_CXX_COMPILER="$(brew --prefix llvm)/bin/clang++" \
+            -DCTREX_PORTABLE_BUILD=ON
+
+      # The LLVM OpenMP runtime (libomp140.x86_64.dll) ships with Visual Studio
+      # but is not on PATH and is not deployed by vcpkg; the test executables
+      # need it at gtest discovery time and when ctest runs them. Copy it next
+      # to the future test executables (exe dir beats PATH in the DLL search
+      # order) and add it to PATH as well.
+      - name: Stage LLVM OpenMP runtime (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $dll = Get-Item "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\*OpenMP*\libomp140*.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dll) {
+            $dll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "libomp140.x86_64.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $dll) { throw "libomp140.x86_64.dll not found in the Visual Studio installation" }
+          Write-Host "Found OpenMP runtime: $($dll.FullName)"
+          New-Item -ItemType Directory -Force -Path cpp\build\ci\bin\Release | Out-Null
+          Copy-Item $dll.FullName -Destination cpp\build\ci\bin\Release\
+          Add-Content -Path $env:GITHUB_PATH -Value $dll.DirectoryName
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        run: >
+          cmake -S cpp -B cpp/build/ci
+          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          -DCTREX_PORTABLE_BUILD=ON
+          -DCTREX_USE_BLAS_LAPACK=OFF
+
+      # -----------------------------------------------------------------------
+      # Build + Test
+      # -----------------------------------------------------------------------
+      # --config / -C Release: needed for the multi-config VS generator on
+      # Windows; harmless no-ops for the single-config Makefile builds
+      - name: Build
+        if: runner.os != 'Windows'
+        run: cmake --build cpp/build/ci --config Release --parallel
+
+      # Windows: MSBuild interleaves parallel output, so on failure extract the
+      # actual error lines and surface them as ::error:: annotations
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cmake --build cpp/build/ci --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $hits = Select-String -Path build.log -Pattern 'error [A-Z]+[0-9]+|Error running|CMake Error|0xc[0-9a-f]{7}' | Select-Object -First 10
+            foreach ($h in $hits) { Write-Host "::error::$($h.Line.Trim())" }
+            Write-Host "`n===== ERROR CONTEXT ====="
+            Select-String -Path build.log -Pattern 'error [A-Z]+[0-9]+|Error running|CMake Error' -Context 3,15 | Out-String | Write-Host
+            exit $code
+          }
+
+      - name: Test
+        run: ctest --test-dir cpp/build/ci -C Release --output-on-failure

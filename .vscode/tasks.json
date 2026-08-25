@@ -83,7 +83,7 @@
             "dependsOn": ["CMake Full Build (Release)"],
             "dependsOrder": "sequence",
             "problemMatcher": [],
-            "detail": "Build Release (-ffast-math!), then run the GoogleTest suite via ctest"
+            "detail": "Build Release, then run the GoogleTest suite via ctest"
         },
 
         // -----------------------------------------------------------------------
