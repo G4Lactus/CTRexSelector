@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ctrex_selector_neo.ctsolvers.lars_based import CTLARS_Solver
-from ctrex_selector_neo import utils
+from ctrex_selector.ctsolvers.lars_based import CTLARS_Solver
+from ctrex_selector import utils
 
 
 @pytest.fixture()

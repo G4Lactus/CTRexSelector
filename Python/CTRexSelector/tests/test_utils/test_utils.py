@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ctrex_selector_neo import utils
+from ctrex_selector import utils
 
 
 def test_generate_ccg_data_shapes_and_dtypes():
@@ -26,7 +26,7 @@ def test_generate_ccg_data_config():
 
 
 def test_generate_dummies_distributions():
-    from ctrex_selector_neo.ctrex_selector_methods import DummyDistribution
+    from ctrex_selector.ctrex_selector_methods import DummyDistribution
 
     D_gauss = utils.generate_dummies(100, 8, seed=3)
     assert D_gauss.shape == (100, 8) and D_gauss.dtype == np.complex128

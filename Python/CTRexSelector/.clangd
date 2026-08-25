@@ -7,7 +7,7 @@
 # "'pybind11/pybind11.h' file not found" and related red squiggles.
 #
 # Supplying the include paths and the C++20 standard here fixes IntelliSense
-# for every file under Python/CTRexSelectorNeo/. After editing, run the
+# for every file under Python/CTRexSelector/. After editing, run the
 # "clangd: Restart language server" command in VS Code.
 CompileFlags:
   Remove:
@@ -19,11 +19,11 @@ CompileFlags:
     # CTRexSelector C++ library headers
     - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/cpp/src
     # Sibling binding headers (#include "ctrex_core_bindings.hpp", ...)
-    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelectorNeo/src/ctrex_selector_neo
+    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelector/src/ctrex_selector
     # Homebrew: Eigen, Cereal, and LLVM headers
     - -I/opt/homebrew/include
     - -I/opt/homebrew/include/eigen3
     - -I/opt/homebrew/opt/llvm/include
     # Package venv: Python and pybind11 headers
     - -I/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/include/python3.14
-    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelectorNeo/.venv/lib/python3.14/site-packages/pybind11/include
+    - -I/Users/fabianscheidt/Documents/C++/CTRexSelector/Python/CTRexSelector/.venv/lib/python3.14/site-packages/pybind11/include

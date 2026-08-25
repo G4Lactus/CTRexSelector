@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ctrex_selector_neo import ml_methods as ml
+from ctrex_selector import ml_methods as ml
 
 
 @pytest.fixture()

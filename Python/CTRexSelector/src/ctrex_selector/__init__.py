@@ -1,4 +1,4 @@
-"""CTRexSelectorNeo: the complex-valued T-Rex selector.
+"""CTRexSelector: the complex-valued T-Rex selector.
 
 FDR-controlled variable selection for high-dimensional complex-valued linear
 regression, wrapping the CTRexSelector C++ core.
@@ -17,7 +17,7 @@ from importlib.metadata import PackageNotFoundError, version as _pkg_version
 import numpy as np
 
 try:
-    __version__ = _pkg_version("CTRexSelectorNeo")
+    __version__ = _pkg_version("CTRexSelector")
 except PackageNotFoundError:  # Running from a source tree without install
     __version__ = "0+unknown"
 

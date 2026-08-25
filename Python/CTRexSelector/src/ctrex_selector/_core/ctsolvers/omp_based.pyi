@@ -2,7 +2,7 @@
 OMP-based terminating solvers
 """
 from __future__ import annotations
-import ctrex_selector_neo._core.ctsolvers
+import ctrex_selector._core.ctsolvers
 import numpy
 import numpy.typing
 import typing
@@ -11,7 +11,7 @@ class CTOMP_Solver:
     """
     Complex terminating orthogonal matching pursuit (greedy selection by |x^H r|, full complex LS refit per step; exchangeable tie-break support).
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ...) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """

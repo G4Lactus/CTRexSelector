@@ -3,7 +3,7 @@ Utility classes and functions
 """
 from __future__ import annotations
 import collections.abc
-import ctrex_selector_neo._core.ctrex_selector_methods
+import ctrex_selector._core.ctrex_selector_methods
 import numpy
 import numpy.typing
 import typing
@@ -129,7 +129,7 @@ def generate_ccg_data(n: typing.SupportsInt | typing.SupportsIndex, p: typing.Su
     """
     Generate a synthetic complex-valued sparse regression problem (port of ctlars::generate_ccg_data).
     """
-def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, distribution: ctrex_selector_neo._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, distribution: ctrex_selector._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Generate an (n x p) complex dummy matrix with per-column hashed 64-bit seeding (CN(0,1) or circular-uniform). col_offset places the block at a global column index within the seed's domain (prefix-stable incremental growth).
     """

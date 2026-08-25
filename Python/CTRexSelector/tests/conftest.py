@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import ctrex_selector_neo as cx
+import ctrex_selector as cx
 
 
 @pytest.fixture()

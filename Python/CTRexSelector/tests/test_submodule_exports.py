@@ -7,13 +7,13 @@ import importlib
 import pytest
 
 MODULES = [
-    "ctrex_selector_neo",
-    "ctrex_selector_neo.ml_methods",
-    "ctrex_selector_neo.ctrex_selector_methods",
-    "ctrex_selector_neo.ctsolvers",
-    "ctrex_selector_neo.ctsolvers.lars_based",
-    "ctrex_selector_neo.ctsolvers.omp_based",
-    "ctrex_selector_neo.utils",
+    "ctrex_selector",
+    "ctrex_selector.ml_methods",
+    "ctrex_selector.ctrex_selector_methods",
+    "ctrex_selector.ctsolvers",
+    "ctrex_selector.ctsolvers.lars_based",
+    "ctrex_selector.ctsolvers.omp_based",
+    "ctrex_selector.utils",
 ]
 
 
@@ -28,6 +28,6 @@ def test_all_exports_resolve(module_name):
 
 
 def test_version_present():
-    import ctrex_selector_neo as cx
+    import ctrex_selector as cx
 
     assert isinstance(cx.__version__, str) and len(cx.__version__) > 0

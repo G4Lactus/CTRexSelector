@@ -2,7 +2,7 @@
 LARS-based terminating solvers
 """
 from __future__ import annotations
-import ctrex_selector_neo._core.ctsolvers
+import ctrex_selector._core.ctsolvers
 import numpy
 import numpy.typing
 import typing
@@ -11,7 +11,7 @@ class CTENETAug_Solver:
     """
     Row-augmented complex elastic net (inner CT-LASSO on d2*[X; d1*I]); machine-precision equivalent to CTENET_Solver.
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ..., use_lars_inner: bool = False) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ..., use_lars_inner: bool = False) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
@@ -85,7 +85,7 @@ class CTENET_Solver:
     """
     Native complex terminating elastic net (CT-LARS-EN with the Hermitian Gram modification; lambda2 >= 0, 0 = CT-LASSO).
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ...) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
@@ -163,7 +163,7 @@ class CTIENETAug_Solver:
     """
     Group-augmented complex informed elastic net (inner CT-LASSO on [X; B], B(m,j) = sqrt(l2)/sqrt(p_m)); equivalent to CTIENET_Solver.
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, groups: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ..., use_lars_inner: bool = False) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, groups: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ..., use_lars_inner: bool = False) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
@@ -241,7 +241,7 @@ class CTIENET_Solver:
     """
     Native pathwise complex informed elastic net (group penalty (l2/2) sum_m |1_m^H beta|^2 / p_m; groups 0-based contiguous).
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, groups: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], lambda2: typing.SupportsFloat | typing.SupportsIndex, groups: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ...) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
@@ -319,7 +319,7 @@ class CTLARS_Solver:
     """
     Terminating complex LARS solver (CT-LARS). X, D, y are accessed zero-copy via Eigen::Map; with normalize=True the buffers are standardized in place (see restore()). Warm-startable: repeated execute_step calls with growing T_stop continue the path.
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ...) -> None:
         """
         Construct the solver over complex X (n x p), dummies D (n x num_dummies), and response y (n).
         """
@@ -387,7 +387,7 @@ class CTLASSO_Solver:
     """
     Terminating complex LASSO (CT-LARS plus the complex modulus-minimum drop rule; supports variable cycling).
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector_neo._core.ctsolvers.ScalingMode = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], D: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], normalize: bool = True, intercept: bool = False, verbose: bool = False, scaling_mode: ctrex_selector._core.ctsolvers.ScalingMode = ...) -> None:
         ...
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """

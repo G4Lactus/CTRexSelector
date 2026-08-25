@@ -3,7 +3,7 @@ Complex T-Rex selector variants
 """
 from __future__ import annotations
 import collections.abc
-import ctrex_selector_neo._core.ml_methods
+import ctrex_selector._core.ml_methods
 import numpy
 import numpy.typing
 import typing
@@ -196,12 +196,12 @@ class CTRexDAControlParameter:
     def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
-    def hc_linkage(self) -> ctrex_selector_neo._core.ml_methods.LinkageMethod:
+    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
         BT clustering linkage (default Single).
         """
     @hc_linkage.setter
-    def hc_linkage(self, arg0: ctrex_selector_neo._core.ml_methods.LinkageMethod) -> None:
+    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
         ...
     @property
     def method(self) -> DAMethod:
@@ -324,12 +324,12 @@ class CTRexGVSControlParameter:
     def gvs_type(self, arg0: GVSType) -> None:
         ...
     @property
-    def hc_linkage(self) -> ctrex_selector_neo._core.ml_methods.LinkageMethod:
+    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
         Clustering linkage (default Single).
         """
     @hc_linkage.setter
-    def hc_linkage(self, arg0: ctrex_selector_neo._core.ml_methods.LinkageMethod) -> None:
+    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
         ...
     @property
     def ien_solver(self) -> IENSolverType:

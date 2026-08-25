@@ -62,7 +62,7 @@
     },
 
     // -----------------------------------------------------------------------
-    // Python Package (Python/CTRexSelectorNeo/)
+    // Python Package (Python/CTRexSelector/)
     // -----------------------------------------------------------------------
 
     // Debug the full pytest suite (requires Python: Install (Editable) first)
@@ -72,8 +72,8 @@
         "request": "launch",
         "module": "pytest",
         "args": ["tests/", "-v"],
-        "cwd": "${workspaceFolder}/Python/CTRexSelectorNeo",
-        "python": "${workspaceFolder}/Python/CTRexSelectorNeo/.venv/bin/python",
+        "cwd": "${workspaceFolder}/Python/CTRexSelector",
+        "python": "${workspaceFolder}/Python/CTRexSelector/.venv/bin/python",
         // Set false to step into C extension / pybind11 code via mixed-mode debugging
         "justMyCode": true
     }

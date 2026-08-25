@@ -31,7 +31,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../cpp ${CMAKE_CURRENT_BINARY_DIR}/ctrex_core)
 
 # Create the Python extension module mapped to _core
-pybind11_add_module(_core src/ctrex_selector_neo/bindings.cpp)
+pybind11_add_module(_core src/ctrex_selector/bindings.cpp)
 
 # Link against the underlying C++ libraries
 target_link_libraries(_core PRIVATE
@@ -42,5 +42,5 @@ target_link_libraries(_core PRIVATE
 # Optimization flags for the _core binding itself (mirrors library flags)
 ctrex_set_compile_options(_core)
 
-# Install the extension into the ctrex_selector_neo package directory
-install(TARGETS _core DESTINATION ctrex_selector_neo)
+# Install the extension into the ctrex_selector package directory
+install(TARGETS _core DESTINATION ctrex_selector)

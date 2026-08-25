@@ -9,14 +9,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ctrex_selector_neo.ctsolvers.lars_based import (
+from ctrex_selector.ctsolvers.lars_based import (
     CTLASSO_Solver,
     CTENET_Solver,
     CTENETAug_Solver,
     CTIENET_Solver,
     CTIENETAug_Solver,
 )
-from ctrex_selector_neo.ctsolvers.omp_based import CTOMP_Solver
+from ctrex_selector.ctsolvers.omp_based import CTOMP_Solver
 
 
 N, P, L = 80, 12, 24  # two dummy layers of p (IEN layer contract)

@@ -129,8 +129,8 @@
         //},
 
         // -----------------------------------------------------------------------
-        // Python Package (Python/CTRexSelectorNeo/)
-        // Uses the package-local venv at Python/CTRexSelectorNeo/.venv
+        // Python Package (Python/CTRexSelector/)
+        // Uses the package-local venv at Python/CTRexSelector/.venv
         // (create once via: python3 -m venv .venv && .venv/bin/pip install pytest)
         // -----------------------------------------------------------------------
 
@@ -139,7 +139,7 @@
             "type": "shell",
             "label": "Python: Install (Editable)",
             "command": ".venv/bin/pip install -e '.[dev]'",
-            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelector"},
             "group": {"kind": "build"},
             "problemMatcher": [],
             "detail": "Editable install into .venv; builds the C++ extension via scikit-build-core. Extras quoted so zsh does not glob '.[dev]'."
@@ -149,7 +149,7 @@
             "type": "shell",
             "label": "Python: Build (Wheel)",
             "command": "MACOSX_DEPLOYMENT_TARGET=14.0 .venv/bin/pip wheel . -w dist/ --no-deps",
-            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelector"},
             "group": {"kind": "build"},
             "problemMatcher": [],
             "detail": "Build distributable wheel with .venv (pip wheel . -w dist/); repair with delocate-wheel to bundle libomp"
@@ -159,7 +159,7 @@
             "type": "shell",
             "label": "Python: Test",
             "command": ".venv/bin/python -X faulthandler -m pytest tests/ -v",
-            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelectorNeo"},
+            "options": {"cwd": "${workspaceFolder}/Python/CTRexSelector"},
             "group": {"kind": "test"},
             "problemMatcher": [],
             "detail": "Run the pytest test suite with the package venv"

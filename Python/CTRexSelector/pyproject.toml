@@ -3,7 +3,7 @@ requires = ["scikit-build-core>=0.10", "pybind11"]
 build-backend = "scikit_build_core.build"
 
 [project]
-name = "CTRexSelectorNeo"
+name = "CTRexSelector"
 version = "0.1.0"
 description = "Python API for the CTRexSelector C++ library (complex-valued T-Rex selector with FDR control)"
 readme = "README.md"
@@ -42,7 +42,7 @@ dependencies = [
 dev = ["pytest"]
 
 [tool.scikit-build]
-wheel.packages = ["src/ctrex_selector_neo"]
+wheel.packages = ["src/ctrex_selector"]
 wheel.exclude = ["**/__pycache__", "**/*.pyc"]
 sdist.exclude = ["build", "dist", "wheelhouse", "**/__pycache__", "**/*.pyc", "*.whl"]
 cmake.source-dir = "."

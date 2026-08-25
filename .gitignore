@@ -36,4 +36,4 @@ wheels/
 wheelhouse/
 .venv/
 .pytest_cache/
-Python/CTRexSelectorNeo/build/
+Python/CTRexSelector/build/
