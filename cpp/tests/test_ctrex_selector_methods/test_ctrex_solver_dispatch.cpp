@@ -10,6 +10,7 @@
 #include <ctrex_selector_methods/ctrex_utils/ctrex_solver_dispatch.hpp>
 #include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace sd = ctrex::ctrex_selector_methods::ctrex_utils::solver_dispatch;
 namespace core = ctrex::ctrex_selector_methods::ctrex_core;
@@ -18,6 +19,7 @@ namespace omp_ns = ctrex::ctsolvers::linear_model::omp_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::selector_methods {
 
@@ -46,7 +48,7 @@ protected:
 
         D_.resize(n_, num_dummies_);
         std::mt19937_64 rng(4711u);
-        std::normal_distribution<double> gauss(0.0, 1.0);
+        rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
             for (Eigen::Index j = 0; j < num_dummies_; ++j) {
                 D_(i, j) = ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);

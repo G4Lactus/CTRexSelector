@@ -7,11 +7,13 @@
 #include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
 #include <ctrex_ml_methods/stats/complex_moments.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace hc = ctrex::ctrex_ml_methods::clustering::hierarchical;
 namespace stats = ctrex::ctrex_ml_methods::stats;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ml_methods {
 
@@ -96,7 +98,7 @@ TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
     dg::generate_dummies(noise, n, p, 6);
 
     std::mt19937 gen(9);
-    std::uniform_real_distribution<double> phase(0.0, 6.28);
+    rnd::UniformReal phase(0.0, 6.28);
     ct::MatrixXcd X(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         const double theta = phase(gen);

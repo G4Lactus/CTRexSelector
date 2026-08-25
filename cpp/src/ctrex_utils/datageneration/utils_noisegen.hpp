@@ -26,6 +26,7 @@
 #include <Eigen/Dense>
 
 // utils includes
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -123,12 +124,10 @@ inline ctrex::ctrex_utils::types::VectorXcd generate_ccg_noise(
 
     const double component_sd = std::sqrt(noise_power / 2.0);
     std::mt19937 gen(seed);
-    std::normal_distribution<double> distribution(0.0, 1.0);
 
     VectorXcd z(n);
     for (Eigen::Index i = 0; i < n; ++i) {
-        const double re = distribution(gen);
-        const double im = distribution(gen);
+        const auto [re, im] = ctrex::ctrex_utils::random::normalPair(gen);
         z(i) = Scalar(component_sd * re, component_sd * im);
     }
     return z;

@@ -43,6 +43,7 @@
 #include <Eigen/Core>
 
 // utils includes
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -474,11 +475,12 @@ public:
         }
         const Eigen::Index K = lambdas_.size();
 
-        // ---- deterministic folds -------------------------------------------
+        // ---- deterministic folds (portable shuffle: same folds on every
+        //      platform; std::shuffle is implementation-defined) ------------
         std::vector<Eigen::Index> perm(static_cast<std::size_t>(n));
         std::iota(perm.begin(), perm.end(), Eigen::Index{0});
         std::mt19937 rng(seed);
-        std::shuffle(perm.begin(), perm.end(), rng);
+        ctrex::ctrex_utils::random::shuffle(perm.begin(), perm.end(), rng);
 
         std::vector<std::vector<Eigen::Index>> fold_idx(
             static_cast<std::size_t>(n_folds));

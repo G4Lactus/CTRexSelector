@@ -6,12 +6,14 @@
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_selector_methods/ctrex_gvs/ctrex_gvs.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace tg = ctrex::ctrex_selector_methods::ctrex_gvs;
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
 namespace hcl = ctrex::ctrex_ml_methods::clustering::hierarchical;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -38,7 +40,7 @@ protected:
         dg::generate_dummies(noise, n_, p_, 32);
 
         std::mt19937 gen(33);
-        std::uniform_real_distribution<double> phase(0.0, 6.28);
+        rnd::UniformReal phase(0.0, 6.28);
 
         X_.resize(n_, p_);
         true_groups_.resize(static_cast<std::size_t>(p_));
@@ -61,7 +63,7 @@ protected:
         // Circular noise at SNR ~ 8
         const double signal_power = y_true.squaredNorm() / double(n_);
         const double noise_sd = std::sqrt(signal_power / 8.0 / 2.0);
-        std::normal_distribution<double> normal(0.0, 1.0);
+        rnd::Normal normal;
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
             y_(i) = y_true(i) + ct::Scalar(noise_sd * normal(gen),
@@ -306,7 +308,12 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
         const auto res_auto =
             run(type, tg::LambdaSelectionMethod::AUTO, lambda_auto);
         const auto res_explicit = run(type, expected, lambda_explicit);
-        EXPECT_DOUBLE_EQ(lambda_auto, lambda_explicit)
+        // Relative tolerance instead of bit equality: with an external BLAS
+        // (OpenBLAS) the first and the second selector of a process can land
+        // a few ulps apart (kernel/buffer history inside the BLAS); Eigen's
+        // own kernels and Accelerate are bit-stable.
+        EXPECT_NEAR(lambda_auto, lambda_explicit,
+                    1e-12 * std::abs(lambda_explicit))
             << "type " << static_cast<int>(type);
         EXPECT_TRUE((res_auto.selected_var.array() ==
                      res_explicit.selected_var.array()).all())

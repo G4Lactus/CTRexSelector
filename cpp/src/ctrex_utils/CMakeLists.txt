@@ -13,6 +13,7 @@
 # |-- fp_classify/
 # |-- logging/
 # |-- openmp/
+# |-- random/
 # |-- serialization/
 # ==================================================================================
 
@@ -109,6 +110,7 @@ target_sources(ctrex_utils PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/fp_classify/fp_classify.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/logging/logger.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/openmp/utils_openmp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/random/portable_distributions.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/serialization/utils_cereal_eigen.hpp
 )
 # ==================================================================================

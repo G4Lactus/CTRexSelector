@@ -31,6 +31,7 @@
 
 // utils includes
 #include <ctrex_utils/datageneration/utils_noisegen.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -136,23 +137,24 @@ inline SyntheticCCGData generate_ccg_data(
     }
 
     std::mt19937 gen(seed);
-    std::normal_distribution<double> normal(0.0, 1.0);
 
     SyntheticCCGData data;
 
     // 1. WCCCG design matrix: independent real/imag components per entry
+    //    (one portable normal pair per entry: real part first)
     data.X.resize(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            data.X(i, j) = Scalar(config.sd_xr * normal(gen),
-                                  config.sd_xi * normal(gen));
+            const auto [zr, zi] = ctrex::ctrex_utils::random::normalPair(gen);
+            data.X(i, j) = Scalar(config.sd_xr * zr, config.sd_xi * zi);
         }
     }
 
     // 2. Sparse complex coefficient vector on a random support
+    //    (portable Fisher-Yates; std::shuffle is implementation-defined)
     std::vector<std::size_t> indices(static_cast<std::size_t>(p));
     std::iota(indices.begin(), indices.end(), 0);
-    std::shuffle(indices.begin(), indices.end(), gen);
+    ctrex::ctrex_utils::random::shuffle(indices.begin(), indices.end(), gen);
     data.support.assign(indices.begin(),
                         indices.begin() +
                             static_cast<std::ptrdiff_t>(config.beta_cardinality));

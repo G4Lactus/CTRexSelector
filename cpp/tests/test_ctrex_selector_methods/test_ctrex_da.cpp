@@ -9,11 +9,13 @@
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_selector_methods/ctrex_da/ctrex_da.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace da = ctrex::ctrex_selector_methods::ctrex_da;
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -39,7 +41,7 @@ protected:
         dg::generate_dummies(noise, n_, p_, 32);
 
         std::mt19937 gen(33);
-        std::uniform_real_distribution<double> phase(0.0, 6.283185);
+        rnd::UniformReal phase(0.0, 6.283185);
 
         X_.resize(n_, p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
@@ -57,7 +59,7 @@ protected:
         }
         const double signal_power = y_true.squaredNorm() / static_cast<double>(n_);
         const double noise_sd = std::sqrt(signal_power / 8.0 / 2.0);
-        std::normal_distribution<double> normal(0.0, 1.0);
+        rnd::Normal normal;
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
             y_(i) = y_true(i) +
@@ -236,7 +238,7 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
     const double rho = 0.7;
     const double s = std::sqrt(1.0 - rho * rho);
     std::mt19937 gen(7);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    rnd::Normal nd;
 
     ct::MatrixXcd X(n, p);
     for (Eigen::Index i = 0; i < n; ++i) {

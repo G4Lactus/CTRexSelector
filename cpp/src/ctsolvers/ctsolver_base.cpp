@@ -23,6 +23,7 @@
 #include <ctrex_utils/logging/logger.hpp>
 #include <ctrex_utils/openmp/utils_openmp.hpp>
 #include <ctrex_utils/fp_classify/fp_classify.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 // ===================================================================================
 
@@ -499,7 +500,9 @@ void CTSolver_Base::pruneTiedDummies(std::vector<std::size_t>& new_vars,
     }
 
     if (dummy_vars.size() > budget) {
-        std::shuffle(dummy_vars.begin(), dummy_vars.end(), rng_);
+        // Portable shuffle (std::shuffle is implementation-defined)
+        ctrex::ctrex_utils::random::shuffle(dummy_vars.begin(),
+                                            dummy_vars.end(), rng_);
         dummy_vars.resize(budget);
         new_vars = std::move(real_vars);
         new_vars.insert(new_vars.end(), dummy_vars.begin(), dummy_vars.end());
@@ -546,8 +549,11 @@ void CTSolver_Base::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars
     }
     if (tie_set.size() <= 1) { return; }
 
-    std::uniform_int_distribution<std::size_t> pick(0, tie_set.size() - 1);
-    new_vars.assign(1, tie_set[pick(rng_)]);
+    // Portable unbiased pick (std::uniform_int_distribution is
+    // implementation-defined: libstdc++ and libc++ read different bits).
+    const std::size_t pick =
+        ctrex::ctrex_utils::random::uniformIndex(rng_, tie_set.size());
+    new_vars.assign(1, tie_set[pick]);
 }
 
 

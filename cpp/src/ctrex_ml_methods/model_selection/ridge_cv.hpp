@@ -42,6 +42,7 @@
 #include <ctrex_ml_methods/ridge_regression/ridge.hpp>
 
 // utils includes
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -125,7 +126,9 @@ inline std::vector<int> makeFoldAssignment(Eigen::Index n, int nfolds,
         folds[static_cast<std::size_t>(i)] = static_cast<int>(i % nfolds) + 1;
     }
     std::mt19937 gen(seed);
-    std::shuffle(folds.begin(), folds.end(), gen);
+    // Portable shuffle: the same fold assignment on every platform
+    // (std::shuffle is implementation-defined).
+    ctrex::ctrex_utils::random::shuffle(folds.begin(), folds.end(), gen);
     return folds;
 }
 

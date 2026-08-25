@@ -30,6 +30,11 @@
  *
  * Note: In the Complex T-Rex, dummy variables are centered and standardized
  * after generation per the configured scaling mode (unit L2 or z-score).
+ *
+ * Draws go through the portable transforms of
+ * ctrex_utils/random/portable_distributions.hpp (the engine is std::mt19937,
+ * whose bit stream the standard fixes), so a seeded dummy matrix is the same
+ * on every platform.
  */
 // ===================================================================================
 
@@ -45,6 +50,7 @@
 
 // utils includes
 #include <ctrex_utils/openmp/utils_openmp.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -291,10 +297,9 @@ inline void generate_dummies(
             #pragma omp parallel for schedule(static)
             for (std::size_t j = 0; j < p; ++j) {
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
-                std::normal_distribution<double> distribution(0.0, 1.0);
                 for (std::size_t i = 0; i < n; ++i) {
-                    const double re = distribution(gen);
-                    const double im = distribution(gen);
+                    const auto [re, im] =
+                        ctrex::ctrex_utils::random::normalPair(gen);
                     D(i, j) = Scalar(re * inv_sqrt2, im * inv_sqrt2);
                 }
             }
@@ -307,10 +312,9 @@ inline void generate_dummies(
             #pragma omp parallel for schedule(static)
             for (std::size_t j = 0; j < p; ++j) {
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
-                std::uniform_real_distribution<double> distribution(
-                    0.0, 2.0 * std::numbers::pi);
                 for (std::size_t i = 0; i < n; ++i) {
-                    const double phase = distribution(gen);
+                    const double phase = ctrex::ctrex_utils::random::uniformReal(
+                        gen, 0.0, 2.0 * std::numbers::pi);
                     D(i, j) = Scalar(std::cos(phase), std::sin(phase));
                 }
             }

@@ -10,9 +10,11 @@
 
 #include <ctrex_ml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace ms = ctrex::ctrex_ml_methods::model_selection;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ml_methods {
 
@@ -21,7 +23,7 @@ namespace {
 // Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
 ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
     std::mt19937 gen(seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    rnd::Normal nd;
     ct::MatrixXcd M(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {

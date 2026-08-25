@@ -29,6 +29,7 @@
 // utils includes
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_utils/logging/logger.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 // ============================================================================
 
@@ -310,19 +311,19 @@ void CTRexGVSSelector::onSelectBegin() {
 
 ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
-    std::normal_distribution<double> normal(0.0, 1.0);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
 
     Eigen::Index col_offset = 0;
     for (std::size_t z = 0; z < clusters_.size(); ++z) {
         const auto size = static_cast<Eigen::Index>(clusters_[z].size());
 
-        // W: n x size iid CN(0, 1)
+        // W: n x size iid CN(0, 1) — one portable normal pair per entry
         ct::MatrixXcd W(n_, size);
         for (Eigen::Index j = 0; j < size; ++j) {
             for (Eigen::Index i = 0; i < n_; ++i) {
-                W(i, j) = ct::Scalar(normal(rng) * inv_sqrt2,
-                                     normal(rng) * inv_sqrt2);
+                const auto [re, im] =
+                    ctrex::ctrex_utils::random::normalPair(rng);
+                W(i, j) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
             }
         }
 

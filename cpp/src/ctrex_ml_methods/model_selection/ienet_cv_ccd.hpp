@@ -109,6 +109,7 @@
 #include <ctrex_ml_methods/model_selection/lambda2_cv_diagnostics.hpp>
 
 // utils includes
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -912,11 +913,12 @@ private:
         }
         const Eigen::Index K2 = n_lambda2, K1 = n_lambda1;
 
-        // ---- deterministic folds (identical scheme to ComplexEnetCV) -------
+        // ---- deterministic folds (identical scheme to ComplexEnetCV;
+        //      portable shuffle, same folds on every platform) --------------
         std::vector<Eigen::Index> perm(static_cast<std::size_t>(n));
         std::iota(perm.begin(), perm.end(), Eigen::Index{0});
         std::mt19937 rng(seed);
-        std::shuffle(perm.begin(), perm.end(), rng);
+        ctrex::ctrex_utils::random::shuffle(perm.begin(), perm.end(), rng);
         std::vector<std::vector<Eigen::Index>> fold_idx(
             static_cast<std::size_t>(n_folds));
         for (Eigen::Index i = 0; i < n; ++i) {

@@ -8,11 +8,13 @@
 #include <Eigen/Dense>
 
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
 namespace omp_ns = ctrex::ctsolvers::linear_model::omp_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ctsolvers {
 
@@ -33,7 +35,7 @@ protected:
 
     void buildData(bool real_valued, unsigned seed) {
         std::mt19937_64 rng(seed);
-        std::normal_distribution<double> gauss(0.0, 1.0);
+        rnd::Normal gauss;
         const double rho = 0.5;
         const double innov = std::sqrt(1.0 - rho * rho);
         auto draw = [&]() {
@@ -189,12 +191,29 @@ TEST_F(CTOMPTest, PathInvariants) {
 
 TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
-    // Make column 1 an exact phase rotation of column 0: the band term
-    // n0^2 + n1^2 - 2|x_0^H x_1| is exactly 0, so any alpha > 0 puts both
-    // in the tie set.
-    X_.col(1) = X_.col(0) * std::exp(ct::Scalar(0.0, 0.7));
+    // Column 1 = phase rotation of column 0 plus a tiny perturbation that is
+    // orthogonal to BOTH column 0 and the constant vector. The pair is then
+    // exchangeable with a small but robustly POSITIVE ranking-noise scale
+    // (band = alpha * sig * sqrt(n0^2 + n1^2 - 2|x_0^H x_1|) ~ 3e-8), while
+    // the modulus gap of the two correlations with the centered y = x_0
+    // stays at delta^2 level (~3e-14 << band): z ⟂ x_0 keeps |x_1^H y|
+    // phase-exact, z ⟂ 1 keeps the centering of y out of it. An EXACT
+    // rotation would put the band itself at rounding level, and
+    // gap <= band would become a platform-dependent coin flip.
+    {
+        const ct::VectorXcd u1 =
+            ct::VectorXcd::Constant(n_, ct::Scalar(1.0, 0.0)) /
+            std::sqrt(static_cast<double>(n_));
+        ct::VectorXcd u2 = X_.col(0) - u1 * u1.dot(X_.col(0));
+        u2 /= u2.norm();
+        ct::VectorXcd z = X_.col(2);
+        z -= u1 * u1.dot(z);
+        z -= u2 * u2.dot(z);
+        z /= z.norm();
+        X_.col(1) = X_.col(0) * std::exp(ct::Scalar(0.0, 0.7)) + 1e-6 * z;
+    }
     // y aligned with the pair so it is the top pick
-    y_ = X_.col(0) + ct::VectorXcd::Constant(n_, ct::Scalar(0.0, 0.0));
+    y_ = X_.col(0);
     scaler::scaleXInPlace(X_);
     scaler::centerYInPlace(y_);
 
@@ -233,7 +252,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
     // an independent replacement stays below the 0.9 floor.
     {
         std::mt19937_64 rng(4242u);
-        std::normal_distribution<double> gauss(0.0, 1.0);
+        rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
             X_(i, 0) = ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
         }

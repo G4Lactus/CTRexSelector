@@ -8,10 +8,12 @@
 #include <ctrex_ml_methods/model_selection/enet_cv_ccd.hpp>
 #include <ctrex_ml_methods/ridge_regression/ridge.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace ms = ctrex::ctrex_ml_methods::model_selection;
 namespace ridge = ctrex::ctrex_ml_methods::ridge_regression;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ml_methods {
 
@@ -20,7 +22,7 @@ namespace {
 // Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
 ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
     std::mt19937 gen(seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    rnd::Normal nd;
     ct::MatrixXcd M(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
@@ -65,9 +67,13 @@ TEST(ComplexEnetGaussian, RidgeAlphaZeroMatchesClosedForm) {
     ct::VectorXd grid(1);
     grid(0) = lambda;
 
+    // Tight CD tolerance: the closed-form comparison at 1e-7 must test the
+    // fixed point, not the default stopping rule (max coordinate change
+    // 1e-7 leaves ~1e-6 residual error on some instances).
     ms::ComplexEnetGaussian en;
     en.fit(X, y, grid, /*alpha=*/0.0, /*standardize=*/false,
-           /*intercept=*/false);
+           /*intercept=*/false, /*use_strong_rule=*/false,
+           /*max_iter=*/100000, /*tol=*/1e-12);
 
     const double n = static_cast<double>(X.rows());
     ct::MatrixXcd A = X.adjoint() * X / n;

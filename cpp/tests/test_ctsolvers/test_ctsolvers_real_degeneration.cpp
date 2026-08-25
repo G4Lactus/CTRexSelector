@@ -8,11 +8,13 @@
 #include <Eigen/Dense>
 
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
+namespace rnd = ctrex::ctrex_utils::random;
 
 namespace ctrex::test::ctsolvers {
 
@@ -56,7 +58,7 @@ protected:
      */
     void buildData(bool real_valued, unsigned seed) {
         std::mt19937_64 rng(seed);
-        std::normal_distribution<double> gauss(0.0, 1.0);
+        rnd::Normal gauss;
         const double rho = 0.7;
         const double innov = std::sqrt(1.0 - rho * rho);
 
