@@ -213,8 +213,8 @@ void CTRexGVSSelector::onSelectBegin() {
     // 1. Grouping. Route 1 (prior_groups non-empty, checked at
     //    construction): the user labels are hard oracle groups — the
     //    clustering is skipped entirely. Route 2 (default): hierarchical
-    //    clustering on the coherence distance of the standardized
-    //    predictors, fixed cut at height 1 - corr_max.
+    //    clustering on the coherence distance of the raw column directions,
+    //    fixed cut at height 1 - corr_max.
     if (!gvs_ctrl_.prior_groups.empty()) {
         // Public label convention is 1-based (HAC cutree parity)
         gvs_info_.cluster_labels.assign(static_cast<std::size_t>(p_), 0);
@@ -529,7 +529,8 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
     }
     runner_->setSolverSpec(type, std::move(hp));
 
-    // 4. Shared design: the PLAIN standardized X and centered response.
+    // 4. Shared design: the PLAIN working X and the working response
+    //    (centered only under ctrl.center).
     runner_->setDesign(
         Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(),
                                            X_->cols()),

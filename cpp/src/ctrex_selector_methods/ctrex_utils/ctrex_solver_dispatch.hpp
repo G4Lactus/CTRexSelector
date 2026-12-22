@@ -20,10 +20,10 @@
  * lifecycle paths.
  *
  * Post-construction knobs (setTolerance / setTieSeed / setExchangeableTie)
- * are applied on the CONCRETE solver type inside the factory: the
- * augmentation wrappers SHADOW the non-virtual setTieSeed to forward it
- * to their inner solver, so applying it through a base pointer would seed
- * the wrong engine.
+ * are applied by the factory right after construction. The three setters
+ * are virtual: the augmentation wrappers override them and apply each knob
+ * to themselves and to their inner solver, so a call through a
+ * CTSolver_Base pointer reaches the inner solver as well.
  */
 // ===================================================================================
 
@@ -176,9 +176,8 @@ std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
                       "makeSolverForConfig: unsupported solver type");
     }
 
-    // Post-construction knobs on the CONCRETE type (the AUG wrappers
-    // shadow setTieSeed non-virtually to forward it to their inner
-    // solver).
+    // Post-construction knobs (virtual setters: the AUG wrappers apply
+    // them to themselves and to their inner solver).
     solver->setTolerance(cfg.hyperparams.tol);
     if (cfg.tie_seed >= 0) {
         solver->setTieSeed(static_cast<std::uint32_t>(

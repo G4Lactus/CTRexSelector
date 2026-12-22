@@ -32,7 +32,7 @@ cpp/
 ├── cmake/                      # compiler options, package config template
 ├── src/
 │   ├── ctrex_utils/            # types, logging, OpenMP shim, serialization,
-│   │                           # 64-bit seeded data/dummy/noise generation, metrics
+│   │                           # seeded data/noise generation, 64-bit seeded dummies, metrics
 │   ├── ctrex_ml_methods/       # complex scalers, Hermitian moments + coherence
 │   │                           # distance, hclust/cutree, ridge (+CV), EN/IEN CCD (+CV),
 │   │                           # SVD, PCA
@@ -49,9 +49,11 @@ cpp/
 - **`CTRexSelector`** (`ctrex_core`) — the FDR-controlled base selector: K random
   experiments with complex dummies (complex-Gaussian or circular-uniform), the
   T-loop / L-loop calibration (`LLoopStrategy::{SKIPL, STANDARD, HCONCAT}`),
-  the FDP estimator and the voting threshold. Any solver of the family below
-  drives the experiments (`solver_type`, default CT-LARS); greedy solvers get a
-  T-loop stagnation stop (`tloop_stagnation_stop`, AUTO = on for CT-OMP).
+  the FDP estimator and the voting threshold. Every solver of the family below
+  drives the experiments (`solver_type`, default CT-LARS), except the two
+  CT-IENet variants, which need a group assignment (see `CTRexGVSSelector`).
+  Greedy solvers get a T-loop stagnation stop (`tloop_stagnation_stop`, AUTO =
+  on for CT-OMP).
 - **`CTRexGVSSelector`** (`ctrex_gvs`) — grouped variable selection. Columns are
   clustered on the coherence distance `1 - |rho|` (`hc_linkage`, `corr_max`, or
   user `prior_groups`), cluster-structured dummies are drawn, and the penalty is
@@ -67,8 +69,12 @@ cpp/
   variable's selection frequency by a penalty derived from its correlated
   neighbors; neighbor methods `AR1`, `EQUI` (2-D calibration) and `BT`, `NN`,
   `PRIOR_GROUPS` (3-D `(T, V, rho)` calibration; `PRIOR_GROUPS` is constrained
-  sub-clustering within the user's groups). `BTSelectionMode::FeasibleOnly`
-  (default) keeps the winner FDP-feasible; `RFaithful` reproduces the R scan.
+  sub-clustering within the user's groups). `BT`, `NN` and `PRIOR_GROUPS`
+  select the largest count among the cells whose estimated FDP is at most the
+  target, a tie going to the highest voting level, then the highest `rho`, then
+  the latest `T`. At a correlation of about 0.9 within the groups and without
+  independent predictors these three methods can exceed the target FDR
+  (evidence from the real-valued reference).
   Deflation/FDP/selection math is real, only the correlation estimation is
   complex. Ward linkage is rejected here (its heights are not coherence
   distances).
@@ -90,20 +96,34 @@ the selector) and are created through one dispatch layer
 
 ## Data semantics
 
-The selectors operate on the caller's `X` **through an `Eigen::Map`**: the
+The selectors operate on the caller's `X` **through an `Eigen::Map`**. The
 columns are scaled in place at construction (`ScalingMode::L2` by default,
 `ZSCORE`, or `NONE` for pre-scaled unit-L2 input) and restored at the end of
-`select()` or on destruction; a process-wide buffer registry rejects a second
-live selector on the same buffer. **Centering is opt-in** (`center = false` by
-default): it is the algebraic statement of an unpenalized intercept, not data
-hygiene — for no-intercept designs (steering / Vandermonde / Fourier
-dictionaries) it would annihilate constant atoms. `y` follows the same switch.
-Coherence clustering (GVS, DA) always runs on the raw column directions,
-whatever the centering setting. Near-zero-scale columns warn at construction,
-non-finite correlation input throws before it can reach the clustering.
+`select()`, at once when `select()` ends with an exception (the selector is then
+retired), when a constructor throws after the scaling, or on destruction. A
+process-wide buffer registry rejects a second live selector on the same buffer.
+**Centering is opt-in** (`center = false` by default). It is the algebraic
+statement of an unpenalized intercept, not data hygiene, and for no-intercept
+designs (steering, Vandermonde and Fourier dictionaries) it would annihilate
+constant atoms. `y` follows the same switch, and the caller's `y` is never
+modified. The grouped selector and the dependency-aware methods `BT` and
+`PRIOR_GROUPS` cluster on the coherence of the raw column directions, and the
+method `NN` takes its neighbors from it, whatever the centering setting.
 
-Seeding is 64-bit end to end (`mix_seed64`, per-experiment block seeds, tie
-and CV seeds derived from the user seed), and every draw goes through the
+Before anything is written to `X`, the constructor refuses with
+`std::invalid_argument` an empty `X`, a `y` of another length, a non-finite
+entry of `X` or `y` (real or imaginary part), a target FDR that is not a number
+or lies outside [0, 1], and a dead column of `X`. A dead column is a zero
+column, a column whose squared norm underflows or overflows, and under
+centering a constant column, whose centered norm is at most sqrt(machine
+epsilon) times its raw norm. The test holds no absolute tolerance, so it does
+not depend on the units of the data. Non-finite correlation input throws before
+it can reach the clustering.
+
+The dummy seeding is 64-bit (`mix_seed64` derives the per-experiment block
+seeds from the full user seed). The solver tie-break seeds are derived from the
+user seed as well, and the fold seed of the grouped selector's CV, unless
+`cv_seed` is set, from its low 32 bits. Every draw goes through the
 library's own distribution transforms over the standard engines
 (`ctrex_utils/random/portable_distributions.hpp`: 53-bit uniforms,
 Marsaglia-polar normals, unbiased index sampling, Fisher–Yates shuffles) —
@@ -124,8 +144,9 @@ propagate to the caller.
 - Release builds use `-O3 -funroll-loops` (plus `-march=native` unless
   `CTREX_PORTABLE_BUILD=ON`) and **no** `-ffast-math`: the selector's failure
   modes are diagnosed through NaN/Inf detection, which fast-math folds away.
-  Bit-pattern classification helpers (`utils/fp_classify`) remain the
-  canonical NaN/Inf checks in headers.
+  Bit-pattern classification helpers (`ctrex_utils/fp_classify`) remain the
+  canonical NaN/Inf checks in headers, which a consumer may compile with
+  fast-math flags of its own.
 
 ## Building
 
@@ -173,7 +194,7 @@ cmake --install build/release-portable   # -> cpp/install
 
 ## Validation
 
-The test suite (182 tests) combines property tests (LARS equi-correlation
+The test suite combines property tests (LARS equi-correlation
 invariant up to the first drop, KKT stationarity oracles for CT-LASSO /
 CT-ENet / CT-IENet, native-vs-augmented path equivalence, warm start ≡ cold
 start, least-squares convergence, FDR control on synthetic data, scaling-mode
@@ -181,13 +202,23 @@ invariance of the selections, seeding and tie-break properties, OpenMP
 exception propagation) with **cross-language equivalence fixtures** exported
 from the R reference packages (`cpp/tests/fixtures/generate_fixtures.R`):
 
-- CT-LARS reproduces the R `ctlars` solution path exactly (β-history, active
-  set order, SSR/R², dummy counting),
+- CT-LARS reproduces the R `ctlars` solution path (the active set order and the
+  dummy count exactly, the β-history, the residual sum of squares and R² to a
+  relative 1e-8),
 - `scale_x`, `complex_cov`, coherence distance, complex ridge, λ-grid/CV and
   `hclust`/`cutree` (single/complete/average/ward.D2) match R within
   tolerance,
 - the FDP estimator (`Phi_prime_fun`, `fdp_hat`, `select_var_fun`) matches R
-  to 1e-12.
+  to 1e-12 on the exported input.
+
+The selectors deviate from the CTrex R code on purpose, as the real-valued
+reference does. They cap Phi' at 1 and keep the FDP estimate in [0, 1]. They take
+the largest count among the cells whose estimated FDP is at most the target, a
+tie going to the highest voting level and then to the latest `T`, and report
+`v_thresh` exactly 1 when no cell meets the target. Their voting grid is the one
+of the T-Rex paper, point i being the one division (K + 2i) / (2K) while below 1.
+It lacks the closing level 1 - eps (eps the machine epsilon) that the R grid
+`seq(0.5, 1 - eps, by = 1 / K)` carries for an even K.
 
 Solvers without an R original (CT-LASSO, CT-ENet, CT-IENet, CT-OMP) are
 validated by their optimality conditions and by exact degeneration to the
@@ -198,7 +229,7 @@ real-valued case.
 [Python/CTRexSelector](Python/CTRexSelector/) wraps the C++ core with pybind11
 (`pip install .` from that directory; `import ctrex_selector`). It exposes the
 three selectors, the full solver family, the complex ml methods, and the
-data-generation/metric utilities, with type stubs and a 69-test pytest suite.
+data-generation/metric utilities, with type stubs and a pytest suite.
 Wheels for Linux/macOS/Windows are built by
 [python-wheels.yml](.github/workflows/python-wheels.yml) (cibuildwheel; every
 wheel must pass the test suite). See the package

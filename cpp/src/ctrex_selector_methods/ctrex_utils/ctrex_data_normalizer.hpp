@@ -156,7 +156,7 @@ void normalizeMatrix(
  * @brief Reverses the column normalization: X = X_normalized * scale + mean.
  *
  * @param X Complex matrix to denormalize (modified in place).
- * @param params Parameters from a prior centerAndNormalizeX call.
+ * @param params Parameters from a prior normalizeX call.
  */
 void denormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
                   const NormalizationParams& params);

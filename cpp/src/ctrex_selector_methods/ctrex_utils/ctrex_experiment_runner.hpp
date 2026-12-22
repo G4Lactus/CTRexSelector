@@ -272,9 +272,8 @@ protected:
         // Per-experiment deterministic tie-break seed (user-seeded runs);
         // tie_seed_base_ < 0 keeps the solver's random_device default. Only
         // on fresh construction — warm-started solvers must keep their
-        // tie-break stream across the T-loop. The seed is applied inside
-        // the dispatch factory ON THE CONCRETE TYPE (the AUG wrappers
-        // shadow setTieSeed to forward it to their inner solver).
+        // tie-break stream across the T-loop. The dispatch factory applies
+        // the seed (the AUG wrappers forward it to their inner solver).
         long long tie_seed = -1;
         if (tie_seed_base_ >= 0) {
             tie_seed = static_cast<long long>(

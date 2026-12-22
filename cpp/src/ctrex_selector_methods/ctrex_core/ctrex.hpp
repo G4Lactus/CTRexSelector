@@ -16,8 +16,9 @@
  * 1. L-loop: calibrate the number of dummies (num_dummies = L * p) at
  *    T_stop = 1 until the estimated FDP at the optimization voting level
  *    (default 75%) drops to the target.
- * 2. T-loop: increase T_stop, warm-starting the K CT-LARS solvers, until the
- *    estimated FDP at the highest voting level exceeds the target.
+ * 2. T-loop: increase T_stop, warm-starting the K solvers (ctrl.solver_type,
+ *    default CT-LARS), until the estimated FDP at the highest voting level
+ *    exceeds the target.
  * 3. Selection: maximize the number of selected variables over all feasible
  *    (T, V) cells (estimated FDP <= tFDR).
  *
@@ -27,13 +28,14 @@
  * - SKIPL:    skip the calibration; fixed num_dummies = max_dummy_multiplier * p.
  *
  * @note As in the real-valued reference, the selector operates on the
- * caller's X buffer THROUGH AN Eigen::Map: X is centered and scaled in place
- * at construction and restored to its original values when select() finishes
- * (also by an exception), when a constructor step after the normalization
- * throws, or when the selector is destroyed. A process-wide buffer
- * registry rejects a second live selector on the same buffer, so concurrent
- * workflows fail loudly instead of corrupting data. y is copied and centered
- * internally (the caller's y is never modified).
+ * caller's X buffer THROUGH AN Eigen::Map: X is scaled (and, under
+ * ctrl.center, centered) in place at construction and restored to its
+ * original values when select() finishes (also by an exception), when a
+ * constructor step after the normalization throws, or when the selector is
+ * destroyed. A process-wide buffer registry rejects a second live selector on
+ * the same buffer, so concurrent workflows fail loudly instead of corrupting
+ * data. y is copied, and the copy is centered only under ctrl.center (the
+ * caller's y is never modified).
  */
 // ===================================================================================
 
@@ -259,17 +261,18 @@ public:
      * @brief Construct a Complex T-Rex selector.
      *
      * @param X Complex design matrix (n x p), accessed zero-copy through the
-     * Map: centered and scaled IN PLACE at construction and restored to the
-     * original values at the end of select() or on destruction. The Map (and
-     * the buffer it views) must outlive the selector. Throws if another live
+     * Map: scaled (and, under ctrl.center, centered) IN PLACE at construction
+     * and restored to the original values at the end of select() or on
+     * destruction. The Map (and the buffer it views) must outlive the
+     * selector. Throws if another live
      * selector already holds the same buffer normalized. Throws
      * std::invalid_argument, with X untouched, for an empty X, a non-finite
      * entry (real or imaginary part) and a dead column: a zero column, a
      * column whose squared norm underflows or overflows, and under
      * ctrl.center a constant column (centered norm at most sqrt(machine
      * epsilon) times the raw norm; a relative, unit-free test).
-     * @param y Complex response vector (n, finite); copied and centered
-     * internally (the caller's y is never modified).
+     * @param y Complex response vector (n, finite); copied, and the copy is
+     * centered only under ctrl.center (the caller's y is never modified).
      * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param ctrl Control parameters.
      * @param seed Seed for the dummy generation (< 0: random).
@@ -321,9 +324,10 @@ protected:
      * @brief Build the experiment design for the current L iteration and hand
      * it to the runner.
      *
-     * @details Default (plain CTRex): shared standardized X block, centered y,
-     * and per-experiment complex dummy blocks per the configured distribution
-     * and L-loop strategy — white dummies are ALWAYS centered and scaled to
+     * @details Default (plain CTRex): the shared working X block, the working
+     * copy of y (centered only under ctrl.center), and per-experiment complex
+     * dummy blocks per the configured distribution and L-loop strategy —
+     * white dummies are ALWAYS centered and scaled to
      * the working convention (exact zero mean + exact norms, independent of
      * ctrl.center; reference convention). GVS overrides this with center-only
      * cluster-MVN dummies (realized norms kept) and the cEN/cIEN solver spec.
@@ -425,7 +429,7 @@ protected:
      *  destruction); dereference as (*X_). */
     Eigen::Map<Eigen::MatrixXcd>* X_{};
 
-    /** @brief Centered copy of the response. */
+    /** @brief Working copy of the response, centered only under ctrl.center. */
     ctrex::ctrex_utils::types::VectorXcd y_centered_;
 
     /** @brief Normalization parameters (means/scales of X, mean of y). */

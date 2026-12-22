@@ -12,9 +12,9 @@
  * @details Complex T-Rex GVS on the SOLVER-ENCAPSULATED architecture of
  * the real-valued TRexSelector reference (post-eee2584 mechanics):
  *
- * 1. Grouping: EITHER hierarchical clustering of the (standardized)
- *    predictors on the coherence distance 1 - |rho| with a fixed-height
- *    cut at 1 - corr_max (Route 2, default; the R reference's dynamic
+ * 1. Grouping: EITHER hierarchical clustering of the RAW column directions
+ *    (whatever ctrl.center) on the coherence distance 1 - |rho| with a
+ *    fixed-height cut at 1 - corr_max (Route 2, default; the R reference's dynamic
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings
  *    for benchmarks).
@@ -26,17 +26,20 @@
  *    after the other; the two layouts agree only for index-contiguous
  *    clusters in index order).
  * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
- *    standardized X, CENTER-ONLY dummy blocks (the realized column norms
+ *    working X, CENTER-ONLY dummy blocks (the realized column norms
  *    are KEPT — the chi fluctuation is part of the dummy null, reference
- *    convention), and the centered response; the penalty lives in the
- *    solver:
+ *    convention), and the working response (X and y centered only under
+ *    ctrl.center); the penalty lives in the solver:
  *    - cEN:  en_solver knob — native CTENET (Gram modification) or
  *            CTENET_AUG (row-augmented wrapper); machine-precision
  *            equivalent paths.
  *    - cIEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
  *            wrapper, default, reference-demo-faithful) or the native
  *            pathwise CTIENET; equivalent paths.
- * 4. lambda_2 from complex ridge CV (lambda_1se) unless given explicitly.
+ * 4. lambda_2, unless given explicitly, from the rule lambda_method: by
+ *    default (AUTO) EnetCCD_1SE on the cEN track and IenetCCD_1SE on the
+ *    cIEN track; the complex ridge CV of the R code (RidgeCV_1SE) stays
+ *    selectable.
  *
  * @note Deviations from R (documented): lambda_2 is computed ONCE at
  * select() start with seed-deterministic folds (R re-runs the CV with
@@ -186,13 +189,14 @@ struct CTRexGVSControlParameter {
      *  throws (they consume the group structure). */
     LambdaSelectionMethod lambda_method = LambdaSelectionMethod::AUTO;
 
-    /** @brief Ridge CV grid ratio (R call site: 1e-3). */
+    /** @brief Grid ratio of RidgeCV_1SE and EnetCCD_* (the lambda_min_ratio
+     *  of EnetCCD_*; R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Ridge CV grid density (R call site: 100). */
+    /** @brief Grid size of RidgeCV_1SE and EnetCCD_* (R call site: 100). */
     int cv_L = 100;
 
-    /** @brief Ridge CV folds (R call site: 10). */
+    /** @brief Folds of every lambda_2 rule, in [2, n] (R call site: 10). */
     int cv_nfolds = 10;
 
     /** @brief IenetCCD_* only: lambda_2 grid size of the 2D scan (NOT cv_L —
@@ -242,7 +246,8 @@ public:
      * @param X Complex design matrix (n x p); normalized IN PLACE through
      * the Map and restored at the end of select() or on destruction (see
      * CTRexSelector).
-     * @param y Complex response vector (n); copied and centered internally.
+     * @param y Complex response vector (n); copied, and the copy is centered
+     * only under ctrl.center (see CTRexSelector).
      * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param gvs_ctrl GVS control parameters.
      * @param seed Seed for dummy generation and CV folds (< 0: random).

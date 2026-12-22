@@ -443,7 +443,8 @@ double CTENET_Solver::computeStepSizeEN(
 
     // Case 2: joining times over the inactives via the complex
     // equi-correlation quadratic |C_j - gamma a_j| = Cmax - gamma A_A
-    // (finite initialization — no inf sentinels under -ffast-math)
+    // (starts at the full step Cmax / A_A, which caps the step: a finite
+    // start, since the library uses no infinities as sentinels)
     double gamma_min = Cmax / A_A_;
 
     for (std::size_t j : inactives_) {
