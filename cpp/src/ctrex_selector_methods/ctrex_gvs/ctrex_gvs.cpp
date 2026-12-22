@@ -13,8 +13,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <locale>
 #include <random>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 // trex includes
 #include <ctrex_selector_methods/ctrex_gvs/ctrex_gvs.hpp>
@@ -28,6 +32,7 @@
 
 // utils includes
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/logging/logger.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
@@ -46,6 +51,19 @@ namespace stats = ctrex::ctrex_ml_methods::stats;
 namespace dn = ctrex::ctrex_selector_methods::ctrex_utils::data_normalizer;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace fpc = ctrex::ctrex_utils::fp_classify;
+
+namespace {
+
+/** @brief Returns x as text in the classic locale (for error messages). */
+std::string numberText(double x) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << x;
+    return text.str();
+}
+
+} /* anonymous namespace */
 
 // ============================================================================
 // Constructor
@@ -62,10 +80,9 @@ CTRexGVSSelector::CTRexGVSSelector(
     : CTRexSelector(X, y, tFDR, gvs_ctrl.ctrex_ctrl, seed, verbose),
       gvs_ctrl_(gvs_ctrl) {
 
-    if (gvs_ctrl_.corr_max <= 0.0 || gvs_ctrl_.corr_max >= 1.0) {
-        throw std::invalid_argument(
-            "CTRexGVSSelector: corr_max must be in (0, 1).");
-    }
+    // The base has normalized X already; a refusal here gives X back through
+    // the base destructor
+    validateControl();
 
     // Resolve the CV fold-permutation seed. Derived through the 32-bit
     // mix_seed from the USER seed while dummy block seeds live in the 64-bit
@@ -83,39 +100,122 @@ CTRexGVSSelector::CTRexGVSSelector(
 
 
 // ============================================================================
+// Control checks
+// ============================================================================
+
+void CTRexGVSSelector::validateControl() const {
+    const std::string who = "CTRexGVSSelector: ";
+
+    if (fpc::isnan(gvs_ctrl_.corr_max) || gvs_ctrl_.corr_max <= 0.0 ||
+        gvs_ctrl_.corr_max >= 1.0) {
+        throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
+                                    numberText(gvs_ctrl_.corr_max));
+    }
+
+    // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
+    if (!fpc::isfinite(gvs_ctrl_.lambda_2)) {
+        throw std::invalid_argument(
+            who + "lambda_2 must be finite. A value >= 0 is used as it is, a "
+            "negative value lets lambda_method choose it. Got: " +
+            numberText(gvs_ctrl_.lambda_2));
+    }
+
+    // The sizes of the cross-validation that will choose lambda_2, so that
+    // the refusal does not come from a tuner in the middle of select()
+    if (gvs_ctrl_.lambda_2 < 0.0) {
+        if (gvs_ctrl_.cv_nfolds < 2 ||
+            static_cast<Eigen::Index>(gvs_ctrl_.cv_nfolds) > n_) {
+            throw std::invalid_argument(
+                who + "cv_nfolds must be in [2, n]. Got: cv_nfolds = " +
+                std::to_string(gvs_ctrl_.cv_nfolds) + ", n = " +
+                std::to_string(n_));
+        }
+        const LambdaSelectionMethod method = resolvedLambdaMethod();
+        if (method == LambdaSelectionMethod::IenetCCD_1SE ||
+            method == LambdaSelectionMethod::IenetCCD_min) {
+            if (gvs_ctrl_.cv_n_lambda2 < 1 || gvs_ctrl_.cv_n_lambda1 < 1) {
+                throw std::invalid_argument(
+                    who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
+                    "rules IenetCCD_1SE and IenetCCD_min. Got: cv_n_lambda2 = " +
+                    std::to_string(gvs_ctrl_.cv_n_lambda2) +
+                    ", cv_n_lambda1 = " +
+                    std::to_string(gvs_ctrl_.cv_n_lambda1));
+            }
+        } else if (gvs_ctrl_.cv_L < 1) {
+            throw std::invalid_argument(
+                who + "cv_L must be >= 1 for the rules RidgeCV_1SE, "
+                "EnetCCD_1SE and EnetCCD_min. Got: cv_L = " +
+                std::to_string(gvs_ctrl_.cv_L));
+        }
+    }
+
+    // Without prior_groups the selector clusters the columns
+    if (gvs_ctrl_.prior_groups.empty()) {
+        if (p_ < 2) {
+            throw std::invalid_argument(
+                who + "without prior_groups the selector clusters the "
+                "columns, which needs at least 2 of them. Got: p = " +
+                std::to_string(p_));
+        }
+        return;
+    }
+
+    // prior_groups: one id per column. p ids fill at most the ids 0 to
+    // p - 1, so every id is bounded by p before the ids are counted.
+    const auto num_ids = static_cast<Eigen::Index>(gvs_ctrl_.prior_groups.size());
+    if (num_ids != p_) {
+        throw std::invalid_argument(
+            who + "prior_groups must have one id per column of X. Got: " +
+            std::to_string(num_ids) + " ids and p = " + std::to_string(p_));
+    }
+    Eigen::Index max_id = -1;
+    for (Eigen::Index j = 0; j < num_ids; ++j) {
+        const Eigen::Index id = gvs_ctrl_.prior_groups[static_cast<std::size_t>(j)];
+        if (id < 0 || id >= p_) {
+            throw std::invalid_argument(
+                who + "the ids of prior_groups must lie in [0, p - 1] and "
+                "run from 0 to M - 1 without gaps. Got: id = " +
+                std::to_string(id) + " at column " + std::to_string(j) +
+                ", p = " + std::to_string(p_));
+        }
+        max_id = std::max(max_id, id);
+    }
+    std::vector<bool> seen(static_cast<std::size_t>(max_id + 1), false);
+    for (const Eigen::Index id : gvs_ctrl_.prior_groups) {
+        seen[static_cast<std::size_t>(id)] = true;
+    }
+    for (std::size_t m = 0; m < seen.size(); ++m) {
+        if (!seen[m]) {
+            throw std::invalid_argument(
+                who + "the ids of prior_groups must run from 0 to M - 1 "
+                "without gaps. The id " + std::to_string(m) +
+                " is missing (largest id " + std::to_string(max_id) + ").");
+        }
+    }
+}
+
+
+LambdaSelectionMethod CTRexGVSSelector::resolvedLambdaMethod() const {
+    if (gvs_ctrl_.lambda_method != LambdaSelectionMethod::AUTO) {
+        return gvs_ctrl_.lambda_method;
+    }
+    return (gvs_ctrl_.gvs_type == GVSType::cIEN)
+        ? LambdaSelectionMethod::IenetCCD_1SE
+        : LambdaSelectionMethod::EnetCCD_1SE;
+}
+
+
+// ============================================================================
 // onSelectBegin: clustering, Cholesky factors, lambda_2
 // ============================================================================
 
 void CTRexGVSSelector::onSelectBegin() {
-    // 1. Grouping. Route 1 (prior_groups non-empty): the user labels are
-    //    hard oracle groups — the clustering is skipped entirely. Route 2
-    //    (default): hierarchical clustering on the coherence distance of
-    //    the standardized predictors, fixed cut at height 1 - corr_max.
+    // 1. Grouping. Route 1 (prior_groups non-empty, checked at
+    //    construction): the user labels are hard oracle groups — the
+    //    clustering is skipped entirely. Route 2 (default): hierarchical
+    //    clustering on the coherence distance of the standardized
+    //    predictors, fixed cut at height 1 - corr_max.
     if (!gvs_ctrl_.prior_groups.empty()) {
-        if (static_cast<Eigen::Index>(gvs_ctrl_.prior_groups.size()) != p_) {
-            throw std::invalid_argument(
-                "CTRexGVSSelector: prior_groups length must equal p.");
-        }
-        Eigen::Index max_id = -1;
-        for (auto g : gvs_ctrl_.prior_groups) {
-            if (g < 0) {
-                throw std::invalid_argument(
-                    "CTRexGVSSelector: prior_groups must be 0-based "
-                    "non-negative ids.");
-            }
-            max_id = std::max(max_id, g);
-        }
-        std::vector<bool> seen(static_cast<std::size_t>(max_id + 1), false);
-        for (auto g : gvs_ctrl_.prior_groups) {
-            seen[static_cast<std::size_t>(g)] = true;
-        }
-        for (std::size_t m = 0; m < seen.size(); ++m) {
-            if (!seen[m]) {
-                throw std::invalid_argument(
-                    "CTRexGVSSelector: prior_groups ids are non-contiguous "
-                    "(id " + std::to_string(m) + " is missing).");
-            }
-        }
         // Public label convention is 1-based (HAC cutree parity)
         gvs_info_.cluster_labels.assign(static_cast<std::size_t>(p_), 0);
         for (Eigen::Index j = 0; j < p_; ++j) {
@@ -205,12 +305,7 @@ void CTRexGVSSelector::onSelectBegin() {
     // make IEN worse (reference demo-08 finding), and conversely the
     // IenetCCD_* oracles consume the group structure, which the cEN track
     // does not have in its penalty.
-    LambdaSelectionMethod method = gvs_ctrl_.lambda_method;
-    if (method == LambdaSelectionMethod::AUTO) {
-        method = (gvs_ctrl_.gvs_type == GVSType::cIEN)
-            ? LambdaSelectionMethod::IenetCCD_1SE
-            : LambdaSelectionMethod::EnetCCD_1SE;
-    }
+    const LambdaSelectionMethod method = resolvedLambdaMethod();
     const bool ien_method = (method == LambdaSelectionMethod::IenetCCD_1SE ||
                              method == LambdaSelectionMethod::IenetCCD_min);
     if (ien_method && gvs_ctrl_.gvs_type != GVSType::cIEN) {

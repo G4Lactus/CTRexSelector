@@ -2,8 +2,10 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
@@ -162,6 +164,38 @@ protected:
         }
         return groups;
     }
+
+    /** @brief Expects the construction on a copy of X_ to throw
+     *  std::invalid_argument whose text holds every part, and X to come back
+     *  (within the rounding of normalize / denormalize) with its claim released. */
+    void expectRefused(const tg::CTRexGVSControlParameter& ctrl,
+                       const std::vector<std::string>& parts) const {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        try {
+            const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+            ADD_FAILURE() << "the construction must be refused";
+        } catch (const std::invalid_argument& e) {
+            const std::string text = e.what();
+            for (const auto& part : parts) {
+                EXPECT_NE(text.find(part), std::string::npos) << "missing '" << part << "' in: " << text;
+            }
+        }
+        EXPECT_TRUE(X.isApprox(X_, 1e-12)) << "a refused construction gives X back";
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, tc::CTRexControlParameter{}, 11, false))
+            << "a refused construction releases the claim on X";
+    }
+
+    /** @brief Expects the construction on a copy of X_ to succeed. */
+    void expectAccepted(const tg::CTRexGVSControlParameter& ctrl) const {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        EXPECT_NO_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, ctrl, 11, false));
+    }
 };
 
 TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
@@ -232,12 +266,126 @@ TEST_F(CTRexGVSTest, ExplicitLambda2IsRespected) {
 }
 
 TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
+    // corr_max lies in (0, 1); NaN passed the comparisons before.
+    const std::vector<std::pair<double, std::string>> refused = {
+        {1.5, "Got: 1.5"}, {std::numeric_limits<double>::quiet_NaN(), "Got: nan"}, {0.0, "Got: 0"},
+        {1.0, "Got: 1"}};
+    for (const auto& [value, got] : refused) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.corr_max = value;
+        expectRefused(ctrl, {"CTRexGVSSelector: corr_max must be in (0, 1)", got});
+    }
+}
+
+TEST_F(CTRexGVSTest, LambdaTwoMustBeFinite) {
+    // NaN counted as "not supplied" and started the cross-validation, and
+    // infinity ran as a fixed penalty. A value >= 0 is used as it is, a
+    // negative one lets the rule choose.
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::vector<std::pair<double, std::string>> refused = {
+        {std::numeric_limits<double>::quiet_NaN(), "Got: nan"}, {inf, "Got: inf"}, {-inf, "Got: -inf"}};
+    for (const auto& [value, got] : refused) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.lambda_2 = value;
+        expectRefused(ctrl, {"CTRexGVSSelector: lambda_2 must be finite", got});
+    }
+    for (const double value : {-1.0, 0.0, 0.42}) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.lambda_2 = value;
+        expectAccepted(ctrl);
+    }
+}
+
+TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
+    // The sizes of the rule that will choose lambda_2 are refused with the
+    // selector's text at construction, not by a tuner inside select().
+    const std::string who = "CTRexGVSSelector: ";
+    auto control = [](tg::GVSType type, tg::LambdaSelectionMethod method) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.gvs_type = type;
+        ctrl.lambda_method = method;
+        return ctrl;
+    };
+    for (const auto method : {tg::LambdaSelectionMethod::AUTO, tg::LambdaSelectionMethod::RidgeCV_1SE,
+                              tg::LambdaSelectionMethod::EnetCCD_min}) {
+        auto ctrl = control(tg::GVSType::cEN, method);
+        ctrl.cv_nfolds = 1;
+        expectRefused(ctrl, {who + "cv_nfolds must be in [2, n]", "cv_nfolds = 1, n = 80"});
+        ctrl.cv_nfolds = 81;
+        expectRefused(ctrl, {who + "cv_nfolds must be in [2, n]", "cv_nfolds = 81, n = 80"});
+        ctrl.cv_nfolds = 10;
+        ctrl.cv_L = 0;
+        expectRefused(ctrl, {who + "cv_L must be >= 1", "cv_L = 0"});
+    }
+    for (const auto method : {tg::LambdaSelectionMethod::AUTO, tg::LambdaSelectionMethod::IenetCCD_min}) {
+        auto ctrl = control(tg::GVSType::cIEN, method);
+        ctrl.cv_nfolds = 0;
+        expectRefused(ctrl, {who + "cv_nfolds must be in [2, n]", "cv_nfolds = 0, n = 80"});
+        ctrl.cv_nfolds = 10;
+        ctrl.cv_n_lambda2 = 0;
+        expectRefused(ctrl, {who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1",
+                             "cv_n_lambda2 = 0, cv_n_lambda1 = 40"});
+        ctrl.cv_n_lambda2 = 100;
+        ctrl.cv_n_lambda1 = 0;
+        expectRefused(ctrl, {"cv_n_lambda2 = 100, cv_n_lambda1 = 0"});
+    }
+
+    // The edges of the fold count, and the sizes that the rule does not read
+    {
+        auto ctrl = control(tg::GVSType::cEN, tg::LambdaSelectionMethod::AUTO);
+        ctrl.cv_nfolds = 80;
+        expectAccepted(ctrl);
+        ctrl.cv_nfolds = 2;
+        ctrl.cv_n_lambda2 = 0;
+        ctrl.cv_n_lambda1 = 0;
+        expectAccepted(ctrl);
+    }
+    {
+        auto ctrl = control(tg::GVSType::cIEN, tg::LambdaSelectionMethod::AUTO);
+        ctrl.cv_L = 0;
+        expectAccepted(ctrl);
+    }
+    {
+        auto ctrl = control(tg::GVSType::cIEN, tg::LambdaSelectionMethod::AUTO);
+        ctrl.lambda_2 = 0.1;  // fixed: no cross-validation runs
+        ctrl.cv_nfolds = 0;
+        ctrl.cv_L = 0;
+        ctrl.cv_n_lambda2 = 0;
+        ctrl.cv_n_lambda1 = 0;
+        expectAccepted(ctrl);
+    }
+}
+
+TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
+    // Without prior_groups the columns are clustered, which needs two of
+    // them; hclust refused a single column only inside select() before.
+    ct::MatrixXcd X1 = X_.leftCols(1);
+    const ct::MatrixXcd X1_original = X1;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n_, 1);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+
     tg::CTRexGVSControlParameter ctrl;
-    ctrl.corr_max = 1.5;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-    EXPECT_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, ctrl),
-                 std::invalid_argument);
+    ctrl.ctrex_ctrl.K = 5;
+    ctrl.lambda_2 = 0.1;
+    try {
+        const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        ADD_FAILURE() << "the construction must be refused";
+    } catch (const std::invalid_argument& e) {
+        const std::string text = e.what();
+        EXPECT_NE(text.find("CTRexGVSSelector: without prior_groups the selector clusters the columns, which "
+                            "needs at least 2 of them. Got: p = 1"),
+                  std::string::npos)
+            << text;
+    }
+    EXPECT_TRUE(X1.isApprox(X1_original, 1e-12)) << "a refused construction gives X back";
+
+    // One prior group needs no clustering
+    ctrl.prior_groups = {0};
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    tc::SelectionResult result;
+    ASSERT_NO_THROW(result = selector.select());
+    EXPECT_EQ(result.selected_var.size(), 1);
 }
 
 TEST_F(CTRexGVSTest, ScalingModeParity) {
@@ -571,33 +719,48 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
 }
 
 TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
-    auto make = [&](std::vector<Eigen::Index> groups) {
+    // The ids are checked at construction and bounded by p before any vector
+    // is sized by the largest id. Before, the check ran in select() and sized
+    // its vector by the largest id after a test of the sign only.
+    auto control = [](std::vector<Eigen::Index> groups) {
         tg::CTRexGVSControlParameter ctrl;
         ctrl.prior_groups = std::move(groups);
-
-        ct::MatrixXcd X = X_;
-        ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
-        selector.select();  // validation fires in onSelectBegin
+        return ctrl;
     };
+    const std::string who = "CTRexGVSSelector: ";
+    const std::vector<Eigen::Index> zeros(static_cast<std::size_t>(p_), 0);
 
     // Wrong length
-    EXPECT_THROW(make(std::vector<Eigen::Index>(
-                     static_cast<std::size_t>(p_ - 1), 0)),
-                 std::invalid_argument);
-    // Negative id
+    expectRefused(control(std::vector<Eigen::Index>(static_cast<std::size_t>(p_ - 1), 0)),
+                  {who + "prior_groups must have one id per column of X", "39 ids and p = 40"});
+    // Ids outside [0, p - 1]: negative, p, and far beyond p
     {
-        std::vector<Eigen::Index> bad(static_cast<std::size_t>(p_), 0);
+        auto bad = zeros;
         bad[0] = -1;
-        EXPECT_THROW(make(std::move(bad)), std::invalid_argument);
+        expectRefused(control(bad), {who + "the ids of prior_groups must lie in [0, p - 1]", "id = -1 at column 0"});
     }
-    // Non-contiguous ids
     {
-        std::vector<Eigen::Index> bad(static_cast<std::size_t>(p_), 0);
+        auto bad = zeros;
+        bad[3] = p_;
+        expectRefused(control(bad), {"id = 40 at column 3, p = 40"});
+    }
+    {
+        auto bad = zeros;
+        bad[5] = 1'000'000'000'000;
+        expectRefused(control(bad), {"id = 1000000000000 at column 5"});
+    }
+    // A gap
+    {
+        auto bad = zeros;
         bad[0] = 5;
-        EXPECT_THROW(make(std::move(bad)), std::invalid_argument);
+        expectRefused(control(bad), {who + "the ids of prior_groups must run from 0 to M - 1 without gaps",
+                                     "The id 1 is missing"});
+    }
+    // The largest valid id: every variable a group of its own
+    {
+        std::vector<Eigen::Index> singletons(static_cast<std::size_t>(p_));
+        for (Eigen::Index j = 0; j < p_; ++j) { singletons[static_cast<std::size_t>(j)] = j; }
+        expectAccepted(control(singletons));
     }
 }
 

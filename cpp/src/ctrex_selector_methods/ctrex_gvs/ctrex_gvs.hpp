@@ -279,6 +279,20 @@ protected:
     std::vector<ctrex::ctrex_utils::types::MatrixXcd> cluster_chol_;
 
 private:
+    /**
+     * @brief Checks the GVS control against the design at construction.
+     *
+     * @throws std::invalid_argument, with the selector's name, the bound and
+     * the value, for a corr_max outside (0, 1) or NaN, a lambda_2 that is not
+     * finite, a cross-validation size of the rule that will run out of range,
+     * a clustering of fewer than two columns, and malformed prior_groups.
+     */
+    void validateControl() const;
+
+    /** @brief Returns the lambda_2 rule of the control, AUTO resolved by
+     *  track (cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE). */
+    LambdaSelectionMethod resolvedLambdaMethod() const;
+
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream). */
     ctrex::ctrex_utils::types::MatrixXcd drawClusterDummyBlock(
