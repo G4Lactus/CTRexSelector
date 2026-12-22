@@ -872,6 +872,82 @@ TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
 }
 
 // ---------------------------------------------------------------------------
+// Construction checks of the grid methods: hc_grid_length in [1, p] for BT,
+// NN and PRIOR_GROUPS (0 means min(20, p)); BT needs at least 2 columns.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+    auto control = [&](da::DAMethod method, std::size_t grid_length) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = method;
+        ctrl.hc_grid_length = grid_length;
+        if (method == da::DAMethod::PRIOR_GROUPS) { ctrl.prior_groups = {level}; }
+        return ctrl;
+    };
+    auto construct = [&](da::DAMethod method, std::size_t grid_length) {
+        const da::CTRexDASelector selector(Xm, ym, 0.2, control(method, grid_length), 11, false);
+    };
+
+    const auto p = static_cast<std::size_t>(p_);
+    for (const auto method : {da::DAMethod::BT, da::DAMethod::NN, da::DAMethod::PRIOR_GROUPS}) {
+        EXPECT_THROW(construct(method, p + 1), std::invalid_argument) << static_cast<int>(method);
+        EXPECT_THROW(construct(method, std::numeric_limits<std::size_t>::max()), std::invalid_argument)
+            << static_cast<int>(method);
+        EXPECT_NO_THROW(construct(method, p)) << static_cast<int>(method);
+        EXPECT_NO_THROW(construct(method, 1)) << static_cast<int>(method);
+        EXPECT_NO_THROW(construct(method, 0)) << static_cast<int>(method);
+    }
+    // AR1 and EQUI do not use the grid.
+    EXPECT_NO_THROW(construct(da::DAMethod::AR1, p + 1));
+    EXPECT_NO_THROW(construct(da::DAMethod::EQUI, p + 1));
+
+    try {
+        construct(da::DAMethod::NN, p + 1);
+        FAIL() << "NN accepted hc_grid_length = p + 1.";
+    } catch (const std::invalid_argument& error) {
+        const std::string text = error.what();
+        EXPECT_NE(text.find("CTRexDASelector: hc_grid_length must be in [1, p]"), std::string::npos) << text;
+        EXPECT_NE(text.find("Got: hc_grid_length = 41, p = 40"), std::string::npos) << text;
+    }
+
+    // NN builds the grid it is given: 0 resolves to min(20, p), p is the longest grid.
+    for (const auto& [grid_length, expected] : {std::pair<std::size_t, std::size_t>{0, 20}, {p, p}}) {
+        DAProbeRun run(X_, y_, control(da::DAMethod::NN, grid_length));
+        run.probe.setupDA();
+        EXPECT_EQ(run.probe.rho_grid_len_, expected) << "hc_grid_length = " << grid_length;
+    }
+}
+
+TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
+    const Eigen::Index n = 20;
+    ct::MatrixXcd X(n, 1);
+    dg::generate_dummies(X, n, 1, 10);
+    ct::VectorXcd y = 2.0 * X.col(0);
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 1);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+
+    da::CTRexDAControlParameter ctrl;
+    ctrl.method = da::DAMethod::BT;
+    try {
+        const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        FAIL() << "BT accepted a design with one column.";
+    } catch (const std::invalid_argument& error) {
+        const std::string text = error.what();
+        EXPECT_NE(text.find("CTRexDASelector: method BT"), std::string::npos) << text;
+        EXPECT_NE(text.find("Got: p = 1"), std::string::npos) << text;
+    }
+
+    // NN and PRIOR_GROUPS run on one column (a grid of one point).
+    ctrl.method = da::DAMethod::NN;
+    EXPECT_NO_THROW(da::CTRexDASelector(Xm, ym, 0.2, ctrl, 11, false));
+    ctrl.prior_groups = {{0}};
+    EXPECT_NO_THROW(da::CTRexDASelector(Xm, ym, 0.2, ctrl, 11, false));
+}
+
+// ---------------------------------------------------------------------------
 // DA + CTOMP: the exchangeable tie-break exists BECAUSE greedy
 // winner-take-all concentrates the per-experiment occurrence mass on one
 // member of a correlated cluster, degenerating the DA deflation

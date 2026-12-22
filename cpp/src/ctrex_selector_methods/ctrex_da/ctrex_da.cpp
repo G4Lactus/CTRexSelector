@@ -126,15 +126,33 @@ CTRexDASelector::CTRexDASelector(
     if (!da_ctrl_.prior_groups.empty()) {
         da_ctrl_.method = DAMethod::PRIOR_GROUPS;
     }
+    validateDAParameters();
     if (da_ctrl_.hc_grid_length == 0) {
         da_ctrl_.hc_grid_length =
             std::min<std::size_t>(20, static_cast<std::size_t>(p_));
     }
-    validateDAParameters();
 }
 
 
 void CTRexDASelector::validateDAParameters() const {
+    const auto p = static_cast<std::size_t>(p_);
+    // BT cuts a hierarchical clustering of the columns.
+    if (da_ctrl_.method == DAMethod::BT && p < 2) {
+        throw std::invalid_argument(
+            "CTRexDASelector: method BT clusters the columns and needs at least 2 of them. Got: p = " +
+            std::to_string(p));
+    }
+    // The full grid of BT and PRIOR_GROUPS has at most p thresholds (merge
+    // heights and rho = 1), so a longer grid repeats thresholds; NN shares
+    // the bound, which also bounds its memory.
+    const bool uses_grid = da_ctrl_.method == DAMethod::BT || da_ctrl_.method == DAMethod::NN ||
+                           da_ctrl_.method == DAMethod::PRIOR_GROUPS;
+    if (uses_grid && da_ctrl_.hc_grid_length > p) {
+        throw std::invalid_argument(
+            "CTRexDASelector: hc_grid_length must be in [1, p], or 0 for min(20, p). Got: hc_grid_length = " +
+            std::to_string(da_ctrl_.hc_grid_length) + ", p = " + std::to_string(p));
+    }
+
     const double rho_thr = da_ctrl_.rho_thr_DA;
     if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr > 1.0) {
         throw std::invalid_argument(

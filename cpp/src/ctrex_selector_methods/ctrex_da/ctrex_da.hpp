@@ -114,7 +114,8 @@ struct CTRexDAControlParameter {
     /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
     ctrex_core::CTRexControlParameter ctrex_ctrl{};
 
-    /** @brief Neighbor-definition method (ignored if prior_groups is set). */
+    /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
+     *  needs at least 2 columns. */
     DAMethod method = DAMethod::BT;
 
     /** @brief AR1/EQUI correlation coefficient in [-1, 1] (AR1 uses its
@@ -133,7 +134,8 @@ struct CTRexDAControlParameter {
     ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::Single;
 
-    /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS (0 -> min(20, p)). */
+    /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p];
+     *  0 -> min(20, p). AR1 and EQUI ignore it. */
     std::size_t hc_grid_length = 0;
 
     /** @brief Prior group labels: L levels x p non-negative labels; non-empty
