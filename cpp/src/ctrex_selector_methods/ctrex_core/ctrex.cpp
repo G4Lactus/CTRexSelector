@@ -11,9 +11,11 @@
 // std includes
 #include <cmath>
 #include <exception>
+#include <locale>
 #include <mutex>
 #include <random>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -124,8 +126,11 @@ CTRexSelector::CTRexSelector(
                 ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
         }
     }
-    if (tFDR_ <= 0.0 || tFDR_ > 1.0) {
-        throw std::invalid_argument("CTRexSelector: tFDR must be in (0, 1].");
+    if (fpc::isnan(tFDR_) || tFDR_ < 0.0 || tFDR_ > 1.0) {
+        std::ostringstream msg;
+        msg.imbue(std::locale::classic());
+        msg << "CTRexSelector: tFDR must be in [0, 1]. Got: " << tFDR_;
+        throw std::invalid_argument(msg.str());
     }
     if (ctrl_.K < 2) {
         throw std::invalid_argument("CTRexSelector: K must be >= 2.");

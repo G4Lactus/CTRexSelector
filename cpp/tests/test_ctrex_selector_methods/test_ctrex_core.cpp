@@ -165,7 +165,7 @@ TEST_F(CTRexCoreTest, InvalidArgumentsThrow) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-    EXPECT_THROW(tc::CTRexSelector(Xm, ym, /*tFDR=*/0.0),
+    EXPECT_THROW(tc::CTRexSelector(Xm, ym, /*tFDR=*/-0.1),
                  std::invalid_argument);
     EXPECT_THROW(tc::CTRexSelector(Xm, ym, /*tFDR=*/1.5),
                  std::invalid_argument);
@@ -811,6 +811,20 @@ TEST_F(CTRexCoreTest, EmptyDesignAndShortResponseAreRefused) {
     const std::string what = invalidArgumentText(
         [&] { tc::CTRexSelector selector(Xm, short_y, 0.2, {}, 7, false); });
     EXPECT_NE(what.find("one entry per row"), std::string::npos) << what;
+}
+
+TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    for (const double refused : {std::numeric_limits<double>::quiet_NaN(), -0.1, 1.1}) {
+        const std::string what = invalidArgumentText(
+            [&] { tc::CTRexSelector selector(Xm, ym, refused, {}, 7, false); });
+        EXPECT_NE(what.find("tFDR must be in [0, 1]"), std::string::npos)
+            << "tFDR = " << refused << ": " << what;
+    }
+    for (const double accepted : {0.0, 1.0}) {
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, accepted, {}, 7, false)) << "tFDR = " << accepted;
+    }
 }
 
 TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPins) {

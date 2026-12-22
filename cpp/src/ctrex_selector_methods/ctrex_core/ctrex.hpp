@@ -257,7 +257,7 @@ public:
      * a constant column under ctrl.center, an all-zero column otherwise).
      * @param y Complex response vector (n, finite); copied and centered
      * internally (the caller's y is never modified).
-     * @param tFDR Target FDR level in (0, 1].
+     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param ctrl Control parameters.
      * @param seed Seed for the dummy generation (< 0: random).
      * @param verbose Verbose progress output.
