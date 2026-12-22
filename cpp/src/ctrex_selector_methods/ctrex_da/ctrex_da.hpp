@@ -192,7 +192,7 @@ public:
      * the Map and restored at the end of select() or on destruction (see
      * CTRexSelector).
      * @param y Complex response vector (n); copied and centered internally.
-     * @param tFDR Target FDR level in (0, 1].
+     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param da_ctrl Dependency-aware control parameters.
      * @param seed Seed for dummy generation (< 0: random).
      * @param verbose Verbose progress output.
