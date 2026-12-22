@@ -255,8 +255,8 @@ private:
     // ============================================================================
 
     /**
-     * @brief Validate that lambda2 is non-negative.
-     * @throws std::invalid_argument if x < 0.
+     * @brief Returns lambda2 after checking that it is non-negative.
+     * @throws std::invalid_argument if x is negative or NaN.
      */
     double validateLambda2(double x);
 

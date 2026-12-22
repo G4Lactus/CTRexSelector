@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <complex>
+#include <limits>
 #include <random>
 #include <vector>
 
 #include <Eigen/Dense>
 
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
@@ -15,6 +17,7 @@ namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fpc = ctrex::ctrex_utils::fp_classify;
 
 namespace ctrex::test::ctsolvers {
 
@@ -236,6 +239,18 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
     EXPECT_EQ(loaded.getActives(), cold.getActives());
     EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
         cold.getBetaPathSparse().dense(), 1e-12));
+}
+
+TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
+        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, bad, /*normalize=*/false, /*intercept=*/false,
+                                         /*verbose=*/false),
+                     std::invalid_argument) << "lambda2 = " << bad;
+    }
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

@@ -47,9 +47,9 @@ CTIENET_Solver::CTIENET_Solver(
       lambda2_(lambda2),
       groups_(groups) {
 
-    if (lambda2_ < 0.0) {
+    if (fpc::isnan(lambda2_) || lambda2_ < 0.0) {
         throw std::invalid_argument(
-            "CTIENET_Solver: group-ridge penalty lambda2 must be non-negative.");
+            concatMsg("CTIENET_Solver: group-ridge penalty lambda2 must be non-negative. Got: ", lambda2_));
     }
 
     const std::size_t p = p_original_;

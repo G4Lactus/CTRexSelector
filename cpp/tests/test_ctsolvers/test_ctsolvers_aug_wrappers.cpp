@@ -8,6 +8,7 @@
 #include <Eigen/Dense>
 
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
@@ -192,6 +193,29 @@ TEST_F(AugWrapperTest, IENGroupValidationThrows) {
                                         D_bad.cols());
     EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm_bad, ym, 0.5, groups_,
                                          false, false, false),
+                 std::invalid_argument);
+}
+
+TEST_F(AugWrapperTest, ANaNLambda2AndAMisshapenDesignAreRefused) {
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    for (const double bad : {fpc::quiet_nan(), -0.5}) {
+        EXPECT_THROW(lars::CTENETAug_Solver(Xm, Dm, ym, bad, false, false, false), std::invalid_argument)
+            << "lambda2 = " << bad;
+        EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm, ym, bad, groups_, false, false, false),
+                     std::invalid_argument) << "lambda2 = " << bad;
+    }
+
+    // y with one entry too few, D with one row too few
+    ct::VectorXcd y_short = y_.head(n_ - 1);
+    Eigen::Map<Eigen::VectorXcd> ym_short(y_short.data(), y_short.size());
+    EXPECT_THROW(lars::CTENETAug_Solver(Xm, Dm, ym_short, 0.5, false, false, false), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm, ym_short, 0.5, groups_, false, false, false),
+                 std::invalid_argument);
+    ct::MatrixXcd D_short = D_.topRows(n_ - 1);
+    Eigen::Map<Eigen::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
+    EXPECT_THROW(lars::CTENETAug_Solver(Xm, Dm_short, ym, 0.5, false, false, false), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm_short, ym, 0.5, groups_, false, false, false),
                  std::invalid_argument);
 }
 

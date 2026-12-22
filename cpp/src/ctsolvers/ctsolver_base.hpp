@@ -345,8 +345,12 @@ public:
     /** @brief Defaulted move constructor. */
     CTSolver_Base(CTSolver_Base&&) = default;
 
-    /** @brief Sets numerical tolerance for numeric comparisons internally. */
-    void setTolerance(double tol) { eps_ = tol; }
+    /**
+     * @brief Sets the numerical tolerance of the internal comparisons.
+     *
+     * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
+     */
+    void setTolerance(double tol) { eps_ = validTolerance(tol, solverTypeToString()); }
 
     /**
      * @brief Set the random seed for reproducible tie-breaking.
@@ -550,6 +554,33 @@ protected:
 
     /** @brief Preprocess the data as part of class constructor. */
     void preprocess();
+
+    /**
+     * @brief Checks the shape of a design: X has at least one row and one column, y has one entry per
+     * row of X, D has the rows of X, and an intercept needs at least two rows.
+     *
+     * @throws std::invalid_argument naming @p owner when a check fails.
+     */
+    void validateDesign(const Eigen::Map<Eigen::MatrixXcd>& X,
+                        const Eigen::Map<Eigen::MatrixXcd>& D,
+                        const Eigen::Map<Eigen::VectorXcd>& y,
+                        bool intercept,
+                        const std::string& owner) const;
+
+    /**
+     * @brief Returns @p tol when it is positive and finite.
+     *
+     * @throws std::invalid_argument naming @p owner otherwise.
+     */
+    double validTolerance(double tol, const std::string& owner) const;
+
+    /**
+     * @brief Refuses a matrix with a non-finite entry (real or imaginary part) before an in-place
+     * standardization, which would turn its column into NaN.
+     *
+     * @throws std::invalid_argument naming the first such entry (0-based indices).
+     */
+    void refuseNonFinite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
 
     /** @brief Validate that the solver is connected to data. */
     void validateConnected() const;

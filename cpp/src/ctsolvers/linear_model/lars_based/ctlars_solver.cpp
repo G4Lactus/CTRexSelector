@@ -494,11 +494,9 @@ void CTLARS_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
 
 void CTLARS_Solver::setKahanRefreshInterval(std::size_t interval) {
     if (interval < 1) {
-        logWarning(concatMsg(
-            "Kahan refresh interval must be at least 1; keeping current value (",
-            kahan_refresh_interval_, ")."
-        ));
-        return;
+        throw std::invalid_argument(
+            concatMsg(solverTypeToString(), ": the Kahan refresh interval must be >= 1. Got: ", interval)
+        );
     }
 
     if (interval > 100) {

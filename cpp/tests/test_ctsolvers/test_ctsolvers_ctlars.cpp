@@ -2,10 +2,14 @@
 
 #include <array>
 #include <complex>
+#include <cstring>
+#include <limits>
+#include <string>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/openmp/utils_openmp.hpp>
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
 #include <ctsolvers/ctsolvers.hpp>
@@ -228,6 +232,123 @@ TEST_F(CTLARSTest, GettersAreConsistent) {
 
     // No intercept configured
     EXPECT_EQ(solver.getIntercept(), ct::Scalar(0.0, 0.0));
+}
+
+// ============================================================================
+// Argument checks
+// ============================================================================
+
+namespace {
+
+namespace fpc = ctrex::ctrex_utils::fp_classify;
+
+/** @brief CT-LARS probe exposing the numerical tolerance. */
+class ToleranceProbe : public lars::CTLARS_Solver {
+public:
+    using lars::CTLARS_Solver::CTLARS_Solver;
+
+    /** @brief Returns the numerical tolerance in use. */
+    double tolerance() const noexcept { return eps_; }
+};
+
+/** @brief Returns whether two complex matrices hold the same bits (NaN entries included). */
+bool sameBits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+    return A.rows() == B.rows() && A.cols() == B.cols() &&
+           std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
+}
+
+} // namespace
+
+TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    ToleranceProbe solver(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+
+    const double tol = solver.tolerance();
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const double bad : {0.0, -1e-6, fpc::quiet_nan(), inf, -inf}) {
+        EXPECT_THROW(solver.setTolerance(bad), std::invalid_argument) << "tol = " << bad;
+        EXPECT_EQ(solver.tolerance(), tol) << "a refused tolerance must change nothing (tol = " << bad << ")";
+    }
+    solver.setTolerance(1e-9);
+    EXPECT_EQ(solver.tolerance(), 1e-9);
+
+    const std::size_t interval = solver.getKahanRefreshInterval();
+    EXPECT_THROW(solver.setKahanRefreshInterval(0), std::invalid_argument);
+    EXPECT_EQ(solver.getKahanRefreshInterval(), interval) << "a refused interval must change nothing";
+    solver.setKahanRefreshInterval(7);
+    EXPECT_EQ(solver.getKahanRefreshInterval(), 7u);
+}
+
+TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
+    namespace omp_ns = ctrex::ctsolvers::linear_model::omp_based;
+
+    // X without columns (n x 0) and without rows (0 x p): every solver type refuses
+    {
+        ct::MatrixXcd none(n_, 0), D = D_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(none.data(), n_, 0), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        const Eigen::VectorXi no_groups(0);
+        EXPECT_THROW(lars::CTLARS_Solver(Xm, Dm, ym), std::invalid_argument);
+        EXPECT_THROW(lars::CTLASSO_Solver(Xm, Dm, ym), std::invalid_argument);
+        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, 0.5), std::invalid_argument);
+        EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, no_groups), std::invalid_argument);
+        EXPECT_THROW(lars::CTENETAug_Solver(Xm, Dm, ym, 0.5), std::invalid_argument);
+        EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm, ym, 0.5, no_groups), std::invalid_argument);
+        EXPECT_THROW(omp_ns::CTOMP_Solver(Xm, Dm, ym), std::invalid_argument);
+
+        ct::MatrixXcd X0(0, p_), D0(0, num_dummies_);
+        ct::VectorXcd y0(0);
+        Eigen::Map<Eigen::MatrixXcd> X0m(X0.data(), 0, p_), D0m(D0.data(), 0, num_dummies_);
+        Eigen::Map<Eigen::VectorXcd> y0m(y0.data(), 0);
+        EXPECT_THROW(lars::CTLARS_Solver(X0m, D0m, y0m, /*normalize=*/false, false, false),
+                     std::invalid_argument);
+    }
+
+    // A NaN in the imaginary part only of X(5, 2): every writer (normalize = true)
+    // refuses before it writes; a reader (normalize = false) writes nothing and accepts
+    {
+        ct::MatrixXcd X = X_, D = D_;
+        ct::VectorXcd y = y_;
+        X(5, 2) = ct::Scalar(X(5, 2).real(), fpc::quiet_nan());
+        const ct::MatrixXcd X0 = X, D0 = D;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        const Eigen::VectorXi groups = Eigen::VectorXi::Zero(p_);
+        try {
+            lars::CTLARS_Solver solver(Xm, Dm, ym, /*normalize=*/true);
+            ADD_FAILURE() << "CTLARS writer accepted a non-finite X";
+        } catch (const std::invalid_argument& e) {
+            EXPECT_NE(std::string(e.what()).find("X(5, 2)"), std::string::npos) << e.what();
+        }
+        EXPECT_THROW(lars::CTLASSO_Solver(Xm, Dm, ym, true), std::invalid_argument);
+        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, 0.5, true), std::invalid_argument);
+        EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, groups, true), std::invalid_argument);
+        EXPECT_THROW(omp_ns::CTOMP_Solver(Xm, Dm, ym, true), std::invalid_argument);
+        EXPECT_TRUE(sameBits(X, X0)) << "a refused writer wrote X";
+        EXPECT_TRUE(sameBits(D, D0)) << "a refused writer wrote D";
+        EXPECT_NO_THROW(lars::CTLARS_Solver(Xm, Dm, ym, /*normalize=*/false, false, false));
+    }
+
+    // An infinite real part of D(0, 1): refused as well, X and D untouched
+    {
+        ct::MatrixXcd X = X_, D = D_;
+        ct::VectorXcd y = y_;
+        D(0, 1) = ct::Scalar(std::numeric_limits<double>::infinity(), D(0, 1).imag());
+        const ct::MatrixXcd X0 = X, D0 = D;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        try {
+            lars::CTLARS_Solver solver(Xm, Dm, ym, /*normalize=*/true);
+            ADD_FAILURE() << "CTLARS writer accepted a non-finite D";
+        } catch (const std::invalid_argument& e) {
+            EXPECT_NE(std::string(e.what()).find("D(0, 1)"), std::string::npos) << e.what();
+        }
+        EXPECT_TRUE(sameBits(X, X0)) << "a refused writer wrote X";
+        EXPECT_TRUE(sameBits(D, D0)) << "a refused writer wrote D";
+    }
 }
 
 // ============================================================================

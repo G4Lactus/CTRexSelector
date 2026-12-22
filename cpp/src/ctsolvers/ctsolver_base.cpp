@@ -74,27 +74,67 @@ CTSolver_Base::CTSolver_Base(
     dummy_start_idx_ = p_original_;
 
     // Validation
+    validateDesign(X, D, y, intercept_, "CTSolver_Base");
+
+    // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
+    effective_n_ = X.rows() - (intercept_ ? 1 : 0);
+}
+
+
+// ============================================================================
+// Argument checks
+// ============================================================================
+
+void CTSolver_Base::validateDesign(const Eigen::Map<Eigen::MatrixXcd>& X,
+                                   const Eigen::Map<Eigen::MatrixXcd>& D,
+                                   const Eigen::Map<Eigen::VectorXcd>& y,
+                                   bool intercept,
+                                   const std::string& owner) const {
+    if (X.rows() == 0 || X.cols() == 0) {
+        throw std::invalid_argument(
+            concatMsg(owner, ": X must have at least one row and one column. Got: ", X.rows(), " x ",
+                      X.cols())
+        );
+    }
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
-            concatMsg("CTSolver_Base: X rows (", X.rows(), ") do not match y entries (",
-                         y.size(), ")")
+            concatMsg(owner, ": X rows (", X.rows(), ") do not match y entries (", y.size(), ")")
         );
     }
     if (D.rows() != X.rows()) {
         throw std::invalid_argument(
-            concatMsg("CTSolver_Base: D rows (", D.rows(), ") do not match X rows (", X.rows(),
-             ")")
+            concatMsg(owner, ": D rows (", D.rows(), ") do not match X rows (", X.rows(), ")")
         );
     }
-
-    if (X.rows() == 1 && intercept_) {
+    if (X.rows() == 1 && intercept) {
         throw std::invalid_argument(
-            "CTSolver_Base: cannot fit intercept with only one sample."
+            concatMsg(owner, ": cannot fit intercept with only one sample.")
         );
     }
+}
 
-    // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
-    effective_n_ = X.rows() - (intercept_ ? 1 : 0);
+
+double CTSolver_Base::validTolerance(double tol, const std::string& owner) const {
+    if (!fpc::isfinite(tol) || tol <= 0.0) {
+        throw std::invalid_argument(
+            concatMsg(owner, ": tol must be positive and finite. Got: ", tol)
+        );
+    }
+    return tol;
+}
+
+
+void CTSolver_Base::refuseNonFinite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const {
+    for (Eigen::Index j = 0; j < M.cols(); ++j) {
+        for (Eigen::Index i = 0; i < M.rows(); ++i) {
+            if (!fpc::isfinite(M(i, j))) {
+                throw std::invalid_argument(concatMsg(
+                    solverTypeToString(), ": ", which, " must be finite (real and imaginary parts) to be "
+                    "standardized in place (normalize = true). Got: ", which, "(", i, ", ", j, ") = ", M(i, j),
+                    " (0-based indices). Clean column ", j, " or construct the solver with normalize = false."));
+            }
+        }
+    }
 }
 
 
@@ -103,6 +143,11 @@ CTSolver_Base::CTSolver_Base(
 // ============================================================================
 
 void CTSolver_Base::preprocess() {
+    // A non-finite entry would turn its whole column into NaN under the
+    // in-place standardization below, so it is refused before any write.
+    refuseNonFinite("X", *X_);
+    if (D_.has_value() && num_dummies_ > 0) { refuseNonFinite("D", *D_); }
+
     // NOTE (R ctlars semantics): the standardize flag (normalize_) controls
     // centering AND scaling of X, D, and y. The intercept flag only shapes
     // effective_n_/DoF and is deliberately NOT the centering switch here.

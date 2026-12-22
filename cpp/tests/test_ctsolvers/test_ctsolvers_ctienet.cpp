@@ -172,6 +172,16 @@ TEST_F(CTIENETTest, GroupValidationThrows) {
                  std::invalid_argument);
 }
 
+TEST_F(CTIENETTest, ANaNOrNegativeLambda2IsRefused) {
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
+        EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, bad, groups_, /*normalize=*/false,
+                                          /*intercept=*/false, /*verbose=*/false),
+                     std::invalid_argument) << "lambda2 = " << bad;
+    }
+}
+
 TEST_F(CTIENETTest, TStopAndDummyAccounting) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     lars::CTIENET_Solver ien(Xm, Dm, ym, 0.5, groups_,

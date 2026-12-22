@@ -231,6 +231,8 @@ public:
      *                 Larger values (50-100) reduce computational cost for stability.
      *
      * @note Must be called before executeStep(); Typical range: 10 - 50.
+     *
+     * @throws std::invalid_argument if @p interval is 0 (the interval stays unchanged).
      */
     void setKahanRefreshInterval(std::size_t interval);
 

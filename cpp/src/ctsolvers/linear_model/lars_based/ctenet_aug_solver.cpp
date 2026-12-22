@@ -18,6 +18,9 @@
 // ctsolvers includes
 #include <ctsolvers/linear_model/lars_based/ctenet_aug_solver.hpp>
 
+// utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
+
 // ============================================================================
 
 namespace ctrex::ctsolvers::linear_model::lars_based {
@@ -29,6 +32,8 @@ namespace {
 using MapMatXcd = Eigen::Map<Eigen::MatrixXcd>;
 using MapVecXcd = Eigen::Map<Eigen::VectorXcd>;
 } // anonymous namespace
+
+namespace fpc = ctrex::ctrex_utils::fp_classify;
 
 // ============================================================================
 // Static helpers
@@ -140,9 +145,10 @@ CTENETAug_Solver::CTENETAug_Solver(
     ScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    if (lambda2 < 0.0) {
+    validateDesign(X, D, y, intercept, "CTENETAug_Solver");
+    if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            "CTENETAug_Solver: lambda2 must be non-negative.");
+            concatMsg("CTENETAug_Solver: lambda2 must be non-negative. Got: ", lambda2));
     }
     lambda2_ = lambda2;
     use_lars_inner_ = use_lars_inner;

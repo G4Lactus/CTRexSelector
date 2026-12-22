@@ -80,8 +80,9 @@ CTENET_Solver::CTENET_Solver(
 
 
 double CTENET_Solver::validateLambda2(double x) {
-    if (x < 0.0) {
-        throw std::invalid_argument("Ridge penalty lambda2 must be non-negative");
+    if (fpc::isnan(x) || x < 0.0) {
+        throw std::invalid_argument(
+            concatMsg("CTENET_Solver: lambda2 must be non-negative. Got: ", x));
     }
     return x;
 }
