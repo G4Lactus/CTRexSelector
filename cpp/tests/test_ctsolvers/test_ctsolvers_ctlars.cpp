@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <complex>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_utils/openmp/utils_openmp.hpp>
 #include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
@@ -227,5 +229,133 @@ TEST_F(CTLARSTest, GettersAreConsistent) {
     // No intercept configured
     EXPECT_EQ(solver.getIntercept(), ct::Scalar(0.0, 0.0));
 }
+
+// ============================================================================
+// Eigen's process-wide thread count — live only when Eigen manages its own
+// products: with EIGEN_USE_BLAS (or without OpenMP) Eigen stubs
+// setNbThreads()/nbThreads() to a no-op returning 1, so the tests are compiled
+// out there and probe the count at runtime otherwise.
+// ============================================================================
+
+#ifndef EIGEN_USE_BLAS
+
+namespace {
+
+/** @brief Eigen thread count no solver path sets on its own (restored afterwards). */
+constexpr int sentinelThreads = 2;
+
+/** @brief Pins Eigen's thread count to the sentinel for its scope. */
+struct EigenSentinelScope {
+    int previous;
+    EigenSentinelScope() : previous(Eigen::nbThreads()) { Eigen::setNbThreads(sentinelThreads); }
+    ~EigenSentinelScope() { Eigen::setNbThreads(previous); }
+};
+
+/** @brief Returns whether Eigen's thread count is live in this build (it is stubbed without OpenMP). */
+bool eigenThreadCountIsLive() {
+    const int previous = Eigen::nbThreads();
+    Eigen::setNbThreads(sentinelThreads);
+    const bool live = (Eigen::nbThreads() == sentinelThreads);
+    Eigen::setNbThreads(previous);
+    return live;
+}
+
+/**
+ * @brief CT-LARS probe recording Eigen's thread count at its first candidate
+ * search, i.e. inside the step's guard. Inside an active team it then waits at
+ * a barrier, so every member reads while all guards of the team are alive and
+ * none has restored yet.
+ */
+class EigenThreadProbe : public lars::CTLARS_Solver {
+public:
+    using lars::CTLARS_Solver::CTLARS_Solver;
+
+    /** @brief Returns Eigen's thread count seen at the first candidate search (0 before it). */
+    int observedThreads() const noexcept { return observed_; }
+
+protected:
+    std::pair<double, std::vector<std::size_t>> findTiedMaxCorrelations() const override {
+        if (observed_ == 0) {
+            observed_ = Eigen::nbThreads();
+            if (omp_in_parallel() != 0) {
+                #pragma omp barrier
+            }
+        }
+        return lars::CTLARS_Solver::findTiedMaxCorrelations();
+    }
+
+private:
+    mutable int observed_{0};
+};
+
+} // namespace
+
+TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
+    if (!eigenThreadCountIsLive()) {
+        GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
+    }
+    EigenSentinelScope sentinel;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+
+    EXPECT_EQ(probe.observedThreads(), 1) << "outside a region the guard runs the step on one Eigen thread";
+    EXPECT_EQ(Eigen::nbThreads(), sentinelThreads) << "the guard must restore the count after the step";
+}
+
+TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
+    if (!eigenThreadCountIsLive()) {
+        GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
+    }
+    EigenSentinelScope sentinel;
+
+    // Each member of a two-thread team runs its own probe (a reader on the
+    // shared standardized data) and its own writer of every solver type on a
+    // private copy (normalize = true preprocesses inside the team).
+    constexpr int teamSize = 2;
+    std::array<int, teamSize> observed{};
+    int team = 0;
+    #pragma omp parallel num_threads(teamSize)
+    {
+        const int tid = omp_get_thread_num();
+        #pragma omp single
+        { team = omp_get_num_threads(); }
+
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+        probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        observed[static_cast<std::size_t>(tid)] = probe.observedThreads();
+
+        ct::MatrixXcd Xc = X_, Dc = D_;
+        ct::VectorXcd yc = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xw(Xc.data(), Xc.rows(), Xc.cols());
+        Eigen::Map<Eigen::MatrixXcd> Dw(Dc.data(), Dc.rows(), Dc.cols());
+        Eigen::Map<Eigen::VectorXcd> yw(yc.data(), yc.size());
+        Eigen::VectorXi groups = Eigen::VectorXi::Zero(X_.cols());
+        lars::CTLASSO_Solver(Xw, Dw, yw).executeStep(1, true);
+        lars::CTENET_Solver(Xw, Dw, yw, 0.5).executeStep(1, true);
+        lars::CTIENET_Solver(Xw, Dw, yw, 0.5, groups).executeStep(1, true);
+        lars::CTENETAug_Solver(Xw, Dw, yw, 0.5).executeStep(1, true);
+        lars::CTIENETAug_Solver(Xw, Dw, yw, 0.5, groups).executeStep(1, true);
+        ctrex::ctsolvers::linear_model::omp_based::CTOMP_Solver(Xw, Dw, yw).executeStep(1, true);
+    }
+    if (team < teamSize) {
+        GTEST_SKIP() << "the OpenMP runtime gave a team of " << team << " thread(s).";
+    }
+
+    for (int tid = 0; tid < teamSize; ++tid) {
+        EXPECT_EQ(observed[static_cast<std::size_t>(tid)], sentinelThreads)
+            << "thread " << tid << ": a guard inside a team must not write Eigen's thread count";
+    }
+    EXPECT_EQ(Eigen::nbThreads(), sentinelThreads)
+        << "solver steps inside a team changed the calling thread's Eigen thread count";
+}
+
+#endif  // EIGEN_USE_BLAS
 
 } /* End of namespace ctrex::test::ctsolvers */

@@ -39,6 +39,21 @@ namespace fpc = ctrex::ctrex_utils::fp_classify;
 // ===================================================================================
 
 // ============================================================================
+// Eigen thread guard
+// ============================================================================
+
+EigenSingleThreadGuard::EigenSingleThreadGuard()
+    : active_(omp_in_parallel() == 0), previous_(active_ ? Eigen::nbThreads() : 0) {
+    if (active_) { Eigen::setNbThreads(1); }
+}
+
+
+EigenSingleThreadGuard::~EigenSingleThreadGuard() {
+    if (active_) { Eigen::setNbThreads(previous_); }
+}
+
+
+// ============================================================================
 // Constructor
 // ============================================================================
 

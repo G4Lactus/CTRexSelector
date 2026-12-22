@@ -49,12 +49,10 @@ void preprocessMatStatistics(
             ? std::sqrt(static_cast<double>(nrows - 1))
             : 1.0;
 
-    // Force Eigen single-threaded inside the OpenMP region below and restore
-    // the previous global setting on exit (must not leak into the host process).
-    const int prev_eigen_threads = Eigen::nbThreads();
-    Eigen::setNbThreads(1);
-
-    // Single parallel region to minimize thread-spawning overhead
+    // Single parallel region to minimize thread-spawning overhead. The column
+    // reductions and scalings inside never run on Eigen's own threads (Eigen
+    // threads only its matrix products), so Eigen's process-wide thread count
+    // is left alone: a write here would race when a caller's team runs this.
     #pragma omp parallel
     {
 
@@ -135,8 +133,6 @@ void preprocessMatStatistics(
             }
         }
     } // End of #pragma omp parallel
-
-    Eigen::setNbThreads(prev_eigen_threads);
 
     // Ensure dropped indices are sorted for consistent downstream logic (C++20)
     if (normalize && !dropped_indices.empty()) {

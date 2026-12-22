@@ -75,19 +75,26 @@ using Scalar = ctrex::ctrex_utils::types::Scalar;
 
 /**
  * @brief RAII guard forcing Eigen into single-threaded mode for the enclosing
- * scope (the solvers parallelize with OpenMP themselves; nested Eigen threading
- * would oversubscribe). Restores the previous global thread count on exit so
- * the setting does not leak into the host process.
+ * scope (the solvers parallelize with OpenMP themselves) and restoring the
+ * previous process-wide count on exit. Inert inside an active OpenMP region:
+ * the owner of that region owns the count, and a write from a team would race.
  */
 class EigenSingleThreadGuard {
 public:
-    EigenSingleThreadGuard() : previous_(Eigen::nbThreads()) { Eigen::setNbThreads(1); }
-    ~EigenSingleThreadGuard() { Eigen::setNbThreads(previous_); }
+    /** @brief Sets Eigen's thread count to 1 unless called inside an active OpenMP region. */
+    EigenSingleThreadGuard();
+
+    /** @brief Restores the count saved by the constructor (nothing if inert). */
+    ~EigenSingleThreadGuard();
 
     EigenSingleThreadGuard(const EigenSingleThreadGuard&) = delete;
     EigenSingleThreadGuard& operator=(const EigenSingleThreadGuard&) = delete;
 
 private:
+    /** @brief True when the guard owns the count (constructed outside an active region). */
+    bool active_;
+
+    /** @brief Eigen's thread count before the guard (meaningful only when active). */
     int previous_;
 };
 
