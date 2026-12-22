@@ -20,8 +20,8 @@
  * means (and the mean of y) implicitly fits an unpenalized complex intercept.
  * The complex sensing models this library targets (steering / Vandermonde /
  * Fourier dictionaries) have no intercept, and centering annihilates any
- * constant atom (e.g. the broadside steering vector), leaving an exactly-zero
- * column, which normalizeX() refuses. Centering is therefore an explicit opt-in
+ * constant atom (e.g. the broadside steering vector), leaving zero or rounding
+ * residue, which normalizeX() refuses. Centering is therefore an explicit opt-in
  * (CTRexControlParameter::center), applied to X and y together or not at all.
  */
 // ===================================================================================
@@ -78,18 +78,23 @@ struct NormalizationParams {
 };
 
 
+/** @brief Bound of the constant-column test under centering: sqrt(machine
+ *  epsilon) = 2^-26. A centered norm at most this fraction of the raw norm
+ *  keeps less than half of the significant digits; the rest is rounding
+ *  residue of the mean. */
+inline constexpr double constantColumnRatio = 0x1p-26;
+
 /**
  * @brief Checks a design matrix before anything is written to it.
  *
- * @details Refuses, with std::invalid_argument, a non-finite entry (real or
- * imaginary part; the lowest column, then its first row, 0-based) and a dead
- * column: working scale below eps, where the working column is centered when
- * center is true (a constant column becomes zero) and raw otherwise; under
- * ScalingMode::NONE the scale is the norm itself. Reads X only.
+ * @details Refuses, with std::invalid_argument, the lowest failing column
+ * (0-based): a non-finite entry (real or imaginary part, first row named); a
+ * zero column; a squared norm that underflows to 0 or overflows; with center,
+ * a constant column (centered norm <= constantColumnRatio * raw norm). The
+ * test is relative, so it does not depend on the units of the data. Reads X only.
  *
  * @param X Complex design matrix (n x p).
  * @param center Whether the working column is centered.
- * @param eps Threshold of the dead-column test.
  * @param mode Column scaling convention.
  * @param owner Name that starts the error texts.
  *
@@ -99,7 +104,6 @@ struct NormalizationParams {
 Eigen::Index validateX(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
     bool center,
-    double eps = std::numeric_limits<double>::epsilon(),
     ScalingMode mode = ScalingMode::L2,
     const char* owner = "validateX");
 
@@ -117,7 +121,6 @@ Eigen::Index validateX(
  * @param params Output: column means (zero when center == false) and scale
  * divisors (1.0 in ScalingMode::NONE).
  * @param center Subtract the complex column means (intercept absorption).
- * @param eps Threshold of the dead-column test (see validateX()).
  * @param mode Column scaling convention (default L2).
  * @param owner Name that starts the error texts.
  */
@@ -125,7 +128,6 @@ void normalizeX(
     Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
     NormalizationParams& params,
     bool center,
-    double eps = std::numeric_limits<double>::epsilon(),
     ScalingMode mode = ScalingMode::L2,
     const char* owner = "normalizeX");
 

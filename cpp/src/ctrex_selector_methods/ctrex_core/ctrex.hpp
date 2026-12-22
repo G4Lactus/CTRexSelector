@@ -139,9 +139,10 @@ struct CTRexControlParameter {
      *  complex intercept. Default OFF — the complex sensing models this
      *  library targets (steering / Vandermonde / Fourier dictionaries) have
      *  no intercept, and centering annihilates any constant atom (e.g. the
-     *  broadside steering vector), leaving a dead zero column that the
-     *  constructor refuses. Enable only when your model contains a complex
-     *  intercept you want absorbed.
+     *  broadside steering vector): the constructor refuses a column whose
+     *  centered norm is at most sqrt(machine epsilon) times its raw norm,
+     *  whatever its value or units. Enable only when your model contains a
+     *  complex intercept you want absorbed.
      *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
      *  (synthetic nulls with exact zero mean, reference convention —
      *  random draws are never constant atoms). */
@@ -156,7 +157,11 @@ struct CTRexControlParameter {
      *  unit-L2 standard). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
-    /** @brief Numerical zero threshold. */
+    /** @brief Numerical zero of the selector: the threshold of the
+     *  high-occurrence increment in the FDP estimate (phiPrime), the activity
+     *  test |beta| > eps of the random experiments, and the near-zero scale
+     *  of the dummy normalization. The dead-column test of X does not read
+     *  it: that test is relative (see dn::validateX). */
     double eps = ctrex::ctrex_utils::types::kEps;
 
     /** @brief Solver used for the K random experiments (default CTLARS —
@@ -259,8 +264,10 @@ public:
      * the buffer it views) must outlive the selector. Throws if another live
      * selector already holds the same buffer normalized. Throws
      * std::invalid_argument, with X untouched, for an empty X, a non-finite
-     * entry (real or imaginary part) and a dead column (zero working norm:
-     * a constant column under ctrl.center, an all-zero column otherwise).
+     * entry (real or imaginary part) and a dead column: a zero column, a
+     * column whose squared norm underflows or overflows, and under
+     * ctrl.center a constant column (centered norm at most sqrt(machine
+     * epsilon) times the raw norm; a relative, unit-free test).
      * @param y Complex response vector (n, finite); copied and centered
      * internally (the caller's y is never modified).
      * @param tFDR Target FDR level in [0, 1] (NaN is refused).

@@ -10,6 +10,7 @@
 
 // std includes
 #include <cmath>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
@@ -52,17 +53,60 @@ Eigen::Index firstNonFinite(const Column& col) {
     return -1;
 }
 
+/** @brief Why a finite column of X cannot be normalized (none: it can). */
+enum class ColumnDefect { none, zero, underflow, overflow, constant };
+
+/** @brief Result of the dead-column test of one finite column. */
+struct ColumnCheck {
+    /** @brief The defect found, none for a valid column. */
+    ColumnDefect defect = ColumnDefect::none;
+    /** @brief Centered norm over raw norm (centering only, else 0). */
+    double ratio = 0.0;
+    /** @brief Norm of the working column (centered when centering is on). */
+    double working_norm = 0.0;
+};
+
+/** @brief Returns the dead-column test of a finite column: its squared norm
+ *  must be positive and finite (else zero, underflow or overflow), and with
+ *  centering the centered norm must exceed constantColumnRatio times the raw
+ *  norm (else constant). Scale invariant: no absolute tolerance. */
+template <typename Column>
+ColumnCheck checkColumn(const Column& col, bool center) {
+    using ctrex::ctrex_utils::types::Scalar;
+    ColumnCheck check;
+    const double raw_squared = col.squaredNorm();
+    if (!fpc::isfinite(raw_squared)) {
+        check.defect = ColumnDefect::overflow;
+        return check;
+    }
+    if (raw_squared == 0.0) {
+        const bool all_zero = (col.array() == Scalar(0.0, 0.0)).all();
+        check.defect = all_zero ? ColumnDefect::zero : ColumnDefect::underflow;
+        return check;
+    }
+    const double raw_norm = std::sqrt(raw_squared);
+    check.working_norm = raw_norm;
+    if (center) {
+        const Scalar mean = col.mean();
+        const double centered_norm = std::sqrt((col.array() - mean).abs2().sum());
+        check.ratio = centered_norm / raw_norm;
+        check.working_norm = centered_norm;
+        if (centered_norm <= constantColumnRatio * raw_norm) { check.defect = ColumnDefect::constant; }
+    }
+    return check;
+}
+
 } // namespace
+
+static_assert(constantColumnRatio * constantColumnRatio == std::numeric_limits<double>::epsilon(),
+              "constantColumnRatio is sqrt(machine epsilon)");
 
 
 Eigen::Index validateX(const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
                        bool center,
-                       double eps,
                        ScalingMode mode,
                        const char* owner) {
     const Eigen::Index p = X.cols();
-    const Eigen::Index n = X.rows();
-    const double sd_factor = sdFactor(n, mode);
 
     // The lowest failing column wins, so the message does not depend on the
     // thread schedule. ScalingMode::NONE also counts the columns whose norm
@@ -70,7 +114,7 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixX
     Eigen::Index bad_col = -1;
     Eigen::Index bad_row = -1;
     Eigen::Index dead_col = -1;
-    double dead_value = 0.0;
+    ColumnCheck dead_check;
     Eigen::Index stray_columns = 0;
 
     #pragma omp parallel for if (p > 100) reduction(+ : stray_columns)
@@ -85,19 +129,14 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixX
             continue;
         }
 
-        // Working norm: of the centered column when centering is on, of the
-        // raw column otherwise; the dead test reads the scale divisor (the
-        // norm itself under NONE, where the divisor is 1).
-        const ctrex::ctrex_utils::types::Scalar mean_j =
-            center ? col.mean() : ctrex::ctrex_utils::types::Scalar(0.0, 0.0);
-        const double norm_j = std::sqrt((col.array() - mean_j).abs2().sum());
-        const double dead_j = (mode == ScalingMode::NONE) ? norm_j : norm_j / sd_factor;
-        if (dead_j < eps) {
+        const ColumnCheck check = checkColumn(col, center);
+        if (check.defect != ColumnDefect::none) {
             #pragma omp critical(ctrex_validate_x)
             {
-                if (dead_col < 0 || j < dead_col) { dead_col = j; dead_value = dead_j; }
+                if (dead_col < 0 || j < dead_col) { dead_col = j; dead_check = check; }
             }
-        } else if (mode == ScalingMode::NONE && (norm_j < 0.25 || norm_j > 4.0)) {
+        } else if (mode == ScalingMode::NONE &&
+                   (check.working_norm < 0.25 || check.working_norm > 4.0)) {
             ++stray_columns;
         }
     }
@@ -111,19 +150,29 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixX
         throw std::invalid_argument(msg.str());
     }
     if (dead_col >= 0) {
-        const char* quantity = (mode == ScalingMode::ZSCORE) ? "sample SD" : "L2 norm";
         std::ostringstream msg;
         msg.imbue(std::locale::classic());
-        if (center) {
-            msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
-                   "(ctrl.center = true) annihilates it (centered " << quantity << " " << dead_value
-                << " < eps " << eps << "), and a zero column cannot be selected. Remove it from X, or "
-                   "keep ctrl.center = false for an intercept-free model, where a constant atom is a "
-                   "legitimate column.";
-        } else {
-            msg << owner << ": column " << dead_col << " (0-based) of X is zero (" << quantity << " "
-                << dead_value << " < eps " << eps << "), and a zero column cannot be selected. "
-                   "Remove it from X.";
+        switch (dead_check.defect) {
+            case ColumnDefect::constant:
+                msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
+                       "(ctrl.center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
+                    << ", at most sqrt(machine epsilon) = " << constantColumnRatio << "), and a constant "
+                       "column cannot be selected after centering. Remove it from X, or keep ctrl.center = "
+                       "false for an intercept-free model, where a constant atom is a legitimate column.";
+                break;
+            case ColumnDefect::underflow:
+                msg << owner << ": the norm of column " << dead_col << " (0-based) of X underflows (its "
+                       "squared norm rounds to 0 although the column has nonzero entries). Rescale the data: "
+                       "multiply X by a constant.";
+                break;
+            case ColumnDefect::overflow:
+                msg << owner << ": the norm of column " << dead_col << " (0-based) of X overflows (its "
+                       "squared norm is not finite). Rescale the data: divide X by a constant.";
+                break;
+            default:
+                msg << owner << ": column " << dead_col << " (0-based) of X is zero (every entry is 0), "
+                       "and a zero column cannot be selected. Remove it from X.";
+                break;
         }
         throw std::invalid_argument(msg.str());
     }
@@ -134,12 +183,11 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixX
 void normalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
                 NormalizationParams& params,
                 bool center,
-                double eps,
                 ScalingMode mode,
                 const char* owner) {
     // Pass 1: validation on the untouched matrix, so X keeps its bits when
     // it throws (non-finite entry or dead column).
-    const Eigen::Index stray_columns = validateX(X, center, eps, mode, owner);
+    const Eigen::Index stray_columns = validateX(X, center, mode, owner);
 
     const Eigen::Index p = X.cols();
     const Eigen::Index n = X.rows();

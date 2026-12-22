@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -954,6 +955,169 @@ TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
     }
     for (const double accepted : {0.0, 1.0}) {
         EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, accepted, {}, 7, false)) << "tFDR = " << accepted;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Dead-column test, relative: a constant column under centering whatever its
+// value and units; without centering only a zero norm; under- and overflow.
+// ---------------------------------------------------------------------------
+
+TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
+    // These columns center to rounding residue (1e-16 .. 1e-13 times their
+    // norm), not to exact zero, so an absolute test at machine epsilon passed
+    // most of them; the relative bound sqrt(machine epsilon) refuses all.
+    datagen::SyntheticCCGConfig config;
+    config.beta_cardinality = 3;
+    const ct::Scalar values[] = {ct::Scalar(0.1, 0.0), ct::Scalar(0.3, 0.7), 1e-9 * ct::Scalar(0.3, 0.7)};
+    for (const Eigen::Index n : {60, 150, 1000}) {
+        auto data = datagen::generate_ccg_data(n, 8, 4321, config);
+        for (const ct::Scalar value : values) {
+            for (const auto mode : allScalingModes) {
+                ct::MatrixXcd X = data.X;
+                X.col(3).setConstant(value);
+                const ct::MatrixXcd X_before = X;
+                tc::CTRexControlParameter ctrl;
+                ctrl.center = true;
+                ctrl.scaling_mode = mode;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 8);
+                Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
+
+                const std::string what = invalidArgumentText(
+                    [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+                const std::string where = "n = " + std::to_string(n) + ", value (" +
+                                          std::to_string(value.real()) + ", " + std::to_string(value.imag()) +
+                                          "), mode " + std::to_string(static_cast<int>(mode));
+                EXPECT_FALSE(what.empty()) << "accepted: " << where;
+                EXPECT_NE(what.find("column 3 (0-based)"), std::string::npos) << where << ": " << what;
+                EXPECT_NE(what.find("centering"), std::string::npos) << where << ": " << what;
+                EXPECT_NE(what.find("centered norm / raw norm"), std::string::npos) << where << ": " << what;
+                EXPECT_TRUE(sameBits(X, X_before)) << where;
+            }
+        }
+    }
+}
+
+TEST_F(CTRexCoreTest, NearlyConstantColumnIsJudgedByItsRelativeVariation) {
+    // Column c (1 + r (-1)^i): centered norm / raw norm = r. r = 1e-6 is a
+    // valid column, r = 1e-10 is below sqrt(machine epsilon) and refused.
+    const ct::Scalar c(0.3, 0.7);
+    for (const double r : {1e-6, 1e-10}) {
+        for (const auto mode : allScalingModes) {
+            ct::MatrixXcd X = data_.X;
+            for (Eigen::Index i = 0; i < n_; ++i) {
+                X(i, 6) = c * (1.0 + ((i % 2 == 0) ? r : -r));
+            }
+            const ct::MatrixXcd X_before = X;
+            tc::CTRexControlParameter ctrl;
+            ctrl.center = true;
+            ctrl.scaling_mode = mode;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+            const std::string what = invalidArgumentText(
+                [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+            if (r > 1e-8) {
+                EXPECT_TRUE(what.empty()) << "r = " << r << ", mode " << static_cast<int>(mode) << ": " << what;
+            } else {
+                EXPECT_NE(what.find("column 6 (0-based)"), std::string::npos)
+                    << "r = " << r << ", mode " << static_cast<int>(mode) << ": " << what;
+                EXPECT_TRUE(sameBits(X, X_before));
+            }
+        }
+    }
+}
+
+TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
+    // The fixture design times 1e-20, 1e-9 and 1e9 is accepted with and
+    // without centering, and a seeded run selects what the unscaled run does.
+    // With y scaled alike that holds at 1e9; at 1e-9 the CT solvers' absolute
+    // tolerance (machine epsilon in step-length terms that scale with y)
+    // changes the paths, so that case runs with a vanishing solver tolerance.
+    for (const bool center : {false, true}) {
+        tc::CTRexControlParameter ctrl;
+        ctrl.center = center;
+        ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+        ctrl.max_dummy_multiplier = 3;
+
+        auto run = [&](double scale_X, double scale_y) {
+            ct::MatrixXcd X = scale_X * data_.X;
+            ct::VectorXcd y = scale_y * data_.y;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+            tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+            return selector.select();
+        };
+        auto expectSameSelection = [&](const tc::SelectionResult& a, const tc::SelectionResult& b,
+                                       const std::string& where) {
+            EXPECT_TRUE((a.selected_var.array() == b.selected_var.array()).all()) << where;
+            EXPECT_EQ(a.T_stop, b.T_stop) << where;
+        };
+
+        const tc::SelectionResult unscaled = run(1.0, 1.0);
+        for (const double scale : {1e-20, 1e-9, 1e9}) {
+            std::ostringstream where_stream;
+            where_stream << "center " << center << ", X scaled by " << scale;
+            const std::string where = where_stream.str();
+            tc::SelectionResult scaled;
+            ASSERT_NO_THROW(scaled = run(scale, 1.0)) << where;
+            expectSameSelection(scaled, unscaled, where);
+        }
+        expectSameSelection(run(1e9, 1e9), unscaled,
+                            "center " + std::to_string(center) + ", X and y scaled by 1e9");
+
+        ctrl.solver_params.tol = 1e-300;
+        const tc::SelectionResult unscaled_tol = run(1.0, 1.0);
+        expectSameSelection(run(1e-9, 1e-9), unscaled_tol,
+                            "center " + std::to_string(center) + ", X and y scaled by 1e-9");
+    }
+}
+
+TEST_F(CTRexCoreTest, TinyNonzeroColumnIsAcceptedInEveryMode) {
+    // Scaling is what the normalization is for: a column of norm 1e-100 is
+    // valid (centered or not), as is a constant nonzero column without
+    // centering (ConstantNonzeroColumnIsAcceptedWithoutCentering).
+    for (const auto mode : allScalingModes) {
+        for (const bool center : {false, true}) {
+            ct::MatrixXcd X = data_.X;
+            X.col(4) *= 1e-100 / X.col(4).norm();
+            tc::CTRexControlParameter ctrl;
+            ctrl.center = center;
+            ctrl.scaling_mode = mode;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+            EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl, 7, false))
+                << "mode " << static_cast<int>(mode) << ", center " << center;
+        }
+    }
+}
+
+TEST_F(CTRexCoreTest, ColumnNormThatUnderflowsOrOverflowsIsRefused) {
+    // Entries of 1e-170 square to below the smallest subnormal (the squared
+    // norm rounds to 0), entries of 1e200 square to infinity: the divisor
+    // cannot be formed, and the text names the cure (rescale the data).
+    const std::pair<double, const char*> cases[] = {{1e-170, "underflows"}, {1e200, "overflows"}};
+    for (const auto& [factor, word] : cases) {
+        for (const auto mode : allScalingModes) {
+            for (const bool center : {false, true}) {
+                ct::MatrixXcd X = data_.X;
+                X.col(2) *= factor;
+                const ct::MatrixXcd X_before = X;
+                tc::CTRexControlParameter ctrl;
+                ctrl.center = center;
+                ctrl.scaling_mode = mode;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+                const std::string what = invalidArgumentText(
+                    [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+                EXPECT_NE(what.find("column 2 (0-based)"), std::string::npos) << word << ": " << what;
+                EXPECT_NE(what.find(word), std::string::npos) << what;
+                EXPECT_NE(what.find("Rescale"), std::string::npos) << what;
+                EXPECT_TRUE(sameBits(X, X_before)) << word << ", mode " << static_cast<int>(mode)
+                                                   << ", center " << center;
+            }
+        }
     }
 }
 

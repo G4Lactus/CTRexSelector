@@ -176,11 +176,11 @@ CTRexSelector::CTRexSelector(
     // the model has an intercept to absorb (ctrl_.center — one statement,
     // applied to both or neither).
     // normalizeX validates the untouched X first (non-finite entry, dead
-    // column): a refusal leaves X bit for bit as it was.
+    // column by a relative test): a refusal leaves X bit for bit as it was.
     y_centered_ = y;
     dn::centerY(y_centered_, norm_params_, ctrl_.center, "CTRexSelector");
-    dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.eps,
-                   ctrl_.scaling_mode, "CTRexSelector");
+    dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.scaling_mode,
+                   "CTRexSelector");
     X_is_normalized_ = true;
 
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
