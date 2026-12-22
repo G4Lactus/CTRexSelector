@@ -4,6 +4,7 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 #include <Eigen/Dense>
 
@@ -242,6 +243,51 @@ TEST(ComplexEnetCV, RefusesADesignWithoutColumnsAndANaNAlpha) {
 
     const ct::MatrixXcd X = randomComplex(20, 5, 508);
     EXPECT_THROW(cv.fit(X, y, std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+}
+
+// ---------------------------------------------------------------------------
+// A refit that throws after its checks leaves no fit behind: cv_min() refuses
+// as before a first fit and no index of the earlier fit reads the new grid.
+// A refit that its checks refuse changes nothing. A training fold below two
+// rows is refused before the fold fits, with the text of ComplexEnetCV.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetCV, ARefitThatThrowsLeavesNoEarlierFit) {
+    const ct::MatrixXcd X = randomComplex(30, 6, 41);
+    const ct::VectorXcd y = X * randomComplex(6, 1, 42).col(0) + 0.3 * randomComplex(30, 1, 43).col(0);
+    // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
+    ct::MatrixXcd X_orth(4, 2);
+    X_orth.col(0) << 1.0, 1.0, -1.0, -1.0;
+    X_orth.col(1) << 1.0, -1.0, -1.0, 1.0;
+    X_orth *= ct::Scalar(0.6, 0.8);
+    ct::VectorXcd y_orth(4);
+    y_orth << 1.0, -1.0, 1.0, -1.0;
+    y_orth *= ct::Scalar(0.0, 1.0);
+
+    ms::ComplexEnetCV enet;
+    enet.fit(X, y, 0.5, 5, 40);
+    const double kept = enet.cv_min();
+    const Eigen::Index kept_index = enet.index_min();
+    try {
+        enet.fit(X.topRows(3), y.head(3), 0.5, 2);
+        FAIL() << "expected std::invalid_argument";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_EQ(std::string(e.what()), "ComplexEnetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
+                                         "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
+    }
+    EXPECT_EQ(enet.cv_min(), kept);  // refused by the checks: the earlier fit stands
+    EXPECT_EQ(enet.index_min(), kept_index);
+
+    EXPECT_THROW(enet.fit(X_orth, y_orth, 0.5, 2, 3), std::runtime_error);
+    EXPECT_THROW(enet.cv_min(), std::runtime_error);
+    EXPECT_THROW(enet.cv_1se(), std::runtime_error);
+    EXPECT_EQ(enet.lambdas().size(), 0);
+    EXPECT_EQ(enet.cv_mse().size(), 0);
+    EXPECT_EQ(enet.cv_sem().size(), 0);
+    EXPECT_EQ(enet.index_min(), 0);
+    EXPECT_EQ(enet.index_1se(), 0);
+
+    enet.fit(X, y, 0.5, 5, 40);  // a later fit stands on its own
+    EXPECT_EQ(enet.cv_min(), kept);
 }
 
 // ---------------------------------------------------------------------------

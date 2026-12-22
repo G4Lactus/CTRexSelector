@@ -5,6 +5,7 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 #include <Eigen/Dense>
 #include <Eigen/SparseCore>
@@ -342,6 +343,49 @@ TEST(ComplexIenetCV, ValidationThrows) {
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, /*lambda2_ratio=*/-1.0),
                  std::invalid_argument);
     EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+}
+
+// A fit drops the earlier fit first: a refit that throws, before or after its
+// checks, leaves no fit behind. A training fold below two rows is refused
+// before the reference scan and the fold fits, with the text of ComplexIenetCV.
+TEST(ComplexIenetCV, ARefitThatThrowsLeavesNoEarlierFit) {
+    const auto d = makeGroupedData(30, 3, 3, 41);
+    // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
+    ct::MatrixXcd X_orth(4, 2);
+    X_orth.col(0) << 1.0, 1.0, -1.0, -1.0;
+    X_orth.col(1) << 1.0, -1.0, -1.0, 1.0;
+    X_orth *= ct::Scalar(0.6, 0.8);
+    ct::VectorXcd y_orth(4);
+    y_orth << 1.0, -1.0, 1.0, -1.0;
+    y_orth *= ct::Scalar(0.0, 1.0);
+    Eigen::VectorXi groups_orth(2);
+    groups_orth << 0, 1;
+
+    ms::ComplexIenetCV ien;
+    ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
+    const double kept = ien.cv_min();
+    EXPECT_THROW(ien.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
+    EXPECT_THROW(ien.cv_min(), std::runtime_error);
+    EXPECT_EQ(ien.lambdas().size(), 0);
+
+    ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
+    EXPECT_EQ(ien.cv_min(), kept);
+    EXPECT_THROW(ien.fit(X_orth, y_orth, groups_orth, 2, 3), std::runtime_error);
+    EXPECT_THROW(ien.cv_min(), std::runtime_error);
+    EXPECT_THROW(ien.lambda1_at_1se(), std::runtime_error);
+    EXPECT_EQ(ien.lambdas().size(), 0);
+    EXPECT_EQ(ien.lambda1s().size(), 0);
+    EXPECT_EQ(ien.cv_mse_full().size(), 0);
+    EXPECT_EQ(ien.path_lengths().size(), 0);
+    EXPECT_EQ(ien.index_min(), 0);
+
+    try {
+        ien.fit(d.X.topRows(3), d.y.head(3), d.groups, 2);
+        FAIL() << "expected std::invalid_argument";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_EQ(std::string(e.what()), "ComplexIenetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
+                                         "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
+    }
 }
 
 TEST(ComplexIenetCV, RefusesADesignWithoutColumnsAndANaNRatio) {

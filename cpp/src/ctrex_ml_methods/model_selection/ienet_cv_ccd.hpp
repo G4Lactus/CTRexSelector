@@ -670,6 +670,9 @@ public:
      *                          nnz > dfmax_ratio * n_train (default 0.8;
      *                          <= 0 disables the cap). The dominant speed
      *                          mechanism of the tuner.
+     *
+     * @details Every fit drops the earlier fit first: a fit that throws leaves
+     * no fit (cv_min() and the profiled getters throw, the vectors are empty).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -683,6 +686,7 @@ public:
              int max_iter = 100000,
              double tol = 1e-7,
              double dfmax_ratio = 0.8) {
+        resetFit();
         groups_ = groups;
         use_group_ = true;
         runCV(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
@@ -691,7 +695,8 @@ public:
 
     /**
      * @brief Fit K-fold CV with a general sparse Hermitian PSD Tikhonov
-     * matrix K (both triangles stored).
+     * matrix K (both triangles stored). Drops the earlier fit first, as the
+     * group-mean overload does.
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -705,6 +710,7 @@ public:
              int max_iter = 100000,
              double tol = 1e-7,
              double dfmax_ratio = 0.8) {
+        resetFit();
         K_ = K;
         use_group_ = false;
         runCV(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
@@ -830,6 +836,17 @@ private:
             throw std::invalid_argument(
                 "ComplexIenetCV::fit: lambda2_ratio must be > 0. Got: " + std::to_string(lambda2_ratio));
         }
+        // The fit of a fold needs two rows. Round-robin assignment gives a
+        // largest test fold of ceil(n / n_folds); the support cap below is
+        // sized on the same smallest training fold.
+        const Eigen::Index n_test_max = (n + n_folds - 1) / n_folds;
+        const Eigen::Index n_train_min = n - n_test_max;
+        if (n_train_min < 2) {
+            throw std::invalid_argument(
+                "ComplexIenetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
+                "Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
+                std::to_string(n_train_min) + ".");
+        }
 
         // ---- full-data anchor c_max = max |x_s^H y_c| (solver scale) -------
         // Centered Hermitian correlation without materializing the centered
@@ -877,10 +894,7 @@ private:
         // Sized on the SMALLEST fold training set: the reference scan only
         // decides path lengths, but those lengths are consumed by the folds,
         // whose active-set systems become rank-deficient at their own
-        // n_train. Round-robin assignment gives a largest test fold of
-        // ceil(n / n_folds).
-        const Eigen::Index n_test_max = (n + n_folds - 1) / n_folds;
-        const Eigen::Index n_train_min = n - n_test_max;
+        // n_train (n_train_min, computed with the checks above).
         const Eigen::Index dfmax =
             (dfmax_ratio > 0.0)
                 ? std::max<Eigen::Index>(
@@ -1089,6 +1103,23 @@ private:
             throw std::runtime_error(
                 "ComplexIenetCV: call fit() before using this method");
         }
+    }
+
+    /** @brief Drops every fitted quantity, so the object reads as before a first fit. */
+    void resetFit() {
+        fitted_ = false;
+        lambdas_.resize(0);
+        lambda1s_.resize(0);
+        cv_mse_.resize(0);
+        cv_sem_.resize(0);
+        lambda1_profile_.resize(0);
+        cv_mse_full_.resize(0, 0);
+        path_lengths_.resize(0);
+        idx_min_ = 0;
+        idx_1se_ = 0;
+        n_profile_at_edge_ = 0;
+        support_cap_ = -1;
+        low_dimensional_ = false;
     }
 
     // glmnet factory truncation constants for the full-data reference scan

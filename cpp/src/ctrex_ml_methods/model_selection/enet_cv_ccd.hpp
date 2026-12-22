@@ -446,6 +446,10 @@ public:
      * @param intercept glmnet intercept (default true).
      * @param max_iter CD sweeps per lambda (default 100000).
      * @param tol CD tolerance (default 1e-7).
+     *
+     * @details A refit that the argument checks refuse leaves the earlier fit
+     * as it was; a refit that throws after them leaves no fit (cv_min() and
+     * cv_1se() throw, the vectors are empty, the indices 0).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -475,6 +479,16 @@ public:
         if (n_lambda <= 0) {
             throw std::invalid_argument("ComplexEnetCV::fit: n_lambda > 0");
         }
+        // the fit of a fold needs two rows, and the largest test fold holds ceil(n / n_folds)
+        const Eigen::Index n_train_min = n - (n + n_folds - 1) / n_folds;
+        if (n_train_min < 2) {
+            throw std::invalid_argument(
+                "ComplexEnetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
+                "Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
+                std::to_string(n_train_min) + ".");
+        }
+
+        resetFit();  // a fit that throws from here on leaves no result of an earlier fit
 
         // ---- full-data grid (descending), reused across folds --------------
         {
@@ -585,6 +599,16 @@ private:
         if (!fitted_) {
             throw std::runtime_error("ComplexEnetCV: call fit() first");
         }
+    }
+
+    /** @brief Drops every fitted quantity, so the object reads as before a first fit. */
+    void resetFit() {
+        fitted_ = false;
+        lambdas_.resize(0);
+        cv_mse_.resize(0);
+        cv_sem_.resize(0);
+        idx_min_ = 0;
+        idx_1se_ = 0;
     }
 
     bool fitted_ = false;
