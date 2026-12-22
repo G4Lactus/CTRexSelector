@@ -15,9 +15,10 @@
  * CTrex complex_random_experiments.R:
  *
  * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
- *   FIRST path point with >= t active dummies contributes
- *   (|beta_{1..p}| > eps) / K; summed over the K experiments. Each path is
- *   reduced to an ExperimentSummary as soon as its solver finishes
+ *   FIRST path point with >= t active dummies votes for the variables with
+ *   |beta_{1..p}| > eps; the votes are counted exactly over the K experiments
+ *   and divided by K once (entries are the correctly rounded m / K). Each
+ *   path is reduced to an ExperimentSummary as soon as its solver finishes
  *   (streaming aggregation — no dense path is ever materialized).
  * - Phi (p): the last column of phi_T_mat.
  *
@@ -87,7 +88,8 @@ struct ExperimentSummary {
  * @brief Aggregated statistics of the K random experiments.
  */
 struct ExperimentResults {
-    /** @brief Cumulative relative occurrences (p x T_stop), summed over K. */
+    /** @brief Cumulative relative occurrences (p x T_stop): vote counts over
+     *  the K experiments divided by K once (the correctly rounded m / K). */
     ctrex::ctrex_utils::types::MatrixXd phi_T_mat;
 
     /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
@@ -352,16 +354,15 @@ private:
     /**
      * @brief Merge the K experiment summaries into the final results.
      *
-     * @details Accumulation runs in k-order with the same floating-point
-     * addition order as the former all-paths aggregation, so phi_T_mat is
-     * bit-identical to the non-streaming version.
+     * @details Counts the votes exactly (+1.0 per vote) and divides by K
+     * once, so every entry of phi_T_mat is the correctly rounded m / K. A
+     * share on the voting grid is then the identical double of its grid point
+     * (one division each), and the strict Phi > v excludes the tie.
      */
     ExperimentResults aggregateResults(
         const std::vector<ExperimentSummary>& summaries,
         std::size_t T_stop) const {
         using ctrex::ctrex_utils::types::MatrixXd;
-
-        const double inv_K = 1.0 / static_cast<double>(K_);
 
         ExperimentResults results;
         results.phi_T_mat = MatrixXd::Zero(
@@ -371,10 +372,11 @@ private:
             for (std::size_t t = 0; t < summary.selected.size(); ++t) {
                 for (std::size_t j : summary.selected[t]) {
                     results.phi_T_mat(static_cast<Eigen::Index>(j),
-                                      static_cast<Eigen::Index>(t)) += inv_K;
+                                      static_cast<Eigen::Index>(t)) += 1.0;
                 }
             }
         }
+        results.phi_T_mat /= static_cast<double>(K_);
         results.Phi = results.phi_T_mat.col(
             static_cast<Eigen::Index>(T_stop - 1));
         return results;

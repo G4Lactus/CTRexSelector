@@ -234,10 +234,17 @@ void CTRexSelector::denormalizeAndReleaseX() {
 // ============================================================================
 
 ct::VectorXd CTRexSelector::makeVotingGrid() const {
-    // V = seq(0.5, 1 - eps, by = 1 / K)
+    // The grid of the T-Rex paper: 0.5, 0.5 + 1/K, ... up to the last point
+    // below 1. Each point is ONE correctly rounded division (K + 2i) / (2K) of
+    // exact integers, and Phi is the correctly rounded m / K (runner), so a
+    // tie m / K == 0.5 + i / K is the identical double and the strict
+    // Phi > v excludes it. A running sum of 1/K drifts off this lattice.
+    const auto K = static_cast<double>(ctrl_.K);
     std::vector<double> grid;
-    const double step = 1.0 / static_cast<double>(ctrl_.K);
-    for (double v = 0.5; v <= 1.0 - ctrl_.eps; v += step) {
+    grid.reserve(static_cast<std::size_t>(ctrl_.K) / 2 + 1);
+    for (std::size_t i = 0;; ++i) {
+        const double v = (K + 2.0 * static_cast<double>(i)) / (2.0 * K);
+        if (v >= 1.0) { break; }
         grid.push_back(v);
     }
     ct::VectorXd V(static_cast<Eigen::Index>(grid.size()));
@@ -381,14 +388,12 @@ SelectionResult CTRexSelector::select() {
     const ct::VectorXd V = makeVotingGrid();
     const Eigen::Index V_len = V.size();
 
-    Eigen::Index opt_point = -1;
+    // Optimization point: the last grid point <= opt_threshold (index 0 when
+    // the threshold lies below the grid). The grid points are exact, so a
+    // threshold on the 1/K lattice is matched without a tolerance.
+    Eigen::Index opt_point = 0;
     for (Eigen::Index i = 0; i < V_len; ++i) {
-        if (std::abs(V(i) - ctrl_.opt_threshold) < ctrl_.eps) { opt_point = i; }
-    }
-    if (opt_point < 0) {
-        // Closest grid point below the optimization threshold (R fallback)
-        Eigen::Index below = (V.array() < ctrl_.opt_threshold).count();
-        opt_point = std::max<Eigen::Index>(below - 1, 0);
+        if (V(i) <= ctrl_.opt_threshold) { opt_point = i; } else { break; }
     }
 
     // ========================================================

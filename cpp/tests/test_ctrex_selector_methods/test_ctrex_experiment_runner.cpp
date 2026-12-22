@@ -3,15 +3,20 @@
 #include <cstring>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ctrex_utils/ctrex_experiment_runner.hpp>
+#include <ctrex_selector_methods/ctrex_utils/ctrex_fdp.hpp>
 
 namespace er = ctrex::ctrex_selector_methods::ctrex_utils;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace ct = ctrex::ctrex_utils::types;
+namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
+namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -44,6 +49,76 @@ protected:
         }
         return er::ExperimentRunner::makeSolver(k);
     }
+};
+
+/** Solver probe that replays a fixed sparse path and computes nothing. */
+class ScriptedSolver : public ctrex::ctsolvers::CTSolver_Base {
+public:
+    explicit ScriptedSolver(ctrex::ctsolvers::SparseBetaPath path)
+        : path_(std::move(path)) {}
+
+    void executeStep(std::size_t /*T_stop*/, bool /*early_stop*/) override {}
+
+    std::string solverTypeToString() const override { return "ScriptedSolver"; }
+
+    ctrex::ctsolvers::SparseBetaPath getBetaPathSparse() const override { return path_; }
+
+private:
+    ctrex::ctsolvers::SparseBetaPath path_;
+};
+
+/** Runner probe with scripted votes: experiment k votes for variable j at
+ *  T = 1 iff k < votes[j] (one step on which the first dummy enters). */
+class VotingRunner : public er::ExperimentRunner {
+public:
+    VotingRunner(int K, std::vector<int> votes)
+        : er::ExperimentRunner(K, static_cast<Eigen::Index>(votes.size()), 1e-12,
+                               /*parallel=*/false),
+          num_experiments_(K), votes_(std::move(votes)) {}
+
+    /** Runs T = 1 on a zero design (the scripted solvers never read it). */
+    er::ExperimentResults runVotes() {
+        const auto p = static_cast<Eigen::Index>(votes_.size());
+        const Eigen::Index n = 4;
+        design_ = ct::MatrixXcd::Zero(n, p);
+        response_ = ct::VectorXcd::Zero(n);
+        setDesign(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
+                  Eigen::Map<const Eigen::VectorXcd>(response_.data(), n),
+                  std::vector<ct::MatrixXcd>(static_cast<std::size_t>(num_experiments_),
+                                             ct::MatrixXcd::Zero(n, 1)));
+        return run(1);
+    }
+
+protected:
+    std::unique_ptr<ctrex::ctsolvers::CTSolver_Base> makeSolver(int k) override {
+        const std::size_t p = votes_.size();
+        ctrex::ctsolvers::SparseBetaPath path;
+        path.p_total = p + 1;
+        path.steps.resize(2);  // step 0: the empty start
+        auto& step = path.steps[1];
+        for (std::size_t j = 0; j < p; ++j) {
+            if (k < votes_[j]) {
+                step.idx.push_back(j);
+                step.val.emplace_back(1.0, 0.0);
+            }
+        }
+        step.idx.push_back(p);  // the first dummy enters
+        step.val.emplace_back(1.0, 0.0);
+        return std::make_unique<ScriptedSolver>(std::move(path));
+    }
+
+private:
+    int num_experiments_;
+    std::vector<int> votes_;
+    ct::MatrixXcd design_;
+    ct::VectorXcd response_;
+};
+
+/** Probe exposing the selector's voting grid. */
+class VotingGridProbe : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+    ct::VectorXd votingGrid() const { return makeVotingGrid(); }
 };
 
 } /* anonymous namespace */
@@ -128,6 +203,65 @@ TEST_F(ExperimentRunnerTest, UsableErrorFreeExperimentsAfterThrow) {
     runner.throw_at = -1;
     const auto results = runner.run(1);
     EXPECT_EQ(results.Phi.size(), p_);
+}
+
+TEST_F(ExperimentRunnerTest, VoteSharesAreTheCorrectlyRoundedMultiplesOfOneOverK) {
+    // The runner counts the votes exactly and divides by K once: a variable
+    // voted by m of K experiments has Phi == m / K bit for bit. Adding 1/K
+    // m times sits one ulp off for many m (K = 40: 20 votes gave 0.5 + 1 ulp).
+    for (const int K : {40, 50, 100}) {
+        std::vector<int> votes(static_cast<std::size_t>(K) + 1);
+        for (std::size_t m = 0; m < votes.size(); ++m) { votes[m] = static_cast<int>(m); }
+        VotingRunner runner(K, votes);
+        const er::ExperimentResults results = runner.runVotes();
+        ASSERT_EQ(results.Phi.size(), K + 1);
+        for (int m = 0; m <= K; ++m) {
+            EXPECT_EQ(results.Phi(m), static_cast<double>(m) / static_cast<double>(K))
+                << "K = " << K << ", m = " << m;
+        }
+        EXPECT_TRUE(results.phi_T_mat.col(0) == results.Phi);
+    }
+}
+
+TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
+    // Variable i is voted by K/2 + i of K experiments, so its share is
+    // exactly grid point i of the selector. The strict Phi > v excludes the
+    // tie: at level i exactly the variables i + 1, i + 2, ... are counted.
+    for (const int K : {40, 50, 100}) {
+        ct::VectorXd grid;
+        {
+            ct::MatrixXcd X = X_;
+            ct::VectorXcd y = y_;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+            tc::CTRexControlParameter ctrl;
+            ctrl.K = K;
+            const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
+            grid = probe.votingGrid();
+        }
+        const Eigen::Index levels = grid.size();
+        ASSERT_EQ(levels, K / 2);
+
+        std::vector<int> votes(static_cast<std::size_t>(levels));
+        for (Eigen::Index i = 0; i < levels; ++i) {
+            votes[static_cast<std::size_t>(i)] = K / 2 + static_cast<int>(i);
+        }
+        VotingRunner runner(K, votes);
+        const er::ExperimentResults results = runner.runVotes();
+
+        for (Eigen::Index i = 0; i < levels; ++i) {
+            EXPECT_EQ(results.Phi(i), grid(i)) << "K = " << K << ", level " << i;
+            EXPECT_FALSE(results.Phi(i) > grid(i)) << "K = " << K << ", level " << i;
+        }
+
+        const ct::MatrixXd fdp_zero = ct::MatrixXd::Zero(1, levels);
+        const ct::MatrixXd phi_row = results.Phi.transpose();
+        const auto sel = fdp::selectVarFun(levels, /*tFDR=*/0.1, /*T_stop=*/1, fdp_zero, phi_row, grid);
+        for (Eigen::Index i = 0; i < levels; ++i) {
+            EXPECT_EQ(sel.R_mat(0, i), static_cast<double>(levels - 1 - i))
+                << "K = " << K << ", level " << i;
+        }
+    }
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */

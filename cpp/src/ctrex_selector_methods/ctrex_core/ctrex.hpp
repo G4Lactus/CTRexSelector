@@ -345,7 +345,11 @@ protected:
     // Shared helpers
     // ==========================================================================
 
-    /** @brief Voting grid V = 0.5, 0.5 + 1/K, ... (< 1 - eps). */
+    /** @brief Returns the voting grid of the T-Rex paper: point i is the one
+     *  division (K + 2i) / (2K), for i = 0, 1, ... while the point is < 1.
+     *  It ends at 1 - 1/K (even K) or 1 - 1/(2K) (odd K) and has
+     *  floor((K - 1) / 2) + 1 points; a vote share m / K on a point is the
+     *  identical double. */
     ctrex::ctrex_utils::types::VectorXd makeVotingGrid() const;
 
     /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.

@@ -436,6 +436,46 @@ TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
     EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, {}, 8, false));
 }
 
+// ---------------------------------------------------------------------------
+// Voting grid: the grid of the T-Rex paper, one division per point.
+// ---------------------------------------------------------------------------
+
+namespace {
+/** Probe exposing the selector's voting grid. */
+class VotingGridProbe : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+    ct::VectorXd votingGrid() const { return makeVotingGrid(); }
+};
+}  // namespace
+
+TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
+    // Point i is (K + 2i) / (2K) as ONE division, for i = 0, 1, ... while
+    // below 1: floor((K - 1) / 2) + 1 points, ending at 1 - 1/K (even K) or
+    // 1 - 1/(2K) (odd K). A running sum of 1/K drifts off this lattice (K = 40,
+    // 50, 100) or adds a point just below 1 (K = 14, 24).
+    for (const int K : {2, 3, 10, 14, 20, 24, 40, 50, 100}) {
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = K;
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
+        const ct::VectorXd grid = probe.votingGrid();
+
+        const auto length = static_cast<Eigen::Index>((K - 1) / 2 + 1);
+        EXPECT_EQ(grid.size(), length) << "K = " << K;
+        if (grid.size() != length) { continue; }
+        for (Eigen::Index i = 0; i < grid.size(); ++i) {
+            const double expected = static_cast<double>(K + 2 * static_cast<int>(i)) /
+                                    static_cast<double>(2 * K);
+            EXPECT_EQ(grid(i), expected) << "K = " << K << ", point " << i;
+        }
+        const double last = (K % 2 == 0) ? 1.0 - 1.0 / K : 1.0 - 1.0 / (2.0 * K);
+        EXPECT_DOUBLE_EQ(grid(grid.size() - 1), last) << "K = " << K;
+        EXPECT_LT(grid(grid.size() - 1), 1.0) << "K = " << K;
+    }
+}
+
 TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
