@@ -261,6 +261,25 @@ protected:
     /** @brief Complex mean of the response variable y. Default is 0. */
     Scalar mu_y_{0.0, 0.0};
 
+    /** @brief Boolean that a move hands over: the moved-from object reads false afterwards. */
+    struct MoveResetFlag {
+        bool value{false};
+
+        MoveResetFlag() = default;
+        MoveResetFlag(MoveResetFlag&& other) noexcept : value(other.value) { other.value = false; }
+        MoveResetFlag& operator=(MoveResetFlag&& other) noexcept {
+            value = other.value;
+            other.value = false;
+            return *this;
+        }
+        MoveResetFlag(const MoveResetFlag&) = delete;
+        MoveResetFlag& operator=(const MoveResetFlag&) = delete;
+    };
+
+    /** @brief True while this object's in-place preprocessing is in effect on the caller's X and D: set by
+     *  preprocess(), cleared by restore(). Not serialized (a loaded solver never preprocessed them). */
+    mutable MoveResetFlag holds_preprocessed_{};
+
     /** @brief Maximum number of steps allowed. Default is 0. */
     std::size_t maxSteps_{0};
 
@@ -437,11 +456,20 @@ public:
      * @brief Reverse the in-place preprocessing (centering/scaling) applied to
      * the design matrices at construction.
      *
-     * @param X Reference to the design matrix (n x p), un-preprocessed in place.
-     * @param D Reference to the dummy matrix (n x num_dummies), un-preprocessed in place.
+     * @details Idempotent: only the object whose preprocessing is in effect
+     * writes back, once. A no-op for readers (normalize = false), the
+     * augmented wrappers (they standardize own copies), a loaded solver and a
+     * moved-from object.
+     *
+     * @param X Reference to the design matrix (n x p), un-preprocessed in place;
+     *          must be the matrix the solver was constructed on.
+     * @param D Reference to the dummy matrix (n x num_dummies), un-preprocessed in place;
+     *          must be the matrix the solver was constructed on.
      * @param y Reference to the response vector (n); only validated — the
      *          constructor centers an internal copy, so the caller's y buffer
      *          is never modified and needs no restoration.
+     *
+     * @throws std::invalid_argument if a shape differs or X / D is another matrix (nothing is written).
      */
     void restore(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,

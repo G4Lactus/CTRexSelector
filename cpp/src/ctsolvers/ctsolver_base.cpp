@@ -172,7 +172,11 @@ void CTSolver_Base::preprocess() {
     // 3. Center Response (mean-centered only, never scaled — R reference)
     if (center) { su_preproc::centerResponse(y_, mu_y_); }
 
-    // 4. Log any dropped columns due to low variance
+    // 4. From here on this object's preprocessing is in effect on the
+    //    caller's X and D: restore() writes back, once.
+    holds_preprocessed_.value = true;
+
+    // 5. Log any dropped columns due to low variance
     if (normalize_ && !dropped_indices_.empty()) {
         std::sort(dropped_indices_.begin(), dropped_indices_.end());
         for (std::size_t j : dropped_indices_) {
@@ -185,6 +189,10 @@ void CTSolver_Base::preprocess() {
 void CTSolver_Base::restore(Eigen::Map<Eigen::MatrixXcd>& X,
                            Eigen::Map<Eigen::MatrixXcd>& D,
                            Eigen::Map<Eigen::VectorXcd>& y) const {
+
+    // Idempotent, and a no-op for every object whose preprocessing is not in
+    // effect: readers, the augmented wrappers, loaded and moved-from solvers.
+    if (!holds_preprocessed_.value) { return; }
 
     // Safety assertions
     if (static_cast<std::size_t>(X.cols()) != p_original_) {
@@ -203,6 +211,19 @@ void CTSolver_Base::restore(Eigen::Map<Eigen::MatrixXcd>& X,
         );
     }
 
+    // The statistics belong to the buffers this solver preprocessed; another
+    // matrix would be shifted and scaled by them while those stay standardized.
+    if (!X_.has_value() || X.data() != X_->data()) {
+        throw std::invalid_argument(
+            concatMsg(solverTypeToString(), "::restore: X is not the matrix this solver was constructed on.")
+        );
+    }
+    if (num_dummies_ > 0 && (!D_.has_value() || D.data() != D_->data())) {
+        throw std::invalid_argument(
+            concatMsg(solverTypeToString(), "::restore: D is not the matrix this solver was constructed on.")
+        );
+    }
+
     const bool centered = normalize_;
     su_preproc::restoreMatStatistics(
         X, centered, meansx_, normalize_, normsx_);
@@ -211,6 +232,7 @@ void CTSolver_Base::restore(Eigen::Map<Eigen::MatrixXcd>& X,
         su_preproc::restoreMatStatistics(
             D, centered, meansd_, normalize_, normsd_);
     }
+    holds_preprocessed_.value = false;
 
     // NOTE: y is NOT modified. The constructor copies the response into y_
     // and centers only the internal copy, so the caller's y buffer was never

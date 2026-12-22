@@ -255,10 +255,11 @@ private:
     // ============================================================================
 
     /**
-     * @brief Returns lambda2 after checking that it is non-negative.
-     * @throws std::invalid_argument if x is negative or NaN.
+     * @brief Returns @p X after checking the CT-ENET arguments. Static, so it runs in the
+     * base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
+     * @throws std::invalid_argument if lambda2 is negative or NaN.
      */
-    double validateLambda2(double x);
+    static Eigen::Map<Eigen::MatrixXcd>& checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X, double lambda2);
 
     /**
      * @brief Observation-space equiangular vector for EN:

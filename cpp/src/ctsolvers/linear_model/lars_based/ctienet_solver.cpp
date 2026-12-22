@@ -13,7 +13,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 // ctsolvers includes
 #include <ctsolvers/linear_model/lars_based/ctienet_solver.hpp>
@@ -43,51 +46,15 @@ CTIENET_Solver::CTIENET_Solver(
     bool verbose,
     ScalingMode scaling_mode
 )
-    : CTLARS_Solver(X, D, y, normalize, intercept, verbose, scaling_mode),
+    : CTLARS_Solver(checkedDesign(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
       lambda2_(lambda2),
       groups_(groups) {
 
-    if (fpc::isnan(lambda2_) || lambda2_ < 0.0) {
-        throw std::invalid_argument(
-            concatMsg("CTIENET_Solver: group-ridge penalty lambda2 must be non-negative. Got: ", lambda2_));
-    }
-
+    // The arguments were checked by checkedDesign() before the base
+    // constructor preprocessed X and D in place; groups are contiguous ids.
     const std::size_t p = p_original_;
     const std::size_t L = num_dummies_;
-
-    // ---- Validate the group structure (mirrors CTIENETAug_Solver) ---------
-    if (static_cast<std::size_t>(groups_.size()) != p) {
-        throw std::invalid_argument(
-            "CTIENET_Solver: groups length must equal the number of "
-            "predictors p.");
-    }
-    Eigen::Index max_id = -1;
-    for (Eigen::Index j = 0; j < groups_.size(); ++j) {
-        if (groups_(j) < 0) {
-            throw std::invalid_argument(
-                "CTIENET_Solver: groups must be 0-based non-negative ids.");
-        }
-        if (groups_(j) > max_id) { max_id = groups_(j); }
-    }
-    M_ = static_cast<std::size_t>(max_id + 1);
-    {
-        std::vector<bool> seen(M_, false);
-        for (Eigen::Index j = 0; j < groups_.size(); ++j) {
-            seen[static_cast<std::size_t>(groups_(j))] = true;
-        }
-        for (std::size_t m = 0; m < M_; ++m) {
-            if (!seen[m]) {
-                throw std::invalid_argument(
-                    "CTIENET_Solver: group ids are non-contiguous (id " +
-                    std::to_string(m) + " is missing).");
-            }
-        }
-    }
-    if (lambda2_ > 0.0 && L > 0 && L % p != 0) {
-        throw std::invalid_argument(
-            "CTIENET_Solver: D.cols() must be a multiple of X.cols() "
-            "(one group-aligned dummy layer per p columns).");
-    }
+    M_ = static_cast<std::size_t>(groups_.maxCoeff()) + 1;
 
     // ---- Unified group mapping (dummy layers share their variable's group)
     group_of_unified_.assign(p + L, -1);
@@ -120,6 +87,56 @@ CTIENET_Solver::CTIENET_Solver(
     // The CTLARS base constructor already computed correlations_ = X^H y
     // over all inactive columns; at initialization sigma = 0, so the
     // modified correlations coincide with the plain ones.
+}
+
+
+Eigen::Map<Eigen::MatrixXcd>& CTIENET_Solver::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+                                                            const Eigen::Map<Eigen::MatrixXcd>& D,
+                                                            double lambda2,
+                                                            const Eigen::VectorXi& groups) {
+    if (fpc::isnan(lambda2) || lambda2 < 0.0) {
+        std::ostringstream msg;
+        msg << "CTIENET_Solver: group-ridge penalty lambda2 must be non-negative. Got: " << lambda2;
+        throw std::invalid_argument(msg.str());
+    }
+
+    const std::size_t p = static_cast<std::size_t>(X.cols());
+    const std::size_t L = static_cast<std::size_t>(D.cols());
+
+    // ---- Validate the group structure (mirrors CTIENETAug_Solver) ---------
+    if (static_cast<std::size_t>(groups.size()) != p) {
+        throw std::invalid_argument(
+            "CTIENET_Solver: groups length must equal the number of "
+            "predictors p.");
+    }
+    Eigen::Index max_id = -1;
+    for (Eigen::Index j = 0; j < groups.size(); ++j) {
+        if (groups(j) < 0) {
+            throw std::invalid_argument(
+                "CTIENET_Solver: groups must be 0-based non-negative ids.");
+        }
+        if (groups(j) > max_id) { max_id = groups(j); }
+    }
+    const std::size_t M = static_cast<std::size_t>(max_id + 1);
+    std::vector<bool> seen(M, false);
+    for (Eigen::Index j = 0; j < groups.size(); ++j) {
+        seen[static_cast<std::size_t>(groups(j))] = true;
+    }
+    for (std::size_t m = 0; m < M; ++m) {
+        if (!seen[m]) {
+            throw std::invalid_argument(
+                "CTIENET_Solver: group ids are non-contiguous (id " +
+                std::to_string(m) + " is missing).");
+        }
+    }
+
+    // An empty X (p = 0) is refused by the base constructor right after.
+    if (lambda2 > 0.0 && L > 0 && p > 0 && L % p != 0) {
+        throw std::invalid_argument(
+            "CTIENET_Solver: D.cols() must be a multiple of X.cols() "
+            "(one group-aligned dummy layer per p columns).");
+    }
+    return X;
 }
 
 

@@ -189,6 +189,17 @@ public:
                                Eigen::Map<Eigen::MatrixXcd>& X,
                                Eigen::Map<Eigen::MatrixXcd>& D);
 
+private:
+    /**
+     * @brief Returns @p X after checking the CT-IENET arguments (lambda2, groups, dummy layers). Static, so
+     * it runs in the base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
+     * @throws std::invalid_argument when an argument is refused.
+     */
+    static Eigen::Map<Eigen::MatrixXcd>& checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+                                                       const Eigen::Map<Eigen::MatrixXcd>& D,
+                                                       double lambda2,
+                                                       const Eigen::VectorXi& groups);
+
 protected:
     // ============================================================================
     // IEN-specific path machinery

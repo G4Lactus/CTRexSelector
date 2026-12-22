@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstring>
 #include <random>
 #include <vector>
 
@@ -217,6 +218,30 @@ TEST_F(AugWrapperTest, ANaNLambda2AndAMisshapenDesignAreRefused) {
     EXPECT_THROW(lars::CTENETAug_Solver(Xm, Dm_short, ym, 0.5, false, false, false), std::invalid_argument);
     EXPECT_THROW(lars::CTIENETAug_Solver(Xm, Dm_short, ym, 0.5, groups_, false, false, false),
                  std::invalid_argument);
+}
+
+TEST_F(AugWrapperTest, RestoreOnAWrapperChangesNothing) {
+    // The wrappers standardize their own copies, never the caller's X and D, so
+    // restore() has nothing to write back: no change and no read of empty
+    // statistics (an Eigen assertion in Debug, a null read in Release).
+    const ct::MatrixXcd X0 = X_, D0 = D_;
+    auto sameBits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+        return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
+    };
+    for (double lambda2 : {0.0, 0.5}) {
+        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        lars::CTENETAug_Solver enet_aug(Xm, Dm, ym, lambda2, /*normalize=*/true);
+        enet_aug.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        enet_aug.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X_, X0)) << "CTENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(sameBits(D_, D0)) << "CTENETAug, lambda2 = " << lambda2;
+
+        lars::CTIENETAug_Solver ienet_aug(Xm, Dm, ym, lambda2, groups_, /*normalize=*/true);
+        ienet_aug.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        ienet_aug.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X_, X0)) << "CTIENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(sameBits(D_, D0)) << "CTIENETAug, lambda2 = " << lambda2;
+    }
 }
 
 TEST_F(AugWrapperTest, IENSmokeAndDiagnosticsSync) {

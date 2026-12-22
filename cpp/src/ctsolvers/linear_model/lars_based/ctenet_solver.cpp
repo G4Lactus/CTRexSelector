@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 
 // ctsolvers includes
@@ -44,8 +45,8 @@ CTENET_Solver::CTENET_Solver(
     bool verbose,
     ScalingMode scaling_mode
 )
-    : CTLARS_Solver(X, D, y, normalize, intercept, verbose, scaling_mode),
-      lambda2_(validateLambda2(lambda2)),
+    : CTLARS_Solver(checkedDesign(X, lambda2), D, y, normalize, intercept, verbose, scaling_mode),
+      lambda2_(lambda2),
       d1_(std::sqrt(lambda2)),
       d2_(1.0 / std::sqrt(1.0 + lambda2)),
       l1norm_(0.0) {
@@ -79,12 +80,14 @@ CTENET_Solver::CTENET_Solver(
 }
 
 
-double CTENET_Solver::validateLambda2(double x) {
-    if (fpc::isnan(x) || x < 0.0) {
-        throw std::invalid_argument(
-            concatMsg("CTENET_Solver: lambda2 must be non-negative. Got: ", x));
+Eigen::Map<Eigen::MatrixXcd>& CTENET_Solver::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+                                                           double lambda2) {
+    if (fpc::isnan(lambda2) || lambda2 < 0.0) {
+        std::ostringstream msg;
+        msg << "CTENET_Solver: lambda2 must be non-negative. Got: " << lambda2;
+        throw std::invalid_argument(msg.str());
     }
-    return x;
+    return X;
 }
 
 

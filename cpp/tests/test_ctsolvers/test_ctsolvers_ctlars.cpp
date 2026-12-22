@@ -351,6 +351,78 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
     }
 }
 
+TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
+    // Raw design: the fixture's standardized X and D, scaled by 2.5 and
+    // shifted by (1 + i), so that standardizing them moves every entry.
+    const ct::MatrixXcd X_raw = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    const ct::MatrixXcd D_raw = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    ct::MatrixXcd X = X_raw, D = D_raw;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+
+    // The writer restores once; a second restore() changes nothing, bit for bit
+    {
+        lars::CTLARS_Solver writer(Xm, Dm, ym, /*normalize=*/true);
+        writer.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        ASSERT_FALSE(sameBits(X, X_raw)) << "the writer must have standardized X in place";
+        writer.restore(Xm, Dm, ym);
+        EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
+        EXPECT_TRUE(D.isApprox(D_raw, 1e-12));
+        const ct::MatrixXcd X_once = X, D_once = D;
+        writer.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X, X_once)) << "a second restore() moved X";
+        EXPECT_TRUE(sameBits(D, D_once)) << "a second restore() moved D";
+    }
+
+    // Another matrix is refused before anything is written
+    X = X_raw;
+    D = D_raw;
+    {
+        lars::CTLARS_Solver writer(Xm, Dm, ym, /*normalize=*/true);
+        ct::MatrixXcd X_other = X;
+        Eigen::Map<Eigen::MatrixXcd> Xm_other(X_other.data(), X_other.rows(), X_other.cols());
+        const ct::MatrixXcd X_standardized = X;
+        EXPECT_THROW(writer.restore(Xm_other, Dm, ym), std::invalid_argument);
+        EXPECT_TRUE(sameBits(X_other, X_standardized)) << "a refused restore() wrote";
+        writer.restore(Xm, Dm, ym);
+        EXPECT_TRUE(X.isApprox(X_raw, 1e-12)) << "the refusal must keep the restore() of the right matrix";
+    }
+
+    // A moved-from writer and a loaded writer write nothing back; the moved-to writer restores once
+    X = X_raw;
+    D = D_raw;
+    {
+        lars::CTLARS_Solver writer(Xm, Dm, ym, /*normalize=*/true);
+        const std::string path = ::testing::TempDir() + "ctlars_restore_writer.bin";
+        writer.save(path);
+        lars::CTLARS_Solver owner(std::move(writer));
+        const ct::MatrixXcd X_standardized = X, D_standardized = D;
+
+        writer.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X, X_standardized)) << "a moved-from writer wrote back";
+        auto loaded = lars::CTLARS_Solver::load(path, Xm, Dm);
+        loaded.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X, X_standardized)) << "a loaded writer wrote back";
+        EXPECT_TRUE(sameBits(D, D_standardized)) << "a loaded writer wrote back";
+
+        owner.restore(Xm, Dm, ym);
+        EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
+        EXPECT_TRUE(D.isApprox(D_raw, 1e-12));
+    }
+
+    // A reader writes nothing back
+    X = X_raw;
+    D = D_raw;
+    {
+        lars::CTLARS_Solver reader(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+        reader.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        reader.restore(Xm, Dm, ym);
+        EXPECT_TRUE(sameBits(X, X_raw)) << "a reader wrote X";
+        EXPECT_TRUE(sameBits(D, D_raw)) << "a reader wrote D";
+    }
+}
+
 // ============================================================================
 // Eigen's process-wide thread count — live only when Eigen manages its own
 // products: with EIGEN_USE_BLAS (or without OpenMP) Eigen stubs

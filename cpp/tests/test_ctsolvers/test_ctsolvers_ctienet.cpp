@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstring>
 #include <limits>
 #include <random>
 #include <vector>
@@ -180,6 +181,41 @@ TEST_F(CTIENETTest, ANaNOrNegativeLambda2IsRefused) {
                                           /*intercept=*/false, /*verbose=*/false),
                      std::invalid_argument) << "lambda2 = " << bad;
     }
+}
+
+TEST_F(CTIENETTest, ARefusedArgumentLeavesTheDesignUntouched) {
+    // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
+    // writer's standardization would move every entry
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+    ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    ct::MatrixXcd D_bad = D.leftCols(num_dummies_ - 1);  // L % p != 0
+    const ct::MatrixXcd X0 = X, D0 = D, D_bad0 = D_bad;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(), D_bad.cols());
+    auto ym = mapY();
+    auto sameBits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+        return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
+    };
+
+    Eigen::VectorXi bad_len(p_ - 1);
+    bad_len.setZero();
+    Eigen::VectorXi bad_neg = groups_;
+    bad_neg(0) = -1;
+    Eigen::VectorXi bad_gap = groups_;
+    bad_gap(0) = 9;
+
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, fpc::quiet_nan(), groups_, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, -0.5, groups_, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_len, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_neg, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_gap, true), std::invalid_argument);
+    EXPECT_TRUE(sameBits(X, X0)) << "a refused argument left X standardized";
+    EXPECT_TRUE(sameBits(D, D0)) << "a refused argument left D standardized";
+
+    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm_bad, ym, 0.5, groups_, true), std::invalid_argument);
+    EXPECT_TRUE(sameBits(X, X0)) << "a refused layer count left X standardized";
+    EXPECT_TRUE(sameBits(D_bad, D_bad0)) << "a refused layer count left D standardized";
 }
 
 TEST_F(CTIENETTest, TStopAndDummyAccounting) {

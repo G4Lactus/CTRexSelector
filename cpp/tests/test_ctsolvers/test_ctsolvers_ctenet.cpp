@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstring>
 #include <limits>
 #include <random>
 #include <vector>
@@ -250,6 +251,27 @@ TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
         EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, bad, /*normalize=*/false, /*intercept=*/false,
                                          /*verbose=*/false),
                      std::invalid_argument) << "lambda2 = " << bad;
+    }
+}
+
+TEST_F(CTENETTest, ARefusedLambda2LeavesTheDesignUntouched) {
+    // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
+    // writer's standardization would move every entry
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
+    const ct::MatrixXcd X0 = X, D0 = D;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    auto sameBits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+        return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
+    };
+
+    for (const double bad : {fpc::quiet_nan(), -0.5}) {
+        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, bad, /*normalize=*/true), std::invalid_argument)
+            << "lambda2 = " << bad;
+        EXPECT_TRUE(sameBits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
+        EXPECT_TRUE(sameBits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";
     }
 }
 
