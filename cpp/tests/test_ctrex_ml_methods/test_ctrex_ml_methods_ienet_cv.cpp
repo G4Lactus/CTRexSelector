@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <random>
 #include <stdexcept>
 
@@ -341,6 +342,30 @@ TEST(ComplexIenetCV, ValidationThrows) {
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, /*lambda2_ratio=*/-1.0),
                  std::invalid_argument);
     EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+}
+
+TEST(ComplexIenetCV, RefusesADesignWithoutColumnsAndANaNRatio) {
+    const auto d = makeGroupedData(30, 3, 3, 12);
+    ms::ComplexIenetCV cv;
+    const ct::MatrixXcd no_columns(30, 0);
+    const Eigen::VectorXi no_groups(0);
+    EXPECT_THROW(cv.fit(no_columns, d.y, no_groups, 5, 10), std::invalid_argument);
+    const ms::ComplexIenetCV::SparseK no_penalty(0, 0);
+    EXPECT_THROW(cv.fit(no_columns, d.y, no_penalty, 5, 10), std::invalid_argument);
+
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, std::numeric_limits<double>::quiet_NaN()),
+                 std::invalid_argument);
+}
+
+TEST(ComplexIenGaussian, RefusesANaNLambda2) {
+    const auto d = makeGroupedData(30, 3, 3, 13);
+    ct::VectorXd lambda1_grid(2);
+    lambda1_grid << 1.0, 0.5;
+    ms::ComplexIenGaussian en;
+    EXPECT_THROW(en.fit(d.X, d.y, std::numeric_limits<double>::quiet_NaN(), d.groups, lambda1_grid),
+                 std::invalid_argument);
+    EXPECT_THROW(en.fit(d.X, d.y, -1.0, d.groups, lambda1_grid), std::invalid_argument);
+    EXPECT_NO_THROW(en.fit(d.X, d.y, 0.0, d.groups, lambda1_grid));
 }
 
 }  // namespace ctrex::test::ml_methods

@@ -46,7 +46,11 @@
 #include <cstdint>
 #include <iterator>
 #include <stdexcept>
+#include <string>
 #include <utility>
+
+// utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 
 // ===================================================================================
 
@@ -224,11 +228,13 @@ public:
     /**
      * @brief Construct with the bounds.
      *
-     * @throws std::invalid_argument if a > b.
+     * @throws std::invalid_argument if a bound is not finite (NaN included) or a > b.
      */
     UniformReal(double a, double b) : a_(a), b_(b) {
-        if (!(a <= b)) {
-            throw std::invalid_argument("UniformReal: requires a <= b.");
+        namespace fpc = ctrex::ctrex_utils::fp_classify;
+        if (!fpc::isfinite(a) || !fpc::isfinite(b) || a > b) {
+            throw std::invalid_argument("UniformReal: the bounds must be finite with a <= b. Got: a = " +
+                                        std::to_string(a) + ", b = " + std::to_string(b));
         }
     }
 

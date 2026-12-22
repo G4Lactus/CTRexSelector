@@ -21,11 +21,13 @@
 #include <cmath>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
@@ -54,10 +56,12 @@ inline double snr_db_to_linear(double snr_db) {
  * @param snr_linear Linear SNR (must be > 0).
  *
  * @return SNR in decibels = 10 * log10(snr_linear).
+ *
+ * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
  */
 inline double snr_linear_to_db(double snr_linear) {
-    if (snr_linear <= 0.0) {
-        throw std::invalid_argument("Linear SNR must be > 0.");
+    if (ctrex::ctrex_utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
+        throw std::invalid_argument("snr_linear_to_db: snr_linear must be > 0. Got: " + std::to_string(snr_linear));
     }
     return 10.0 * std::log10(snr_linear);
 }
@@ -85,13 +89,16 @@ inline double signal_power(const ctrex::ctrex_utils::types::VectorXcd& y) {
  * @param snr_linear Target linear SNR (must be > 0).
  *
  * @return noise_power = signal_power(y_true) / snr_linear.
+ *
+ * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
  */
 inline double noise_power_for_snr(
     const ctrex::ctrex_utils::types::VectorXcd& y_true,
     double snr_linear
 ) {
-    if (snr_linear <= 0.0) {
-        throw std::invalid_argument("Linear SNR must be > 0.");
+    if (ctrex::ctrex_utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
+        throw std::invalid_argument("noise_power_for_snr: snr_linear must be > 0. Got: " +
+                                    std::to_string(snr_linear));
     }
     return signal_power(y_true) / snr_linear;
 }
@@ -109,6 +116,8 @@ inline double noise_power_for_snr(
  * @param seed Seed for the random number generator.
  *
  * @return Complex noise vector of length n.
+ *
+ * @throws std::invalid_argument if noise_power is not >= 0 (NaN included).
  */
 inline ctrex::ctrex_utils::types::VectorXcd generate_ccg_noise(
     Eigen::Index n,
@@ -118,8 +127,9 @@ inline ctrex::ctrex_utils::types::VectorXcd generate_ccg_noise(
     using ctrex::ctrex_utils::types::Scalar;
     using ctrex::ctrex_utils::types::VectorXcd;
 
-    if (noise_power < 0.0) {
-        throw std::invalid_argument("Noise power must be >= 0.");
+    if (ctrex::ctrex_utils::fp_classify::isnan(noise_power) || noise_power < 0.0) {
+        throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0. Got: " +
+                                    std::to_string(noise_power));
     }
 
     const double component_sd = std::sqrt(noise_power / 2.0);

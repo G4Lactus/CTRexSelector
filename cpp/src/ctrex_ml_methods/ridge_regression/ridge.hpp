@@ -24,11 +24,13 @@
 
 // std includes
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -52,7 +54,7 @@ public:
      *
      * @return Complex coefficient vector beta (p).
      *
-     * @throws std::invalid_argument on dimension mismatch or negative lambda.
+     * @throws std::invalid_argument on dimension mismatch, or a negative or NaN lambda.
      */
     static ctrex::ctrex_utils::types::VectorXcd solve(
         const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
@@ -68,8 +70,8 @@ public:
         if (y.size() != n) {
             throw std::invalid_argument("Ridge: X rows and y length must match.");
         }
-        if (lambda < 0.0) {
-            throw std::invalid_argument("Ridge: lambda must be >= 0.");
+        if (ctrex::ctrex_utils::fp_classify::isnan(lambda) || lambda < 0.0) {
+            throw std::invalid_argument("RidgeSolver::solve: lambda must be >= 0. Got: " + std::to_string(lambda));
         }
 
         if (n >= p) {

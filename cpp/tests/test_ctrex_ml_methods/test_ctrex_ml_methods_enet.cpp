@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <complex>
+#include <limits>
 #include <random>
+#include <stdexcept>
 
 #include <Eigen/Dense>
 
@@ -211,6 +213,47 @@ TEST(ComplexEnetCV, ValidationThrows) {
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/25), std::invalid_argument);
     EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+}
+
+// ---------------------------------------------------------------------------
+// A design without columns is refused before the automatic grid takes the
+// largest entry of an empty vector, and a NaN alpha is refused.
+// ---------------------------------------------------------------------------
+TEST(ComplexEnetGaussian, RefusesADesignWithoutColumnsAndANaNAlpha) {
+    const ct::MatrixXcd no_columns(20, 0);
+    const ct::VectorXcd y = randomComplex(20, 1, 505).col(0);
+    ms::ComplexEnetGaussian en;
+    EXPECT_THROW(en.fit(no_columns, y), std::invalid_argument);
+    ct::VectorXd grid(2);
+    grid << 1.0, 0.1;
+    EXPECT_THROW(en.fit(no_columns, y, grid), std::invalid_argument);
+
+    const ct::MatrixXcd X = randomComplex(20, 5, 506);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(en.fit(X, y, nan), std::invalid_argument);
+    EXPECT_THROW(en.fit(X, y, grid, nan), std::invalid_argument);
+}
+
+TEST(ComplexEnetCV, RefusesADesignWithoutColumnsAndANaNAlpha) {
+    const ct::MatrixXcd no_columns(20, 0);
+    const ct::VectorXcd y = randomComplex(20, 1, 507).col(0);
+    ms::ComplexEnetCV cv;
+    EXPECT_THROW(cv.fit(no_columns, y), std::invalid_argument);
+
+    const ct::MatrixXcd X = randomComplex(20, 5, 508);
+    EXPECT_THROW(cv.fit(X, y, std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+}
+
+// ---------------------------------------------------------------------------
+// The ridge solver refuses a NaN lambda.
+// ---------------------------------------------------------------------------
+TEST(ComplexRidgeSolver, RefusesANaNLambda) {
+    const ct::MatrixXcd X = randomComplex(20, 5, 509);
+    const ct::VectorXcd y = randomComplex(20, 1, 510).col(0);
+    EXPECT_THROW(ridge::RidgeSolver::solve(X, y, std::numeric_limits<double>::quiet_NaN()),
+                 std::invalid_argument);
+    EXPECT_THROW(ridge::RidgeSolver::solve(X, y, -1.0), std::invalid_argument);
+    EXPECT_NO_THROW(ridge::RidgeSolver::solve(X, y, 0.0));
 }
 
 }  // namespace ctrex::test::ml_methods

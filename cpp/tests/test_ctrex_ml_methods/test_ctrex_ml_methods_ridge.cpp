@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -100,6 +101,18 @@ TEST_F(ComplexRidgeTest, FoldAssignmentIsBalanced) {
         EXPECT_GE(hist[static_cast<std::size_t>(k)], 4);
         EXPECT_LE(hist[static_cast<std::size_t>(k)], 5);
     }
+}
+
+/** @brief lambdaGrid refuses a design without columns (no largest correlation) and a NaN epsilon. */
+TEST_F(ComplexRidgeTest, LambdaGridRefusesADesignWithoutColumnsAndANaNEpsilon) {
+    const ct::MatrixXcd no_columns(tall_.X.rows(), 0);
+    EXPECT_THROW(ms::lambdaGrid(no_columns, tall_.y, 1e-3, 10), std::invalid_argument);
+    EXPECT_THROW(ms::lambdaCV(no_columns, tall_.y, 1e-3, 10, 5, 1), std::invalid_argument);
+
+    EXPECT_THROW(ms::lambdaGrid(tall_.X, tall_.y, std::numeric_limits<double>::quiet_NaN(), 10),
+                 std::invalid_argument);
+    EXPECT_THROW(ms::lambdaGrid(tall_.X, tall_.y, 0.0, 10), std::invalid_argument);
+    EXPECT_THROW(ms::lambdaGrid(tall_.X, tall_.y, 1.0, 10), std::invalid_argument);
 }
 
 /** @brief makeFoldAssignment refuses fewer than 2 folds and more folds than rows; n folds for n rows is valid. */

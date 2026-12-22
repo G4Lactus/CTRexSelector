@@ -44,6 +44,7 @@
 #include <ctrex_ml_methods/ridge_regression/ridge.hpp>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
@@ -63,6 +64,9 @@ namespace ctrex::ctrex_ml_methods::model_selection {
  * @param L Number of lambda values minus 1 (produces L + 1 values).
  *
  * @return Ascending vector of L + 1 lambda values.
+ *
+ * @throws std::invalid_argument if X has no column, epsilon is not in (0, 1)
+ * (NaN included), or L < 1.
  */
 inline ctrex::ctrex_utils::types::VectorXd lambdaGrid(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
@@ -72,8 +76,12 @@ inline ctrex::ctrex_utils::types::VectorXd lambdaGrid(
 ) {
     using ctrex::ctrex_utils::types::VectorXd;
 
-    if (epsilon <= 0.0 || epsilon >= 1.0) {
-        throw std::invalid_argument("lambdaGrid: epsilon must be in (0, 1).");
+    // the grid is anchored at the largest correlation, which a design without columns lacks
+    if (X.cols() < 1) {
+        throw std::invalid_argument("lambdaGrid: the number of columns of X must be >= 1. Got: 0");
+    }
+    if (ctrex::ctrex_utils::fp_classify::isnan(epsilon) || epsilon <= 0.0 || epsilon >= 1.0) {
+        throw std::invalid_argument("lambdaGrid: epsilon must be in (0, 1). Got: " + std::to_string(epsilon));
     }
     if (L < 1) {
         throw std::invalid_argument("lambdaGrid: L must be >= 1.");

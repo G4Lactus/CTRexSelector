@@ -99,6 +99,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -109,6 +110,7 @@
 #include <ctrex_ml_methods/model_selection/lambda2_cv_diagnostics.hpp>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
@@ -559,9 +561,9 @@ private:
         if (X.rows() < 2) {
             throw std::invalid_argument("ComplexIenGaussian: need n >= 2");
         }
-        if (lambda2 < 0.0) {
+        if (ctrex::ctrex_utils::fp_classify::isnan(lambda2) || lambda2 < 0.0) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: lambda2 must be >= 0");
+                "ComplexIenGaussian: lambda2 must be >= 0. Got: " + std::to_string(lambda2));
         }
         if (grid.size() == 0) {
             throw std::invalid_argument(
@@ -810,6 +812,10 @@ private:
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
+        // the grids are anchored at the largest correlation, which a design without columns lacks
+        if (p < 1) {
+            throw std::invalid_argument("ComplexIenetCV::fit: the number of columns of X must be >= 1. Got: 0");
+        }
         if (n_folds < 2) {
             throw std::invalid_argument("ComplexIenetCV::fit: n_folds >= 2");
         }
@@ -820,9 +826,9 @@ private:
             throw std::invalid_argument(
                 "ComplexIenetCV::fit: grid sizes must be positive");
         }
-        if (lambda2_ratio <= 0.0) {
+        if (ctrex::ctrex_utils::fp_classify::isnan(lambda2_ratio) || lambda2_ratio <= 0.0) {
             throw std::invalid_argument(
-                "ComplexIenetCV::fit: lambda2_ratio must be positive");
+                "ComplexIenetCV::fit: lambda2_ratio must be > 0. Got: " + std::to_string(lambda2_ratio));
         }
 
         // ---- full-data anchor c_max = max |x_s^H y_c| (solver scale) -------

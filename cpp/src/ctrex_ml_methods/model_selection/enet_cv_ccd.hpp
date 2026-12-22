@@ -37,12 +37,14 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
 #include <Eigen/Core>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctrex_utils/types/ctrex_types.hpp>
 
@@ -361,9 +363,14 @@ private:
         if (X.rows() < 2) {
             throw std::invalid_argument("ComplexEnetGaussian: need n >= 2");
         }
-        if (alpha < 0.0 || alpha > 1.0) {
+        // the automatic grid is anchored at the largest correlation, which a design without columns lacks
+        if (X.cols() < 1) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian: alpha must be in [0, 1]");
+                "ComplexEnetGaussian: the number of columns of X must be >= 1. Got: 0");
+        }
+        if (ctrex::ctrex_utils::fp_classify::isnan(alpha) || alpha < 0.0 || alpha > 1.0) {
+            throw std::invalid_argument(
+                "ComplexEnetGaussian: alpha must be in [0, 1]. Got: " + std::to_string(alpha));
         }
     }
 
@@ -456,6 +463,9 @@ public:
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
+        if (p < 1) {
+            throw std::invalid_argument("ComplexEnetCV::fit: the number of columns of X must be >= 1. Got: 0");
+        }
         if (n_folds < 2) {
             throw std::invalid_argument("ComplexEnetCV::fit: n_folds >= 2");
         }
