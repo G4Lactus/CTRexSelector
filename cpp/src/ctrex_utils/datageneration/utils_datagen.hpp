@@ -174,8 +174,8 @@ inline SyntheticCCGData generate_ccg_data(
                                                          config.snr_linear);
     } else {
         data.noise_power = config.noise_power;
-        // Finite sentinel for the noise-free case (infinity is unusable
-        // under the Release -ffast-math flags)
+        // Finite sentinel for the noise-free case (no infinity sentinels:
+        // a consumer may compile this header with -ffast-math)
         data.snr_linear = (data.noise_power > 0.0)
             ? noisegen::signal_power(data.y_true) / data.noise_power
             : std::numeric_limits<double>::max();

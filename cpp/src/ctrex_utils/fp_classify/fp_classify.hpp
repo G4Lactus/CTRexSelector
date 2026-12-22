@@ -17,8 +17,13 @@
  *
  *  These helpers instead inspect IEEE 754 bit patterns directly via
  *  std::memcpy — well-defined type-punning in C++20 — and use only integer
- *  arithmetic, making them completely immune to any floating-point compiler
- *  options. No <cmath> classification functions are needed.
+ *  arithmetic. No <cmath> classification functions are needed.
+ *
+ *  The bit test alone is not immune: under -ffinite-math-only Clang 17+ tags
+ *  every FP parameter `nofpclass(nan inf)`, and the test folds to a constant
+ *  (isfinite(+inf) == true for an infinity handed in by a caller).
+ *  detail::to_bits therefore reads the argument back through a `volatile`
+ *  first; the loaded value carries no class assumption (one store, one load).
  *
  *  IEEE 754 double layout (64-bit):
  *    bit 63      : sign
@@ -49,10 +54,18 @@ namespace ctrex::ctrex_utils::fp_classify {
 
 namespace detail {
 
-/** @brief Reinterpret a double as its raw uint64 bit pattern (well-defined via memcpy). */
+/**
+ * @brief Reinterpret a double as its raw uint64 bit pattern (well-defined via memcpy).
+ *
+ * @details The value is read back through a volatile first, so the
+ * -ffinite-math-only class assumption on the parameter (nofpclass) cannot
+ * fold the classification (see the file header).
+ */
 [[nodiscard]] inline std::uint64_t to_bits(double x) noexcept {
+    volatile double opaque = x;
+    const double value = opaque;
     std::uint64_t bits;
-    std::memcpy(&bits, &x, sizeof(bits));
+    std::memcpy(&bits, &value, sizeof(bits));
     return bits;
 }
 
