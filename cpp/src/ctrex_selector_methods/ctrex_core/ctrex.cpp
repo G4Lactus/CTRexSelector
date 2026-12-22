@@ -10,6 +10,7 @@
 
 // std includes
 #include <cmath>
+#include <exception>
 #include <mutex>
 #include <random>
 #include <set>
@@ -148,15 +149,22 @@ CTRexSelector::CTRexSelector(
 
     // Claim X's buffer BEFORE mutating it: throws if another live selector
     // already holds this matrix normalized. Released when X is denormalized
-    // (end of select() or destructor). The scope guard releases the claim if
-    // any later construction step throws, so a failed constructor never
-    // leaks a claim.
+    // (end of select() or destructor). No destructor runs for a constructor
+    // that throws, so the scope guard gives X back (when it was normalized)
+    // and releases the claim.
     claimBufferOrThrow(X_->data());
     struct ClaimGuard {
-        const void* ptr;
+        CTRexSelector& selector;
         bool armed = true;
-        ~ClaimGuard() { if (armed) { releaseBuffer(ptr); } }
-    } claim_guard{X_->data()};
+        ~ClaimGuard() {
+            if (!armed) { return; }
+            if (selector.X_is_normalized_) {
+                selector.denormalizeAndReleaseX();
+            } else {
+                releaseBuffer(selector.X_->data());
+            }
+        }
+    } claim_guard{*this};
 
     // Normalize X in place (invertible; see denormalizeAndReleaseX). The
     // internal working copy of y and the columns of X are centered only when
@@ -398,9 +406,27 @@ SelectionResult CTRexSelector::select() {
     if (!X_is_normalized_) {
         throw std::logic_error(
             "CTRexSelector::select: X has already been restored (select() "
-            "may only be called once per selector). Construct a new selector "
-            "to run again.");
+            "may only be called once per selector; a select() that ended with "
+            "an error gave X back as well). Construct a new selector to run "
+            "again.");
     }
+
+    // An exception that leaves select() gives X back at once (original
+    // values, claim released) and so retires the selector: a later select()
+    // meets the check above. The destructor stays the last line of defense.
+    struct GiveXBackOnError {
+        CTRexSelector& selector;
+        int pending = std::uncaught_exceptions();
+        ~GiveXBackOnError() {
+            if (std::uncaught_exceptions() <= pending) { return; }
+            try {
+                selector.denormalizeAndReleaseX();
+            } catch (...) {
+                // the destructor gives X back
+            }
+        }
+    };
+    const GiveXBackOnError give_x_back{*this};
 
     onSelectBegin();
 

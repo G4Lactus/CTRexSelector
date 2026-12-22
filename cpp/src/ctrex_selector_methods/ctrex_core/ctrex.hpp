@@ -29,7 +29,8 @@
  * @note As in the real-valued reference, the selector operates on the
  * caller's X buffer THROUGH AN Eigen::Map: X is centered and scaled in place
  * at construction and restored to its original values when select() finishes
- * or the selector is destroyed (whichever comes first). A process-wide buffer
+ * (also by an exception), when a constructor step after the normalization
+ * throws, or when the selector is destroyed. A process-wide buffer
  * registry rejects a second live selector on the same buffer, so concurrent
  * workflows fail loudly instead of corrupting data. y is copied and centered
  * internally (the caller's y is never modified).
@@ -279,6 +280,11 @@ public:
 
     /**
      * @brief Run the full Complex T-Rex selection (L-loop, T-loop, voting).
+     *
+     * @details Runs once: a second call throws std::logic_error. An exception
+     * that leaves select() gives X back at once (original values, buffer
+     * claim released) and retires the selector, so a later call throws the
+     * same std::logic_error.
      *
      * @return SelectionResult with the selected variables and diagnostics.
      */

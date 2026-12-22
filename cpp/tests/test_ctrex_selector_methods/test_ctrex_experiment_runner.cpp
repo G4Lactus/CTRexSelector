@@ -121,6 +121,46 @@ public:
     ct::VectorXd votingGrid() const { return makeVotingGrid(); }
 };
 
+/** Selector probe that fails inside the experiment loop: a ThrowingRunner in
+ *  the first run (L-loop), or a throw from the evaluation of a T-loop step. */
+class FailingSelector : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+
+    /** Replaces the runner by one whose solver factory throws for experiment k. */
+    void failInTheFirstRun(int k) {
+        auto runner = std::make_unique<ThrowingRunner>(
+            ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments);
+        runner->throw_at = k;
+        runner_ = std::move(runner);
+    }
+
+    /** The first T at which the evaluation throws (0: never). */
+    Eigen::Index fail_at_T = 0;
+
+protected:
+    tc::StepEvaluation evaluateExperiment(const er::ExperimentResults& rand_exp,
+                                          Eigen::Index T_stop,
+                                          Eigen::Index num_dummies,
+                                          const ct::VectorXd& V) override {
+        if (fail_at_T > 0 && T_stop >= fail_at_T) {
+            throw std::runtime_error("probe: injected T-loop failure");
+        }
+        return tc::CTRexSelector::evaluateExperiment(rand_exp, T_stop, num_dummies, V);
+    }
+};
+
+/** Selector probe whose own constructor throws after the base constructor
+ *  has normalized X (as a derived selector's checks do). */
+class ThrowingDerivedSelector : public tc::CTRexSelector {
+public:
+    ThrowingDerivedSelector(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y,
+                            const tc::CTRexControlParameter& ctrl)
+        : tc::CTRexSelector(X, y, 0.2, ctrl, 7, false) {
+        throw std::invalid_argument("probe: derived check failed");
+    }
+};
+
 } /* anonymous namespace */
 
 class ExperimentRunnerTest : public ::testing::Test {
@@ -262,6 +302,76 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
                 << "K = " << K << ", level " << i;
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// A select() that ends with an error gives X back at once and retires the
+// selector; X is compared within the rounding of normalize / denormalize.
+// ---------------------------------------------------------------------------
+
+TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) {
+    for (const bool parallel : {true, false}) {
+        ct::MatrixXcd X = 2.5 * X_;
+        X.array() += ct::Scalar(1.0, -0.5);
+        const ct::MatrixXcd X0 = X;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = K_;
+        ctrl.center = true;
+        ctrl.parallel_rnd_experiments = parallel;
+
+        FailingSelector selector(Xm, ym, 0.2, ctrl, 7, false);
+        ASSERT_FALSE(X.isApprox(X0, 1e-12)) << "normalized in place";
+        selector.failInTheFirstRun(1);
+        EXPECT_THROW(selector.select(), std::invalid_argument);
+
+        // Given back while the selector is alive, and the claim is released
+        EXPECT_TRUE(X.isApprox(X0, 1e-12)) << "parallel " << parallel;
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl, 7, false)) << "parallel " << parallel;
+
+        // Retired: a later select() is refused as a second call is
+        EXPECT_THROW(selector.select(), std::logic_error) << "parallel " << parallel;
+        EXPECT_TRUE(X.isApprox(X0, 1e-12));
+    }
+}
+
+TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheTLoopGivesXBack) {
+    // tFDR = 1 keeps every T-loop step feasible, so the T-loop reaches T = 2.
+    ct::MatrixXcd X = 2.5 * X_;
+    X.array() += ct::Scalar(-0.5, 2.0);
+    const ct::MatrixXcd X0 = X;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    tc::CTRexControlParameter ctrl;
+    ctrl.K = K_;
+    ctrl.center = true;
+
+    FailingSelector selector(Xm, ym, /*tFDR=*/1.0, ctrl, 7, false);
+    ASSERT_FALSE(X.isApprox(X0, 1e-12));
+    selector.fail_at_T = 2;
+    EXPECT_THROW(selector.select(), std::runtime_error);
+    EXPECT_TRUE(X.isApprox(X0, 1e-12));
+    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 1.0, ctrl, 7, false));
+    EXPECT_THROW(selector.select(), std::logic_error);
+}
+
+TEST_F(ExperimentRunnerTest, ConstructorThatThrowsAfterTheNormalizationGivesXBack) {
+    ct::MatrixXcd X = 2.5 * X_;
+    X.array() += ct::Scalar(1.0, 1.0);
+    const ct::MatrixXcd X0 = X;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    tc::CTRexControlParameter ctrl;
+    ctrl.K = K_;
+    ctrl.center = true;
+
+    EXPECT_THROW(ThrowingDerivedSelector(Xm, ym, ctrl), std::invalid_argument);
+    EXPECT_TRUE(X.isApprox(X0, 1e-12));
+    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl, 7, false)) << "the claim was released";
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */
