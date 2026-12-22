@@ -649,12 +649,13 @@ Eigen::VectorXcd CTSolver_Base::getBeta(int step) const {
             concatMsg(solverTypeToString(), "::getBeta: No path available.")
         );
     }
+    // -1 reads the last step; another negative step is no step of the path
     std::size_t use_step = (step < 0) ? betaPathSparse_.size() - 1
                                       : static_cast<std::size_t>(step);
-    if (use_step >= betaPathSparse_.size()) {
+    if (step < -1 || use_step >= betaPathSparse_.size()) {
         throw std::invalid_argument(
             concatMsg(solverTypeToString(), "::getBeta: step ", step,
-                      " out of range [0, ", betaPathSparse_.size() - 1, "].")
+                      " out of range [0, ", betaPathSparse_.size() - 1, "] (-1 reads the last step).")
         );
     }
 
@@ -803,6 +804,15 @@ void CTSolver_Base::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen:
         throw std::runtime_error(
             concatMsg(
                 solverTypeToString(), "::reconnect: D dimensions do not match serialized state."
+            )
+        );
+    }
+    // The response of the state fixes n; a solver without one (a wrapper) takes any n
+    if (y_.size() > 0 && y_.size() != X.rows()) {
+        throw std::runtime_error(
+            concatMsg(
+                solverTypeToString(), "::reconnect: X must have one row per entry of the saved response. Got: ",
+                X.rows(), " rows and ", y_.size(), " entries."
             )
         );
     }

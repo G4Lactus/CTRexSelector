@@ -423,6 +423,52 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     }
 }
 
+TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
+    // The saved response fixes n = 100: maps of n - 1 rows are refused by
+    // reconnect() and by the static load, and the refusal changes nothing.
+    auto reader = makeSolver();
+    reader.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    auto twin = makeSolver();
+    twin.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+
+    ct::MatrixXcd X_short = X_.topRows(n_ - 1), D_short = D_.topRows(n_ - 1);
+    Eigen::Map<Eigen::MatrixXcd> Xm_short(X_short.data(), X_short.rows(), X_short.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
+    EXPECT_THROW(reader.reconnect(Xm_short, Dm_short), std::runtime_error);
+
+    const std::string path = ::testing::TempDir() + "ctlars_reconnect_rows.bin";
+    reader.save(path);
+    EXPECT_THROW(lars::CTLARS_Solver::load(path, Xm_short, Dm_short), std::runtime_error);
+
+    // The refused reconnect kept the views on the own data
+    reader.executeStep(/*T_stop=*/4, /*early_stop=*/true);
+    twin.executeStep(/*T_stop=*/4, /*early_stop=*/true);
+    EXPECT_EQ(reader.getActions(), twin.getActions());
+    EXPECT_TRUE(reader.getBetaPathSparse().dense() == twin.getBetaPathSparse().dense());
+}
+
+TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
+    auto solver = makeSolver();
+    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_TRUE(solver.getBeta(-1) == solver.getBeta(static_cast<int>(solver.getNumSteps())));
+    for (const int bad : {-2, -5, std::numeric_limits<int>::min()}) {
+        EXPECT_THROW(solver.getBeta(bad), std::invalid_argument) << "step = " << bad;
+    }
+
+    // CT-ENET's own getBeta() and a wrapper, which hands the step to its inner solver
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    lars::CTENET_Solver enet(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    enet.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_NO_THROW(enet.getBeta(-1));
+    EXPECT_THROW(enet.getBeta(-2), std::invalid_argument);
+    lars::CTENETAug_Solver aug(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    aug.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_NO_THROW(aug.getBeta(-1));
+    EXPECT_THROW(aug.getBeta(-2), std::invalid_argument);
+}
+
 // ============================================================================
 // Eigen's process-wide thread count — live only when Eigen manages its own
 // products: with EIGEN_USE_BLAS (or without OpenMP) Eigen stubs

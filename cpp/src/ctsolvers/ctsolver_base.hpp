@@ -434,7 +434,13 @@ public:
     // ==========================================================================
     // Unified Public API
     // ==========================================================================
-    /** @brief Return the estimated complex regression coefficients at a given step. */
+    /**
+     * @brief Return the estimated complex regression coefficients at a given step.
+     *
+     * @param step Path step in [0, number of steps]; -1 reads the last step.
+     *
+     * @throws std::invalid_argument for any other step (another negative value included).
+     */
     virtual Eigen::VectorXcd getBeta(int step = -1) const;
 
     /** @brief Return the estimated complex intercept at a given step. */
@@ -478,8 +484,11 @@ public:
     /**
      * @brief Reconnect the solver with new data matrices.
      *
-     * @param X Reference to the new design matrix (n x p).
+     * @param X Reference to the new design matrix (n x p); n must equal the length of the solver's
+     *          response (any n for a solver without one, the augmented wrappers).
      * @param D Reference to the new dummy design matrix (n x num_dummies).
+     *
+     * @throws std::runtime_error if a dimension differs (the solver stays bound to its matrices).
      */
     virtual void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D);
 

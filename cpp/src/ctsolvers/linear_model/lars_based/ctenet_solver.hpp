@@ -159,6 +159,8 @@ public:
      * (naive elastic net: beta_pure = beta_aug / d2, then de-normalized).
      *
      * @param step Path step index (-1 = last step).
+     *
+     * @throws std::invalid_argument for a step outside [0, steps] other than -1.
      */
     Eigen::VectorXcd getBeta(int step = -1) const override;
 

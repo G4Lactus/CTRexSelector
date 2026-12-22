@@ -545,12 +545,13 @@ Eigen::VectorXcd CTENET_Solver::getBeta(int step) const {
             concatMsg(solverTypeToString(), "::getBeta: No path available.")
         );
     }
+    // -1 reads the last step; another negative step is no step of the path
     std::size_t use_step = (step < 0) ? betaPathSparse_.size() - 1
                                       : static_cast<std::size_t>(step);
-    if (use_step >= betaPathSparse_.size()) {
+    if (step < -1 || use_step >= betaPathSparse_.size()) {
         throw std::invalid_argument(
             concatMsg(solverTypeToString(), "::getBeta: step ", step,
-                      " out of range [0, ", betaPathSparse_.size() - 1, "].")
+                      " out of range [0, ", betaPathSparse_.size() - 1, "] (-1 reads the last step).")
         );
     }
 
