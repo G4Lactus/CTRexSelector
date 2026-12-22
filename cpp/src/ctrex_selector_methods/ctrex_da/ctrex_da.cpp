@@ -343,20 +343,17 @@ void CTRexDASelector::setupDA_NN() {
     }
     rho_grid_len_ = grid_len;
 
-    const ct::VectorXd col_norms = (*X_).colwise().norm();
+    // Neighbors by the coherence of the RAW column directions, as BT and
+    // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on ctrl.center.
+    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
     #pragma omp parallel for schedule(dynamic) if(p_ > 100)
     for (Eigen::Index j = 0; j < p_; ++j) {
-        const double nj = col_norms(j);
         for (Eigen::Index k = 0; k < p_; ++k) {
             if (k == j) { continue; }
-            const double nk = col_norms(k);
-            if (nj <= 0.0 || nk <= 0.0) { continue; }
-            // Pearson magnitude via the Hermitian inner product x_j^H x_k.
-            const double abs_cor =
-                std::abs((*X_).col(j).dot((*X_).col(k))) / (nj * nk);
+            const double abs_cor = 1.0 - dist(j, k);
             for (std::size_t r = 0; r < rho_grid_len_; ++r) {
                 if (rho_grid_[r] <= abs_cor) {
                     gr_j_list_[static_cast<std::size_t>(j)][r].push_back(k);

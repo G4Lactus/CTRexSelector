@@ -292,6 +292,7 @@ public:
     using da::CTRexDASelector::fdp_acc_bt_;
     using da::CTRexDASelector::BTSelection;
     using da::CTRexDASelector::selectVariablesBT;
+    using da::CTRexDASelector::rawCoherenceDistanceMatrix;
 };
 
 /** @brief A DASetupProbe on its own copy of (X, y); the copies and their
@@ -818,6 +819,56 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
 
     EXPECT_EQ(res.selected_var.sum(), 0);
     EXPECT_EQ(res.v_thresh, 1.0);
+}
+
+// ---------------------------------------------------------------------------
+// NN neighbors.
+// ---------------------------------------------------------------------------
+// NN takes its neighbors from the coherence of the RAW column directions, as
+// BT and PRIOR_GROUPS cluster, so ctrl.center does not change them. The common
+// offset makes the raw directions coherent (about 0.5) and the centered ones not.
+TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
+    const Eigen::Index n = 40;
+    const Eigen::Index p = 12;
+    ct::MatrixXcd X(n, p);
+    dg::generate_dummies(X, n, p, 9);
+    X.array() += ct::Scalar(0.8, 0.6);
+    const ct::VectorXcd y = X.col(0);
+
+    using Lists = std::vector<std::vector<std::vector<Eigen::Index>>>;
+    auto neighbors = [&](bool center) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = da::DAMethod::NN;
+        ctrl.ctrex_ctrl.center = center;
+        DAProbeRun run(X, y, ctrl);
+        run.probe.setupDA();
+
+        // Each set holds exactly the k != j with rho_r <= |rho_jk| = 1 - d_jk.
+        const ct::MatrixXd dist = run.probe.rawCoherenceDistanceMatrix();
+        const auto& lists = run.probe.gr_j_list_;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            for (std::size_t r = 0; r < run.probe.rho_grid_len_; ++r) {
+                std::vector<Eigen::Index> expected;
+                for (Eigen::Index k = 0; k < p; ++k) {
+                    if (k != j && run.probe.rho_grid_[r] <= 1.0 - dist(j, k)) { expected.push_back(k); }
+                }
+                auto actual = lists[static_cast<std::size_t>(j)][r];
+                std::sort(actual.begin(), actual.end());
+                EXPECT_EQ(actual, expected) << "center " << center << ", variable " << j << ", level " << r;
+            }
+        }
+        return std::pair{Lists(lists), run.probe.rho_grid_};
+    };
+
+    const auto [lists_raw, grid_raw] = neighbors(false);
+    const auto [lists_centered, grid_centered] = neighbors(true);
+    EXPECT_EQ(grid_raw, grid_centered);
+    EXPECT_EQ(lists_raw, lists_centered) << "The NN neighbors depend on ctrl.center.";
+
+    // The coherent offset gives every variable neighbors above the first level.
+    for (Eigen::Index j = 0; j < p; ++j) {
+        EXPECT_FALSE(lists_raw[static_cast<std::size_t>(j)][2].empty()) << "variable " << j;
+    }
 }
 
 // ---------------------------------------------------------------------------
