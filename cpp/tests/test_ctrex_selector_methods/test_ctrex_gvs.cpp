@@ -13,6 +13,8 @@
 #include <ctrex_selector_methods/ctrex_gvs/ctrex_gvs.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace tg = ctrex::ctrex_selector_methods::ctrex_gvs;
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
 namespace hcl = ctrex::ctrex_ml_methods::clustering::hierarchical;
@@ -20,6 +22,7 @@ namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
 namespace stats = ctrex::ctrex_ml_methods::stats;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -101,8 +104,7 @@ protected:
         rnd::Normal normal;
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
-            y_(i) = y_true(i) + ct::Scalar(noise_sd * normal(gen),
-                                           noise_sd * normal(gen));
+            y_(i) = y_true(i) + fx::drawComplex(normal, gen, noise_sd);
         }
     }
 

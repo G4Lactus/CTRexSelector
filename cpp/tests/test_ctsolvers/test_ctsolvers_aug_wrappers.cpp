@@ -15,10 +15,13 @@
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
 
@@ -44,7 +47,7 @@ protected:
         const double rho = 0.7;
         const double innov = std::sqrt(1.0 - rho * rho);
         auto draw = [&]() {
-            return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+            return fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -264,7 +267,7 @@ struct TiedDummyProblem {
     TiedDummyProblem() : X(n, p), D(n, L), y(n), groups(p) {
         std::mt19937_64 rng(3u);
         rnd::Normal gauss;
-        auto draw = [&]() { return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0); };
+        auto draw = [&]() { return fx::drawComplex(gauss, rng) / std::sqrt(2.0); };
         for (Eigen::Index i = 0; i < n; ++i) {
             for (Eigen::Index j = 0; j < p; ++j) { X(i, j) = draw(); }
             for (Eigen::Index j = 0; j < L; ++j) { D(i, j) = draw(); }

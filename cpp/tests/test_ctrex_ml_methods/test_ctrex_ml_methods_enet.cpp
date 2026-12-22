@@ -13,10 +13,13 @@
 #include <ctrex_utils/types/ctrex_types.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace ms = ctrex::ctrex_ml_methods::model_selection;
 namespace ridge = ctrex::ctrex_ml_methods::ridge_regression;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ml_methods {
 
@@ -29,7 +32,7 @@ ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
     ct::MatrixXcd M(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            M(i, j) = ct::Scalar(nd(gen), nd(gen));
+            M(i, j) = fx::drawComplex(nd, gen);
         }
     }
     return M;

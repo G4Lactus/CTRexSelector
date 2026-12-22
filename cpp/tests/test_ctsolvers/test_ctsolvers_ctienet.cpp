@@ -14,10 +14,13 @@
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
 
@@ -46,7 +49,7 @@ protected:
         std::mt19937_64 rng(20260815u);
         rnd::Normal gauss;
         auto draw = [&]() {
-            return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+            return fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         };
 
         // Grouped design: three groups of four, within-group correlation
@@ -294,7 +297,7 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     std::mt19937_64 rng(1u);
     rnd::Normal gauss;
     auto draw = [&]() {
-        return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+        return fx::drawComplex(gauss, rng) / std::sqrt(2.0);
     };
 
     ct::MatrixXcd X(n, p), D(n, L);

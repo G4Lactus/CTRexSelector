@@ -11,10 +11,13 @@
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace omp_ns = ctrex::ctsolvers::linear_model::omp_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
 
@@ -41,7 +44,7 @@ protected:
         auto draw = [&]() {
             return real_valued
                 ? ct::Scalar(gauss(rng), 0.0)
-                : ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+                : fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -254,7 +257,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
         std::mt19937_64 rng(4242u);
         rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
-            X_(i, 0) = ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+            X_(i, 0) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         }
         y_ = X_.col(0);
         scaler::scaleXInPlace(X_);

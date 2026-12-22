@@ -18,6 +18,8 @@
 #include <ctrex_selector_methods/ctrex_utils/ctrex_fdp.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace da = ctrex::ctrex_selector_methods::ctrex_da;
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
 namespace tu = ctrex::ctrex_selector_methods::ctrex_utils;
@@ -25,6 +27,7 @@ namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -71,8 +74,7 @@ protected:
         rnd::Normal normal;
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
-            y_(i) = y_true(i) +
-                    ct::Scalar(noise_sd * normal(gen), noise_sd * normal(gen));
+            y_(i) = y_true(i) + fx::drawComplex(normal, gen, noise_sd);
         }
     }
 
@@ -251,10 +253,10 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
 
     ct::MatrixXcd X(n, p);
     for (Eigen::Index i = 0; i < n; ++i) {
-        ct::Scalar prev(nd(gen) / std::sqrt(2.0), nd(gen) / std::sqrt(2.0));
+        ct::Scalar prev = fx::drawComplex(nd, gen) / std::sqrt(2.0);
         X(i, 0) = prev;
         for (Eigen::Index t = 1; t < p; ++t) {
-            const ct::Scalar e(nd(gen) / std::sqrt(2.0), nd(gen) / std::sqrt(2.0));
+            const ct::Scalar e = fx::drawComplex(nd, gen) / std::sqrt(2.0);
             const ct::Scalar cur = rho * prev + s * e;
             X(i, t) = cur;
             prev = cur;

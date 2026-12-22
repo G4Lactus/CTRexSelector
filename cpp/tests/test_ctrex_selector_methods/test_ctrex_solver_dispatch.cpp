@@ -12,6 +12,8 @@
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace sd = ctrex::ctrex_selector_methods::ctrex_utils::solver_dispatch;
 namespace core = ctrex::ctrex_selector_methods::ctrex_core;
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
@@ -20,6 +22,7 @@ namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::selector_methods {
 
@@ -51,7 +54,7 @@ protected:
         rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
             for (Eigen::Index j = 0; j < num_dummies_; ++j) {
-                D_(i, j) = ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+                D_(i, j) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
             }
         }
 

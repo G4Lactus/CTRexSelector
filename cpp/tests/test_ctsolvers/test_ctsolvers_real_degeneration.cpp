@@ -11,10 +11,13 @@
 #include <ctrex_utils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 
+#include "../support/complex_draws.hpp"
+
 namespace lars = ctrex::ctsolvers::linear_model::lars_based;
 namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
 
@@ -65,7 +68,7 @@ protected:
         auto draw = [&]() {
             return real_valued
                 ? ct::Scalar(gauss(rng), 0.0)
-                : ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0);
+                : fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
