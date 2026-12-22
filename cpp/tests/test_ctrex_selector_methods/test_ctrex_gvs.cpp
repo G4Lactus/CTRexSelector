@@ -406,24 +406,37 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
             ctrl.gvs_type = type;
             ctrl.lambda_method = method;
 
-            Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-
             tc::SelectionResult res_l2, res_z;
             double lambda_l2 = 0.0, lambda_z = 0.0;
+            // Each run on its own copy of the fixture (the restore of X is
+            // exact only up to rounding).
             {
+                ct::MatrixXcd X = X_;
+                ct::VectorXcd y = y_;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
                 ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::L2;
                 tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
                 res_l2 = s.select();
                 lambda_l2 = s.getGVSInfo().lambda2_used;
             }
             {
+                ct::MatrixXcd X = X_;
+                ct::VectorXcd y = y_;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
                 ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
                 tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
                 res_z = s.select();
                 lambda_z = s.getGVSInfo().lambda2_used;
             }
 
+            EXPECT_GT(res_l2.T_stop, 1u)
+                << "method " << static_cast<int>(method)
+                << ", type " << static_cast<int>(type);
+            EXPECT_GT(res_l2.selected_var.sum(), 0)
+                << "method " << static_cast<int>(method)
+                << ", type " << static_cast<int>(type);
             EXPECT_TRUE((res_l2.selected_var.array() ==
                          res_z.selected_var.array()).all())
                 << "method " << static_cast<int>(method)
@@ -592,24 +605,33 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     ctrl.cv_n_lambda2 = 8;
     ctrl.cv_n_lambda1 = 8;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-
     tc::SelectionResult res_l2, res_z;
     double lambda_l2 = 0.0, lambda_z = 0.0;
+    // Each run on its own copy of the fixture (the restore of X is exact only
+    // up to rounding).
     {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::L2;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
         res_l2 = s.select();
         lambda_l2 = s.getGVSInfo().lambda2_used;
     }
     {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
         res_z = s.select();
         lambda_z = s.getGVSInfo().lambda2_used;
     }
 
+    EXPECT_GT(res_l2.T_stop, 1u);
+    EXPECT_GT(res_l2.selected_var.sum(), 0);
     EXPECT_TRUE((res_l2.selected_var.array() == res_z.selected_var.array())
                     .all());
     EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
@@ -657,6 +679,8 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
 
     const auto res_native = run(tg::ENSolverType::CTENET);
     const auto res_aug = run(tg::ENSolverType::CTENET_AUG);
+    EXPECT_GT(res_native.T_stop, 1u);
+    EXPECT_GT(res_native.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
                  res_aug.selected_var.array()).all())
         << "native CTENET and CTENET_AUG must select identically";
@@ -684,6 +708,8 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
 
     const auto res_aug = run(tg::IENSolverType::CTIENET_AUG);
     const auto res_native = run(tg::IENSolverType::CTIENET);
+    EXPECT_GT(res_aug.T_stop, 1u);
+    EXPECT_GT(res_aug.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
                  res_aug.selected_var.array()).all())
         << "native CTIENET and CTIENET_AUG must select identically";
@@ -957,6 +983,8 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
                 ASSERT_EQ(labels_c[static_cast<std::size_t>(i)], static_cast<int>(i / grp_size_) + 1) << where;
             }
 
+            EXPECT_GT(res_c.T_stop, 1u) << where;
+            EXPECT_GT(res_c.selected_var.sum(), 0) << where;
             ASSERT_EQ(res_i.T_stop, res_c.T_stop) << where;
             ASSERT_EQ(res_i.num_dummies, res_c.num_dummies) << where;
             ASSERT_EQ(res_i.Phi_mat.rows(), res_c.Phi_mat.rows()) << where;

@@ -412,18 +412,21 @@ TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
     tc::CTRexControlParameter ctrl_z = ctrl_l2;
     ctrl_z.scaling_mode = tc::dn::ScalingMode::ZSCORE;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    // Each run on its own copy of the data: the restore of X is exact only up
+    // to rounding, so a later run must not see the buffer of an earlier one.
+    auto run = [&](const tc::CTRexControlParameter& ctrl) {
+        ct::MatrixXcd X = data_.X;
+        ct::VectorXcd y = data_.y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tc::CTRexSelector s(Xm, ym, 0.2, ctrl, 7, false);
+        return s.select();
+    };
+    const tc::SelectionResult res_l2 = run(ctrl_l2);
+    const tc::SelectionResult res_z = run(ctrl_z);
 
-    tc::SelectionResult res_l2, res_z;
-    {
-        tc::CTRexSelector s(Xm, ym, 0.2, ctrl_l2, 7, false);
-        res_l2 = s.select();
-    }
-    {
-        tc::CTRexSelector s(Xm, ym, 0.2, ctrl_z, 7, false);
-        res_z = s.select();
-    }
+    EXPECT_GT(res_l2.T_stop, 1u);
+    EXPECT_GT(res_l2.selected_var.sum(), 0);
     EXPECT_TRUE(
         (res_l2.selected_var.array() == res_z.selected_var.array()).all());
     EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
@@ -1055,6 +1058,9 @@ TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
         };
 
         const tc::SelectionResult unscaled = run(1.0, 1.0);
+        // The comparison has teeth: the T-loop runs and the selection is not empty.
+        EXPECT_GT(unscaled.T_stop, 1u) << "center " << center;
+        EXPECT_GT(unscaled.selected_var.sum(), 0) << "center " << center;
         for (const double scale : {1e-20, 1e-9, 1e9}) {
             std::ostringstream where_stream;
             where_stream << "center " << center << ", X scaled by " << scale;
@@ -1068,6 +1074,8 @@ TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
 
         ctrl.solver_params.tol = 1e-300;
         const tc::SelectionResult unscaled_tol = run(1.0, 1.0);
+        EXPECT_GT(unscaled_tol.T_stop, 1u) << "center " << center;
+        EXPECT_GT(unscaled_tol.selected_var.sum(), 0) << "center " << center;
         expectSameSelection(run(1e-9, 1e-9), unscaled_tol,
                             "center " + std::to_string(center) + ", X and y scaled by 1e-9");
     }

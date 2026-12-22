@@ -156,15 +156,43 @@ TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
 TEST_F(CTRexDATest, ScalingModeParity) {
     // The DA estimators (AR1/EQUI/NN/BT) are scale-invariant and the plain
     // dummies are standardized per mode, so L2 and ZSCORE runs must select
-    // identically (mirrors the parent's DA ScalingModeParity test).
-    for (auto method : {da::DAMethod::AR1, da::DAMethod::BT}) {
-        const auto res_l2 = runDA(method, tc::dn::ScalingMode::L2);
-        const auto res_z = runDA(method, tc::dn::ScalingMode::ZSCORE);
-        EXPECT_TRUE((res_l2.selected_var.array() ==
-                     res_z.selected_var.array()).all())
-            << "method " << static_cast<int>(method);
-        EXPECT_EQ(res_l2.T_stop, res_z.T_stop)
-            << "method " << static_cast<int>(method);
+    // identically and stop at the same T (mirrors the parent's DA
+    // ScalingModeParity test). Each run gets its own copy of the fixture: the
+    // restore of X is exact only up to rounding. Up to 5p dummies let the
+    // T-loop run (T_stop > 1) for every method on this design.
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+
+    auto run = [&](da::DAMethod method, bool prior_groups, tc::dn::ScalingMode mode) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 5;
+        ctrl.ctrex_ctrl.scaling_mode = mode;
+        ctrl.method = method;
+        if (prior_groups) { ctrl.prior_groups = {level}; }
+
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11, /*verbose=*/false);
+        selector.select();
+        return selector.getDAResult();
+    };
+
+    for (const bool prior_groups : {false, true}) {
+        for (auto method : {da::DAMethod::AR1, da::DAMethod::BT}) {
+            if (prior_groups && method != da::DAMethod::BT) { continue; }
+            const std::string where = prior_groups ? std::string("PRIOR_GROUPS")
+                                                   : "method " + std::to_string(static_cast<int>(method));
+            const auto res_l2 = run(method, prior_groups, tc::dn::ScalingMode::L2);
+            const auto res_z = run(method, prior_groups, tc::dn::ScalingMode::ZSCORE);
+            EXPECT_GT(res_l2.T_stop, 1u) << where;
+            EXPECT_GT(res_z.T_stop, 1u) << where;
+            EXPECT_GT(res_l2.selected_var.sum(), 0) << where;
+            EXPECT_TRUE((res_l2.selected_var.array() == res_z.selected_var.array()).all()) << where;
+            EXPECT_EQ(res_l2.T_stop, res_z.T_stop) << where;
+        }
     }
 }
 
