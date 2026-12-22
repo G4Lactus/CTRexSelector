@@ -177,8 +177,14 @@ Demo (reproduces `Demo_ctrex.R`: n=1000, p=1500, 10 actives, SNR 2, tFDR 0.1):
 ./build/release/bin/demo_ctrex           # or: demo_ctrex n p actives snr tFDR seed
 ```
 
-Dependency-aware demo (correlated grouped design; the BT method recovers the
-clean group members and deflates the correlated shadows):
+Dependency-aware demo. It runs the plain selector and T-Rex+DA with `BT` (with
+CT-LARS, and with CT-OMP and the exchangeable tie band 0.25) on the same
+strongly correlated design, n = 200 and p = 60 in 12 groups of 5, the first
+member of 3 groups active, each shadow at a coherence of about 0.89 to its
+active member, tFDR 0.2. Over the seeds 1 to 100 the plain selector exceeds
+the target in 97 runs (mean FDP 0.48), while both T-Rex+DA variants hold it
+(mean FDP 0.02). With CT-LARS T-Rex+DA pays in power, finding 57% of the active
+members on average, and with CT-OMP it recovers the full support in 96 runs:
 
 ```sh
 ./build/release/bin/demo_ctrex_da        # or: demo_ctrex_da n p group_size active_groups tFDR seed
