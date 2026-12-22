@@ -154,6 +154,9 @@ public:
      */
     std::vector<double> getCp() const override;
 
+    // The override above would hide getCp(double sigma_hat_sq) of the base class
+    using CTSolver_Base::getCp;
+
     /**
      * @brief Get EN-corrected coefficient vector at a given path step
      * (naive elastic net: beta_pure = beta_aug / d2, then de-normalized).

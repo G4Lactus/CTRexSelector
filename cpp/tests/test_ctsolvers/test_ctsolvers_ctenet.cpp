@@ -242,6 +242,27 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
         cold.getBetaPathSparse().dense(), 1e-12));
 }
 
+TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
+    // getCp(sigma_hat_sq) must be callable on a CTENET_Solver object, whose
+    // getCp() override must not hide the base overload; both forms are called.
+    buildData(/*real_valued=*/false, /*seed=*/777u);
+    auto solver = makeEnet(0.5);
+    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+
+    const std::vector<double> cp = solver.getCp(2.0);
+    const ctrex::ctsolvers::CTSolver_Base& base = solver;
+    EXPECT_EQ(cp, base.getCp(2.0));
+    ASSERT_EQ(cp.size(), solver.getRSS().size());
+    // Cp_k = RSS_k / sigma^2 - n + 2 DoF_k: the noise variance enters through the RSS alone
+    const std::vector<double> cp_unit = solver.getCp(1.0);
+    for (std::size_t k = 0; k < cp.size(); ++k) {
+        EXPECT_NEAR(cp_unit[k] - cp[k], solver.getRSS()[k] / 2.0, 1e-9 * solver.getRSS()[k]) << "step " << k;
+    }
+
+    // The no-argument form on the same object is the CT-ENET override (R enet rule)
+    EXPECT_EQ(solver.getCp().size(), solver.getRSS().size());
+}
+
 TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
