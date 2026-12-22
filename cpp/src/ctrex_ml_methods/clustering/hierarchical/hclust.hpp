@@ -131,6 +131,66 @@ private:
     std::vector<std::size_t> parent_;
 };
 
+/**
+ * @brief Checks a merge list against p objects before a cut indexes with it; throws std::invalid_argument.
+ *
+ * @details Refused: p < 1; a row count other than p - 1; at merge t an id outside [0, p + t), a self-merge,
+ * an id consumed by an earlier merge, a recorded size other than the sum of the two clusters (catches a
+ * wrong p), a non-finite height or one below the previous merge. Ids and merges count from 0.
+ */
+inline void validateMerges(const std::string& owner, const std::vector<MergeStep>& merges, Eigen::Index p) {
+    namespace fpc = ctrex::ctrex_utils::fp_classify;
+    if (p < 1) {
+        throw std::invalid_argument(owner + ": p, the number of objects, must be >= 1. Got: " + std::to_string(p));
+    }
+    if (static_cast<Eigen::Index>(merges.size()) != p - 1) {
+        throw std::invalid_argument(owner + ": the merge list must hold p - 1 = " + std::to_string(p - 1) +
+                                    " merges for p = " + std::to_string(p) + " objects. Got: " +
+                                    std::to_string(merges.size()));
+    }
+    const auto ids = static_cast<std::size_t>(2 * p - 1);
+    std::vector<char> consumed(ids, 0);
+    std::vector<Eigen::Index> size(ids, 1);  // an object holds one, a merged cluster what its merge records
+    for (std::size_t t = 0; t < merges.size(); ++t) {
+        const MergeStep& m = merges[t];
+        const auto step = [&owner, t] { return owner + ": merge " + std::to_string(t); };
+        const Eigen::Index limit = p + static_cast<Eigen::Index>(t);  // ids that exist before merge t
+        for (const Eigen::Index c : {m.cluster1, m.cluster2}) {
+            if (c < 0 || c >= limit) {
+                throw std::invalid_argument(step() + " refers to cluster id " + std::to_string(c) +
+                                            ", which does not exist at that step (valid: 0 .. " +
+                                            std::to_string(limit - 1) + ").");
+            }
+        }
+        if (m.cluster1 == m.cluster2) {
+            throw std::invalid_argument(step() + " merges cluster " + std::to_string(m.cluster1) + " with itself.");
+        }
+        for (const Eigen::Index c : {m.cluster1, m.cluster2}) {
+            if (consumed[static_cast<std::size_t>(c)] != 0) {
+                throw std::invalid_argument(step() + " re-uses cluster id " + std::to_string(c) +
+                                            ", which an earlier merge already consumed.");
+            }
+            consumed[static_cast<std::size_t>(c)] = 1;
+        }
+        const Eigen::Index held = size[static_cast<std::size_t>(m.cluster1)] +
+                                  size[static_cast<std::size_t>(m.cluster2)];
+        if (m.new_cluster_size != held) {
+            throw std::invalid_argument(step() + " records " + std::to_string(m.new_cluster_size) +
+                                        " objects, while its two clusters hold " + std::to_string(held) +
+                                        ", so the merge list and p = " + std::to_string(p) +
+                                        " do not fit together.");
+        }
+        size[static_cast<std::size_t>(limit)] = held;
+        if (!fpc::isfinite(m.distance)) {
+            throw std::invalid_argument(step() + " has a non-finite height.");
+        }
+        if (t > 0 && m.distance < merges[t - 1].distance) {
+            throw std::invalid_argument(step() + " lies below merge " + std::to_string(t - 1) +
+                                        "; heights must be non-decreasing.");
+        }
+    }
+}
+
 } // namespace detail
 
 
@@ -192,7 +252,7 @@ inline std::vector<MergeStep> hclust(
     std::iota(representative.begin(), representative.end(), Eigen::Index{0});
 
     // Chain-order merges: representative observations of both sides + height
-    struct RawMerge { Eigen::Index rep1, rep2; double height; double size; };
+    struct RawMerge { Eigen::Index rep1, rep2; double height; };
     std::vector<RawMerge> raw_merges;
     raw_merges.reserve(static_cast<std::size_t>(p - 1));
 
@@ -245,7 +305,7 @@ inline std::vector<MergeStep> hclust(
                     ? std::sqrt(d_ab) : d_ab;
                 raw_merges.push_back({representative[static_cast<std::size_t>(a)],
                                       representative[static_cast<std::size_t>(prev)],
-                                      height, s_a + s_b});
+                                      height});
 
                 // Lance-Williams update into slot a; deactivate slot prev
                 for (Eigen::Index k = 0; k < p; ++k) {
@@ -275,14 +335,22 @@ inline std::vector<MergeStep> hclust(
     std::vector<Eigen::Index> cluster_label(static_cast<std::size_t>(p));
     std::iota(cluster_label.begin(), cluster_label.end(), Eigen::Index{0});
 
+    // Size per canonical id, counted from the two clusters each sorted merge
+    // joins: it fits the emitted tree also where a rounding inversion of tied
+    // heights lets the sort reorder a merge before the merge it builds on.
+    std::vector<Eigen::Index> cluster_size(static_cast<std::size_t>(2 * p - 1), 1);
+
     std::vector<MergeStep> merges;
     merges.reserve(raw_merges.size());
     for (std::size_t t = 0; t < raw_merges.size(); ++t) {
         const auto root1 = uf.find(static_cast<std::size_t>(raw_merges[t].rep1));
         const auto root2 = uf.find(static_cast<std::size_t>(raw_merges[t].rep2));
-        merges.push_back({cluster_label[root1], cluster_label[root2],
-                          raw_merges[t].height,
-                          static_cast<Eigen::Index>(raw_merges[t].size)});
+        const Eigen::Index id1 = cluster_label[root1];
+        const Eigen::Index id2 = cluster_label[root2];
+        const Eigen::Index merged_size =
+            cluster_size[static_cast<std::size_t>(id1)] + cluster_size[static_cast<std::size_t>(id2)];
+        merges.push_back({id1, id2, raw_merges[t].height, merged_size});
+        cluster_size[static_cast<std::size_t>(p) + t] = merged_size;
         uf.unite(root1, root2);
         cluster_label[uf.find(root1)] =
             p + static_cast<Eigen::Index>(t);
@@ -303,12 +371,16 @@ inline std::vector<MergeStep> hclust(
  * @param h Cut height.
  *
  * @return Vector of p cluster labels in [1, num_clusters].
+ *
+ * @throws std::invalid_argument if p < 1 or the merges do not form a sorted
+ * tree over p objects (see detail::validateMerges).
  */
 inline std::vector<int> cutreeByHeight(
     const std::vector<MergeStep>& merges,
     Eigen::Index p,
     double h
 ) {
+    detail::validateMerges("cutreeByHeight", merges, p);
     detail::UnionFind uf(static_cast<std::size_t>(p));
 
     // Track one member observation per cluster id (>= p ids are merge results)
@@ -348,12 +420,20 @@ inline std::vector<int> cutreeByHeight(
  *
  * @return Vector of clusters; cluster z holds the 0-based observation
  * indices with label z + 1.
+ *
+ * @throws std::invalid_argument if a label is below 1.
  */
 inline std::vector<std::vector<Eigen::Index>> clustersFromLabels(
     const std::vector<int>& labels
 ) {
     int num_clusters = 0;
-    for (int label : labels) { num_clusters = std::max(num_clusters, label); }
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        if (labels[i] < 1) {
+            throw std::invalid_argument("clustersFromLabels: every label must be >= 1. Got: " +
+                                        std::to_string(labels[i]) + " at index " + std::to_string(i));
+        }
+        num_clusters = std::max(num_clusters, labels[i]);
+    }
 
     std::vector<std::vector<Eigen::Index>> clusters(
         static_cast<std::size_t>(num_clusters));

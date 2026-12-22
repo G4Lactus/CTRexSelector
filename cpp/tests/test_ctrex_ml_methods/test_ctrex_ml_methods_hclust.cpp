@@ -1,7 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <limits>
 #include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_utils/fp_classify/fp_classify.hpp>
@@ -138,6 +143,130 @@ TEST_F(HClustTest, RejectsNonFiniteDistances) {
     inf_dist(2, 0) = std::numeric_limits<double>::infinity();
     EXPECT_THROW(hc::hclust(inf_dist, hc::LinkageMethod::Single),
                  std::invalid_argument);
+}
+
+namespace {
+
+/** @brief Returns the distance matrix |x_i - x_j| of the five points x = {0, 2, 5, 10, 16}. */
+ct::MatrixXd fivePointDistances() {
+    const double x[] = {0.0, 2.0, 5.0, 10.0, 16.0};
+    ct::MatrixXd dist(5, 5);
+    for (Eigen::Index i = 0; i < 5; ++i) {
+        for (Eigen::Index j = 0; j < 5; ++j) {
+            dist(i, j) = std::abs(x[i] - x[j]);
+        }
+    }
+    return dist;
+}
+
+} // namespace
+
+/** @brief Every malformed shape of a merge list throws before the cut indexes with it. */
+TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
+    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::Single);
+    ASSERT_EQ(merges.size(), 4u);
+    EXPECT_EQ(hc::cutreeByHeight(merges, 5, 3.5), (std::vector<int>{1, 1, 1, 2, 3}));
+
+    // A row count that does not fit p: a prefix of the tree, or the tree of 5 objects cut for 4 or 6
+    const std::vector<hc::MergeStep> two(merges.begin(), merges.begin() + 2);
+    EXPECT_THROW(hc::cutreeByHeight(two, 5, 3.5), std::invalid_argument);
+    EXPECT_THROW(hc::cutreeByHeight(merges, 4, 3.5), std::invalid_argument);
+    EXPECT_THROW(hc::cutreeByHeight(merges, 6, 3.5), std::invalid_argument);
+
+    // A cluster id that does not exist yet at that step (5 = p at merge 0), or a negative id
+    auto bad = merges;
+    bad[0].cluster2 = 5;
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+    bad = merges;
+    bad[0].cluster1 = -1;
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+    bad = merges;
+    bad[3].cluster1 = 8;  // the id merge 3 itself creates
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+
+    // A self-merge
+    bad = merges;
+    bad[0].cluster2 = bad[0].cluster1;
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+
+    // An id consumed twice (objects 0 and 1 were merged in step 0)
+    bad = merges;
+    bad[1].cluster1 = 0;
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+
+    // A non-finite height
+    bad = merges;
+    bad[1].distance = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+    bad = merges;
+    bad[3].distance = std::numeric_limits<double>::infinity();
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 3.5), std::invalid_argument);
+
+    // Heights out of order are refused instead of cut as they stand
+    bad = merges;
+    std::swap(bad[0].distance, bad[3].distance);
+    EXPECT_THROW(hc::cutreeByHeight(bad, 5, 10.0), std::invalid_argument);
+}
+
+/** @brief The recorded sizes must be the sums of the two merged clusters, and p must be at least 1. */
+TEST_F(HClustTest, CutreeChecksSizesAndTheObjectCount) {
+    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::Single);
+    ASSERT_EQ(merges.size(), 4u);
+
+    auto wrong = merges;
+    wrong[0].new_cluster_size += 1;
+    EXPECT_THROW(hc::cutreeByHeight(wrong, 5, 3.5), std::invalid_argument);
+    wrong = merges;
+    wrong[2].new_cluster_size = 3;  // merge 2 joins the 3-object cluster with one object
+    try {
+        hc::cutreeByHeight(wrong, 5, 3.5);
+        ADD_FAILURE() << "a wrong recorded size passed";
+    } catch (const std::invalid_argument& error) {
+        const std::string text = error.what();
+        EXPECT_NE(text.find("cutreeByHeight: merge 2 records 3 objects, while its two clusters hold 4"),
+                  std::string::npos) << text;
+    }
+
+    EXPECT_THROW(hc::cutreeByHeight({}, 0, 1.0), std::invalid_argument);
+    EXPECT_THROW(hc::cutreeByHeight({}, -3, 1.0), std::invalid_argument);
+    EXPECT_EQ(hc::cutreeByHeight({}, 1, 1.0), (std::vector<int>{1}));
+}
+
+/** @brief A label below 1 is refused before it indexes the cluster list. */
+TEST_F(HClustTest, ClustersFromLabelsRejectsLabelsBelowOne) {
+    EXPECT_THROW(hc::clustersFromLabels({1, 2, 0}), std::invalid_argument);
+    EXPECT_THROW(hc::clustersFromLabels({-1, 1}), std::invalid_argument);
+    EXPECT_TRUE(hc::clustersFromLabels({}).empty());
+    const auto clusters = hc::clustersFromLabels({2, 1, 2});
+    ASSERT_EQ(clusters.size(), 2u);
+    EXPECT_EQ(clusters[0], (std::vector<Eigen::Index>{1}));
+    EXPECT_EQ(clusters[1], (std::vector<Eigen::Index>{0, 2}));
+}
+
+/**
+ * @brief The merges of hclust() pass the cut's checks, also on tied distances where a rounding inversion lets
+ * the height sort move a merge before the merge it builds on; every recorded size is then the sum of the two
+ * clusters the merge joins in the emitted order.
+ */
+TEST_F(HClustTest, OwnMergesPassTheCutChecksOnTiedDistances) {
+    for (int k = 300; k < 400; ++k) {
+        // a close pair {0, 1}, every other distance equal to tie
+        const double tie = k / 997.0;
+        ct::MatrixXd dist = ct::MatrixXd::Constant(4, 4, tie);
+        dist.diagonal().setZero();
+        dist(0, 1) = dist(1, 0) = 0.1;
+        for (auto method : {hc::LinkageMethod::Single, hc::LinkageMethod::Complete,
+                            hc::LinkageMethod::Average, hc::LinkageMethod::WardD2}) {
+            const auto merges = hc::hclust(dist, method);
+            EXPECT_NO_THROW(hc::cutreeByHeight(merges, 4, tie)) << "tie " << tie;
+            std::vector<Eigen::Index> size(7, 1);
+            for (std::size_t t = 0; t < merges.size(); ++t) {
+                size[4 + t] = size[static_cast<std::size_t>(merges[t].cluster1)] +
+                              size[static_cast<std::size_t>(merges[t].cluster2)];
+                EXPECT_EQ(merges[t].new_cluster_size, size[4 + t]) << "tie " << tie << ", merge " << t;
+            }
+        }
+    }
 }
 
 } /* End of namespace ctrex::test::ml_methods */
