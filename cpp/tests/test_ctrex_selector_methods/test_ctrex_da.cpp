@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -507,6 +509,157 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
             EXPECT_DOUBLE_EQ(eval.Phi(j), Phi(j)) << what << ", variable " << j;
             EXPECT_DOUBLE_EQ(eval.Phi_prime(j), Phi_prime(j)) << what << ", variable " << j;
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AR1 window and coefficient inputs.
+// ---------------------------------------------------------------------------
+TEST(CTRexDAWindow, AR1HalfWidthFormulaLimitsAndRejections) {
+    const std::size_t p = 40;
+
+    // ceil(log(0.02) / log(0.5)) = 6, ceil(log(0.5) / log(0.7)) = 2
+    EXPECT_EQ(da::ar1HalfWidth(0.5, 0.02, p), 6U);
+    EXPECT_EQ(da::ar1HalfWidth(-0.5, 0.02, p), 6U);
+    EXPECT_EQ(da::ar1HalfWidth(0.7, 0.5, p), 2U);
+
+    // Limits: at least 1, at most p
+    EXPECT_EQ(da::ar1HalfWidth(0.0, 0.02, p), 1U);
+    EXPECT_EQ(da::ar1HalfWidth(1e-300, 0.999, p), 1U);
+    EXPECT_EQ(da::ar1HalfWidth(0.5, 0.0, p), p);
+    EXPECT_EQ(da::ar1HalfWidth(1.0, 0.02, p), p);
+    EXPECT_EQ(da::ar1HalfWidth(-3.0, 0.02, p), p);
+    EXPECT_EQ(da::ar1HalfWidth(0.999999, 0.02, p), p);
+
+    // Rejected: a threshold outside [0, 1) and inputs that are not numbers
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(da::ar1HalfWidth(0.5, 1.0, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1HalfWidth(0.5, -0.1, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1HalfWidth(0.5, nan, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1HalfWidth(nan, 0.02, p), std::invalid_argument);
+
+    // A correlation coefficient lies in [-1, 1]; the sentinel is none.
+    for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
+        EXPECT_TRUE(da::isCorrelationCoefficient(usable)) << usable;
+    }
+    for (const double unusable : {-1.5, 1.0000001, da::kAutoEstimateCorrelation, nan}) {
+        EXPECT_FALSE(da::isCorrelationCoefficient(unusable)) << unusable;
+    }
+}
+
+TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
+    const Eigen::Index n = 30;
+    const Eigen::Index p = 40;
+    ct::MatrixXcd X(n, p);
+    dg::generate_dummies(X, n, p, 6);
+    const ct::VectorXcd y = X.col(0);
+
+    auto setup = [&](double cor_coef, double rho_thr) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = da::DAMethod::AR1;
+        ctrl.cor_coef = cor_coef;
+        ctrl.rho_thr_DA = rho_thr;
+        DAProbeRun run(X, y, ctrl);
+        run.probe.setupDA();
+        return std::pair{run.probe.kap_, run.probe.cor_coef_};
+    };
+    const auto full = static_cast<std::size_t>(p);
+
+    // ceil(log(0.02) / log(0.5)) = ceil(5.64) = 6
+    EXPECT_EQ(setup(0.5, 0.02).first, 6U);
+    const auto [kap_negative, cor_negative] = setup(-0.5, 0.02);
+    EXPECT_EQ(kap_negative, 6U) << "A negative coefficient gives the window of its magnitude.";
+    EXPECT_EQ(cor_negative, -0.5) << "The coefficient is kept as supplied.";
+
+    EXPECT_EQ(setup(0.0, 0.02).first, 1U);         // minimal window
+    EXPECT_EQ(setup(0.5, 0.0).first, full);        // every lag reaches the threshold
+    EXPECT_EQ(setup(1.0, 0.02).first, full);       // perfect correlation
+    EXPECT_EQ(setup(-1.0, 0.02).first, full);
+    EXPECT_EQ(setup(0.999999, 0.02).first, full);  // wider than the design
+    EXPECT_GE(setup(0.5, 0.999).first, 1U);        // never an empty window
+}
+
+TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
+    const Eigen::Index n = 40;
+    const Eigen::Index p = 30;
+    ct::MatrixXcd X(n, p);
+    dg::generate_dummies(X, n, p, 7);
+    const ct::VectorXcd y = X.col(0);
+
+    auto coefficient = [&](da::DAMethod method, double cor_coef, std::string& warning) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = method;
+        ctrl.cor_coef = cor_coef;
+        DAProbeRun run(X, y, ctrl);
+        testing::internal::CaptureStderr();
+        run.probe.setupDA();
+        warning = testing::internal::GetCapturedStderr();
+        return run.probe.cor_coef_;
+    };
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI}) {
+        const std::string name = (method == da::DAMethod::AR1) ? "AR1" : "EQUI";
+        std::string warning;
+        const double estimated = coefficient(method, da::kAutoEstimateCorrelation, warning);
+        EXPECT_TRUE(warning.empty()) << name << ": the sentinel requests the estimate silently.";
+
+        for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
+            EXPECT_DOUBLE_EQ(coefficient(method, unusable, warning), estimated) << name << ", " << unusable;
+            EXPECT_NE(warning.find("cor_coef"), std::string::npos) << name << ", " << unusable;
+            EXPECT_EQ(std::count(warning.begin(), warning.end(), '\n'), 1)
+                << name << ", " << unusable << ": one warning";
+        }
+
+        for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
+            EXPECT_DOUBLE_EQ(coefficient(method, usable, warning), usable) << name << ", " << usable;
+            EXPECT_TRUE(warning.empty()) << name << ", " << usable;
+        }
+    }
+}
+
+TEST_F(CTRexDATest, ResultReportsTheCoefficientAsSupplied) {
+    da::CTRexDAControlParameter ctrl;
+    ctrl.ctrex_ctrl.K = 20;
+    ctrl.method = da::DAMethod::AR1;
+    ctrl.cor_coef = -0.5;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    selector.select();
+    EXPECT_EQ(selector.getDAResult().cor_coef, -0.5);
+}
+
+TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    auto construct = [&](da::DAMethod method, double rho_thr) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = method;
+        ctrl.rho_thr_DA = rho_thr;
+        const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
+    };
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI, da::DAMethod::BT, da::DAMethod::NN}) {
+        EXPECT_THROW(construct(method, nan), std::invalid_argument) << static_cast<int>(method);
+        EXPECT_THROW(construct(method, -0.1), std::invalid_argument) << static_cast<int>(method);
+        EXPECT_THROW(construct(method, 1.5), std::invalid_argument) << static_cast<int>(method);
+        EXPECT_NO_THROW(construct(method, 0.0)) << static_cast<int>(method);
+    }
+
+    // AR1: a threshold of 1 leaves no neighbor in the window; EQUI keeps [0, 1].
+    EXPECT_THROW(construct(da::DAMethod::AR1, 1.0), std::invalid_argument);
+    EXPECT_NO_THROW(construct(da::DAMethod::AR1, 0.999));
+    EXPECT_NO_THROW(construct(da::DAMethod::EQUI, 1.0));
+    try {
+        construct(da::DAMethod::AR1, 1.0);
+        FAIL() << "AR1 accepted rho_thr_DA = 1.";
+    } catch (const std::invalid_argument& error) {
+        const std::string text = error.what();
+        EXPECT_NE(text.find("CTRexDASelector: rho_thr_DA"), std::string::npos) << text;
+        EXPECT_NE(text.find("Got: 1"), std::string::npos) << text;
     }
 }
 

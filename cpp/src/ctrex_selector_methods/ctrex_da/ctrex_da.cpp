@@ -13,8 +13,11 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <locale>
 #include <map>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 
 // trex includes
 #include <ctrex_selector_methods/ctrex_da/ctrex_da.hpp>
@@ -24,6 +27,7 @@
 #include <ctrex_ml_methods/stats/complex_moments.hpp>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/logging/logger.hpp>
 
 // ============================================================================
@@ -35,6 +39,7 @@ namespace ctrex::ctrex_selector_methods::ctrex_da {
 
 // Namespace aliases
 namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
+namespace fpc = ctrex::ctrex_utils::fp_classify;
 namespace hac = ctrex::ctrex_ml_methods::clustering::hierarchical;
 namespace stats = ctrex::ctrex_ml_methods::stats;
 namespace ct = ctrex::ctrex_utils::types;
@@ -45,6 +50,14 @@ namespace tu = ctrex::ctrex_selector_methods::ctrex_utils;
 // ============================================================================
 
 namespace {
+
+/** @brief Returns @p x as text in the classic locale (for error texts). */
+std::string numberText(double x) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << x;
+    return text.str();
+}
 
 /** @brief Evenly-spaced subsample of @p v to @p m points (endpoints kept). */
 std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
@@ -63,6 +76,37 @@ std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
 }
 
 }  // namespace
+
+// ============================================================================
+// AR1 window
+// ============================================================================
+
+bool isCorrelationCoefficient(double cor_coef) noexcept {
+    return !fpc::isnan(cor_coef) && cor_coef >= -1.0 && cor_coef <= 1.0;
+}
+
+
+std::size_t ar1HalfWidth(double cor_coef, double rho_thr, std::size_t p) {
+    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr >= 1.0) {
+        throw std::invalid_argument(
+            "ar1HalfWidth: rho_thr must be in [0, 1). Got: " + numberText(rho_thr));
+    }
+    if (fpc::isnan(cor_coef)) {
+        throw std::invalid_argument("ar1HalfWidth: cor_coef must be a number. Got: NaN");
+    }
+    const double magnitude = std::abs(cor_coef);
+
+    // Every lag reaches the threshold: the full window.
+    if (rho_thr == 0.0 || magnitude >= 1.0) { return p; }
+
+    // The limit of the formula as the magnitude goes to 0: the minimal window.
+    if (magnitude == 0.0) { return std::min<std::size_t>(1, p); }
+
+    // Both logarithms are negative and finite here, so the ratio is positive;
+    // it is compared with p as a double before the conversion.
+    const double half_width = std::ceil(std::log(rho_thr) / std::log(magnitude));
+    return half_width < static_cast<double>(p) ? static_cast<std::size_t>(half_width) : p;
+}
 
 // ============================================================================
 // Constructor
@@ -91,9 +135,16 @@ CTRexDASelector::CTRexDASelector(
 
 
 void CTRexDASelector::validateDAParameters() const {
-    if (da_ctrl_.rho_thr_DA < 0.0 || da_ctrl_.rho_thr_DA > 1.0) {
+    const double rho_thr = da_ctrl_.rho_thr_DA;
+    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr > 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thr_DA must be in [0, 1].");
+            "CTRexDASelector: rho_thr_DA must be in [0, 1]. Got: " + numberText(rho_thr));
+    }
+    // AR1: a threshold of 1 gives a window that holds no neighbor.
+    if (da_ctrl_.method == DAMethod::AR1 && rho_thr >= 1.0) {
+        throw std::invalid_argument(
+            "CTRexDASelector: rho_thr_DA must be in [0, 1) for method AR1. Got: " +
+            numberText(rho_thr));
     }
     if (da_ctrl_.method == DAMethod::PRIOR_GROUPS) {
         if (da_ctrl_.prior_groups.empty()) {
@@ -215,30 +266,29 @@ void CTRexDASelector::setupDA() {
 }
 
 
+bool CTRexDASelector::estimatesCorrelation() const {
+    const double supplied = da_ctrl_.cor_coef;
+    if (supplied == kAutoEstimateCorrelation) { return true; }
+    if (isCorrelationCoefficient(supplied)) { return false; }
+    CTREX_WARN("CTRexDASelector: cor_coef = " << numberText(supplied)
+               << " is not a correlation coefficient in [-1, 1], so the coefficient is "
+                  "estimated from the data. Set cor_coef = kAutoEstimateCorrelation (-2) "
+                  "to request the estimate.");
+    return true;
+}
+
+
 void CTRexDASelector::setupDA_AR1() {
     use_BT_style_ = false;
-    cor_coef_ = (da_ctrl_.cor_coef == kAutoEstimateCorrelation)
-                    ? estimateAR1Correlation()
-                    : std::abs(da_ctrl_.cor_coef);
-
-    const double c = cor_coef_;
-    if (c <= 0.0) {
-        kap_ = 1;
-    } else if (c >= 1.0 || da_ctrl_.rho_thr_DA <= 0.0) {
-        kap_ = static_cast<std::size_t>(p_);
-    } else {
-        kap_ = static_cast<std::size_t>(std::ceil(
-            std::log(da_ctrl_.rho_thr_DA) / std::log(c)));
-        if (kap_ < 1) { kap_ = 1; }
-    }
+    // The coefficient keeps its sign as supplied; the window uses its magnitude.
+    cor_coef_ = estimatesCorrelation() ? estimateAR1Correlation() : da_ctrl_.cor_coef;
+    kap_ = ar1HalfWidth(cor_coef_, da_ctrl_.rho_thr_DA, static_cast<std::size_t>(p_));
 }
 
 
 void CTRexDASelector::setupDA_EQUI() {
     use_BT_style_ = false;
-    cor_coef_ = (da_ctrl_.cor_coef == kAutoEstimateCorrelation)
-                    ? estimateEquiCorrelation()
-                    : da_ctrl_.cor_coef;
+    cor_coef_ = estimatesCorrelation() ? estimateEquiCorrelation() : da_ctrl_.cor_coef;
 }
 
 

@@ -68,6 +68,26 @@ inline constexpr double kAutoEstimateCorrelation = -2.0;
 
 
 /**
+ * @brief Returns whether a supplied value can serve as a correlation
+ * coefficient: true for a value in [-1, 1], false for NaN and every other value.
+ */
+bool isCorrelationCoefficient(double cor_coef) noexcept;
+
+
+/**
+ * @brief Half-width of the AR1 window of the dependency-aware deflation.
+ *
+ * @details Under AR(1), lag k has the correlation |cor_coef|^k; the window keeps
+ * the lags that reach rho_thr: ceil(log(rho_thr) / log(|cor_coef|)). A zero
+ * coefficient gives 1, a zero threshold or a magnitude of 1 or more gives p.
+ *
+ * @return The half-width, in [1, p] for p >= 1.
+ * @throws std::invalid_argument if rho_thr is NaN or outside [0, 1), or cor_coef is NaN.
+ */
+std::size_t ar1HalfWidth(double cor_coef, double rho_thr, std::size_t p);
+
+
+/**
  * @brief Neighbor-definition method for the dependency-aware deflation.
  */
 enum class DAMethod {
@@ -98,10 +118,13 @@ struct CTRexDAControlParameter {
     /** @brief Neighbor-definition method (ignored if prior_groups is set). */
     DAMethod method = DAMethod::BT;
 
-    /** @brief AR1/EQUI correlation; kAutoEstimateCorrelation triggers estimation. */
+    /** @brief AR1/EQUI correlation coefficient in [-1, 1] (AR1 uses its
+     *  magnitude). kAutoEstimateCorrelation requests the estimate; any other
+     *  value outside [-1, 1] or NaN is replaced by the estimate with a warning. */
     double cor_coef = kAutoEstimateCorrelation;
 
-    /** @brief Skip threshold (EQUI) / AR1 window formula input. */
+    /** @brief Correlation threshold in [0, 1]: EQUI deflates only when
+     *  |cor_coef| exceeds it; AR1 sets its window with it and needs [0, 1). */
     double rho_thr_DA = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
@@ -144,7 +167,8 @@ struct DASelectionResult : ctrex_core::SelectionResult {
     /** @brief The neighbor-definition method used. */
     DAMethod method{};
 
-    /** @brief The correlation coefficient used (AR1/EQUI). */
+    /** @brief The correlation coefficient used (AR1/EQUI): as supplied, or the
+     *  estimate (AR1: a magnitude). */
     double cor_coef{};
 
     /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
@@ -253,6 +277,13 @@ protected:
 
 private:
     void validateDAParameters() const;
+
+    /**
+     * @brief Returns whether AR1/EQUI estimate the coefficient: true for the
+     * sentinel, and, with one warning, for a value that is not a correlation
+     * coefficient; false for a supplied value in [-1, 1].
+     */
+    bool estimatesCorrelation() const;
 
     // ==========================================================================
     // BT-style 3-D selection
