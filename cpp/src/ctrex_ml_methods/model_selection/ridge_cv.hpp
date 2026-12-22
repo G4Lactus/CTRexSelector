@@ -30,9 +30,11 @@
 // std includes
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -110,17 +112,85 @@ struct RidgeCVResult {
 };
 
 
+namespace detail {
+
+/**
+ * @brief Throws std::invalid_argument unless 2 <= nfolds <= n.
+ *
+ * @param owner Name of the calling function; the error text starts with it.
+ * @param n Number of samples (rows).
+ * @param nfolds Number of folds.
+ */
+inline void checkFoldCount(const std::string& owner, Eigen::Index n, int nfolds) {
+    if (nfolds < 2) {
+        throw std::invalid_argument(owner + ": nfolds must be >= 2. Got: " + std::to_string(nfolds));
+    }
+    if (static_cast<Eigen::Index>(nfolds) > n) {
+        throw std::invalid_argument(owner + ": nfolds must be <= n, the number of rows. Got: nfolds = " +
+                                    std::to_string(nfolds) + ", n = " + std::to_string(n));
+    }
+}
+
+/**
+ * @brief Checks a caller-supplied fold vector for n rows; throws std::invalid_argument if it is unusable.
+ *
+ * @details Refused: an empty vector, a length other than n, an id below 1, fewer than 2 or more than n
+ * folds, and an id of [1, nfolds] that no row carries (an empty validation fold).
+ * @return The number of folds, i.e. the largest fold id.
+ */
+inline int checkFoldVector(const std::vector<int>& folds, Eigen::Index n) {
+    if (folds.empty()) {
+        throw std::invalid_argument("lambdaCV: folds must not be empty.");
+    }
+    if (static_cast<Eigen::Index>(folds.size()) != n) {
+        throw std::invalid_argument("lambdaCV: folds must have one id per row of X. Got: " +
+                                    std::to_string(folds.size()) + " ids for " + std::to_string(n) + " rows.");
+    }
+    const auto [min_it, max_it] = std::minmax_element(folds.begin(), folds.end());
+    if (*min_it < 1) {
+        throw std::invalid_argument("lambdaCV: every fold id must be >= 1. Got: " + std::to_string(*min_it) +
+                                    " at row " + std::to_string(std::distance(folds.begin(), min_it)));
+    }
+    const int nfolds = *max_it;
+    if (nfolds < 2) {
+        throw std::invalid_argument("lambdaCV: the number of folds (the largest fold id) must be >= 2. Got: " +
+                                    std::to_string(nfolds));
+    }
+    if (static_cast<Eigen::Index>(nfolds) > n) {
+        throw std::invalid_argument("lambdaCV: the number of folds (the largest fold id) must be <= n, the "
+                                    "number of rows. Got: " + std::to_string(nfolds) + ", n = " +
+                                    std::to_string(n));
+    }
+    std::vector<char> used(static_cast<std::size_t>(nfolds), 0);
+    for (const int f : folds) {
+        used[static_cast<std::size_t>(f - 1)] = 1;
+    }
+    const auto unused = std::find(used.begin(), used.end(), 0);
+    if (unused != used.end()) {
+        throw std::invalid_argument("lambdaCV: every fold id in [1, " + std::to_string(nfolds) +
+                                    "] must occur at least once. Got: no row in fold " +
+                                    std::to_string(std::distance(used.begin(), unused) + 1));
+    }
+    return nfolds;
+}
+
+} // namespace detail
+
+
 /**
  * @brief Random fold assignment: permutation of rep(1:nfolds, length.out = n).
  *
  * @param n Number of samples.
- * @param nfolds Number of folds.
+ * @param nfolds Number of folds, 2 <= nfolds <= n.
  * @param seed RNG seed.
  *
  * @return Vector of n fold ids in the range [1, nfolds].
+ *
+ * @throws std::invalid_argument if nfolds < 2 or nfolds > n.
  */
 inline std::vector<int> makeFoldAssignment(Eigen::Index n, int nfolds,
                                            unsigned int seed) {
+    detail::checkFoldCount("makeFoldAssignment", n, nfolds);
     std::vector<int> folds(static_cast<std::size_t>(n));
     for (Eigen::Index i = 0; i < n; ++i) {
         folds[static_cast<std::size_t>(i)] = static_cast<int>(i % nfolds) + 1;
@@ -140,10 +210,13 @@ inline std::vector<int> makeFoldAssignment(Eigen::Index n, int nfolds,
  * @param y Complex response vector (n).
  * @param folds Fold id per sample in [1, nfolds] (injectable for fixture
  * parity; use makeFoldAssignment for the R-equivalent random assignment).
+ * Every id of [1, nfolds] must occur, and 2 <= nfolds <= n.
  * @param epsilon Grid ratio (default 1e-3, matching the CTrex call site).
  * @param L Grid density (default 100).
  *
  * @return RidgeCVResult with best_lambda, lambda_1se, cv_errors, lambdas.
+ *
+ * @throws std::invalid_argument if the fold vector is unusable (see detail::checkFoldVector).
  */
 inline RidgeCVResult lambdaCV(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
@@ -158,13 +231,7 @@ inline RidgeCVResult lambdaCV(
     namespace ridge = ctrex::ctrex_ml_methods::ridge_regression;
 
     const Eigen::Index n = X.rows();
-    if (static_cast<Eigen::Index>(folds.size()) != n) {
-        throw std::invalid_argument("lambdaCV: folds must have one id per row.");
-    }
-    const int nfolds = *std::max_element(folds.begin(), folds.end());
-    if (nfolds < 2) {
-        throw std::invalid_argument("lambdaCV: need at least 2 folds.");
-    }
+    const int nfolds = detail::checkFoldVector(folds, n);
 
     RidgeCVResult result;
     result.lambdas = lambdaGrid(X, y, epsilon, L);
@@ -239,6 +306,8 @@ inline RidgeCVResult lambdaCV(
 
 /**
  * @brief Convenience overload with R-equivalent random fold assignment.
+ *
+ * @throws std::invalid_argument if nfolds < 2 or nfolds > X.rows().
  */
 inline RidgeCVResult lambdaCV(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
@@ -248,6 +317,7 @@ inline RidgeCVResult lambdaCV(
     int nfolds = 10,
     unsigned int seed = 0
 ) {
+    detail::checkFoldCount("lambdaCV", X.rows(), nfolds);
     return lambdaCV(X, y, makeFoldAssignment(X.rows(), nfolds, seed),
                     epsilon, L);
 }
