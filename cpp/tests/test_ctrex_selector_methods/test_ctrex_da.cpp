@@ -27,6 +27,7 @@ namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace hac = ctrex::ctrex_ml_methods::clustering::hierarchical;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -386,6 +387,179 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
                 EXPECT_EQ(k % 2, j % 2)
                     << "Neighborhood ignored the refinement level.";
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The cut of a BT-style grid point. A grid point stands for a merge height h
+// (rho = 1 - h) and is cut at h, so the two clusters joined there are
+// neighbors at that point. A cut at 1 - rho loses the merge when 1 - h rounds.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/** @brief Returns one column of the cluster @p id of an hclust merge list over
+ *  @p p objects (an id >= p names the cluster formed by merge id - p). */
+Eigen::Index clusterMember(const std::vector<hac::MergeStep>& merges, Eigen::Index p, Eigen::Index id) {
+    while (id >= p) { id = merges[static_cast<std::size_t>(id - p)].cluster1; }
+    return id;
+}
+
+/**
+ * @brief Expects that every grid point of @p probe but the rho = 1 anchor keeps
+ * the merge that defines it: the two clusters it joins are neighbors there.
+ * Dendrogram g of @p merges runs over the columns @p groups[g] (local ids).
+ * Returns the number of grid points checked.
+ */
+std::size_t expectEveryGridPointKeepsItsMerge(const DASetupProbe& probe,
+                                              const std::vector<std::vector<Eigen::Index>>& groups,
+                                              const std::vector<std::vector<hac::MergeStep>>& merges) {
+    std::size_t checked = 0;
+    for (std::size_t r = 0; r + 1 < probe.rho_grid_len_; ++r) {
+        bool found = false;
+        for (std::size_t g = 0; g < groups.size() && !found; ++g) {
+            const auto size = static_cast<Eigen::Index>(groups[g].size());
+            for (const auto& step : merges[g]) {
+                if (1.0 - step.distance != probe.rho_grid_[r]) { continue; }
+                const auto& cols = groups[g];
+                const Eigen::Index a = cols[static_cast<std::size_t>(clusterMember(merges[g], size, step.cluster1))];
+                const Eigen::Index b = cols[static_cast<std::size_t>(clusterMember(merges[g], size, step.cluster2))];
+                const auto& mates = probe.gr_j_list_[static_cast<std::size_t>(a)][r];
+                EXPECT_NE(std::find(mates.begin(), mates.end(), b), mates.end())
+                    << "grid point " << r << " lost the merge of columns " << a << " and " << b
+                    << " at height " << step.distance;
+                found = true;
+                break;
+            }
+        }
+        EXPECT_TRUE(found) << "grid point " << r << " stands for no merge height";
+        ++checked;
+    }
+    return checked;
+}
+
+/**
+ * @brief An integer design on the edge: 17 rows (n - 1 = 16) and columns whose
+ * Gram entries are real integers / 64, so under ScalingMode::NONE every distance
+ * is computed exactly and alike on every platform. Under Average linkage columns
+ * 0 and 1 merge first; their merge with column 2 has a height h whose 1 - h is a
+ * rounding tie, with 1 - (1 - h) < h. Columns 3 and 4 form a second pair.
+ */
+ct::MatrixXcd daCutEdgeDesign() {
+    const std::vector<std::vector<int>> columns = {
+        {-2, -5, 2, -5, 3, 3, 3, 5, -2, -3, 3, -4, 5, 5, -4, 4, 2},
+        {-2, -3, 2, -5, 5, 3, 4, 4, -3, -4, 5, -4, 4, 4, -3, 5, 1},
+        {-1, -4, 3, -3, 4, 4, 4, 3, -1, -5, 4, -3, 4, 5, -5, 5, 1},
+        {-3, 1, 2, -4, -3, -3, 3, -2, 1, 2, 2, -2, -2, -2, 3, -5, -2},
+        {-4, 1, 3, -4, -4, -3, 4, -2, 1, 1, 3, -2, -2, -2, 3, -5, -2}};
+    // Phases i, -i, i in the first group and 1, -1 in the second keep every Gram
+    // entry real; the factor 1/8 puts the column norms into [0.25, 4].
+    const std::vector<ct::Scalar> phases = {{0.0, 1.0}, {0.0, -1.0}, {0.0, 1.0}, {1.0, 0.0}, {-1.0, 0.0}};
+    ct::MatrixXcd X(17, 5);
+    for (Eigen::Index j = 0; j < 5; ++j) {
+        for (Eigen::Index i = 0; i < 17; ++i) {
+            const double entry = columns[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)] / 8.0;
+            X(i, j) = phases[static_cast<std::size_t>(j)] * entry;
+        }
+    }
+    return X;
+}
+
+}  // namespace
+
+TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
+    const ct::MatrixXcd X = daCutEdgeDesign().leftCols(3);
+    const ct::VectorXcd y = X.rowwise().sum();
+    da::CTRexDAControlParameter ctrl;
+    ctrl.method = da::DAMethod::BT;
+    ctrl.hc_linkage = hac::LinkageMethod::Average;
+    ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+    DAProbeRun run(X, y, ctrl);
+    run.probe.setupDA();
+
+    const auto merges = hac::hclust(run.probe.rawCoherenceDistanceMatrix(), hac::LinkageMethod::Average);
+    ASSERT_EQ(merges.size(), 2u);
+    // The design sits on the edge on this platform: 1 - rho is below the height.
+    const double height = merges[1].distance;
+    ASSERT_LT(1.0 - (1.0 - height), height);
+
+    ASSERT_EQ(run.probe.rho_grid_len_, 3u);
+    EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run.probe, {{0, 1, 2}}, {merges}), 2u);
+    for (std::size_t j = 0; j < 3; ++j) {
+        EXPECT_EQ(run.probe.gr_j_list_[j][0].size(), 2u) << "column " << j;
+    }
+}
+
+TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
+    const ct::MatrixXcd X = daCutEdgeDesign();
+    const ct::VectorXcd y = X.rowwise().sum();
+    da::CTRexDAControlParameter ctrl;
+    ctrl.prior_groups = {{0, 0, 0, 1, 1}};
+    ctrl.hc_linkage = hac::LinkageMethod::Average;
+    ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+    DAProbeRun run(X, y, ctrl);
+    run.probe.setupDA();
+
+    const std::vector<std::vector<Eigen::Index>> groups = {{0, 1, 2}, {3, 4}};
+    std::vector<std::vector<hac::MergeStep>> merges;
+    for (const auto& cols : groups) {
+        merges.push_back(hac::hclust(run.probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::Average));
+    }
+    ASSERT_EQ(merges[0].size(), 2u);
+    const double height = merges[0][1].distance;
+    ASSERT_LT(1.0 - (1.0 - height), height);
+
+    // Three pooled heights and the anchor.
+    ASSERT_EQ(run.probe.rho_grid_len_, 4u);
+    EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run.probe, groups, merges), 3u);
+}
+
+TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
+    // Each mode on its own copy of the fixture: the neighbor structure is
+    // identical, the grids agree to rounding, and every grid point keeps its
+    // merge in both modes.
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    std::vector<Eigen::Index> all_columns(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { all_columns[static_cast<std::size_t>(j)] = j; }
+
+    for (const bool prior_groups : {false, true}) {
+        da::CTRexDAControlParameter ctrl_l2;
+        ctrl_l2.method = da::DAMethod::BT;
+        if (prior_groups) { ctrl_l2.prior_groups = {level}; }
+        da::CTRexDAControlParameter ctrl_z = ctrl_l2;
+        ctrl_z.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
+
+        DAProbeRun l2(X_, y_, ctrl_l2);
+        DAProbeRun z(X_, y_, ctrl_z);
+        l2.probe.setupDA();
+        z.probe.setupDA();
+
+        ASSERT_EQ(l2.probe.rho_grid_len_, z.probe.rho_grid_len_);
+        EXPECT_EQ(l2.probe.gr_j_list_, z.probe.gr_j_list_) << "prior groups " << prior_groups;
+        for (std::size_t r = 0; r < l2.probe.rho_grid_len_; ++r) {
+            EXPECT_NEAR(l2.probe.rho_grid_[r], z.probe.rho_grid_[r], 1e-12) << "grid point " << r;
+        }
+
+        for (const DAProbeRun* run : {&l2, &z}) {
+            std::vector<std::vector<Eigen::Index>> groups;
+            if (prior_groups) {
+                for (Eigen::Index g = 0; g < p_ / grp_size_; ++g) {
+                    std::vector<Eigen::Index> cols;
+                    for (Eigen::Index k = 0; k < grp_size_; ++k) { cols.push_back(g * grp_size_ + k); }
+                    groups.push_back(cols);
+                }
+            } else {
+                groups.push_back(all_columns);
+            }
+            std::vector<std::vector<hac::MergeStep>> merges;
+            for (const auto& cols : groups) {
+                merges.push_back(
+                    hac::hclust(run->probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::Single));
+            }
+            EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run->probe, groups, merges),
+                      run->probe.rho_grid_len_ - 1);
         }
     }
 }

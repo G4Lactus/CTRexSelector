@@ -75,6 +75,35 @@ std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
     return out;
 }
 
+/**
+ * @brief Grid of the BT-style methods: one point per merge height h (ascending
+ * rho = 1 - h), closed by the rho = 1 anchor at height 0. Each point keeps its h,
+ * the height of its cut: 1 - rho is not h when 1 - h rounds, and a cut there can
+ * drop the merge that defines the point.
+ */
+struct MergeHeightGrid {
+    /** @brief The rho values, ascending. */
+    std::vector<double> rho;
+    /** @brief The merge height of each point (0 for the anchor). */
+    std::vector<double> height;
+};
+
+/** @brief Returns the grid of the ascending merge heights @p heights, subsampled
+ *  evenly to @p m points (rho and height at the same indices). */
+MergeHeightGrid mergeHeightGrid(const std::vector<double>& heights, std::size_t m) {
+    std::vector<double> rho_full;
+    std::vector<double> height_full;
+    rho_full.reserve(heights.size() + 1);
+    height_full.reserve(heights.size() + 1);
+    for (auto it = heights.rbegin(); it != heights.rend(); ++it) {
+        rho_full.push_back(1.0 - *it);
+        height_full.push_back(*it);
+    }
+    rho_full.push_back(1.0);
+    height_full.push_back(0.0);
+    return {subsampleEven(rho_full, m), subsampleEven(height_full, m)};
+}
+
 }  // namespace
 
 // ============================================================================
@@ -319,23 +348,21 @@ void CTRexDASelector::setupDA_BT() {
     const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_ctrl_.hc_linkage);
 
-    // Merge heights are ascending; rho = 1 - height. Building the reversed
-    // (ascending-rho) list and appending the trivial 1.0 level yields p points.
-    std::vector<double> rho_full;
-    rho_full.reserve(merges.size() + 1);
-    for (std::size_t t = merges.size(); t-- > 0;) {
-        rho_full.push_back(1.0 - merges[t].distance);
-    }
-    rho_full.push_back(1.0);
+    // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
+    // points. Each point is cut at its merge height, so it keeps its merge.
+    std::vector<double> heights;
+    heights.reserve(merges.size());
+    for (const auto& step : merges) { heights.push_back(step.distance); }
+    const MergeHeightGrid grid = mergeHeightGrid(heights, da_ctrl_.hc_grid_length);
 
-    rho_grid_ = subsampleEven(rho_full, da_ctrl_.hc_grid_length);
+    rho_grid_ = grid.rho;
     rho_grid_len_ = rho_grid_.size();
 
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
         const std::vector<int> labels =
-            hac::cutreeByHeight(merges, p_, 1.0 - rho_grid_[r]);
+            hac::cutreeByHeight(merges, p_, grid.height[r]);
         for (Eigen::Index j = 0; j < p_; ++j) {
             auto& group = gr_j_list_[static_cast<std::size_t>(j)][r];
             for (Eigen::Index k = 0; k < p_; ++k) {
@@ -439,22 +466,17 @@ void CTRexDASelector::setupDA_PriorGroups() {
     //    ascending-rho order, terminated by the rho = 1 singleton anchor
     //    where all neighborhoods are empty and the paper's conservative
     //    Psi = 1/2 penalty applies everywhere. Subsampled like DA-BT.
-    std::vector<double> rho_full;
-    rho_full.reserve(pooled_heights.size() + 1);
-    for (std::size_t t = pooled_heights.size(); t-- > 0;) {
-        rho_full.push_back(1.0 - pooled_heights[t]);
-    }
-    rho_full.push_back(1.0);
-
-    rho_grid_ = subsampleEven(rho_full, da_ctrl_.hc_grid_length);
+    const MergeHeightGrid grid = mergeHeightGrid(pooled_heights, da_ctrl_.hc_grid_length);
+    rho_grid_ = grid.rho;
     rho_grid_len_ = rho_grid_.size();
 
-    // 4. Per-rho neighborhoods: cut each group's dendrogram at 1 - rho and
-    //    record the resulting tight clusters (local -> global indices).
+    // 4. Per-rho neighborhoods: cut each group's dendrogram at the merge
+    //    height of the grid point and record the resulting tight clusters
+    //    (local -> global indices).
     gr_j_list_.assign(static_cast<std::size_t>(p),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
-        const double cut_height = 1.0 - rho_grid_[r];
+        const double cut_height = grid.height[r];
         for (std::size_t g = 0; g < num_groups; ++g) {
             const auto& members = constraint_groups[g];
             const auto m = static_cast<Eigen::Index>(members.size());
