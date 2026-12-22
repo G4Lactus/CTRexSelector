@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -287,6 +288,10 @@ public:
     using da::CTRexDASelector::opt_point_BT_;
     using da::CTRexDASelector::cor_coef_;
     using da::CTRexDASelector::kap_;
+    using da::CTRexDASelector::phi_acc_bt_;
+    using da::CTRexDASelector::fdp_acc_bt_;
+    using da::CTRexDASelector::BTSelection;
+    using da::CTRexDASelector::selectVariablesBT;
 };
 
 /** @brief A DASetupProbe on its own copy of (X, y); the copies and their
@@ -661,6 +666,108 @@ TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
         EXPECT_NE(text.find("CTRexDASelector: rho_thr_DA"), std::string::npos) << text;
         EXPECT_NE(text.find("Got: 1"), std::string::npos) << text;
     }
+}
+
+// ---------------------------------------------------------------------------
+// BT-style selection on hand-set accumulators (one matrix per rho level, one
+// row per T step; with T_stop = 3 the rows 0 and 1 are read, the last row is
+// dropped). The largest count among the feasible cells (T, v, rho) wins; a tie
+// goes to the highest v, then the highest rho, then the latest T.
+// ---------------------------------------------------------------------------
+class CTRexDASelection : public ::testing::Test {
+protected:
+    static constexpr Eigen::Index n_ = 20;
+    static constexpr Eigen::Index p_ = 3;
+    static constexpr Eigen::Index T_stop_ = 3;
+
+    ct::MatrixXcd X_;
+    ct::VectorXcd y_;
+    ct::VectorXd V_;
+
+    void SetUp() override {
+        X_.resize(n_, p_);
+        dg::generate_dummies(X_, n_, p_, 8);
+        y_ = X_.col(0);
+        V_.resize(2);
+        V_ << 0.5, 0.75;
+    }
+
+    /** @brief Returns the matrix with the given rows. */
+    static ct::MatrixXd rows(std::initializer_list<std::initializer_list<double>> values) {
+        ct::MatrixXd out(static_cast<Eigen::Index>(values.size()),
+                         static_cast<Eigen::Index>(values.begin()->size()));
+        Eigen::Index i = 0;
+        for (const auto& row : values) {
+            Eigen::Index j = 0;
+            for (const double value : row) { out(i, j++) = value; }
+            ++i;
+        }
+        return out;
+    }
+
+    /** @brief Returns the selection of a probe whose two rho levels (0.4, 0.9)
+     *  carry the given accumulators (target FDR 0.2). */
+    DASetupProbe::BTSelection select(const std::vector<ct::MatrixXd>& phi,
+                                      const std::vector<ct::MatrixXd>& fdp) const {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = da::DAMethod::BT;
+        DAProbeRun run(X_, y_, ctrl);
+        run.probe.use_BT_style_ = true;
+        run.probe.rho_grid_ = {0.4, 0.9};
+        run.probe.rho_grid_len_ = 2;
+        run.probe.opt_point_BT_ = 1;
+        run.probe.phi_acc_bt_ = phi;
+        run.probe.fdp_acc_bt_ = fdp;
+        return run.probe.selectVariablesBT(V_, T_stop_);
+    }
+};
+
+TEST_F(CTRexDASelection, LargestCountAmongTheFeasibleCellsOnly) {
+    // Count 2 at v = 0.5 in every read row; at rho = 0.9, T row 1 also counts
+    // 2 at v = 0.75, but that cell is above the target. The dropped last row
+    // counts 3 everywhere at an estimate of 0 and must not be read.
+    const std::vector<ct::MatrixXd> phi = {
+        rows({{0.8, 0.6, 0.1}, {0.8, 0.6, 0.1}, {1.0, 1.0, 1.0}}),
+        rows({{0.8, 0.6, 0.1}, {0.9, 0.8, 0.1}, {1.0, 1.0, 1.0}})};
+    const std::vector<ct::MatrixXd> fdp = {
+        rows({{0.1, 0.1}, {0.1, 0.1}, {0.0, 0.0}}),
+        rows({{0.1, 0.1}, {0.1, 0.5}, {0.0, 0.0}})};
+
+    const auto sel = select(phi, fdp);
+    EXPECT_DOUBLE_EQ(sel.v_thresh, 0.5) << "The infeasible cell with the same count won.";
+    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.9);
+    EXPECT_EQ(sel.R_mat_index, 1);
+    EXPECT_EQ(sel.selected_var, (ct::VectorXi(3) << 1, 1, 0).finished());
+    ASSERT_EQ(sel.R_array.size(), 2U);
+    EXPECT_EQ(sel.R_array[1].rows(), 2) << "The last T row is dropped.";
+    EXPECT_DOUBLE_EQ(sel.R_array[1](1, 1), 2.0);
+}
+
+TEST_F(CTRexDASelection, TieGoesToTheHighestVotingLevelThenRhoThenT) {
+    const ct::MatrixXd low = rows({{0.1, 0.1, 0.1}, {0.1, 0.1, 0.1}, {0.1, 0.1, 0.1}});
+    const ct::MatrixXd feasible = rows({{0.1, 0.1}, {0.1, 0.1}, {0.9, 0.9}});
+    const std::vector<ct::MatrixXd> fdp = {feasible, feasible};
+
+    // Count 2 at v = 0.75 only at (rho 0.4, T row 0); count 2 at v = 0.5 at
+    // later rho and T as well: the voting level decides first.
+    auto sel = select({rows({{0.8, 0.8, 0.1}, {0.6, 0.6, 0.1}, {0.1, 0.1, 0.1}}),
+                       rows({{0.6, 0.6, 0.1}, {0.6, 0.6, 0.1}, {0.1, 0.1, 0.1}})}, fdp);
+    EXPECT_DOUBLE_EQ(sel.v_thresh, 0.75);
+    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.4);
+
+    // Count 2 at v = 0.5 at (rho 0.4, T row 1) and (rho 0.9, T row 0): rho
+    // decides before T.
+    sel = select({rows({{0.6, 0.1, 0.1}, {0.6, 0.6, 0.1}, {0.1, 0.1, 0.1}}),
+                  rows({{0.6, 0.1, 0.6}, {0.6, 0.1, 0.1}, {0.1, 0.1, 0.1}})}, fdp);
+    EXPECT_DOUBLE_EQ(sel.v_thresh, 0.5);
+    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.9);
+    EXPECT_EQ(sel.selected_var, (ct::VectorXi(3) << 1, 0, 1).finished());
+
+    // Count 2 at v = 0.5 in T rows 0 and 1 of rho 0.4: the latest T.
+    sel = select({rows({{0.6, 0.6, 0.1}, {0.6, 0.1, 0.6}, {0.1, 0.1, 0.1}}), low}, fdp);
+    EXPECT_DOUBLE_EQ(sel.v_thresh, 0.5);
+    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.4);
+    EXPECT_EQ(sel.selected_var, (ct::VectorXi(3) << 1, 0, 1).finished());
 }
 
 // ---------------------------------------------------------------------------

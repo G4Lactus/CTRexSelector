@@ -30,7 +30,15 @@
  * Neighbor-definition methods:
  * - AR1, EQUI: deflate on the base 2-D (T_stop, V) calibration grid.
  * - BT, NN, PRIOR_GROUPS ("BT-style"): add a 3rd calibration axis rho; Phi,
- *   Phi_prime and FDP become per-rho arrays and selection is a 3-D argmax.
+ *   Phi_prime and FDP become per-rho arrays. The selection takes the largest
+ *   count among the feasible cells (T, v, rho) (estimated FDP <= tFDR); a tie
+ *   goes to the highest v, then the highest rho, then the latest T.
+ *
+ * FDR limitation (BT, NN, PRIOR_GROUPS): at a very high correlation within the
+ * groups (about 0.9 and above) and without independent ("white") predictors the
+ * selector can exceed the target FDR; signal and shadows become exchangeable. A
+ * greedy solver (CTOMP) lowers the excess slightly and does not remove it. The
+ * evidence is real-valued (reference library); complex designs are untested.
  *
  * Integration: extends CTRexSelector purely through hooks (no select()
  * override). onSelectBegin builds the dependency structure; evaluateExperiment
@@ -100,15 +108,6 @@ enum class DAMethod {
 
 
 /**
- * @brief Cell-selection policy for BT-style 3-D selection.
- */
-enum class BTSelectionMode {
-    FeasibleOnly,  // FDR-safe: winners restricted to FDP-feasible cells (default).
-    RFaithful      // Reproduces the R reference whole-array scan (may inflate FDR).
-};
-
-
-/**
  * @brief Control parameters of the dependency-aware Complex T-Rex selector.
  */
 struct CTRexDAControlParameter {
@@ -147,9 +146,6 @@ struct CTRexDAControlParameter {
      *  pooled within-group dendrogram heights (terminated by the conservative
      *  rho = 1 singleton anchor). */
     std::vector<std::vector<Eigen::Index>> prior_groups;
-
-    /** @brief BT cell-selection policy (default FeasibleOnly, FDR-safe). */
-    BTSelectionMode bt_selection_mode = BTSelectionMode::FeasibleOnly;
 };
 
 
@@ -275,6 +271,24 @@ protected:
     void daCorrect2D(ctrex::ctrex_utils::types::MatrixXd& phi_T_mat,
                      ctrex::ctrex_utils::types::VectorXd& Phi) const;
 
+    // ==========================================================================
+    // BT-style 3-D selection (protected for probe-based testing)
+    // ==========================================================================
+
+    /** @brief Outcome of the BT-style 3-D selection. */
+    struct BTSelection {
+        ctrex::ctrex_utils::types::VectorXi selected_var;
+        double v_thresh{};
+        double rho_thresh{};
+        std::vector<ctrex::ctrex_utils::types::MatrixXd> R_array;
+        Eigen::Index R_mat_index{-1};
+    };
+
+    /** @brief Returns the BT-style selection over the per-rho accumulators:
+     *  the largest count among the feasible cells (T, v, rho). */
+    BTSelection selectVariablesBT(const ctrex::ctrex_utils::types::VectorXd& V,
+                                  Eigen::Index T_stop) const;
+
 private:
     void validateDAParameters() const;
 
@@ -284,21 +298,6 @@ private:
      * coefficient; false for a supplied value in [-1, 1].
      */
     bool estimatesCorrelation() const;
-
-    // ==========================================================================
-    // BT-style 3-D selection
-    // ==========================================================================
-
-    struct BTSelection {
-        ctrex::ctrex_utils::types::VectorXi selected_var;
-        double v_thresh{};
-        double rho_thresh{};
-        std::vector<ctrex::ctrex_utils::types::MatrixXd> R_array;
-        Eigen::Index R_mat_index{-1};
-    };
-
-    BTSelection selectVariablesBT(const ctrex::ctrex_utils::types::VectorXd& V,
-                                  Eigen::Index T_stop) const;
 
     // ==========================================================================
     // State (structure fields protected for probe-based testing)
@@ -328,6 +327,13 @@ protected:
     /** @brief AR1 window half-width. */
     std::size_t kap_ = 0;
 
+    // --- Per-rho T-loop accumulators (BT-style) -----------------------------
+    /** @brief Per rho: occurrences per T iteration (T_rows x p). */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> phi_acc_bt_;
+
+    /** @brief Per rho: estimated FDP per T iteration (T_rows x V_len). */
+    std::vector<ctrex::ctrex_utils::types::MatrixXd> fdp_acc_bt_;
+
 private:
     DASelectionResult da_result_{};
 
@@ -340,13 +346,6 @@ private:
 
     /** @brief Deflated Phi_prime per rho (p x rho_len). */
     ctrex::ctrex_utils::types::MatrixXd Phi_prime_BT_last_;
-
-    // --- Per-rho T-loop accumulators (BT-style) -----------------------------
-    /** @brief Per rho: occurrences per T iteration (T_rows x p). */
-    std::vector<ctrex::ctrex_utils::types::MatrixXd> phi_acc_bt_;
-
-    /** @brief Per rho: estimated FDP per T iteration (T_rows x V_len). */
-    std::vector<ctrex::ctrex_utils::types::MatrixXd> fdp_acc_bt_;
 };
 
 // ===================================================================================

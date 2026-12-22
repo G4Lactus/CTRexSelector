@@ -663,17 +663,22 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
         }
     }
 
-    // Maximum count over FDP-feasible cells (finite sentinel; no ±inf under
-    // -ffast-math, matching fdp::selectVarFun).
+    // The largest count among the FEASIBLE cells (estimated FDP <= tFDR);
+    // `>=` in the order voting level, rho, T hands a tie to the last such
+    // cell: the highest voting level, then the highest rho, then the latest
+    // T. A finite sentinel and a flag instead of -infinity, as in
+    // fdp::selectVarFun (the library uses no infinities as sentinels).
     double val_max = -1.0;
     bool any_feasible = false;
-    for (Eigen::Index r = 0; r < R; ++r) {
-        const auto& fdp = fdp_acc_bt_[static_cast<std::size_t>(r)];
-        const auto& Rmat = out.R_array[static_cast<std::size_t>(r)];
-        for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
-            for (Eigen::Index vv = 0; vv < V_len; ++vv) {
-                if (fdp(tt, vv) <= tFDR_) {
-                    val_max = std::max(val_max, Rmat(tt, vv));
+    Eigen::Index best_vv = 0, best_r = 0, best_tt = 0;
+    for (Eigen::Index vv = 0; vv < V_len; ++vv) {
+        for (Eigen::Index r = 0; r < R; ++r) {
+            const auto& fdp = fdp_acc_bt_[static_cast<std::size_t>(r)];
+            const auto& Rmat = out.R_array[static_cast<std::size_t>(r)];
+            for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
+                if (fdp(tt, vv) <= tFDR_ && Rmat(tt, vv) >= val_max) {
+                    val_max = Rmat(tt, vv);
+                    best_vv = vv; best_r = r; best_tt = tt;
                     any_feasible = true;
                 }
             }
@@ -682,32 +687,6 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
 
     out.selected_var = ct::VectorXi::Zero(p_);
     if (!any_feasible) {
-        out.v_thresh = V(V_len - 1);
-        out.rho_thresh = rho_grid_[static_cast<std::size_t>(opt_point_BT_)];
-        return out;
-    }
-
-    // Winner among R == val_max, tie-break max VV -> max rho -> max TT.
-    const bool feasible_only =
-        (da_ctrl_.bt_selection_mode == BTSelectionMode::FeasibleOnly);
-    Eigen::Index best_vv = -1, best_r = -1, best_tt = -1;
-    for (Eigen::Index vv = 0; vv < V_len; ++vv) {
-        for (Eigen::Index r = 0; r < R; ++r) {
-            const auto& fdp = fdp_acc_bt_[static_cast<std::size_t>(r)];
-            const auto& Rmat = out.R_array[static_cast<std::size_t>(r)];
-            for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
-                if (Rmat(tt, vv) != val_max) { continue; }
-                if (feasible_only && !(fdp(tt, vv) <= tFDR_)) { continue; }
-                if (vv > best_vv ||
-                    (vv == best_vv && (r > best_r ||
-                     (r == best_r && tt > best_tt)))) {
-                    best_vv = vv; best_r = r; best_tt = tt;
-                }
-            }
-        }
-    }
-
-    if (best_r < 0) {  // RFaithful with no R==val_max cell (shouldn't happen)
         out.v_thresh = V(V_len - 1);
         out.rho_thresh = rho_grid_[static_cast<std::size_t>(opt_point_BT_)];
         return out;
