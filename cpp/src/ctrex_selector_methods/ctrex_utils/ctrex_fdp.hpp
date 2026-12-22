@@ -8,12 +8,13 @@
  * @file ctrex_fdp.hpp
  *
  * @brief FDP estimation and final variable selection math of the Complex
- * T-Rex selector (exact ports of CTrex Phi_prime_fun.R / fdp_hat.R /
- * select_var_fun.R).
+ * T-Rex selector (ports of CTrex Phi_prime_fun.R / fdp_hat.R /
+ * select_var_fun.R; each function states where it deviates from R).
  */
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -49,7 +50,8 @@ namespace ctrex::ctrex_selector_methods::ctrex_utils::fdp {
  * @param Phi Relative occurrences at T_stop (p).
  * @param eps Numerical zero threshold.
  *
- * @return Deflated occurrence vector Phi_prime (p).
+ * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above
+ * (deviation from Phi_prime_fun.R); negative values are kept.
  */
 inline ctrex::ctrex_utils::types::VectorXd phiPrime(
     Eigen::Index p,
@@ -99,19 +101,27 @@ inline ctrex::ctrex_utils::types::VectorXd phiPrime(
         }
     }
 
-    return phi_diff * phi_scale;
+    // Upper clamp only (Phi' > 1 -> 1), a deviation from R and the T-Rex
+    // paper: a negative increment times a negative scale can exceed 1, and
+    // 1 - Phi' < 0 would book negative false-discovery mass. The clamp can only
+    // raise FDP_hat (conservative). Phi' < 0 stays, as in the paper and R.
+    return (phi_diff * phi_scale).cwiseMin(1.0);
 }
 
 
 /**
  * @brief Estimated FDP over the voting grid (port of fdp_hat.R).
  *
+ * @details The estimate is clamped to [0, 1]. R clamps only from above; the
+ * lower bound guards a caller whose Phi_prime exceeds 1 (phiPrime() caps it,
+ * so there the lower bound is inert).
+ *
  * @param V Voting grid.
  * @param Phi Relative occurrences (p).
  * @param Phi_prime Deflated occurrences (p).
  *
- * @return FDP_hat(v) = min(1, sum((1 - Phi_prime)[Phi > v]) / #sel), or 0
- * when nothing is selected at level v.
+ * @return FDP_hat(v) = max(0, min(1, sum((1 - Phi_prime)[Phi > v]) / #sel)),
+ * or 0 when nothing is selected at level v.
  */
 inline ctrex::ctrex_utils::types::VectorXd fdpHat(
     const Eigen::Ref<const ctrex::ctrex_utils::types::VectorXd>& V,
@@ -136,7 +146,7 @@ inline ctrex::ctrex_utils::types::VectorXd fdpHat(
         }
         fdp_h(i) = (num_sel_var == 0)
             ? 0.0
-            : std::min(1.0, null_mass / static_cast<double>(num_sel_var));
+            : std::max(0.0, std::min(1.0, null_mass / static_cast<double>(num_sel_var)));
     }
     return fdp_h;
 }

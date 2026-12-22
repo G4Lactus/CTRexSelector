@@ -8,8 +8,10 @@
 #include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
 #include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ctrex_utils/ctrex_experiment_runner.hpp>
+#include <ctrex_selector_methods/ctrex_utils/ctrex_fdp.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
+namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
 namespace rates = ctrex::ctrex_utils::eval::rates;
 namespace ct = ctrex::ctrex_utils::types;
@@ -474,6 +476,90 @@ TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
         EXPECT_DOUBLE_EQ(grid(grid.size() - 1), last) << "K = " << K;
         EXPECT_LT(grid(grid.size() - 1), 1.0) << "K = " << K;
     }
+}
+
+// ---------------------------------------------------------------------------
+// FDP estimate: Phi' keeps negative values, is capped at 1; FDP_hat in [0, 1].
+// ---------------------------------------------------------------------------
+
+TEST(CTRexFdpTest, PhiPrimeKeepsNegativeValues) {
+    // p x T occurrences: variables 0-2 in every experiment from T = 1,
+    // variable 3 joins at T = 2 in 60 % of the experiments, variables 4-9 in
+    // 10 %. The variables above Phi = 0.5 gain less mass at T = 2 than the
+    // expected null inflow, so the scale of T = 2 and Phi'(3) are negative.
+    ct::MatrixXd phi_T = ct::MatrixXd::Zero(10, 2);
+    phi_T.topRows(3).setOnes();
+    phi_T(3, 1) = 0.6;
+    phi_T.block(4, 1, 6, 1).setConstant(0.1);
+    const ct::VectorXd Phi = phi_T.col(1);
+
+    const ct::VectorXd phi_prime =
+        fdp::phiPrime(/*p=*/10, /*T_stop=*/2, /*num_dummies=*/10, phi_T, Phi);
+
+    // scale_t = 1 - ((p - sum Phi_t) / (num_dummies - (t - 1))) / delta_t
+    const double scale1 = 1.0 - ((10.0 - 3.0) / 10.0) / 3.0;
+    const double scale2 = 1.0 - ((10.0 - 4.2) / 9.0) / 0.6;
+    EXPECT_NEAR(phi_prime(0), scale1, 1e-12);
+    EXPECT_NEAR(phi_prime(3), 0.6 * scale2, 1e-12);
+    EXPECT_LT(phi_prime(3), 0.0);
+
+    // At v = 0.5 variables 0-3 are selected, and variable 3 counts 1 - Phi' > 1
+    ct::VectorXd grid(1);
+    grid << 0.5;
+    const double expected = (3.0 * (1.0 - scale1) + (1.0 - 0.6 * scale2)) / 4.0;
+    EXPECT_NEAR(fdp::fdpHat(grid, Phi, phi_prime)(0), expected, 1e-12);
+}
+
+TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
+    // Variable 0 drops from 1.0 to 0.6 at T = 2 (a negative increment), while
+    // variable 1 rises to 0.55: the mass above Phi = 0.5 grows by only 0.15
+    // against a larger expected null inflow, so the scale of T = 2 is
+    // negative and their product lifts Phi'(0) above 1 before the cap.
+    ct::MatrixXd phi_T = ct::MatrixXd::Zero(4, 2);
+    phi_T(0, 0) = 1.0;
+    phi_T(0, 1) = 0.6;
+    phi_T(1, 1) = 0.55;
+    phi_T(2, 0) = 1.0;
+    phi_T(2, 1) = 1.0;
+    const ct::VectorXd Phi = phi_T.col(1);
+
+    const ct::VectorXd phi_prime =
+        fdp::phiPrime(/*p=*/4, /*T_stop=*/2, /*num_dummies=*/4, phi_T, Phi);
+
+    const double scale1 = 1.0 - ((4.0 - 2.0) / 4.0) / 2.0;
+    const double scale2 = 1.0 - ((4.0 - 2.15) / 3.0) / 0.15;
+    ASSERT_LT(scale2, 0.0);
+    const double uncapped0 = 1.0 * scale1 + (0.6 - 1.0) * scale2;
+    ASSERT_GT(uncapped0, 1.0);
+    EXPECT_EQ(phi_prime(0), 1.0) << "Phi' above 1 is capped at 1";
+    EXPECT_NEAR(phi_prime(1), 0.55 * scale2, 1e-12) << "Phi' below 0 stays";
+    EXPECT_NEAR(phi_prime(2), scale1, 1e-12);
+    EXPECT_LE(phi_prime.maxCoeff(), 1.0);
+
+    // At v = 0.575 variables 0 and 2 are selected. Without the cap the null
+    // mass is (1 - uncapped0) + (1 - scale1) < 0, a negative estimate.
+    ct::VectorXd grid(3);
+    grid << 0.5, 0.575, 0.8;
+    ASSERT_LT((1.0 - uncapped0) + (1.0 - scale1), 0.0);
+    const ct::VectorXd fdp_hat = fdp::fdpHat(grid, Phi, phi_prime);
+    EXPECT_NEAR(fdp_hat(1), (1.0 - scale1) / 2.0, 1e-12);
+    EXPECT_GE(fdp_hat.minCoeff(), 0.0);
+    EXPECT_LE(fdp_hat.maxCoeff(), 1.0);
+}
+
+TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
+    // fdpHat() is public: a Phi' that a caller supplies above 1 (or far below
+    // 0) yields an estimate in [0, 1].
+    ct::VectorXd grid(1);
+    grid << 0.5;
+    ct::VectorXd Phi(2);
+    Phi << 0.9, 0.8;
+    ct::VectorXd above(2);
+    above << 1.5, 1.2;
+    EXPECT_EQ(fdp::fdpHat(grid, Phi, above)(0), 0.0);
+    ct::VectorXd below(2);
+    below << -3.0, -2.0;
+    EXPECT_EQ(fdp::fdpHat(grid, Phi, below)(0), 1.0);
 }
 
 TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
