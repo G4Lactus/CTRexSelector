@@ -365,18 +365,20 @@ public:
     CTSolver_Base(CTSolver_Base&&) = default;
 
     /**
-     * @brief Sets the numerical tolerance of the internal comparisons.
+     * @brief Sets the numerical tolerance of the internal comparisons. Virtual: the augmented wrappers
+     * forward it to their inner solver, also through a CTSolver_Base pointer or reference.
      *
      * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
      */
-    void setTolerance(double tol) { eps_ = validTolerance(tol, solverTypeToString()); }
+    virtual void setTolerance(double tol) { eps_ = validTolerance(tol, solverTypeToString()); }
 
     /**
-     * @brief Set the random seed for reproducible tie-breaking.
+     * @brief Set the random seed for reproducible tie-breaking. Virtual: the augmented wrappers forward
+     * it to their inner solver, whose engine breaks the ties.
      *
      * @param seed The seed value to initialize the random engine.
      */
-    void setTieSeed(uint32_t seed) { rng_.seed(seed); }
+    virtual void setTieSeed(uint32_t seed) { rng_.seed(seed); }
 
     /** @brief Get the current random engine state (for serialization and reporting). */
     const std::mt19937& getRNG() const noexcept { return rng_; }
@@ -405,13 +407,15 @@ public:
      * within-trial occurrence spread the DA FDR control relies on
      * (LARS-type solvers produce this spread via their path geometry).
      * Recommended alpha for greedy solvers under ctrex+DA: 0.25.
-     * Default 0 = off (exact legacy behavior).
+     * Default 0 = off (exact legacy behavior). Virtual: the augmented
+     * wrappers forward it to their inner solver (the LARS family never
+     * reads the band).
      *
      * @param alpha Band width in units of the pairwise noise sd (<= 0: off).
      * @param floor Minimum |correlation| for exchangeability candidates,
      *              clamped to [0, 1) (default 0.5).
      */
-    void setExchangeableTie(double alpha, double floor = 0.5) {
+    virtual void setExchangeableTie(double alpha, double floor = 0.5) {
         exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
         exch_tie_floor_ = std::min(std::max(floor, 0.0),
                                    1.0 - std::numeric_limits<double>::epsilon());

@@ -238,6 +238,27 @@ Scalar CTENETAug_Solver::getIntercept(int step) const {
     return inner_->getIntercept(step);
 }
 
+// ============================================================================
+// Setters forwarded to the inner solver
+// ============================================================================
+
+void CTENETAug_Solver::setTolerance(double tol) {
+    CTSolver_Base::setTolerance(tol);  // checks first: a refusal changes nothing
+    if (inner_) { inner_->setTolerance(tol); }
+}
+
+
+void CTENETAug_Solver::setTieSeed(uint32_t seed) {
+    CTSolver_Base::setTieSeed(seed);
+    if (inner_) { inner_->setTieSeed(seed); }
+}
+
+
+void CTENETAug_Solver::setExchangeableTie(double alpha, double floor) {
+    CTSolver_Base::setExchangeableTie(alpha, floor);
+    if (inner_) { inner_->setExchangeableTie(alpha, floor); }
+}
+
 
 SparseBetaPath CTENETAug_Solver::getBetaPathSparse() const {
     // Inner LASSO betas are in the augmented space (scaled by d2).

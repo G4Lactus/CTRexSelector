@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstdint>
 #include <cstring>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -241,6 +243,130 @@ TEST_F(AugWrapperTest, RestoreOnAWrapperChangesNothing) {
         ienet_aug.restore(Xm, Dm, ym);
         EXPECT_TRUE(sameBits(X_, X0)) << "CTIENETAug, lambda2 = " << lambda2;
         EXPECT_TRUE(sameBits(D_, D0)) << "CTIENETAug, lambda2 = " << lambda2;
+    }
+}
+
+namespace {
+
+/**
+ * @brief Problem with two bitwise identical dummies: n = 40 rows, p = 10, L = 10,
+ * CN(0, 1) entries (std::mt19937_64(3), portable normals), D.col(1) = D.col(0),
+ * y = 3 d_0 + 0.1 CN(0, 1) noise; X and D centered and unit-L2 scaled by the
+ * caller, y centered (the solvers are readers). With T_stop = 1 both dummies tie
+ * at the first step and pruneTiedDummies() draws the survivor from the tie engine.
+ */
+struct TiedDummyProblem {
+    static constexpr Eigen::Index n = 40, p = 10, L = 10;
+    ct::MatrixXcd X, D;
+    ct::VectorXcd y;
+    Eigen::VectorXi groups;
+
+    TiedDummyProblem() : X(n, p), D(n, L), y(n), groups(p) {
+        std::mt19937_64 rng(3u);
+        rnd::Normal gauss;
+        auto draw = [&]() { return ct::Scalar(gauss(rng), gauss(rng)) / std::sqrt(2.0); };
+        for (Eigen::Index i = 0; i < n; ++i) {
+            for (Eigen::Index j = 0; j < p; ++j) { X(i, j) = draw(); }
+            for (Eigen::Index j = 0; j < L; ++j) { D(i, j) = draw(); }
+        }
+        D.col(1) = D.col(0);
+        y = 3.0 * D.col(0);
+        for (Eigen::Index i = 0; i < n; ++i) { y(i) += 0.1 * draw(); }
+        auto centerScale = [](ct::MatrixXcd& M) {
+            for (Eigen::Index j = 0; j < M.cols(); ++j) {
+                M.col(j).array() -= M.col(j).mean();
+                M.col(j) /= M.col(j).norm();
+            }
+        };
+        centerScale(X);
+        centerScale(D);
+        y.array() -= y.mean();
+        for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
+    }
+};
+
+} // namespace
+
+TEST(TieSeedDispatch, AugmentedWrappersForwardThroughBasePointer) {
+    // setTieSeed() through a CTSolver_Base pointer must reach the inner
+    // solver's engine and give the pruned dummy tie the outcome of the call
+    // on the concrete type; across seeds both dummies survive at times.
+    using ctrex::ctsolvers::CTSolver_Base;
+    TiedDummyProblem pb;
+    const auto p = static_cast<std::size_t>(TiedDummyProblem::p);
+    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+
+    // The surviving dummy (p or p + 1) after the first step with T_stop = 1
+    const auto survivor = [&](CTSolver_Base& s) {
+        s.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        const auto& act = s.getActives();
+        const bool d0 = std::find(act.begin(), act.end(), p) != act.end();
+        const bool d1 = std::find(act.begin(), act.end(), p + 1) != act.end();
+        EXPECT_NE(d0, d1) << "exactly one of the tied dummies survives";
+        return d0 ? p : p + 1;
+    };
+
+    std::vector<std::size_t> seen_enet, seen_ienet;
+    for (std::uint32_t seed = 0; seed < 16; ++seed) {
+        lars::CTENETAug_Solver concrete(Xm, Dm, ym, 0.5, false, false, false);
+        concrete.setTieSeed(seed);
+        const std::size_t k = survivor(concrete);
+        std::unique_ptr<CTSolver_Base> base =
+            std::make_unique<lars::CTENETAug_Solver>(Xm, Dm, ym, 0.5, false, false, false);
+        base->setTieSeed(seed);
+        EXPECT_EQ(survivor(*base), k) << "CTENETAug through the base pointer, seed " << seed;
+        seen_enet.push_back(k);
+
+        lars::CTIENETAug_Solver concrete_g(Xm, Dm, ym, 0.5, pb.groups, false, false, false);
+        concrete_g.setTieSeed(seed);
+        const std::size_t kg = survivor(concrete_g);
+        std::unique_ptr<CTSolver_Base> base_g =
+            std::make_unique<lars::CTIENETAug_Solver>(Xm, Dm, ym, 0.5, pb.groups, false, false, false);
+        base_g->setTieSeed(seed);
+        EXPECT_EQ(survivor(*base_g), kg) << "CTIENETAug through the base pointer, seed " << seed;
+        seen_ienet.push_back(kg);
+    }
+    for (const auto* seen : {&seen_enet, &seen_ienet}) {
+        EXPECT_NE(std::find(seen->begin(), seen->end(), p), seen->end()) << "the seed must decide the tie";
+        EXPECT_NE(std::find(seen->begin(), seen->end(), p + 1), seen->end()) << "the seed must decide the tie";
+    }
+}
+
+TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {
+    // A tolerance above every correlation modulus / 100 stops a path before its
+    // first step; it must reach the inner solver through a CTSolver_Base
+    // pointer and on the concrete type. A refused tolerance changes nothing.
+    using ctrex::ctsolvers::CTSolver_Base;
+    TiedDummyProblem pb;
+    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    const double stopAll = 1e6;
+
+    for (double lambda2 : {0.0, 0.5}) {
+        std::vector<std::unique_ptr<CTSolver_Base>> solvers;
+        solvers.push_back(std::make_unique<lars::CTENETAug_Solver>(Xm, Dm, ym, lambda2, false, false, false));
+        solvers.push_back(
+            std::make_unique<lars::CTIENETAug_Solver>(Xm, Dm, ym, lambda2, pb.groups, false, false, false));
+        for (auto& solver : solvers) {
+            solver->setTolerance(stopAll);
+            EXPECT_THROW(solver->setTolerance(-1.0), std::invalid_argument);
+            solver->executeStep(/*T_stop=*/1, /*early_stop=*/true);
+            EXPECT_EQ(solver->getNumSteps(), 0u)
+                << solver->solverTypeToString() << ", lambda2 = " << lambda2
+                << ": the inner solver did not take the tolerance";
+        }
+
+        lars::CTENETAug_Solver concrete(Xm, Dm, ym, lambda2, false, false, false);
+        concrete.setTolerance(stopAll);
+        concrete.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        EXPECT_EQ(concrete.getNumSteps(), 0u) << "CTENETAug on the concrete type, lambda2 = " << lambda2;
+        lars::CTIENETAug_Solver concrete_g(Xm, Dm, ym, lambda2, pb.groups, false, false, false);
+        concrete_g.setTolerance(stopAll);
+        concrete_g.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        EXPECT_EQ(concrete_g.getNumSteps(), 0u) << "CTIENETAug on the concrete type, lambda2 = " << lambda2;
     }
 }
 

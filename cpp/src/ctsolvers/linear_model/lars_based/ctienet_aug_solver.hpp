@@ -193,10 +193,17 @@ public:
     /** @brief Intercept at a given step (forwards to the inner solver). */
     Scalar getIntercept(int step = -1) const override;
 
-    /** @brief Set the tie-breaking seed on the inner solver (shadows the
-     *  non-virtual base setter; the dispatch factory calls it on the
-     *  concrete type). */
-    void setTieSeed(uint32_t seed) { inner_->setTieSeed(seed); }
+    /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
+     *  positive and finite. */
+    void setTolerance(double tol) override;
+
+    /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
+     *  the ties). */
+    void setTieSeed(uint32_t seed) override;
+
+    /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
+     *  CT-LASSO / CT-LARS, which never read it). */
+    void setExchangeableTie(double alpha, double floor = 0.5) override;
 
     /** @brief Get the group-penalty parameter. */
     double getLambda2() const noexcept { return lambda2_; }

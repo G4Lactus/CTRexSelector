@@ -294,6 +294,27 @@ Scalar CTIENETAug_Solver::getIntercept(int step) const {
     return inner_->getIntercept(step);
 }
 
+// ============================================================================
+// Setters forwarded to the inner solver
+// ============================================================================
+
+void CTIENETAug_Solver::setTolerance(double tol) {
+    CTSolver_Base::setTolerance(tol);  // checks first: a refusal changes nothing
+    if (inner_) { inner_->setTolerance(tol); }
+}
+
+
+void CTIENETAug_Solver::setTieSeed(uint32_t seed) {
+    CTSolver_Base::setTieSeed(seed);
+    if (inner_) { inner_->setTieSeed(seed); }
+}
+
+
+void CTIENETAug_Solver::setExchangeableTie(double alpha, double floor) {
+    CTSolver_Base::setExchangeableTie(alpha, floor);
+    if (inner_) { inner_->setExchangeableTie(alpha, floor); }
+}
+
 
 SparseBetaPath CTIENETAug_Solver::getBetaPathSparse() const {
     // Coefficients on the normalized augmented-column scale (no global
