@@ -313,9 +313,13 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
 
-    Eigen::Index col_offset = 0;
+    // Draw order: clusters ascending, W column by column. Column c of the
+    // colored draw of a cluster goes to the position of its c-th member, so
+    // dummy column j of the block belongs to the cluster of variable j: the
+    // group the IEN solvers assign to dummy column j of every layer.
     for (std::size_t z = 0; z < clusters_.size(); ++z) {
-        const auto size = static_cast<Eigen::Index>(clusters_[z].size());
+        const auto& members = clusters_[z];
+        const auto size = static_cast<Eigen::Index>(members.size());
 
         // W: n x size iid CN(0, 1) — one portable normal pair per entry
         ct::MatrixXcd W(n_, size);
@@ -328,9 +332,10 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
         }
 
         // Rows x^T = w^T L^T so that cov(x) = L L^H = sigma
-        block.middleCols(col_offset, size) =
-            W * cluster_chol_[z].transpose();
-        col_offset += size;
+        const ct::MatrixXcd colored = W * cluster_chol_[z].transpose();
+        for (Eigen::Index c = 0; c < size; ++c) {
+            block.col(members[static_cast<std::size_t>(c)]) = colored.col(c);
+        }
     }
     return block;
 }

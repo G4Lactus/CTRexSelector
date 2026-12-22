@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
+#include <ctrex_ml_methods/stats/complex_moments.hpp>
 #include <ctrex_selector_methods/ctrex_gvs/ctrex_gvs.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
@@ -14,8 +17,38 @@ namespace hcl = ctrex::ctrex_ml_methods::clustering::hierarchical;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
+namespace stats = ctrex::ctrex_ml_methods::stats;
 
 namespace ctrex::test::ctrex_selector_methods {
+
+/**
+ * @brief Probe exposing the clusters, their Cholesky factors, the dummy
+ * blocks of the runner and the dummy stream of one experiment.
+ */
+class GVSDummyProbe : public tg::CTRexGVSSelector {
+public:
+    using tg::CTRexGVSSelector::CTRexGVSSelector;
+    using tg::CTRexGVSSelector::onSelectBegin;
+    using tg::CTRexGVSSelector::buildDesign;
+    using tg::CTRexGVSSelector::clusters_;
+    using tg::CTRexGVSSelector::cluster_chol_;
+
+    /** @brief Returns the centered dummy blocks the runner holds. */
+    const std::vector<ct::MatrixXcd>& dummyBlocks() const { return runner_->getDummyBlocks(); }
+
+    /** @brief Returns a copy of the working (normalized) design. */
+    ct::MatrixXcd workingX() const { return *X_; }
+
+    /** @brief Returns the dummy stream of experiment k in L iteration lloop_iteration. */
+    std::mt19937 dummyStream(int k, int lloop_iteration) const {
+        std::seed_seq seq{static_cast<std::uint32_t>(seed_base_ & 0xFFFFFFFFu),
+                          static_cast<std::uint32_t>(seed_base_ >> 32),
+                          static_cast<std::uint32_t>(k),
+                          static_cast<std::uint32_t>(lloop_iteration),
+                          0x9E3779B9u};
+        return std::mt19937(seq);
+    }
+};
 
 /**
  * @brief Grouped complex design in the spirit of Demo_ctrex_gvs.R:
@@ -103,6 +136,31 @@ protected:
             }
         }
         return hit;
+    }
+
+    /** @brief Returns the column of X_ that is column i of the interleaved
+     *  design; variable i of that design belongs to group i % num_groups_,
+     *  and its c-th member is the c-th member of the contiguous group. */
+    static Eigen::Index interleavedSource(Eigen::Index i) {
+        return (i % num_groups_) * grp_size_ + i / num_groups_;
+    }
+
+    /** @brief Returns X_ with interleaved groups (column i = interleavedSource(i)). */
+    ct::MatrixXcd interleavedDesign() const {
+        ct::MatrixXcd X(n_, p_);
+        for (Eigen::Index i = 0; i < p_; ++i) {
+            X.col(i) = X_.col(interleavedSource(i));
+        }
+        return X;
+    }
+
+    /** @brief Returns the interleaved prior groups: id i % num_groups_. */
+    static std::vector<Eigen::Index> interleavedGroups() {
+        std::vector<Eigen::Index> groups(static_cast<std::size_t>(p_));
+        for (Eigen::Index i = 0; i < p_; ++i) {
+            groups[static_cast<std::size_t>(i)] = i % num_groups_;
+        }
+        return groups;
     }
 };
 
@@ -605,6 +663,147 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
     }
     EXPECT_EQ(labels_by_center[0], labels_by_center[1])
         << "cluster labels must not depend on ctrl.center";
+}
+
+// ---------------------------------------------------------------------------
+// Dummy layout: the IEN solvers give dummy column j of every layer the group
+// of variable j, so the colored draw of a cluster sits at the positions of
+// its members, also when a cluster is not an index-contiguous block.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
+    // Interleaved prior groups (id i % M) on the cIEN track. The expected
+    // blocks are recomputed from the same stream and the stored Cholesky
+    // factors: per layer, cluster by cluster, column c of the colored draw at
+    // the c-th member. The columns of one group carry its covariance, the
+    // columns of different groups are independent draws.
+    ct::MatrixXcd X = interleavedDesign();
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+
+    tg::CTRexGVSControlParameter ctrl;
+    ctrl.ctrex_ctrl.K = 3;
+    ctrl.gvs_type = tg::GVSType::cIEN;
+    ctrl.lambda_2 = 0.1;  // fixed: no cross-validation
+    ctrl.prior_groups = interleavedGroups();
+
+    constexpr Eigen::Index layers = 2;
+    constexpr int lloop_iteration = 1;
+    GVSDummyProbe probe(Xm, ym, 0.2, ctrl, 11, false);
+    probe.onSelectBegin();
+    probe.buildDesign(layers * p_, lloop_iteration);
+
+    // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
+    // factor is the one of these columns of the working design.
+    ASSERT_EQ(probe.clusters_.size(), static_cast<std::size_t>(num_groups_));
+    const ct::MatrixXcd X_work = probe.workingX();
+    for (Eigen::Index m = 0; m < num_groups_; ++m) {
+        const auto& members = probe.clusters_[static_cast<std::size_t>(m)];
+        ASSERT_EQ(members.size(), static_cast<std::size_t>(grp_size_));
+        ct::MatrixXcd X_m(n_, grp_size_);
+        for (Eigen::Index c = 0; c < grp_size_; ++c) {
+            ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * num_groups_);
+            X_m.col(c) = X_work.col(m + c * num_groups_);
+        }
+        const ct::MatrixXcd& chol = probe.cluster_chol_[static_cast<std::size_t>(m)];
+        EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitianSecondMoment(X_m), 1e-12))
+            << "group " << m;
+    }
+
+    const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
+    const auto& blocks = probe.dummyBlocks();
+    ASSERT_EQ(blocks.size(), 3u);
+    for (int k = 0; k < 3; ++k) {
+        std::mt19937 rng = probe.dummyStream(k, lloop_iteration);
+        ct::MatrixXcd expected(n_, layers * p_);
+        for (Eigen::Index w = 0; w < layers; ++w) {
+            for (Eigen::Index m = 0; m < num_groups_; ++m) {
+                ct::MatrixXcd W(n_, grp_size_);
+                for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                    for (Eigen::Index i = 0; i < n_; ++i) {
+                        const auto [re, im] = rnd::normalPair(rng);
+                        W(i, c) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
+                    }
+                }
+                const ct::MatrixXcd colored =
+                    W * probe.cluster_chol_[static_cast<std::size_t>(m)].transpose();
+                for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                    expected.col(w * p_ + m + c * num_groups_) = colored.col(c);
+                }
+            }
+        }
+        for (Eigen::Index j = 0; j < expected.cols(); ++j) {
+            expected.col(j).array() -= expected.col(j).mean();
+        }
+
+        const ct::MatrixXcd& block = blocks[static_cast<std::size_t>(k)];
+        ASSERT_EQ(block.rows(), n_);
+        ASSERT_EQ(block.cols(), layers * p_);
+        const double scale = expected.cwiseAbs().maxCoeff();
+        EXPECT_LE((block - expected).cwiseAbs().maxCoeff(), 1e-12 * scale) << "experiment " << k;
+    }
+}
+
+TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
+    // The interleaved design is X_ with its columns permuted. With the dummies
+    // at the positions of their variables both runs solve the same systems up
+    // to the column order, so the selection and the relative occurrences are
+    // the ones of the contiguous run, mapped through the permutation. Prior
+    // groups and the clustering, both cIEN solvers.
+    const ct::MatrixXcd X_int = interleavedDesign();
+
+    auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
+                   tg::IENSolverType ien_solver, std::vector<int>& labels) {
+        tg::CTRexGVSControlParameter ctrl;
+        ctrl.ctrex_ctrl.K = 20;
+        ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.ien_solver = ien_solver;
+        ctrl.corr_max = 0.5;
+        ctrl.lambda_2 = 0.1;  // fixed: no cross-validation
+        ctrl.prior_groups = std::move(prior_groups);
+
+        ct::MatrixXcd X = X_in;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        auto result = selector.select();
+        labels = selector.getGVSInfo().cluster_labels;
+        return result;
+    };
+
+    for (const bool prior : {true, false}) {
+        for (const auto ien_solver : {tg::IENSolverType::CTIENET_AUG, tg::IENSolverType::CTIENET}) {
+            std::vector<Eigen::Index> groups_contiguous, groups_interleaved;
+            if (prior) {
+                groups_interleaved = interleavedGroups();
+                for (Eigen::Index j = 0; j < p_; ++j) { groups_contiguous.push_back(j / grp_size_); }
+            }
+            std::vector<int> labels_c, labels_i;
+            const auto res_c = run(X_, groups_contiguous, ien_solver, labels_c);
+            const auto res_i = run(X_int, groups_interleaved, ien_solver, labels_i);
+            const std::string where = std::string(prior ? "prior groups" : "clustering") + ", solver " +
+                                      std::to_string(static_cast<int>(ien_solver));
+
+            // The clusters of the interleaved run are the interleaved groups
+            for (Eigen::Index i = 0; i < p_; ++i) {
+                ASSERT_EQ(labels_i[static_cast<std::size_t>(i)], static_cast<int>(i % num_groups_) + 1) << where;
+                ASSERT_EQ(labels_c[static_cast<std::size_t>(i)], static_cast<int>(i / grp_size_) + 1) << where;
+            }
+
+            ASSERT_EQ(res_i.T_stop, res_c.T_stop) << where;
+            ASSERT_EQ(res_i.num_dummies, res_c.num_dummies) << where;
+            ASSERT_EQ(res_i.Phi_mat.rows(), res_c.Phi_mat.rows()) << where;
+            EXPECT_EQ(res_i.v_thresh, res_c.v_thresh) << where;
+            for (Eigen::Index i = 0; i < p_; ++i) {
+                const Eigen::Index j = interleavedSource(i);
+                EXPECT_EQ(res_i.selected_var(i), res_c.selected_var(j)) << where << ", variable " << i;
+                EXPECT_TRUE(res_i.Phi_mat.col(i) == res_c.Phi_mat.col(j)) << where << ", variable " << i;
+            }
+            EXPECT_TRUE(res_i.FDP_hat_mat.isApprox(res_c.FDP_hat_mat, 1e-12)) << where;
+        }
+    }
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */

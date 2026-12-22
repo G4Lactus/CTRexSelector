@@ -270,6 +270,14 @@ protected:
      *  per-L-iteration solver spec (penalty lives in the solver). */
     void buildDesign(Eigen::Index num_dummies, int lloop_iteration) override;
 
+    /** @brief Per-cluster variable indices (cluster order). Index c of the
+     *  Cholesky factor of cluster z and column c of its colored dummy draw
+     *  belong to the variable clusters_[z][c]. */
+    std::vector<std::vector<Eigen::Index>> clusters_;
+
+    /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H). */
+    std::vector<ctrex::ctrex_utils::types::MatrixXcd> cluster_chol_;
+
 private:
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream). */
@@ -286,12 +294,6 @@ private:
     /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
      *  derived from the selector seed, else hardware entropy). */
     unsigned int resolved_cv_seed_{};
-
-    /** @brief Per-cluster variable indices (cluster order). */
-    std::vector<std::vector<Eigen::Index>> clusters_;
-
-    /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H). */
-    std::vector<ctrex::ctrex_utils::types::MatrixXcd> cluster_chol_;
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */
     std::vector<ctrex::ctrex_utils::types::MatrixXcd> retained_raw_dummies_;
