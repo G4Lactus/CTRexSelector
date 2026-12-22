@@ -20,8 +20,11 @@
  *    for benchmarks).
  * 2. Cluster-aware dummies: per replicate block, per cluster, complex MVN
  *    draws whose covariance equals the within-cluster Hermitian moment
- *    matrix (complex Cholesky factor times CN(0, I)); dummy columns are
- *    laid out cluster-contiguously (R update_cmplx_gvs_dummies layout).
+ *    matrix (complex Cholesky factor times CN(0, I)); dummy column j of a
+ *    block is drawn for the cluster of variable j, the group the IEN
+ *    solvers give it (R update_cmplx_gvs_dummies writes the clusters one
+ *    after the other; the two layouts agree only for index-contiguous
+ *    clusters in index order).
  * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
  *    standardized X, CENTER-ONLY dummy blocks (the realized column norms
  *    are KEPT — the chi fluctuation is part of the dummy null, reference
@@ -150,8 +153,8 @@ struct CTRexGVSControlParameter {
      *  of the default CT-LASSO (diagnostic / parity option). */
     bool aug_use_lars_inner = false;
 
-    /** @brief Optional prior cluster assignment (length p, 0-based
-     *  contiguous ids in [0, M-1]). Empty (default) triggers Route 2
+    /** @brief Optional prior cluster assignment (length p, ids from 0 to
+     *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2
      *  (auto-clustering via HAC); non-empty skips the clustering and uses
      *  the labels directly (Route 1 — oracle groupings for benchmarks).
      *  The per-cluster dummy covariances are still estimated from X. */
@@ -161,11 +164,11 @@ struct CTRexGVSControlParameter {
     ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::ctrex_ml_methods::clustering::hierarchical::LinkageMethod::Single;
 
-    /** @brief Correlation threshold: the tree is cut at height 1 - corr_max
-     *  (R hc_tree_cut_height, default 0.5). */
+    /** @brief Correlation threshold in (0, 1): the tree is cut at height
+     *  1 - corr_max (R hc_tree_cut_height, default 0.5). */
     double corr_max = 0.5;
 
-    /** @brief L2 penalty; negative = auto via the configured lambda oracle.
+    /** @brief L2 penalty, finite; negative = auto via the configured lambda oracle.
      *  A fixed value (>= 0) is interpreted in the WORKING column scale
      *  (ctrex_ctrl.scaling_mode): under ZSCORE the columns have squared norm
      *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
@@ -240,10 +243,15 @@ public:
      * the Map and restored at the end of select() or on destruction (see
      * CTRexSelector).
      * @param y Complex response vector (n); copied and centered internally.
-     * @param tFDR Target FDR level in (0, 1].
+     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param gvs_ctrl GVS control parameters.
      * @param seed Seed for dummy generation and CV folds (< 0: random).
      * @param verbose Verbose progress output.
+     *
+     * @throws std::invalid_argument, with X given back, for a corr_max
+     * outside (0, 1), a lambda_2 that is not finite, a size of the lambda_2
+     * cross-validation out of range, p < 2 without prior_groups, and
+     * malformed prior_groups.
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
@@ -294,7 +302,8 @@ private:
     LambdaSelectionMethod resolvedLambdaMethod() const;
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
-     *  already-seeded engine (blocks of one experiment share one stream). */
+     *  already-seeded engine (blocks of one experiment share one stream);
+     *  column j is drawn for the cluster of variable j. */
     ctrex::ctrex_utils::types::MatrixXcd drawClusterDummyBlock(
         std::mt19937& rng) const;
 
