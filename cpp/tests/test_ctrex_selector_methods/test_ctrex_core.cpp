@@ -5,6 +5,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
@@ -446,11 +447,12 @@ TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
 // ---------------------------------------------------------------------------
 
 namespace {
-/** Probe exposing the selector's voting grid. */
+/** Probe exposing the selector's voting grid and the L-loop's reference level. */
 class VotingGridProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
     ct::VectorXd votingGrid() const { return makeVotingGrid(); }
+    Eigen::Index optPoint() const { return optimizationPointIndex(makeVotingGrid()); }
 };
 }  // namespace
 
@@ -478,6 +480,39 @@ TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
         const double last = (K % 2 == 0) ? 1.0 - 1.0 / K : 1.0 - 1.0 / (2.0 * K);
         EXPECT_DOUBLE_EQ(grid(grid.size() - 1), last) << "K = " << K;
         EXPECT_LT(grid(grid.size() - 1), 1.0) << "K = " << K;
+    }
+}
+
+TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold) {
+    // The L-loop reads FDP_hat at the last grid point <= opt_threshold. For K
+    // divisible by 4 that is 0.75 itself, bitwise (a running-sum grid held
+    // 0.7500000000000002 at K = 20, 40, 48, 100, and the L-loop read 0.70).
+    auto referenceLevel = [&](int K, double threshold) {
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = K;
+        ctrl.opt_threshold = threshold;
+        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
+        return std::make_pair(probe.votingGrid(), probe.optPoint());
+    };
+
+    for (const int K : {20, 40, 48, 100}) {
+        const auto [grid, index] = referenceLevel(K, 0.75);
+        EXPECT_EQ(grid(index), 0.75) << "K = " << K;
+    }
+    {
+        const auto [grid, index] = referenceLevel(10, 0.75);
+        EXPECT_EQ(grid(index), 0.7) << "K = 10: no 0.75 on the grid, the point below";
+    }
+    {
+        const auto [grid, index] = referenceLevel(20, 0.3);
+        EXPECT_EQ(index, 0) << "a threshold below the grid reads its first point";
+        EXPECT_EQ(grid(index), 0.5);
+    }
+    for (const double threshold : {1.0, 2.0}) {
+        const auto [grid, index] = referenceLevel(20, threshold);
+        EXPECT_EQ(index, grid.size() - 1) << "threshold " << threshold << " reads the last point";
     }
 }
 
@@ -565,6 +600,22 @@ TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
     EXPECT_EQ(fdp::fdpHat(grid, Phi, below)(0), 1.0);
 }
 
+TEST(CTRexFdpTest, FdpHatCountsOnlySharesStrictlyAboveTheLevel) {
+    // K = 4: grid (4 + 2i) / 8 = 0.5, 0.75; shares m / 4. Variable 1 sits on
+    // the level 0.5 and variable 0 on the level 0.75: neither is counted at
+    // its own level. With ties counted the estimates would be 5/12 and 3/8.
+    ct::VectorXd grid(2);
+    grid << 4.0 / 8.0, 6.0 / 8.0;
+    ct::VectorXd Phi(3);
+    Phi << 3.0 / 4.0, 2.0 / 4.0, 4.0 / 4.0;
+    ct::VectorXd phi_prime(3);
+    phi_prime << 0.25, 0.5, 1.0;
+
+    const ct::VectorXd fdp_hat = fdp::fdpHat(grid, Phi, phi_prime);
+    EXPECT_EQ(fdp_hat(0), 0.375) << "level 0.5 counts variables 0 and 2";
+    EXPECT_EQ(fdp_hat(1), 0.0) << "level 0.75 counts variable 2 only";
+}
+
 // ---------------------------------------------------------------------------
 // Selection rule: the largest count among the FEASIBLE cells.
 // ---------------------------------------------------------------------------
@@ -636,13 +687,14 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
     EXPECT_EQ(sel.v_thresh, 0.9);
     EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 
-    // The count 3 at the highest level for T = 1 ({0, 1, 2}) and T = 2
-    // ({0, 1, 3}), and T = 3 is not feasible there: the latest feasible
-    // stopping time wins.
+    // Counts per row: (3, 3, 3), (4, 3, 3), (5, 4, 3). At the highest level
+    // 0.9 the count 3 occurs at T = 1 ({0, 1, 2}) and T = 2 ({0, 1, 3}), both
+    // feasible, and at T = 3 ({0, 1, 2}), which is not feasible: the latest
+    // FEASIBLE stopping time wins, T = 2.
     ct::MatrixXd Phi_tie(4, 6);
     Phi_tie << 1.0, 1.0, 1.0, 0.0, 0.0, 0.0,
                1.0, 1.0, 0.0, 1.0, 0.6, 0.0,
-               1.0, 1.0, 1.0, 1.0, 0.6, 0.0,
+               1.0, 1.0, 1.0, 0.8, 0.6, 0.0,
                1.0, 1.0, 1.0, 1.0, 1.0, 1.0;
     ct::MatrixXd FDP_tie(4, 3);
     FDP_tie << 0.00, 0.00, 0.00,
@@ -650,8 +702,86 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
                0.30, 0.20, 0.20,
                0.00, 0.00, 0.00;
     const auto by_time = fdp::selectVarFun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
+    EXPECT_EQ(by_time.R_mat(2, 2), 3.0) << "T = 3 ties at the highest level";
     EXPECT_EQ(by_time.v_thresh, 0.9);
     EXPECT_EQ(supportOf(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
+}
+
+TEST(CTRexSelectionRuleTest, ANaNCellIsInfeasible) {
+    // Row T = 2 counts 4 at both levels, more than any other cell: at 0.5 its
+    // estimate is NaN, at 0.75 above the target. Neither cell is feasible,
+    // and the count 3 of T = 1 at 0.5 wins.
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.75;
+    ct::MatrixXd Phi(3, 4);
+    Phi << 1.0, 1.0, 0.6, 0.0,
+           1.0, 1.0, 1.0, 0.8,
+           1.0, 1.0, 1.0, 1.0;
+    ct::MatrixXd FDP(3, 2);
+    FDP << 0.05, 0.05,
+           std::numeric_limits<double>::quiet_NaN(), 0.50,
+           0.00, 0.00;
+
+    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_EQ(sel.R_mat(1, 0), 4.0);
+    EXPECT_EQ(sel.v_thresh, 0.5);
+    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
+}
+
+TEST(CTRexSelectionRuleTest, AnAllNaNEstimateSelectsNothingAtLevelOne) {
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.75;
+    const ct::MatrixXd Phi = ct::MatrixXd::Ones(3, 4);
+    const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 2, std::numeric_limits<double>::quiet_NaN());
+
+    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
+}
+
+TEST(CTRexSelectionRuleTest, FeasibleCellsWithCountZeroSelectNothingAtTheLastLevel) {
+    // Every cell is feasible and counts 0 (a share of 0.5 is not above the
+    // level 0.5). Unlike the no-feasible-cell case, feasible cells exist, so
+    // the rule returns a real cell: the last one in column-major order, whose
+    // level is the last grid point. Its threshold selects nothing; v_thresh =
+    // 1 is kept for "no feasible cell at all".
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.75;
+    ct::MatrixXd Phi(3, 3);
+    Phi << 0.5, 0.25, 0.0,
+           0.5, 0.5, 0.25,
+           1.0, 1.0, 1.0;
+    const ct::MatrixXd FDP = ct::MatrixXd::Zero(3, 2);
+
+    const auto sel = fdp::selectVarFun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_TRUE((sel.R_mat.array() == 0.0).all());
+    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_EQ(sel.v_thresh, 0.75);
+}
+
+TEST(CTRexSelectionRuleTest, TargetZeroAndOneAreTheEdgesOfTheRule) {
+    // Counts per row at 0.5, 0.75: (3, 2) with FDP (0, 0), (4, 3) with FDP
+    // (1, 0.3). tFDR = 1: every cell is feasible, the count 4 wins. tFDR = 0:
+    // only the cells with FDP_hat exactly 0 are feasible, the count 3 of T = 1
+    // at 0.5 wins (T = 2 ties at 0.75 but is not feasible there).
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.75;
+    ct::MatrixXd Phi(3, 4);
+    Phi << 1.0, 1.0, 0.6, 0.0,
+           1.0, 1.0, 1.0, 0.6,
+           1.0, 1.0, 1.0, 1.0;
+    ct::MatrixXd FDP(3, 2);
+    FDP << 0.0, 0.0,
+           1.0, 0.3,
+           0.0, 0.0;
+
+    const auto at_one = fdp::selectVarFun(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_EQ(at_one.v_thresh, 0.5);
+    EXPECT_EQ(supportOf(at_one.selected_var), (std::vector<Eigen::Index>{0, 1, 2, 3}));
+
+    const auto at_zero = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_EQ(at_zero.v_thresh, 0.5);
+    EXPECT_EQ(supportOf(at_zero.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 }
 
 // ---------------------------------------------------------------------------

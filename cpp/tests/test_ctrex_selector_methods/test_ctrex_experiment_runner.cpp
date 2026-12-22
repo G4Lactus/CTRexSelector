@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <stdexcept>
@@ -112,6 +113,33 @@ private:
     std::vector<int> votes_;
     ct::MatrixXcd design_;
     ct::VectorXcd response_;
+};
+
+/** Runner probe whose K experiments all replay one scripted sparse path. */
+class PathRunner : public er::ExperimentRunner {
+public:
+    PathRunner(int K, Eigen::Index p, ctrex::ctsolvers::SparseBetaPath path)
+        : er::ExperimentRunner(K, p, 1e-12, /*parallel=*/false), path_(std::move(path)) {}
+
+protected:
+    std::unique_ptr<ctrex::ctsolvers::CTSolver_Base> makeSolver(int /*k*/) override {
+        return std::make_unique<ScriptedSolver>(path_);
+    }
+
+private:
+    ctrex::ctsolvers::SparseBetaPath path_;
+};
+
+/** Selector probe whose experiments replay a scripted path; buildDesign still
+ *  draws the dummy blocks, which the scripted solvers never read. */
+class ScriptedPathSelector : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+
+    /** Replaces the runner by a PathRunner replaying path. */
+    void replay(ctrex::ctsolvers::SparseBetaPath path) {
+        runner_ = std::make_unique<PathRunner>(ctrl_.K, p_, std::move(path));
+    }
 };
 
 /** Probe exposing the selector's voting grid. */
@@ -301,6 +329,47 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
             EXPECT_EQ(sel.R_mat(0, i), static_cast<double>(levels - 1 - i))
                 << "K = " << K << ", level " << i;
         }
+    }
+}
+
+TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
+    // Every experiment: no original variable at T = 1, variable 0 with the
+    // second dummy (T = 2). There Phi(0) = 1 > the top level 1 - 1/K and
+    // Phi'(0) = 0, so FDP_hat at the top level is 1 and the T-loop stops at
+    // T = 2, below its bound of 10. A grid with a closing point >= the share
+    // K/K (as the running sum gave for K = 14, 24, 28) ran to the bound.
+    const Eigen::Index n = 30;
+    const Eigen::Index p = 10;
+    const auto unsigned_p = static_cast<std::size_t>(p);
+    ctrex::ctsolvers::SparseBetaPath path;
+    path.p_total = 2 * unsigned_p;
+    path.steps.resize(3);
+    path.steps[1].idx = {unsigned_p};
+    path.steps[1].val = {ct::Scalar(1.0, 0.0)};
+    path.steps[2].idx = {0, unsigned_p, unsigned_p + 1};
+    path.steps[2].val = {ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0)};
+
+    for (const int K : {14, 24, 28}) {
+        ct::MatrixXcd X = standardizedMatrix(n, p, 77);
+        ct::VectorXcd y = standardizedMatrix(n, 1, 78).col(0);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        tc::CTRexControlParameter ctrl;
+        ctrl.K = K;
+        ctrl.max_dummy_multiplier = 1;  // one L step: num_dummies = p
+        ScriptedPathSelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 7, false);
+        selector.replay(path);
+        const tc::SelectionResult result = selector.select();
+
+        const Eigen::Index top = result.voting_grid.size() - 1;
+        const auto bound = static_cast<std::size_t>(std::min<Eigen::Index>(p, (n + 1) / 2));
+        ASSERT_GT(bound, 2U);
+        EXPECT_EQ(result.T_stop, 2U) << "K = " << K << ", T bound " << bound;
+        EXPECT_EQ(result.FDP_hat_mat.rows(), 2) << "K = " << K;
+        if (result.FDP_hat_mat.rows() < 2) { continue; }
+        EXPECT_EQ(result.FDP_hat_mat(0, top), 0.0) << "K = " << K;
+        EXPECT_EQ(result.FDP_hat_mat(1, top), 1.0) << "K = " << K;
+        EXPECT_EQ(result.Phi_mat(1, 0), 1.0) << "K = " << K;
     }
 }
 

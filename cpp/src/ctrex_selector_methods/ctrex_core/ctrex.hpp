@@ -119,7 +119,10 @@ struct CTRexControlParameter {
     /** @brief Cap T_stop at min(num_dummies, ceil(n / 2)). */
     bool use_max_T_stop = true;
 
-    /** @brief Voting level used by the L-loop FDP check (default 75%). */
+    /** @brief Voting level of the L-loop FDP check (default 75%). The L-loop
+     *  reads the last grid point <= opt_threshold: 0.75 itself when K is
+     *  divisible by 4, 0.7 for K = 10; the first grid point for a threshold
+     *  below the grid, the last one for a threshold >= 1. */
     double opt_threshold = 0.75;
 
     /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
@@ -189,7 +192,8 @@ struct SelectionResult {
     /** @brief 0/1 selection indicator over the p original variables. */
     ctrex::ctrex_utils::types::VectorXi selected_var;
 
-    /** @brief Winning voting threshold. */
+    /** @brief Winning voting threshold: a grid point, or exactly 1.0 when no
+     *  (T, V) cell is feasible (empty selection). */
     double v_thresh{};
 
     /** @brief Number of selected variables per (T, V) cell. */
@@ -210,10 +214,12 @@ struct SelectionResult {
     /** @brief Relative occurrences per T (T_stop x p). */
     ctrex::ctrex_utils::types::MatrixXd Phi_mat;
 
-    /** @brief Deflated occurrences at the final T (p). */
+    /** @brief Deflated occurrences at the final T (p): capped at 1 from
+     *  above, negative values kept. */
     ctrex::ctrex_utils::types::VectorXd Phi_prime;
 
-    /** @brief Voting grid. */
+    /** @brief Voting grid of the T-Rex paper: (K + 2i) / (2K) for
+     *  i = 0, 1, ... while below 1 (ends at 1 - 1/K or 1 - 1/(2K)). */
     ctrex::ctrex_utils::types::VectorXd voting_grid;
 };
 
@@ -361,6 +367,12 @@ protected:
      *  floor((K - 1) / 2) + 1 points; a vote share m / K on a point is the
      *  identical double. */
     ctrex::ctrex_utils::types::VectorXd makeVotingGrid() const;
+
+    /** @brief Returns the index of the L-loop's reference level in the grid
+     *  V: the last point <= ctrl.opt_threshold; 0 when the threshold lies
+     *  below the grid (or is NaN), the last index for a threshold >= 1.
+     *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
+    Eigen::Index optimizationPointIndex(const ctrex::ctrex_utils::types::VectorXd& V) const;
 
     /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.
      *

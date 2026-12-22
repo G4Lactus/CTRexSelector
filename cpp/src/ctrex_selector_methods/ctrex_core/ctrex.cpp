@@ -288,6 +288,18 @@ ct::VectorXd CTRexSelector::makeVotingGrid() const {
 }
 
 
+Eigen::Index CTRexSelector::optimizationPointIndex(const ct::VectorXd& V) const {
+    // The last grid point <= opt_threshold (index 0 when the threshold lies
+    // below the grid or is NaN). The grid points are exact, so a threshold on
+    // the 1/K lattice is matched without a tolerance.
+    Eigen::Index opt_point = 0;
+    for (Eigen::Index i = 0; i < V.size(); ++i) {
+        if (V(i) <= ctrl_.opt_threshold) { opt_point = i; } else { break; }
+    }
+    return opt_point;
+}
+
+
 std::uint64_t CTRexSelector::deriveBlockSeed64(std::size_t experiment_k,
                                                std::size_t l_tag) const {
     const std::uint64_t packed =
@@ -439,13 +451,7 @@ SelectionResult CTRexSelector::select() {
     const ct::VectorXd V = makeVotingGrid();
     const Eigen::Index V_len = V.size();
 
-    // Optimization point: the last grid point <= opt_threshold (index 0 when
-    // the threshold lies below the grid). The grid points are exact, so a
-    // threshold on the 1/K lattice is matched without a tolerance.
-    Eigen::Index opt_point = 0;
-    for (Eigen::Index i = 0; i < V_len; ++i) {
-        if (V(i) <= ctrl_.opt_threshold) { opt_point = i; } else { break; }
-    }
+    const Eigen::Index opt_point = optimizationPointIndex(V);
 
     // ========================================================
     // L-loop: calibrate num_dummies at T_stop = 1
