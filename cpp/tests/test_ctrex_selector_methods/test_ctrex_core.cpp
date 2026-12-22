@@ -562,6 +562,95 @@ TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
     EXPECT_EQ(fdp::fdpHat(grid, Phi, below)(0), 1.0);
 }
 
+// ---------------------------------------------------------------------------
+// Selection rule: the largest count among the FEASIBLE cells.
+// ---------------------------------------------------------------------------
+
+namespace {
+/** The indices of the variables a 0/1 indicator selects. */
+std::vector<Eigen::Index> supportOf(const ct::VectorXi& selected_var) {
+    std::vector<Eigen::Index> support;
+    for (Eigen::Index j = 0; j < selected_var.size(); ++j) {
+        if (selected_var(j) == 1) { support.push_back(j); }
+    }
+    return support;
+}
+}  // namespace
+
+TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
+    // Rows T = 1 and T = 2 both count 2 at v = 0.5, but only T = 1 meets the
+    // target. R's whole-grid match took the later, infeasible row ({0, 2});
+    // the rule takes the feasible one ({0, 1}). Row T = 3 is dropped.
+    ct::VectorXd grid(1);
+    grid << 0.5;
+    ct::MatrixXd Phi(3, 3);
+    Phi << 1.0, 1.0, 0.0,
+           1.0, 0.0, 0.6,
+           1.0, 1.0, 1.0;
+    ct::MatrixXd FDP(3, 1);
+    FDP << 0.05, 0.30, 0.00;
+
+    const auto sel = fdp::selectVarFun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_EQ(sel.R_mat(0, 0), 2.0);
+    EXPECT_EQ(sel.R_mat(1, 0), 2.0);
+    EXPECT_EQ(sel.v_thresh, 0.5);
+    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1}));
+}
+
+TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
+    ct::VectorXd grid(3);
+    grid << 0.5, 0.75, 0.9;
+    ct::MatrixXd Phi(3, 4);
+    Phi << 1.0, 1.0, 0.6, 0.0,
+           1.0, 1.0, 0.8, 0.6,
+           1.0, 1.0, 1.0, 1.0;
+    const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 3, 0.5);
+
+    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
+    EXPECT_EQ(sel.R_mat.rows(), 2);
+}
+
+TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
+    // Counts per row at 0.5, 0.75, 0.9: (3, 2, 2), (4, 3, 2), (5, 4, 3), and
+    // row T = 4 is dropped. The feasible cells with the largest count 3 are
+    // (T = 1, 0.5), (T = 2, 0.75) and (T = 3, 0.9): the highest level wins.
+    ct::VectorXd grid(3);
+    grid << 0.5, 0.75, 0.9;
+    ct::MatrixXd Phi(4, 6);
+    Phi << 1.0, 1.0, 0.6, 0.2, 0.0, 0.0,
+           1.0, 1.0, 0.8, 0.6, 0.2, 0.0,
+           1.0, 1.0, 1.0, 0.8, 0.6, 0.2,
+           1.0, 1.0, 1.0, 1.0, 1.0, 1.0;
+    ct::MatrixXd FDP(4, 3);
+    FDP << 0.05, 0.00, 0.00,
+           0.20, 0.05, 0.00,
+           0.30, 0.20, 0.05,
+           0.00, 0.00, 0.00;
+
+    const auto sel = fdp::selectVarFun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
+    EXPECT_EQ(sel.v_thresh, 0.9);
+    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
+
+    // The count 3 at the highest level for T = 1 ({0, 1, 2}) and T = 2
+    // ({0, 1, 3}), and T = 3 is not feasible there: the latest feasible
+    // stopping time wins.
+    ct::MatrixXd Phi_tie(4, 6);
+    Phi_tie << 1.0, 1.0, 1.0, 0.0, 0.0, 0.0,
+               1.0, 1.0, 0.0, 1.0, 0.6, 0.0,
+               1.0, 1.0, 1.0, 1.0, 0.6, 0.0,
+               1.0, 1.0, 1.0, 1.0, 1.0, 1.0;
+    ct::MatrixXd FDP_tie(4, 3);
+    FDP_tie << 0.00, 0.00, 0.00,
+               0.20, 0.00, 0.00,
+               0.30, 0.20, 0.20,
+               0.00, 0.00, 0.00;
+    const auto by_time = fdp::selectVarFun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
+    EXPECT_EQ(by_time.v_thresh, 0.9);
+    EXPECT_EQ(supportOf(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
+}
+
 TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);

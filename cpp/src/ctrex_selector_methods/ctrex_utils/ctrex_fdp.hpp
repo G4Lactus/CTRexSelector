@@ -159,7 +159,8 @@ struct SelectVarResult {
     /** @brief 0/1 selection indicator over the p original variables. */
     ctrex::ctrex_utils::types::VectorXi selected_var;
 
-    /** @brief Voting threshold of the chosen (T, V) cell. */
+    /** @brief Voting threshold of the chosen (T, V) cell; exactly 1 when no
+     *  cell is feasible. */
     double v_thresh{};
 
     /** @brief Number of selected variables per (T, V) cell. */
@@ -170,12 +171,11 @@ struct SelectVarResult {
 /**
  * @brief Final FDP-controlled variable selection (port of select_var_fun.R).
  *
- * @details Drops the last T row (when T_stop > 1), marks cells with estimated
- * FDP above the target as infeasible, and picks the cell maximizing the
- * number of selected variables; among maxima, the LAST cell in column-major
- * order wins (largest voting level, replicating R's which(..., arr.ind)
- * tail selection). Selected variables are those with Phi above the winning
- * threshold at the winning T.
+ * @details Drops the last T row (when T_stop > 1); among the feasible cells
+ * (FDP_hat <= tFDR) takes the largest count (Algorithm 2 of the T-Rex paper),
+ * a tie to the last such cell in column-major order (highest level, then
+ * latest T); selects Phi > v_thresh at that T. No feasible cell: empty, and
+ * v_thresh = 1. Unlike R, an infeasible cell with the same count never wins.
  *
  * @param p Number of original variables.
  * @param tFDR Target FDR level.
@@ -217,15 +217,20 @@ inline SelectVarResult selectVarFun(
         }
     }
 
-    // Maximum selection count over FEASIBLE cells (estimated FDP <= tFDR).
-    // NOTE: finite sentinel + flag instead of -infinity — infinity
-    // comparisons are UB under the Release -ffast-math flags.
+    // The largest count among the FEASIBLE cells (estimated FDP <= tFDR);
+    // `>=` in column-major order hands a tie to the last such cell: the
+    // highest voting level, then the latest stopping time. A finite sentinel
+    // and a flag instead of -infinity (no infinities as sentinels).
     double val_max = -1.0;
     bool any_feasible = false;
+    Eigen::Index sel_t = 0;
+    Eigen::Index sel_v = 0;
     for (Eigen::Index vv = 0; vv < V.size(); ++vv) {
         for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
-            if (fdp(tt, vv) <= tFDR) {
-                val_max = std::max(val_max, result.R_mat(tt, vv));
+            if (fdp(tt, vv) <= tFDR && result.R_mat(tt, vv) >= val_max) {
+                val_max = result.R_mat(tt, vv);
+                sel_t = tt;
+                sel_v = vv;
                 any_feasible = true;
             }
         }
@@ -233,21 +238,8 @@ inline SelectVarResult selectVarFun(
     if (!any_feasible) {
         // No feasible cell: nothing selectable at the target FDR
         result.selected_var = VectorXi::Zero(p);
-        result.v_thresh = V(V.size() - 1);
+        result.v_thresh = 1.0;
         return result;
-    }
-
-    // Last matching cell in column-major order (R which(..., arr.ind) tail;
-    // NOTE: R matches on R_mat == val_max WITHOUT re-checking feasibility —
-    // replicated deliberately)
-    Eigen::Index sel_t = 0, sel_v = 0;
-    for (Eigen::Index vv = 0; vv < V.size(); ++vv) {
-        for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
-            if (result.R_mat(tt, vv) == val_max) {
-                sel_t = tt;
-                sel_v = vv;
-            }
-        }
     }
 
     result.v_thresh = V(sel_v);
