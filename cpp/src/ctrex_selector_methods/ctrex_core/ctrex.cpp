@@ -14,6 +14,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <string>
 
 // trex includes
 #include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
@@ -23,6 +24,7 @@
 #include <ctrex_ml_methods/stats/complex_moments.hpp>
 
 // utils includes
+#include <ctrex_utils/fp_classify/fp_classify.hpp>
 #include <ctrex_utils/logging/logger.hpp>
 
 // ============================================================================
@@ -37,6 +39,7 @@ namespace tu = ctrex::ctrex_selector_methods::ctrex_utils;
 namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
+namespace fpc = ctrex::ctrex_utils::fp_classify;
 
 // ============================================================================
 
@@ -101,9 +104,24 @@ CTRexSelector::CTRexSelector(
     : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrl_(ctrl),
       verbose_(verbose) {
 
+    // Input checks before anything is written: sizes, a finite y (the finite
+    // X and its dead columns are checked by normalizeX's first pass).
+    if (X.rows() == 0 || X.cols() == 0) {
+        throw std::invalid_argument(
+            "CTRexSelector: X must have at least one row and one column. Got: " +
+            std::to_string(X.rows()) + " x " + std::to_string(X.cols()) + ".");
+    }
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
-            "CTRexSelector: X rows and y length must match.");
+            "CTRexSelector: y must have one entry per row of X. Got: " +
+            std::to_string(y.size()) + " entries and " + std::to_string(X.rows()) + " rows.");
+    }
+    for (Eigen::Index i = 0; i < y.size(); ++i) {
+        if (!fpc::isfinite(y(i))) {
+            throw std::invalid_argument(
+                "CTRexSelector: y(" + std::to_string(i) +
+                ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
+        }
     }
     if (tFDR_ <= 0.0 || tFDR_ > 1.0) {
         throw std::invalid_argument("CTRexSelector: tFDR must be in (0, 1].");
@@ -144,10 +162,12 @@ CTRexSelector::CTRexSelector(
     // internal working copy of y and the columns of X are centered only when
     // the model has an intercept to absorb (ctrl_.center — one statement,
     // applied to both or neither).
+    // normalizeX validates the untouched X first (non-finite entry, dead
+    // column): a refusal leaves X bit for bit as it was.
     y_centered_ = y;
-    dn::centerY(y_centered_, norm_params_, ctrl_.center);
+    dn::centerY(y_centered_, norm_params_, ctrl_.center, "CTRexSelector");
     dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.eps,
-                   ctrl_.scaling_mode);
+                   ctrl_.scaling_mode, "CTRexSelector");
     X_is_normalized_ = true;
 
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —

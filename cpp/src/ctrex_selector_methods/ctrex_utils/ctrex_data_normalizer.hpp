@@ -21,7 +21,7 @@
  * The complex sensing models this library targets (steering / Vandermonde /
  * Fourier dictionaries) have no intercept, and centering annihilates any
  * constant atom (e.g. the broadside steering vector), leaving an exactly-zero
- * column whose coherence is 0/0. Centering is therefore an explicit opt-in
+ * column, which normalizeX() refuses. Centering is therefore an explicit opt-in
  * (CTRexControlParameter::center), applied to X and y together or not at all.
  */
 // ===================================================================================
@@ -79,39 +79,63 @@ struct NormalizationParams {
 
 
 /**
+ * @brief Checks a design matrix before anything is written to it.
+ *
+ * @details Refuses, with std::invalid_argument, a non-finite entry (real or
+ * imaginary part; the lowest column, then its first row, 0-based) and a dead
+ * column: working scale below eps, where the working column is centered when
+ * center is true (a constant column becomes zero) and raw otherwise; under
+ * ScalingMode::NONE the scale is the norm itself. Reads X only.
+ *
+ * @param X Complex design matrix (n x p).
+ * @param center Whether the working column is centered.
+ * @param eps Threshold of the dead-column test.
+ * @param mode Column scaling convention.
+ * @param owner Name that starts the error texts.
+ *
+ * @return The number of columns whose norm lies outside [0.25, 4] under
+ * ScalingMode::NONE (0 in the other modes).
+ */
+Eigen::Index validateX(
+    const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXcd>& X,
+    bool center,
+    double eps = std::numeric_limits<double>::epsilon(),
+    ScalingMode mode = ScalingMode::L2,
+    const char* owner = "validateX");
+
+/**
  * @brief Scales (and optionally centers) the columns of X in place, storing
  * the parameters.
  *
- * @details Per column: optional complex-mean centering -> scale divisor ->
- * divide. Columns with near-zero scale get divisor 1.0 (no scaling); without
- * centering this can only happen for an all-zero column, with centering it
- * silently kills any constant column — hence centering is opt-in. Parallel
- * across columns via OpenMP for large p. When centering is off, the stored
- * means are exactly zero, so denormalizeX() inverts both variants uniformly.
- * Under ScalingMode::NONE the columns stay untouched, but the unit-L2
- * contract check warns once when column norms stray far from 1 and the
- * dead-predictor warning stays active (keyed on the raw column norm).
+ * @details Pass 1 is validateX() on the untouched matrix: on a throw X keeps
+ * its bits. Pass 2, per column: optional centering -> divisor -> divide; with
+ * centering off the stored means are zero, so denormalizeX() inverts both
+ * variants. Under ScalingMode::NONE the divisor is 1, and one warning counts
+ * the columns whose norm strays outside [0.25, 4] (unit-L2 contract).
  *
  * @param X Complex matrix to normalize (modified in place).
  * @param params Output: column means (zero when center == false) and scale
  * divisors (1.0 in ScalingMode::NONE).
  * @param center Subtract the complex column means (intercept absorption).
- * @param eps Tolerance for zero-scale detection. Near-zero-scale columns
- * always warn (dead predictors are a modeling accident, not a verbosity
- * question).
+ * @param eps Threshold of the dead-column test (see validateX()).
  * @param mode Column scaling convention (default L2).
+ * @param owner Name that starts the error texts.
  */
 void normalizeX(
     Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
     NormalizationParams& params,
     bool center,
     double eps = std::numeric_limits<double>::epsilon(),
-    ScalingMode mode = ScalingMode::L2);
+    ScalingMode mode = ScalingMode::L2,
+    const char* owner = "normalizeX");
 
 /**
  * @brief Scales (and optionally centers) an arbitrary complex matrix in
  * place (e.g. a dummy block or an augmented design) without storing
  * parameters.
+ *
+ * @details No validation: a column with near-zero scale keeps divisor 1
+ * (with a warning when verbose).
  *
  * @param M Complex matrix to normalize (modified in place).
  * @param center Subtract the complex column means.
@@ -138,13 +162,19 @@ void denormalizeX(Eigen::Ref<ctrex::ctrex_utils::types::MatrixXcd> X,
 /**
  * @brief Optionally centers y in place; stores the complex mean in params.
  *
- * @details With center == false, y is left untouched and the stored mean is
- * exactly zero, so decenterY() inverts both variants uniformly. Centering y
- * is the same intercept statement as centering X — the selector applies both
- * together or neither.
+ * @details A non-finite entry (real or imaginary part) throws
+ * std::invalid_argument naming its 0-based index, before y is written. With
+ * center == false, y is left untouched and the stored mean is exactly zero,
+ * so decenterY() inverts both variants uniformly. Centering y is the same
+ * intercept statement as centering X: the selector applies both or neither.
+ *
+ * @param y Complex response (modified in place when center is true).
+ * @param params Output: the complex mean of y (zero when center == false).
+ * @param center Subtract the complex mean.
+ * @param owner Name that starts the error text.
  */
 void centerY(ctrex::ctrex_utils::types::VectorXcd& y, NormalizationParams& params,
-             bool center);
+             bool center, const char* owner = "centerY");
 
 /**
  * @brief Reverses the centering: y = y_centered + y_mean.

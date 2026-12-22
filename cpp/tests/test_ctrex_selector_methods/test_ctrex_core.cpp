@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstring>
+#include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <ctrex_utils/datageneration/utils_datagen.hpp>
@@ -649,6 +652,184 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
     const auto by_time = fdp::selectVarFun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
     EXPECT_EQ(by_time.v_thresh, 0.9);
     EXPECT_EQ(supportOf(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
+}
+
+// ---------------------------------------------------------------------------
+// Input validation: refused before anything is written, X keeps its bits.
+// ---------------------------------------------------------------------------
+
+namespace {
+/** True when two complex matrices hold the same bytes (NaN-safe). */
+bool sameBits(const ct::MatrixXcd& a, const ct::MatrixXcd& b) {
+    return a.rows() == b.rows() && a.cols() == b.cols() &&
+           std::memcmp(a.data(), b.data(),
+                       static_cast<std::size_t>(a.size()) * sizeof(ct::Scalar)) == 0;
+}
+
+/** Returns the text of the std::invalid_argument that f throws, or "" when f
+ *  throws nothing (another exception class propagates). */
+template <typename F>
+std::string invalidArgumentText(F&& f) {
+    try {
+        f();
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "";
+}
+
+const tc::dn::ScalingMode allScalingModes[] = {
+    tc::dn::ScalingMode::L2, tc::dn::ScalingMode::ZSCORE, tc::dn::ScalingMode::NONE};
+}  // namespace
+
+TEST_F(CTRexCoreTest, NonFiniteEntryInXIsRefusedInEveryModeAndXKeepsItsBits) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const ct::Scalar bad_entries[] = {
+        ct::Scalar(nan, 0.5), ct::Scalar(0.5, nan), ct::Scalar(inf, 0.0), ct::Scalar(0.0, -inf)};
+
+    for (const auto mode : allScalingModes) {
+        for (const bool center : {false, true}) {
+            for (const ct::Scalar bad : bad_entries) {
+                ct::MatrixXcd X = data_.X;
+                X(3, 5) = bad;
+                const ct::MatrixXcd X_before = X;
+                tc::CTRexControlParameter ctrl;
+                ctrl.scaling_mode = mode;
+                ctrl.center = center;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+                const std::string what = invalidArgumentText(
+                    [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+                EXPECT_NE(what.find("X(3, 5)"), std::string::npos) << what;
+                EXPECT_NE(what.find("0-based"), std::string::npos) << what;
+                EXPECT_TRUE(sameBits(X, X_before))
+                    << "mode " << static_cast<int>(mode) << ", center " << center;
+
+                // The refused constructor released its buffer claim.
+                X(3, 5) = ct::Scalar(0.25, -0.25);
+                EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl, 7, false));
+            }
+        }
+    }
+}
+
+TEST_F(CTRexCoreTest, NonFiniteEntryInYIsRefusedInEveryModeAndXKeepsItsBits) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const ct::Scalar bad_entries[] = {
+        ct::Scalar(nan, 0.0), ct::Scalar(0.0, nan), ct::Scalar(-inf, 1.0), ct::Scalar(1.0, inf)};
+
+    for (const auto mode : allScalingModes) {
+        for (const ct::Scalar bad : bad_entries) {
+            ct::MatrixXcd X = data_.X;
+            ct::VectorXcd y = data_.y;
+            y(2) = bad;
+            const ct::MatrixXcd X_before = X;
+            tc::CTRexControlParameter ctrl;
+            ctrl.scaling_mode = mode;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+
+            const std::string what = invalidArgumentText(
+                [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+            EXPECT_NE(what.find("y(2)"), std::string::npos) << what;
+            EXPECT_NE(what.find("0-based"), std::string::npos) << what;
+            EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+        }
+    }
+}
+
+TEST_F(CTRexCoreTest, ConstantColumnIsRefusedUnderCentering) {
+    // Centering annihilates a constant column: refused in every mode,
+    // naming the column, and X keeps its bits.
+    for (const auto mode : allScalingModes) {
+        ct::MatrixXcd X = data_.X;
+        X.col(4).setConstant(ct::Scalar(0.125, -0.5));
+        const ct::MatrixXcd X_before = X;
+        tc::CTRexControlParameter ctrl;
+        ctrl.center = true;
+        ctrl.scaling_mode = mode;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+        const std::string what = invalidArgumentText(
+            [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+        EXPECT_NE(what.find("column 4 (0-based)"), std::string::npos) << what;
+        EXPECT_NE(what.find("centering"), std::string::npos) << what;
+        EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+    }
+}
+
+TEST_F(CTRexCoreTest, AllZeroColumnIsRefusedWithoutCentering) {
+    for (const auto mode : allScalingModes) {
+        ct::MatrixXcd X = data_.X;
+        X.col(4).setZero();
+        const ct::MatrixXcd X_before = X;
+        tc::CTRexControlParameter ctrl;
+        ctrl.center = false;
+        ctrl.scaling_mode = mode;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+
+        const std::string what = invalidArgumentText(
+            [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
+        EXPECT_NE(what.find("column 4 (0-based)"), std::string::npos) << what;
+        EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+    }
+}
+
+TEST_F(CTRexCoreTest, ConstantNonzeroColumnIsAcceptedWithoutCentering) {
+    // A constant atom (e.g. the broadside steering vector) is a legitimate
+    // column of an intercept-free dictionary: accepted in every mode when
+    // centering is off (under NONE with the unit-L2 norm of the contract).
+    for (const auto mode : allScalingModes) {
+        ct::MatrixXcd X = data_.X;
+        X.col(4).setConstant(ct::Scalar(1.0, 0.0) / std::sqrt(static_cast<double>(n_)));
+        tc::CTRexControlParameter ctrl;
+        ctrl.center = false;
+        ctrl.scaling_mode = mode;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl, 7, false))
+            << "mode " << static_cast<int>(mode);
+    }
+}
+
+TEST_F(CTRexCoreTest, EmptyDesignAndShortResponseAreRefused) {
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<Eigen::MatrixXcd> no_columns(data_.X.data(), n_, 0);
+    EXPECT_THROW(tc::CTRexSelector(no_columns, ym, 0.2, {}, 7, false), std::invalid_argument);
+
+    Eigen::Map<Eigen::VectorXcd> no_rows_y(data_.y.data(), 0);
+    Eigen::Map<Eigen::MatrixXcd> no_rows(data_.X.data(), 0, p_);
+    EXPECT_THROW(tc::CTRexSelector(no_rows, no_rows_y, 0.2, {}, 7, false), std::invalid_argument);
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> short_y(data_.y.data(), n_ - 1);
+    const std::string what = invalidArgumentText(
+        [&] { tc::CTRexSelector selector(Xm, short_y, 0.2, {}, 7, false); });
+    EXPECT_NE(what.find("one entry per row"), std::string::npos) << what;
+}
+
+TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPins) {
+    // The normalizer's own entry point validates first: X keeps its bits.
+    ct::MatrixXcd X = ct::MatrixXcd::Constant(6, 3, ct::Scalar(1.0, 2.0));
+    X.col(1) << ct::Scalar(1, 0), ct::Scalar(0, 1), ct::Scalar(-1, 0),
+                ct::Scalar(0, -1), ct::Scalar(2, 0), ct::Scalar(0, 2);
+    X(4, 2) = ct::Scalar(0.0, std::numeric_limits<double>::quiet_NaN());
+    const ct::MatrixXcd X_before = X;
+    tc::dn::NormalizationParams params;
+    EXPECT_THROW(tc::dn::normalizeX(X, params, /*center=*/false), std::invalid_argument);
+    EXPECT_TRUE(sameBits(X, X_before));
+
+    // The dummy helper keeps warn-and-pin: an all-zero column stays zero.
+    ct::MatrixXcd D = ct::MatrixXcd::Zero(6, 2);
+    D.col(0) = X_before.col(1);
+    EXPECT_NO_THROW(tc::dn::normalizeMatrix(D, /*center=*/true));
+    EXPECT_TRUE(D.col(1).isZero(0.0));
+    EXPECT_NEAR(D.col(0).norm(), 1.0, 1e-12);
 }
 
 TEST_F(CTRexCoreTest, SecondSelectCallThrows) {

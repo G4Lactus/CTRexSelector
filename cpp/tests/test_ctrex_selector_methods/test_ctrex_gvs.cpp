@@ -549,13 +549,13 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
     // center-by-default preprocessing this column became exactly zero, its
     // coherence 0/0 = NaN, and the NaN-poisoned distance matrix drove the
     // NN-chain into out-of-range indexing. The GVS selector must complete on
-    // such a design — with the default preprocessing AND with explicit
-    // centering (clustering runs on the raw column directions either way).
+    // such a design with the default preprocessing; with explicit centering
+    // the constant column is dead, and the constructor refuses it before X is
+    // touched.
     ct::MatrixXcd X_const = X_;
     X_const.col(7).setConstant(ct::Scalar(0.125, 0.0));
 
-    std::vector<std::vector<int>> labels_by_center;
-    for (const bool center : {false, true}) {
+    auto makeControl = [](bool center) {
         tg::CTRexGVSControlParameter ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
@@ -564,22 +564,45 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         ctrl.hc_linkage = hcl::LinkageMethod::WardD2;
         ctrl.corr_max = 0.5;
         ctrl.lambda_2 = 0.1;  // fixed: keep the test off the CV path
+        return ctrl;
+    };
 
+    {
         ct::MatrixXcd X = X_const;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl, 11, false);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, makeControl(false), 11, false);
 
         tc::SelectionResult result;
         ASSERT_NO_THROW(result = selector.select())
-            << "GVS must survive a constant atom (center = " << center << ")";
+            << "GVS must survive a constant atom without centering";
         EXPECT_EQ(result.selected_var.size(), p_);
-        labels_by_center.push_back(selector.getGVSInfo().cluster_labels);
+    }
+    {
+        ct::MatrixXcd X = X_const;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        EXPECT_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, makeControl(true), 11, false),
+                     std::invalid_argument)
+            << "centering annihilates the constant atom: refused at construction";
+        EXPECT_TRUE(X == X_const) << "a refused construction leaves X as it was";
     }
 
     // The clustering runs on the RAW column directions, so the labels must
-    // be independent of the centering option.
+    // be independent of the centering option (design without the constant
+    // atom, which centering would refuse).
+    std::vector<std::vector<int>> labels_by_center;
+    for (const bool center : {false, true}) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, makeControl(center), 11, false);
+        ASSERT_NO_THROW(selector.select()) << "center = " << center;
+        labels_by_center.push_back(selector.getGVSInfo().cluster_labels);
+    }
     EXPECT_EQ(labels_by_center[0], labels_by_center[1])
         << "cluster labels must not depend on ctrl.center";
 }

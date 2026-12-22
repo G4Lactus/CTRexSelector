@@ -135,8 +135,9 @@ struct CTRexControlParameter {
      *  complex intercept. Default OFF — the complex sensing models this
      *  library targets (steering / Vandermonde / Fourier dictionaries) have
      *  no intercept, and centering annihilates any constant atom (e.g. the
-     *  broadside steering vector), leaving a dead zero column. Enable only
-     *  when your model contains a complex intercept you want absorbed.
+     *  broadside steering vector), leaving a dead zero column that the
+     *  constructor refuses. Enable only when your model contains a complex
+     *  intercept you want absorbed.
      *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
      *  (synthetic nulls with exact zero mean, reference convention —
      *  random draws are never constant atoms). */
@@ -249,9 +250,12 @@ public:
      * Map: centered and scaled IN PLACE at construction and restored to the
      * original values at the end of select() or on destruction. The Map (and
      * the buffer it views) must outlive the selector. Throws if another live
-     * selector already holds the same buffer normalized.
-     * @param y Complex response vector (n); copied and centered internally
-     * (the caller's y is never modified).
+     * selector already holds the same buffer normalized. Throws
+     * std::invalid_argument, with X untouched, for an empty X, a non-finite
+     * entry (real or imaginary part) and a dead column (zero working norm:
+     * a constant column under ctrl.center, an all-zero column otherwise).
+     * @param y Complex response vector (n, finite); copied and centered
+     * internally (the caller's y is never modified).
      * @param tFDR Target FDR level in (0, 1].
      * @param ctrl Control parameters.
      * @param seed Seed for the dummy generation (< 0: random).
