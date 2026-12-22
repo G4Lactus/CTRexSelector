@@ -20,6 +20,8 @@
  * correlated neighbors:
  *   delta_j = 2 - min_{k in group(j)} |Phi_j - Phi_k|   (empty group -> 2),
  *   Phi_j  <- Phi_j / delta_j.
+ * Every method takes delta_j from the occurrences of the last step and divides
+ * every step of the history by it, which keeps the deflated history monotone.
  *
  * The deflation, Phi_prime, FDP and selection math are ENTIRELY REAL (Phi are
  * occurrence frequencies). Complex arithmetic enters ONLY in the neighbor /
@@ -234,16 +236,23 @@ protected:
     std::vector<ctrex::ctrex_ml_methods::clustering::hierarchical::MergeStep>
     clusterColumns(const std::vector<Eigen::Index>& cols) const;
 
-private:
-    void validateDAParameters() const;
-
     // ==========================================================================
-    // Deflation
+    // Deflation (protected for probe-based testing)
     // ==========================================================================
 
-    /** @brief Deflate phi_T_mat (in place) and Phi (returned) for AR1/EQUI. */
+    /**
+     * @brief Deflate phi_T_mat and Phi in place for AR1/EQUI.
+     *
+     * @details One penalty per variable from the last step, delta_j =
+     * 2 - min |Phi_j - Phi_k| over the window (AR1) or all other variables
+     * (EQUI), divides row j of every step and Phi_j. EQUI with |cor_coef| at
+     * or below rho_thr_DA leaves both unchanged.
+     */
     void daCorrect2D(ctrex::ctrex_utils::types::MatrixXd& phi_T_mat,
                      ctrex::ctrex_utils::types::VectorXd& Phi) const;
+
+private:
+    void validateDAParameters() const;
 
     // ==========================================================================
     // BT-style 3-D selection
@@ -282,14 +291,14 @@ protected:
     /** @brief 0-based 75%-operating-point index into the rho grid. */
     std::size_t opt_point_BT_ = 0;
 
-private:
-    DASelectionResult da_result_{};
-
     /** @brief Estimated/given correlation coefficient (AR1/EQUI). */
     double cor_coef_ = 0.0;
 
     /** @brief AR1 window half-width. */
     std::size_t kap_ = 0;
+
+private:
+    DASelectionResult da_result_{};
 
     // --- BT stash from the most recent evaluateExperiment() -----------------
     /** @brief Deflated occurrences per rho (p x rho_len). */

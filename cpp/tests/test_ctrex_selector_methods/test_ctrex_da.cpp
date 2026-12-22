@@ -3,16 +3,22 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
 
 #include <ctrex_utils/datageneration/utils_dummygen.hpp>
 #include <ctrex_selector_methods/ctrex_da/ctrex_da.hpp>
+#include <ctrex_selector_methods/ctrex_utils/ctrex_experiment_runner.hpp>
+#include <ctrex_selector_methods/ctrex_utils/ctrex_fdp.hpp>
 #include <ctrex_utils/random/portable_distributions.hpp>
 
 namespace da = ctrex::ctrex_selector_methods::ctrex_da;
 namespace tc = ctrex::ctrex_selector_methods::ctrex_core;
+namespace tu = ctrex::ctrex_selector_methods::ctrex_utils;
+namespace fdp = ctrex::ctrex_selector_methods::ctrex_utils::fdp;
 namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
 namespace ct = ctrex::ctrex_utils::types;
 namespace rnd = ctrex::ctrex_utils::random;
@@ -270,10 +276,32 @@ class DASetupProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
     using da::CTRexDASelector::setupDA;
+    using da::CTRexDASelector::daCorrect2D;
+    using da::CTRexDASelector::evaluateExperiment;
     using da::CTRexDASelector::use_BT_style_;
     using da::CTRexDASelector::gr_j_list_;
     using da::CTRexDASelector::rho_grid_;
     using da::CTRexDASelector::rho_grid_len_;
+    using da::CTRexDASelector::opt_point_BT_;
+    using da::CTRexDASelector::cor_coef_;
+    using da::CTRexDASelector::kap_;
+};
+
+/** @brief A DASetupProbe on its own copy of (X, y); the copies and their
+ *  Maps outlive the probe, which keeps a pointer to the Map of X. */
+struct DAProbeRun {
+    ct::MatrixXcd X_run;
+    ct::VectorXcd y_run;
+    Eigen::Map<Eigen::MatrixXcd> Xm;
+    Eigen::Map<Eigen::VectorXcd> ym;
+    DASetupProbe probe;
+
+    DAProbeRun(const ct::MatrixXcd& X, const ct::VectorXcd& y,
+               const da::CTRexDAControlParameter& ctrl)
+        : X_run(X), y_run(y),
+          Xm(X_run.data(), X_run.rows(), X_run.cols()),
+          ym(y_run.data(), y_run.size()),
+          probe(Xm, ym, 0.2, ctrl, 42, false) {}
 };
 
 TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
@@ -348,6 +376,136 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
                 EXPECT_EQ(k % 2, j % 2)
                     << "Neighborhood ignored the refinement level.";
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Deflation: every method divides every step of the occurrence history by
+// the penalty of the last step,
+//   Phi^DA_t(j) = Phi_t(j) / (2 - min |Phi_T(j) - Phi_T(k)|),  t = 1..T,
+// over the comparison set of j (AR1 window, all others for EQUI, the group
+// mates for BT-style; an empty set divides by 2). One factor per variable
+// keeps the increments of the history non-negative.
+// ---------------------------------------------------------------------------
+TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
+    const Eigen::Index n = 30;
+    const Eigen::Index p = 4;
+    const Eigen::Index T = 3;
+    ct::MatrixXcd X(n, p);
+    dg::generate_dummies(X, n, p, 5);
+    const ct::VectorXcd y = X.col(0);
+
+    // Variable 3 stays at 0.5 while its neighbor 2 rises to 0.5.
+    ct::MatrixXd phi(p, T);
+    phi << 0.2, 0.6, 1.0,
+           0.2, 0.3, 0.4,
+           0.0, 0.1, 0.5,
+           0.1, 0.5, 0.5;
+    const ct::VectorXd phi_last = phi.col(T - 1);
+
+    using Sets = std::vector<std::vector<Eigen::Index>>;
+    // Hand computation of the deflated history for the comparison sets.
+    auto lastStep = [&](const Sets& sets) {
+        ct::MatrixXd out(p, T);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            double min_diff = 0.0;  // an empty set divides by 2
+            if (!sets[static_cast<std::size_t>(j)].empty()) {
+                min_diff = 2.0;
+                for (const auto k : sets[static_cast<std::size_t>(j)]) {
+                    min_diff = std::min(min_diff, std::abs(phi_last(j) - phi_last(k)));
+                }
+            }
+            out.row(j) = phi.row(j) / (2.0 - min_diff);
+        }
+        return out;
+    };
+    auto expectLastStep = [&](const ct::MatrixXd& deflated, const Sets& sets,
+                              const std::string& what) {
+        const ct::MatrixXd expected = lastStep(sets);
+        ASSERT_EQ(deflated.rows(), p) << what;
+        ASSERT_EQ(deflated.cols(), T) << what;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            for (Eigen::Index t = 0; t < T; ++t) {
+                EXPECT_DOUBLE_EQ(deflated(j, t), expected(j, t))
+                    << what << ", variable " << j << ", step " << t + 1;
+            }
+        }
+        for (Eigen::Index t = 1; t < T; ++t) {
+            EXPECT_GE((deflated.col(t) - deflated.col(t - 1)).minCoeff(), 0.0)
+                << what << ": negative increment at step " << t + 1;
+        }
+    };
+
+    auto control = [](da::DAMethod method) {
+        da::CTRexDAControlParameter ctrl;
+        ctrl.method = method;
+        return ctrl;
+    };
+    // AR1 and EQUI through daCorrect2D: the history and Phi, deflated in place.
+    auto deflate2D = [&](da::DAMethod method, auto&& prepare) {
+        DAProbeRun run(X, y, control(method));
+        prepare(run.probe);
+        ct::MatrixXd history = phi;
+        ct::VectorXd Phi = phi_last;
+        run.probe.daCorrect2D(history, Phi);
+        return std::pair{history, Phi};
+    };
+
+    // AR1 with a half-width of 1: the direct neighbors.
+    const auto [ar1, ar1_Phi] = deflate2D(da::DAMethod::AR1, [](DASetupProbe& probe) {
+        probe.kap_ = 1;
+    });
+    expectLastStep(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
+    EXPECT_TRUE(ar1_Phi == ar1.col(T - 1));
+
+    // The penalty of step 2 alone would give 0.5 / 1.6 for variable 3, above
+    // its value 0.5 / 2 of step 3: a negative increment.
+    EXPECT_DOUBLE_EQ(ar1(3, 1), 0.5 / 2.0);
+    EXPECT_DOUBLE_EQ(ar1(3, 2), 0.5 / 2.0);
+
+    // EQUI: all other variables.
+    const auto [equi, equi_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
+        probe.cor_coef_ = 0.5;
+    });
+    expectLastStep(equi, {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}}, "EQUI");
+    EXPECT_TRUE(equi_Phi == equi.col(T - 1));
+
+    // EQUI at or below the correlation threshold is skipped.
+    const auto [equi_off, equi_off_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
+        probe.cor_coef_ = 0.01;
+    });
+    EXPECT_TRUE(equi_off == phi);
+    EXPECT_TRUE(equi_off_Phi == phi_last);
+
+    // BT-style with two cut levels: the pairs {0, 1} and {2, 3}, then
+    // singletons. The deflated history enters only Phi_prime, so the pin is
+    // Phi and Phi_prime of each level against the hand-deflated history.
+    const Eigen::Index num_dummies = 8;
+    ct::VectorXd V(2);
+    V << 0.5, 0.75;
+    const tu::ExperimentResults rand_exp{phi, phi_last};
+    const std::vector<std::pair<Sets, std::string>> levels = {
+        {{{1}, {0}, {3}, {2}}, "BT, pair level"},
+        {{{}, {}, {}, {}}, "BT, singleton level"}};
+    for (std::size_t r = 0; r < levels.size(); ++r) {
+        DAProbeRun run(X, y, control(da::DAMethod::BT));
+        run.probe.use_BT_style_ = true;
+        run.probe.rho_grid_len_ = 2;
+        run.probe.gr_j_list_ = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
+        run.probe.opt_point_BT_ = r;
+        const auto eval = run.probe.evaluateExperiment(rand_exp, T, num_dummies, V);
+
+        const auto& [sets, what] = levels[r];
+        const ct::MatrixXd history = lastStep(sets);
+        expectLastStep(history, sets, what);
+        const ct::VectorXd Phi = history.col(T - 1);
+        const ct::VectorXd Phi_prime = fdp::phiPrime(p, T, num_dummies, history, Phi);
+        ASSERT_EQ(eval.Phi.size(), p) << what;
+        ASSERT_EQ(eval.Phi_prime.size(), p) << what;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            EXPECT_DOUBLE_EQ(eval.Phi(j), Phi(j)) << what << ", variable " << j;
+            EXPECT_DOUBLE_EQ(eval.Phi_prime(j), Phi_prime(j)) << what << ", variable " << j;
         }
     }
 }

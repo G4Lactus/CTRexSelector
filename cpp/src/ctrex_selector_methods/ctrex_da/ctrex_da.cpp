@@ -439,7 +439,6 @@ std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
 void CTRexDASelector::daCorrect2D(ct::MatrixXd& phi_T_mat,
                                   ct::VectorXd& Phi) const {
     const Eigen::Index p = p_;
-    const Eigen::Index T = phi_T_mat.cols();
     const double eps = ctrl_.eps;
 
     // EQUI applies the correction only for a materially correlated design.
@@ -448,34 +447,33 @@ void CTRexDASelector::daCorrect2D(ct::MatrixXd& phi_T_mat,
         return;
     }
 
-    // Compute the (p x T) penalty from the ORIGINAL occurrences, then apply.
-    ct::MatrixXd delta(p, T);
-    for (Eigen::Index t = 0; t < T; ++t) {
-        for (Eigen::Index j = 0; j < p; ++j) {
-            Eigen::Index lo = 0;
-            Eigen::Index hi = p - 1;
-            if (da_ctrl_.method == DAMethod::AR1) {
-                lo = std::max<Eigen::Index>(0, j - static_cast<Eigen::Index>(kap_));
-                hi = std::min<Eigen::Index>(p - 1, j + static_cast<Eigen::Index>(kap_));
-            }
-            double min_diff = std::numeric_limits<double>::max();
-            bool has = false;
-            for (Eigen::Index k = lo; k <= hi; ++k) {
-                if (k == j) { continue; }
-                const double d = std::abs(phi_T_mat(j, t) - phi_T_mat(k, t));
-                if (!has || d < min_diff) { min_diff = d; has = true; }
-            }
-            delta(j, t) = has ? (2.0 - min_diff) : 2.0;
+    // One penalty per variable, from the occurrences of the last step (Phi),
+    // computed before any division. It divides every step of the history, so
+    // the deflated increments keep the sign of the undeflated ones; a penalty
+    // per step makes the history non-monotone and the FDP estimate too small.
+    ct::VectorXd delta(p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        Eigen::Index lo = 0;
+        Eigen::Index hi = p - 1;
+        if (da_ctrl_.method == DAMethod::AR1) {
+            lo = std::max<Eigen::Index>(0, j - static_cast<Eigen::Index>(kap_));
+            hi = std::min<Eigen::Index>(p - 1, j + static_cast<Eigen::Index>(kap_));
         }
+        double min_diff = std::numeric_limits<double>::max();
+        bool has = false;
+        for (Eigen::Index k = lo; k <= hi; ++k) {
+            if (k == j) { continue; }
+            const double d = std::abs(Phi(j) - Phi(k));
+            if (!has || d < min_diff) { min_diff = d; has = true; }
+        }
+        delta(j) = has ? (2.0 - min_diff) : 2.0;
     }
 
-    for (Eigen::Index t = 0; t < T; ++t) {
-        for (Eigen::Index j = 0; j < p; ++j) {
-            if (delta(j, t) > eps) { phi_T_mat(j, t) /= delta(j, t); }
-        }
-    }
     for (Eigen::Index j = 0; j < p; ++j) {
-        if (delta(j, T - 1) > eps) { Phi(j) /= delta(j, T - 1); }
+        if (delta(j) > eps) {
+            phi_T_mat.row(j) /= delta(j);
+            Phi(j) /= delta(j);
+        }
     }
 }
 
