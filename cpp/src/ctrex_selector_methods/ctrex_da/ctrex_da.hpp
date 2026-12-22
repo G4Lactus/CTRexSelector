@@ -285,7 +285,8 @@ protected:
     };
 
     /** @brief Returns the BT-style selection over the per-rho accumulators:
-     *  the largest count among the feasible cells (T, v, rho). */
+     *  the largest count among the feasible cells (T, v, rho). Without a
+     *  feasible cell it is empty, v_thresh is 1 and rho_thresh the 75% point. */
     BTSelection selectVariablesBT(const ctrex::ctrex_utils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 

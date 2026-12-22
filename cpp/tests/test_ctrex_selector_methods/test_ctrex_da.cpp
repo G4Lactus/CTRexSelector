@@ -770,6 +770,56 @@ TEST_F(CTRexDASelection, TieGoesToTheHighestVotingLevelThenRhoThenT) {
     EXPECT_EQ(sel.selected_var, (ct::VectorXi(3) << 1, 0, 1).finished());
 }
 
+TEST_F(CTRexDASelection, NoFeasibleCellGivesAnEmptySelectionAtThresholdOne) {
+    const ct::MatrixXd high = rows({{0.8, 0.6, 0.1}, {0.9, 0.8, 0.1}, {1.0, 1.0, 1.0}});
+    const ct::MatrixXd infeasible = rows({{0.3, 0.3}, {0.3, 0.3}, {0.0, 0.0}});
+
+    const auto sel = select({high, high}, {infeasible, infeasible});
+    EXPECT_EQ(sel.selected_var, ct::VectorXi::Zero(3));
+    EXPECT_EQ(sel.v_thresh, 1.0) << "The core reports exactly 1 without a feasible cell.";
+    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.9) << "rho_thresh stays at the 75% point.";
+    EXPECT_EQ(sel.R_mat_index, -1);
+}
+
+// NN with one grid point (rho = 0, all pairs neighbors) where no cell is feasible by construction:
+// y = 3 x_0 + 0.01 e, e orthogonal to every column of X, so after x_0 only a dummy can enter. At T = 1,
+// Phi(0) = 1 and every other Phi = 0: the deflated Phi(0) = 1 counts at every voting level, and its FDP
+// estimate (p - 1) / L = 19 / 60 exceeds the target.
+TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
+    const Eigen::Index n = 50;
+    const Eigen::Index p = 20;
+    ct::MatrixXcd X(n, p);
+    ct::MatrixXcd noise(n, 1);
+    dg::generate_dummies(X, n, p, 105);
+    dg::generate_dummies(noise, n, 1, 205);
+    const ct::VectorXcd e = noise.col(0);
+    const ct::VectorXcd e_perp = e - X * X.householderQr().solve(e);
+    ct::VectorXcd y = 3.0 * X.col(0) + 0.01 * e_perp;
+
+    da::CTRexDAControlParameter ctrl;
+    ctrl.ctrex_ctrl.K = 20;
+    ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
+    ctrl.method = da::DAMethod::NN;
+    ctrl.hc_grid_length = 1;
+    const double tFDR = 0.1;
+
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+    da::CTRexDASelector selector(Xm, ym, tFDR, ctrl, 5, false);
+    selector.select();
+    const auto& res = selector.getDAResult();
+
+    // The branch is reached: every cell selects and lies above the target.
+    ASSERT_EQ(res.rho_grid.size(), 1U);
+    ASSERT_EQ(res.FDP_hat_array_BT.size(), 1U);
+    ASSERT_EQ(res.R_array_BT.size(), 1U);
+    ASSERT_TRUE((res.FDP_hat_array_BT[0].array() > tFDR).all());
+    ASSERT_GE(res.R_array_BT[0].minCoeff(), 1.0);
+
+    EXPECT_EQ(res.selected_var.sum(), 0);
+    EXPECT_EQ(res.v_thresh, 1.0);
+}
+
 // ---------------------------------------------------------------------------
 // DA + CTOMP: the exchangeable tie-break exists BECAUSE greedy
 // winner-take-all concentrates the per-experiment occurrence mass on one

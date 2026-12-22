@@ -687,7 +687,9 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
 
     out.selected_var = ct::VectorXi::Zero(p_);
     if (!any_feasible) {
-        out.v_thresh = V(V_len - 1);
+        // No feasible cell: an empty selection at the voting threshold 1, as
+        // in the core selection.
+        out.v_thresh = 1.0;
         out.rho_thresh = rho_grid_[static_cast<std::size_t>(opt_point_BT_)];
         return out;
     }
