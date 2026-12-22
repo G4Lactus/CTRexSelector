@@ -204,8 +204,11 @@ inline void validateMerges(const std::string& owner, const std::vector<MergeStep
  * @return p - 1 merges sorted by height with canonical cluster ids
  * (observations 0..p-1; sorted merge t creates cluster p + t).
  *
- * @throws std::invalid_argument for non-square input, p < 2, or non-finite
- * distances.
+ * @throws std::invalid_argument for non-square input, p < 2, non-finite
+ * distances, or (WardD2) a distance whose square overflows.
+ * @throws std::runtime_error if a linkage update overflows (no nearest
+ * neighbor below DBL_MAX, or a non-finite merge height) or the
+ * nearest-neighbor chain cycles (an asymmetric matrix).
  */
 inline std::vector<MergeStep> hclust(
     const Eigen::Ref<const ctrex::ctrex_utils::types::MatrixXd>& dist,
@@ -227,13 +230,22 @@ inline std::vector<MergeStep> hclust(
     // comparator; both degenerate into out-of-range indexing. Reject loudly
     // instead. Bit-based check (fp_classify): this header may be compiled by
     // consumers under -ffast-math, where std::isfinite constant-folds away.
+    const bool squared = (method == LinkageMethod::WardD2);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < p; ++i) {
-            if (!fpc::isfinite(dist(i, j))) {
+            const double d = dist(i, j);
+            if (!fpc::isfinite(d)) {
                 throw std::invalid_argument(
                     "hclust: distance matrix contains non-finite entries "
                     "(first at row " + std::to_string(i) + ", column " +
                     std::to_string(j) + ").");
+            }
+            // WardD2 runs on squared distances: the square must be finite as well
+            if (squared && !fpc::isfinite(d * d)) {
+                throw std::invalid_argument(
+                    "hclust: WardD2 squares the distances, and the square of the entry at row " +
+                    std::to_string(i) + ", column " + std::to_string(j) +
+                    " overflows; every |distance| must be <= sqrt(DBL_MAX), about 1.34e154.");
             }
         }
     }
@@ -273,11 +285,11 @@ inline std::vector<MergeStep> hclust(
             const Eigen::Index prev =
                 (chain.size() >= 2) ? chain[chain.size() - 2] : Eigen::Index{-1};
 
-            // Nearest active neighbor of a, preferring the predecessor on
-            // ties. Finite sentinel (not infinity): this header may be
-            // compiled by consumers under -ffast-math, where infinity
-            // comparisons are unreliable. Input finiteness is validated
-            // above, so a nearest neighbor always exists here.
+            // Nearest active neighbor of a, preferring the predecessor on ties.
+            // Finite sentinel (not infinity): consumers may compile this header
+            // under -ffast-math, where infinity comparisons are unreliable. The
+            // sentinel stays only when no distance of a lies below DBL_MAX (an
+            // overflowed linkage update); it must never reach the indexing below.
             Eigen::Index nn = -1;
             double best = std::numeric_limits<double>::max();
             if (prev >= 0) {
@@ -291,6 +303,12 @@ inline std::vector<MergeStep> hclust(
                     nn = b;
                 }
             }
+            if (nn < 0) {
+                throw std::runtime_error(
+                    "hclust: no active nearest neighbor for slot " + std::to_string(a) +
+                    " (every distance at DBL_MAX or beyond). The distances are inconsistent, "
+                    "possibly through an overflow of the linkage update.");
+            }
 
             if (nn == prev && prev >= 0) {
                 // Reciprocal nearest neighbors: merge a and prev
@@ -298,6 +316,13 @@ inline std::vector<MergeStep> hclust(
                 chain.pop_back();
 
                 const double d_ab = best;
+                // An overflowed linkage update must not reach the height
+                // sort, whose comparator a NaN would break.
+                if (!fpc::isfinite(d_ab)) {
+                    throw std::runtime_error(
+                        "hclust: a merge height is not finite: the linkage update overflowed. "
+                        "Scale the distances down.");
+                }
                 const double s_a = sizes[static_cast<std::size_t>(a)];
                 const double s_b = sizes[static_cast<std::size_t>(prev)];
 
@@ -322,6 +347,13 @@ inline std::vector<MergeStep> hclust(
                 break;
             }
             chain.push_back(nn);
+            // A symmetric matrix ends a chain within p entries; a longer
+            // chain is a cycle (an asymmetric matrix), which would grow forever.
+            if (chain.size() > static_cast<std::size_t>(3 * p)) {
+                throw std::runtime_error(
+                    "hclust: the nearest-neighbor chain exceeded 3 * p = " + std::to_string(3 * p) +
+                    " entries, so it holds a cycle. The distance matrix must be symmetric.");
+            }
         }
     }
 

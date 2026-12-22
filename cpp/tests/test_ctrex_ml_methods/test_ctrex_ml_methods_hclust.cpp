@@ -145,6 +145,44 @@ TEST_F(HClustTest, RejectsNonFiniteDistances) {
                  std::invalid_argument);
 }
 
+/** @brief WardD2 refuses a finite distance whose square overflows, at the entry. */
+TEST_F(HClustTest, WardD2RefusesADistanceWhoseSquareOverflows) {
+    const ct::MatrixXd huge = D_ * 1.4e155;  // entries 1.4e154 .. 1.4e155, all finite
+    EXPECT_THROW(hc::hclust(huge, hc::LinkageMethod::WardD2), std::invalid_argument);
+    // the other linkages work on the distances themselves and cluster them
+    for (auto method : {hc::LinkageMethod::Single, hc::LinkageMethod::Complete, hc::LinkageMethod::Average}) {
+        const auto merges = hc::hclust(huge, method);
+        ASSERT_EQ(merges.size(), 3u);
+        EXPECT_EQ(hc::cutreeByHeight(merges, 4, 0.5e155), (std::vector<int>{1, 1, 2, 2}));
+    }
+}
+
+/** @brief A linkage update that overflows throws instead of indexing with the no-neighbor sentinel. */
+TEST_F(HClustTest, OverflowingLinkageUpdateThrows) {
+    // squares finite (1.69e308 at most), the Ward recurrence (s_i + s_k) d_ik^2 overflows after the first merge
+    EXPECT_THROW(hc::hclust(D_ * 1.3e154, hc::LinkageMethod::WardD2), std::runtime_error);
+
+    // every off-diagonal entry at 1e308: the average of two of them overflows in its sum
+    for (Eigen::Index p : {3, 4, 6}) {
+        ct::MatrixXd dist = ct::MatrixXd::Constant(p, p, 1e308);
+        dist.diagonal().setZero();
+        EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::Average), std::runtime_error) << "p = " << p;
+        const auto single = hc::hclust(dist, hc::LinkageMethod::Single);
+        ASSERT_EQ(single.size(), static_cast<std::size_t>(p - 1));
+        EXPECT_EQ(single.back().distance, 1e308);
+    }
+}
+
+/** @brief An asymmetric matrix whose nearest neighbors form a cycle ends in a throw, not in an endless chain. */
+TEST_F(HClustTest, NearestNeighborCycleThrows) {
+    // row-wise nearest neighbors 0 -> 1 -> 2 -> 0, each strictly nearer than the predecessor
+    ct::MatrixXd dist(3, 3);
+    dist << 0.0, 1.0, 2.0,
+            2.0, 0.0, 1.0,
+            1.0, 2.0, 0.0;
+    EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::Single), std::runtime_error);
+}
+
 namespace {
 
 /** @brief Returns the distance matrix |x_i - x_j| of the five points x = {0, 2, 5, 10, 16}. */
