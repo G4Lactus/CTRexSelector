@@ -66,7 +66,7 @@ protected:
     }
 
     /** @brief Active unified indices after the first `steps` actions. */
-    std::vector<std::size_t> activesUpTo(
+    std::vector<std::size_t> actives_up_to(
         const std::vector<std::vector<int>>& actions, std::size_t steps) const {
         std::vector<std::size_t> active;
         for (std::size_t s = 0; s < steps && s < actions.size(); ++s) {
@@ -111,7 +111,7 @@ TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
         const ct::VectorXcd c = Z.adjoint() * r;
 
         const auto active =
-            activesUpTo(actions, static_cast<std::size_t>(k));
+            actives_up_to(actions, static_cast<std::size_t>(k));
         ASSERT_FALSE(active.empty());
 
         // All active correlation moduli are equal...
@@ -252,7 +252,7 @@ public:
 };
 
 /** @brief Returns whether two complex matrices hold the same bits (NaN entries included). */
-bool sameBits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+bool same_bits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
     return A.rows() == B.rows() && A.cols() == B.cols() &&
            std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
 }
@@ -327,8 +327,8 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, 0.5, true), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, groups, true), std::invalid_argument);
         EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym, true), std::invalid_argument);
-        EXPECT_TRUE(sameBits(X, X0)) << "a refused writer wrote X";
-        EXPECT_TRUE(sameBits(D, D0)) << "a refused writer wrote D";
+        EXPECT_TRUE(same_bits(X, X0)) << "a refused writer wrote X";
+        EXPECT_TRUE(same_bits(D, D0)) << "a refused writer wrote D";
         EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, /*normalize=*/false, false, false));
     }
 
@@ -346,8 +346,8 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         } catch (const std::invalid_argument& e) {
             EXPECT_NE(std::string(e.what()).find("D(0, 1)"), std::string::npos) << e.what();
         }
-        EXPECT_TRUE(sameBits(X, X0)) << "a refused writer wrote X";
-        EXPECT_TRUE(sameBits(D, D0)) << "a refused writer wrote D";
+        EXPECT_TRUE(same_bits(X, X0)) << "a refused writer wrote X";
+        EXPECT_TRUE(same_bits(D, D0)) << "a refused writer wrote D";
     }
 }
 
@@ -365,14 +365,14 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     {
         lars::CTSolverLARS writer(Xm, Dm, ym, /*normalize=*/true);
         writer.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        ASSERT_FALSE(sameBits(X, X_raw)) << "the writer must have standardized X in place";
+        ASSERT_FALSE(same_bits(X, X_raw)) << "the writer must have standardized X in place";
         writer.restore(Xm, Dm, ym);
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
         EXPECT_TRUE(D.isApprox(D_raw, 1e-12));
         const ct::MatrixXcd X_once = X, D_once = D;
         writer.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X, X_once)) << "a second restore() moved X";
-        EXPECT_TRUE(sameBits(D, D_once)) << "a second restore() moved D";
+        EXPECT_TRUE(same_bits(X, X_once)) << "a second restore() moved X";
+        EXPECT_TRUE(same_bits(D, D_once)) << "a second restore() moved D";
     }
 
     // Another matrix is refused before anything is written
@@ -384,7 +384,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
         Eigen::Map<Eigen::MatrixXcd> Xm_other(X_other.data(), X_other.rows(), X_other.cols());
         const ct::MatrixXcd X_standardized = X;
         EXPECT_THROW(writer.restore(Xm_other, Dm, ym), std::invalid_argument);
-        EXPECT_TRUE(sameBits(X_other, X_standardized)) << "a refused restore() wrote";
+        EXPECT_TRUE(same_bits(X_other, X_standardized)) << "a refused restore() wrote";
         writer.restore(Xm, Dm, ym);
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12)) << "the refusal must keep the restore() of the right matrix";
     }
@@ -400,11 +400,11 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
         const ct::MatrixXcd X_standardized = X, D_standardized = D;
 
         writer.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X, X_standardized)) << "a moved-from writer wrote back";
+        EXPECT_TRUE(same_bits(X, X_standardized)) << "a moved-from writer wrote back";
         auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
         loaded.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X, X_standardized)) << "a loaded writer wrote back";
-        EXPECT_TRUE(sameBits(D, D_standardized)) << "a loaded writer wrote back";
+        EXPECT_TRUE(same_bits(X, X_standardized)) << "a loaded writer wrote back";
+        EXPECT_TRUE(same_bits(D, D_standardized)) << "a loaded writer wrote back";
 
         owner.restore(Xm, Dm, ym);
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
@@ -418,8 +418,8 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
         lars::CTSolverLARS reader(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
         reader.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         reader.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X, X_raw)) << "a reader wrote X";
-        EXPECT_TRUE(sameBits(D, D_raw)) << "a reader wrote D";
+        EXPECT_TRUE(same_bits(X, X_raw)) << "a reader wrote X";
+        EXPECT_TRUE(same_bits(D, D_raw)) << "a reader wrote D";
     }
 }
 
@@ -481,20 +481,20 @@ TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
 namespace {
 
 /** @brief Eigen thread count no solver path sets on its own (restored afterwards). */
-constexpr int sentinelThreads = 2;
+constexpr int sentinel_threads = 2;
 
 /** @brief Pins Eigen's thread count to the sentinel for its scope. */
 struct EigenSentinelScope {
     int previous;
-    EigenSentinelScope() : previous(Eigen::nbThreads()) { Eigen::setNbThreads(sentinelThreads); }
+    EigenSentinelScope() : previous(Eigen::nbThreads()) { Eigen::setNbThreads(sentinel_threads); }
     ~EigenSentinelScope() { Eigen::setNbThreads(previous); }
 };
 
 /** @brief Returns whether Eigen's thread count is live in this build (it is stubbed without OpenMP). */
-bool eigenThreadCountIsLive() {
+bool eigen_thread_count_is_live() {
     const int previous = Eigen::nbThreads();
-    Eigen::setNbThreads(sentinelThreads);
-    const bool live = (Eigen::nbThreads() == sentinelThreads);
+    Eigen::setNbThreads(sentinel_threads);
+    const bool live = (Eigen::nbThreads() == sentinel_threads);
     Eigen::setNbThreads(previous);
     return live;
 }
@@ -510,7 +510,7 @@ public:
     using lars::CTSolverLARS::CTSolverLARS;
 
     /** @brief Returns Eigen's thread count seen at the first candidate search (0 before it). */
-    int observedThreads() const noexcept { return observed_; }
+    int observed_threads() const noexcept { return observed_; }
 
 protected:
     std::pair<double, std::vector<std::size_t>> find_tied_max_correlations() const override {
@@ -530,7 +530,7 @@ private:
 } // namespace
 
 TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
-    if (!eigenThreadCountIsLive()) {
+    if (!eigen_thread_count_is_live()) {
         GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
     }
     EigenSentinelScope sentinel;
@@ -541,12 +541,12 @@ TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
-    EXPECT_EQ(probe.observedThreads(), 1) << "outside a region the guard runs the step on one Eigen thread";
-    EXPECT_EQ(Eigen::nbThreads(), sentinelThreads) << "the guard must restore the count after the step";
+    EXPECT_EQ(probe.observed_threads(), 1) << "outside a region the guard runs the step on one Eigen thread";
+    EXPECT_EQ(Eigen::nbThreads(), sentinel_threads) << "the guard must restore the count after the step";
 }
 
 TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
-    if (!eigenThreadCountIsLive()) {
+    if (!eigen_thread_count_is_live()) {
         GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
     }
     EigenSentinelScope sentinel;
@@ -554,10 +554,10 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
     // Each member of a two-thread team runs its own probe (a reader on the
     // shared standardized data) and its own writer of every solver type on a
     // private copy (normalize = true preprocesses inside the team).
-    constexpr int teamSize = 2;
-    std::array<int, teamSize> observed{};
+    constexpr int team_size = 2;
+    std::array<int, team_size> observed{};
     int team = 0;
-    #pragma omp parallel num_threads(teamSize)
+    #pragma omp parallel num_threads(team_size)
     {
         const int tid = omp_get_thread_num();
         #pragma omp single
@@ -568,7 +568,7 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
         EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
         probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        observed[static_cast<std::size_t>(tid)] = probe.observedThreads();
+        observed[static_cast<std::size_t>(tid)] = probe.observed_threads();
 
         ct::MatrixXcd Xc = X_, Dc = D_;
         ct::VectorXcd yc = y_;
@@ -583,15 +583,15 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         lars::CTSolverIENETAug(Xw, Dw, yw, 0.5, groups).execute_step(1, true);
         ctrex::ctsolvers::ad::linear_model::omp_based::CTSolverOMP(Xw, Dw, yw).execute_step(1, true);
     }
-    if (team < teamSize) {
+    if (team < team_size) {
         GTEST_SKIP() << "the OpenMP runtime gave a team of " << team << " thread(s).";
     }
 
-    for (int tid = 0; tid < teamSize; ++tid) {
-        EXPECT_EQ(observed[static_cast<std::size_t>(tid)], sentinelThreads)
+    for (int tid = 0; tid < team_size; ++tid) {
+        EXPECT_EQ(observed[static_cast<std::size_t>(tid)], sentinel_threads)
             << "thread " << tid << ": a guard inside a team must not write Eigen's thread count";
     }
-    EXPECT_EQ(Eigen::nbThreads(), sentinelThreads)
+    EXPECT_EQ(Eigen::nbThreads(), sentinel_threads)
         << "solver steps inside a team changed the calling thread's Eigen thread count";
 }
 

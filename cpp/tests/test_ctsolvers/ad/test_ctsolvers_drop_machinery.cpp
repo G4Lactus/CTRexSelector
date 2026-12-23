@@ -53,7 +53,7 @@ protected:
     ct::MatrixXcd X_, D_;
     ct::VectorXcd y_;
 
-    void buildData(bool real_valued) {
+    void build_data(bool real_valued) {
         datagen::SyntheticCCGConfig config;
         config.beta_cardinality = 3;
         config.snr_linear = 10.0;
@@ -75,7 +75,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    DropProbe makeProbe() {
+    DropProbe make_probe() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -84,7 +84,7 @@ protected:
     }
 
     /** @brief Reference computation of the modulus-minimum candidates. */
-    static Eigen::VectorXd expectedZ(const DropProbe& probe,
+    static Eigen::VectorXd expected_Z(const DropProbe& probe,
                                      const Eigen::VectorXcd& w_A) {
         const auto m = static_cast<Eigen::Index>(probe.actives_.size());
         Eigen::VectorXd z(m);
@@ -98,8 +98,8 @@ protected:
 };
 
 TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
-    buildData(/*real_valued=*/true);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/true);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
@@ -140,8 +140,8 @@ TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
 }
 
 TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
-    buildData(/*real_valued=*/false);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/false);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
@@ -156,7 +156,7 @@ TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
     }
     ASSERT_GT(std::abs(w_A(0)), 0.0);
 
-    const Eigen::VectorXd z_ref = expectedZ(probe, w_A);
+    const Eigen::VectorXd z_ref = expected_Z(probe, w_A);
     EXPECT_NEAR(z_ref(0), 1.0, 1e-12);
 
     double zmin_ref = 10.0;
@@ -173,8 +173,8 @@ TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
 }
 
 TEST_F(DropMachineryTest, NoPositiveCandidateLeavesStepUnchanged) {
-    buildData(/*real_valued=*/false);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/false);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 2u);
 
@@ -195,8 +195,8 @@ TEST_F(DropMachineryTest, NoPositiveCandidateLeavesStepUnchanged) {
 }
 
 TEST_F(DropMachineryTest, DowndateRMatchesShrunkenGram) {
-    buildData(/*real_valued=*/false);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/false);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
@@ -230,8 +230,8 @@ TEST_F(DropMachineryTest, DowndateRMatchesShrunkenGram) {
 }
 
 TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
-    buildData(/*real_valued=*/false);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/false);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
     ASSERT_EQ(probe.get_num_active_dummies(), 1u);
 
@@ -275,8 +275,8 @@ TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
 }
 
 TEST_F(DropMachineryTest, NumRemovalsSurvivesSerialization) {
-    buildData(/*real_valued=*/false);
-    auto probe = makeProbe();
+    build_data(/*real_valued=*/false);
+    auto probe = make_probe();
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     std::vector<bool> drops(probe.actives_.size(), false);

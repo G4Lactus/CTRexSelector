@@ -36,7 +36,7 @@ protected:
     ct::MatrixXcd X_, D_;
     ct::VectorXcd y_;
 
-    void buildData(bool real_valued, unsigned seed) {
+    void build_data(bool real_valued, unsigned seed) {
         std::mt19937_64 rng(seed);
         rnd::Normal gauss;
         const double rho = 0.5;
@@ -44,7 +44,7 @@ protected:
         auto draw = [&]() {
             return real_valued
                 ? ct::Scalar(gauss(rng), 0.0)
-                : fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+                : fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -87,7 +87,7 @@ protected:
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
-    ct::MatrixXcd fullDesign() const {
+    ct::MatrixXcd full_design() const {
         ct::MatrixXcd Z(n_, p_ + num_dummies_);
         Z << X_, D_;
         return Z;
@@ -97,8 +97,8 @@ protected:
      * @brief Brute-force OMP oracle: argmax |x_j^H r|, dense LS refit,
      * exact residual; returns the selection order.
      */
-    std::vector<Eigen::Index> bruteForceOMP(std::size_t steps) const {
-        const ct::MatrixXcd Z = fullDesign();
+    std::vector<Eigen::Index> brute_force_omp(std::size_t steps) const {
+        const ct::MatrixXcd Z = full_design();
         ct::VectorXcd r = y_;
         std::vector<Eigen::Index> order;
         for (std::size_t s = 0; s < steps; ++s) {
@@ -126,7 +126,7 @@ protected:
 };
 
 TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
@@ -134,7 +134,7 @@ TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
     const auto& actions = solver.get_actions();
 
     // Selection order must match the brute-force oracle step by step
-    const auto oracle = bruteForceOMP(solver.get_num_steps());
+    const auto oracle = brute_force_omp(solver.get_num_steps());
     std::size_t oi = 0;
     for (const auto& step : actions) {
         for (int a : step) {
@@ -148,7 +148,7 @@ TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
 }
 
 TEST_F(CTOMPTest, RealDegenerationStaysReal) {
-    buildData(/*real_valued=*/true, /*seed=*/20260815u);
+    build_data(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
@@ -156,7 +156,7 @@ TEST_F(CTOMPTest, RealDegenerationStaysReal) {
     EXPECT_LE(path.imag().cwiseAbs().maxCoeff(), 1e-12)
         << "real inputs must yield a real path";
 
-    const auto oracle = bruteForceOMP(solver.get_num_steps());
+    const auto oracle = brute_force_omp(solver.get_num_steps());
     std::size_t oi = 0;
     for (const auto& step : solver.get_actions()) {
         for (int a : step) {
@@ -167,7 +167,7 @@ TEST_F(CTOMPTest, RealDegenerationStaysReal) {
 }
 
 TEST_F(CTOMPTest, PathInvariants) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -180,7 +180,7 @@ TEST_F(CTOMPTest, PathInvariants) {
     }
 
     // Defining OMP property: residual orthogonal to the active span
-    const ct::MatrixXcd Z = fullDesign();
+    const ct::MatrixXcd Z = full_design();
     const ct::VectorXcd r = solver.get_residuals();
     for (std::size_t j : solver.get_actives()) {
         EXPECT_LT(std::abs(Z.col(static_cast<Eigen::Index>(j)).dot(r)), 1e-9)
@@ -193,7 +193,7 @@ TEST_F(CTOMPTest, PathInvariants) {
 }
 
 TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     // Column 1 = phase rotation of column 0 plus a tiny perturbation that is
     // orthogonal to BOTH column 0 and the constant vector. The pair is then
     // exchangeable with a small but robustly POSITIVE ranking-noise scale
@@ -249,7 +249,7 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
 }
 
 TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
     // Uncorrelated top pick: |corr| between distinct AR(0.5) columns and
     // an independent replacement stays below the 0.9 floor.
@@ -257,7 +257,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
         std::mt19937_64 rng(4242u);
         rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
-            X_(i, 0) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+            X_(i, 0) = fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         }
         y_ = X_.col(0);
         scaler::scale_X_in_place(X_);
@@ -279,7 +279,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
 
     // Dummy top pick: never randomized (deterministic dummy selection)
     {
-        buildData(/*real_valued=*/false, /*seed=*/777u);
+        build_data(/*real_valued=*/false, /*seed=*/777u);
         y_ = D_.col(3);  // align response with a dummy
         scaler::scale_X_in_place(X_);
         scaler::scale_X_in_place(D_);
@@ -302,7 +302,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
 }
 
 TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto cold = make_solver();
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);

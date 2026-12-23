@@ -15,7 +15,7 @@ namespace ctrex::test::utils {
 namespace {
 
 /** @brief Returns the double whose IEEE 754 bit pattern is @p bits. */
-double fromBits(std::uint64_t bits) {
+double from_bits(std::uint64_t bits) {
     return std::bit_cast<double>(bits);
 }
 
@@ -26,22 +26,22 @@ double opaque(double x) {
 }
 
 /** @brief Checks the real and the complex overloads (either component) against the expected class. */
-void expectClass(double x, bool expectNan, bool expectInf) {
-    const bool expectFinite = !expectNan && !expectInf;
-    EXPECT_EQ(fpc::isnan(x), expectNan);
-    EXPECT_EQ(fpc::isinf(x), expectInf);
-    EXPECT_EQ(fpc::isfinite(x), expectFinite);
+void expect_class(double x, bool expect_nan, bool expect_inf) {
+    const bool expect_finite = !expect_nan && !expect_inf;
+    EXPECT_EQ(fpc::isnan(x), expect_nan);
+    EXPECT_EQ(fpc::isinf(x), expect_inf);
+    EXPECT_EQ(fpc::isfinite(x), expect_finite);
     for (const std::complex<double> z : {std::complex<double>(x, 1.0), std::complex<double>(-1.0, x)}) {
-        EXPECT_EQ(fpc::isnan(z), expectNan);
-        EXPECT_EQ(fpc::isinf(z), expectInf);
-        EXPECT_EQ(fpc::isfinite(z), expectFinite);
+        EXPECT_EQ(fpc::isnan(z), expect_nan);
+        EXPECT_EQ(fpc::isinf(z), expect_inf);
+        EXPECT_EQ(fpc::isfinite(z), expect_finite);
     }
     Eigen::VectorXd v = Eigen::VectorXd::Ones(3);
     v(1) = x;
-    EXPECT_EQ(fpc::all_finite(v), expectFinite);
+    EXPECT_EQ(fpc::all_finite(v), expect_finite);
     Eigen::VectorXcd w = Eigen::VectorXcd::Ones(3);
     w(2) = std::complex<double>(0.5, x);
-    EXPECT_EQ(fpc::all_finite(w), expectFinite);
+    EXPECT_EQ(fpc::all_finite(w), expect_finite);
 }
 
 } // namespace
@@ -117,7 +117,7 @@ TEST(FpClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
     };
     for (const BitCase& c : cases) {
         SCOPED_TRACE(testing::Message() << "bits 0x" << std::hex << c.bits);
-        expectClass(fromBits(c.bits), c.nan, c.inf);
+        expect_class(from_bits(c.bits), c.nan, c.inf);
     }
 }
 
@@ -126,20 +126,20 @@ TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
     const double zero = opaque(0.0);
     const double largest = opaque(std::numeric_limits<double>::max());
 
-    const double posInf = 1.0 / zero;
-    const double negInf = -1.0 / zero;
-    expectClass(posInf, false, true);
-    expectClass(negInf, false, true);
-    expectClass(largest * 2.0, false, true);
-    expectClass(-largest * 2.0, false, true);
+    const double pos_inf = 1.0 / zero;
+    const double neg_inf = -1.0 / zero;
+    expect_class(pos_inf, false, true);
+    expect_class(neg_inf, false, true);
+    expect_class(largest * 2.0, false, true);
+    expect_class(-largest * 2.0, false, true);
 
-    expectClass(zero / zero, true, false);
-    expectClass(posInf - posInf, true, false);
-    expectClass(zero * negInf, true, false);
-    expectClass(std::sqrt(opaque(-1.0)), true, false);
+    expect_class(zero / zero, true, false);
+    expect_class(pos_inf - pos_inf, true, false);
+    expect_class(zero * neg_inf, true, false);
+    expect_class(std::sqrt(opaque(-1.0)), true, false);
 
-    expectClass(largest, false, false);
-    expectClass(largest / 2.0, false, false);
+    expect_class(largest, false, false);
+    expect_class(largest / 2.0, false, false);
 
     // Complex arithmetic: the product with a real scalar acts on each component.
     const std::complex<double> overflow = std::complex<double>(largest, 1.0) * 2.0;
@@ -147,15 +147,15 @@ TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
     EXPECT_FALSE(fpc::isnan(overflow));
     EXPECT_FALSE(fpc::isfinite(overflow));
 
-    const std::complex<double> mixed = std::complex<double>(zero, 1.0) * posInf;  // (NaN, +inf)
+    const std::complex<double> mixed = std::complex<double>(zero, 1.0) * pos_inf;  // (NaN, +inf)
     EXPECT_TRUE(fpc::isnan(mixed));
     EXPECT_TRUE(fpc::isinf(mixed));
     EXPECT_FALSE(fpc::isfinite(mixed));
 
-    const std::complex<double> negImag = std::complex<double>(1.0, -1.0) * posInf;  // (+inf, -inf)
-    EXPECT_TRUE(fpc::isinf(negImag));
-    EXPECT_FALSE(fpc::isnan(negImag));
-    EXPECT_FALSE(fpc::isfinite(negImag));
+    const std::complex<double> neg_imag = std::complex<double>(1.0, -1.0) * pos_inf;  // (+inf, -inf)
+    EXPECT_TRUE(fpc::isinf(neg_imag));
+    EXPECT_FALSE(fpc::isnan(neg_imag));
+    EXPECT_FALSE(fpc::isfinite(neg_imag));
 
     Eigen::VectorXcd w = Eigen::VectorXcd::Constant(4, std::complex<double>(1.0, -2.0));
     EXPECT_TRUE(fpc::all_finite(w));

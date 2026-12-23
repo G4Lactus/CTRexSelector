@@ -29,7 +29,7 @@
 namespace ctrex::test::support {
 
 /** @brief Absolute path of a fixture file. */
-inline std::string fixturePath(const std::string& name) {
+inline std::string fixture_path(const std::string& name) {
 #ifdef CTREX_FIXTURE_DIR
     return std::string(CTREX_FIXTURE_DIR) + "/" + name;
 #else
@@ -38,10 +38,10 @@ inline std::string fixturePath(const std::string& name) {
 }
 
 /** @brief Read a real CSV matrix (no header). */
-inline Eigen::MatrixXd readRealMatrix(const std::string& name) {
-    std::ifstream file(fixturePath(name + ".csv"));
+inline Eigen::MatrixXd read_real_matrix(const std::string& name) {
+    std::ifstream file(fixture_path(name + ".csv"));
     if (!file.is_open()) {
-        throw std::runtime_error("Fixture not found: " + fixturePath(name + ".csv"));
+        throw std::runtime_error("Fixture not found: " + fixture_path(name + ".csv"));
     }
 
     std::vector<std::vector<double>> rows;
@@ -74,8 +74,8 @@ inline Eigen::MatrixXd readRealMatrix(const std::string& name) {
 }
 
 /** @brief Read a real CSV vector (single column). */
-inline Eigen::VectorXd readRealVector(const std::string& name) {
-    const Eigen::MatrixXd m = readRealMatrix(name);
+inline Eigen::VectorXd read_real_vector(const std::string& name) {
+    const Eigen::MatrixXd m = read_real_matrix(name);
     if (m.cols() != 1) {
         throw std::runtime_error("Fixture is not a column vector: " + name);
     }
@@ -83,9 +83,9 @@ inline Eigen::VectorXd readRealVector(const std::string& name) {
 }
 
 /** @brief Read a complex matrix stored as <name>_re.csv / <name>_im.csv. */
-inline Eigen::MatrixXcd readComplexMatrix(const std::string& name) {
-    const Eigen::MatrixXd re = readRealMatrix(name + "_re");
-    const Eigen::MatrixXd im = readRealMatrix(name + "_im");
+inline Eigen::MatrixXcd read_complex_matrix(const std::string& name) {
+    const Eigen::MatrixXd re = read_real_matrix(name + "_re");
+    const Eigen::MatrixXd im = read_real_matrix(name + "_im");
     if (re.rows() != im.rows() || re.cols() != im.cols()) {
         throw std::runtime_error("Mismatched re/im fixture parts: " + name);
     }
@@ -96,8 +96,8 @@ inline Eigen::MatrixXcd readComplexMatrix(const std::string& name) {
 }
 
 /** @brief Read a complex vector stored as <name>_re.csv / <name>_im.csv. */
-inline Eigen::VectorXcd readComplexVector(const std::string& name) {
-    const Eigen::MatrixXcd m = readComplexMatrix(name);
+inline Eigen::VectorXcd read_complex_vector(const std::string& name) {
+    const Eigen::MatrixXcd m = read_complex_matrix(name);
     if (m.cols() != 1) {
         throw std::runtime_error("Fixture is not a column vector: " + name);
     }

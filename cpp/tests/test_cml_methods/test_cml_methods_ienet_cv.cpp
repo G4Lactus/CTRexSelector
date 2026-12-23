@@ -26,13 +26,13 @@ namespace ctrex::test::ml_methods {
 namespace {
 
 // Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
-ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
+ct::MatrixXcd random_complex(Eigen::Index n, Eigen::Index p, unsigned seed) {
     std::mt19937 gen(seed);
     rnd::Normal nd;
     ct::MatrixXcd M(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            M(i, j) = fx::drawComplex(nd, gen);
+            M(i, j) = fx::draw_complex(nd, gen);
         }
     }
     return M;
@@ -46,11 +46,11 @@ struct GroupedData {
     Eigen::VectorXi groups;
 };
 
-GroupedData makeGroupedData(Eigen::Index n, Eigen::Index n_groups,
+GroupedData make_grouped_data(Eigen::Index n, Eigen::Index n_groups,
                             Eigen::Index grp_size, unsigned seed) {
     const Eigen::Index p = n_groups * grp_size;
-    const ct::MatrixXcd base = randomComplex(n, n_groups, seed);
-    const ct::MatrixXcd noise = randomComplex(n, p, seed + 1);
+    const ct::MatrixXcd base = random_complex(n, n_groups, seed);
+    const ct::MatrixXcd noise = random_complex(n, p, seed + 1);
 
     GroupedData d;
     d.X.resize(n, p);
@@ -70,13 +70,13 @@ GroupedData makeGroupedData(Eigen::Index n, Eigen::Index n_groups,
             2.0 * std::exp(ct::Scalar(0.0, pi * s / 3.0));
         d.y += d.X.col(static_cast<Eigen::Index>(s) * grp_size) * coef;
     }
-    d.y += 0.3 * randomComplex(n, 1, seed + 2).col(0);
+    d.y += 0.3 * random_complex(n, 1, seed + 2).col(0);
     return d;
 }
 
 // Rebuild the tuner-internal solver scale (centered X, unit-L2 columns;
 // centered but NOT unit-SD y) for external KKT verification.
-void toSolverScale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
+void to_solver_scale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
                    ct::MatrixXcd& Xs, ct::VectorXcd& yc) {
     Xs = X;
     for (Eigen::Index j = 0; j < Xs.cols(); ++j) {
@@ -88,7 +88,7 @@ void toSolverScale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
 }
 
 // Sparse group-mean penalty W = sum_m 1_m 1_m^T / p_m as a complex matrix.
-Eigen::SparseMatrix<ct::Scalar> groupMeanK(const Eigen::VectorXi& groups) {
+Eigen::SparseMatrix<ct::Scalar> group_mean_K(const Eigen::VectorXi& groups) {
     const Eigen::Index p = groups.size();
     const int M = groups.maxCoeff() + 1;
     Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
@@ -119,12 +119,12 @@ TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     // the modified correlation c_j = x_j^H r - lambda2 (W beta)_j on the
     // solver scale: active coordinates phase-aligned at |c_j| = lambda1,
     // inactive within the lambda1 ball.
-    const auto d = makeGroupedData(48, 4, 4, 91);
+    const auto d = make_grouped_data(48, 4, 4, 91);
     const double lambda2 = 0.7;
 
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
-    toSolverScale(d.X, d.y, Xs, yc);
+    to_solver_scale(d.X, d.y, Xs, yc);
 
     // Anchor the grid at the true c_max of the solver scale.
     const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
@@ -176,13 +176,13 @@ TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
     // Real-valued input (zero imaginary parts) must produce an essentially
     // real coefficient path: the complex CCD degenerates to the reference's
     // real algorithm.
-    auto d = makeGroupedData(40, 3, 4, 17);
+    auto d = make_grouped_data(40, 3, 4, 17);
     d.X = d.X.real().cast<ct::Scalar>();
     d.y = d.y.real().cast<ct::Scalar>();
 
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
-    toSolverScale(d.X, d.y, Xs, yc);
+    to_solver_scale(d.X, d.y, Xs, yc);
     const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
     ct::VectorXd grid(4);
     grid << 0.8 * c_max, 0.4 * c_max, 0.2 * c_max, 0.1 * c_max;
@@ -198,10 +198,10 @@ TEST(InformedElasticNetTest, GroupModeMatchesGeneralSparseK) {
     // The group-mean bookkeeping and the general sparse-K accumulator are
     // two implementations of the same penalty: with K = W the paths must
     // agree to machine precision.
-    const auto d = makeGroupedData(44, 4, 3, 33);
+    const auto d = make_grouped_data(44, 4, 3, 33);
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
-    toSolverScale(d.X, d.y, Xs, yc);
+    to_solver_scale(d.X, d.y, Xs, yc);
     const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
     ct::VectorXd grid(5);
     grid << 0.9 * c_max, 0.5 * c_max, 0.25 * c_max, 0.12 * c_max,
@@ -209,7 +209,7 @@ TEST(InformedElasticNetTest, GroupModeMatchesGeneralSparseK) {
 
     ms::InformedElasticNet grp, gen;
     grp.fit(d.X, d.y, 1.3, d.groups, grid);
-    gen.fit(d.X, d.y, 1.3, groupMeanK(d.groups), grid);
+    gen.fit(d.X, d.y, 1.3, group_mean_K(d.groups), grid);
 
     ASSERT_EQ(grp.get_coef_std().cols(), gen.get_coef_std().cols());
     EXPECT_LT((grp.get_coef_std() - gen.get_coef_std()).cwiseAbs().maxCoeff(), 1e-8);
@@ -219,10 +219,10 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
     // Warm-starting from a neighboring lambda2 must converge to the same
     // (unique, strictly convex for lambda2 > 0 on the group support) fixed
     // point as a cold start.
-    const auto d = makeGroupedData(40, 3, 4, 55);
+    const auto d = make_grouped_data(40, 3, 4, 55);
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
-    toSolverScale(d.X, d.y, Xs, yc);
+    to_solver_scale(d.X, d.y, Xs, yc);
     const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
     ct::VectorXd grid(4);
     grid << 0.7 * c_max, 0.35 * c_max, 0.15 * c_max, 0.08 * c_max;
@@ -243,10 +243,10 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
 }
 
 TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
-    const auto d = makeGroupedData(30, 3, 3, 77);
+    const auto d = make_grouped_data(30, 3, 3, 77);
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
-    toSolverScale(d.X, d.y, Xs, yc);
+    to_solver_scale(d.X, d.y, Xs, yc);
     const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
 
     // dfmax = 1: the path must stop right after the support first exceeds
@@ -290,7 +290,7 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
 // ---------------------------------------------------------------------------
 
 TEST(InformedElasticNetCVTest, DeterministicProfiledSelection) {
-    const auto d = makeGroupedData(60, 4, 4, 123);
+    const auto d = make_grouped_data(60, 4, 4, 123);
 
     ms::InformedElasticNetCV cv_a, cv_b;
     cv_a.fit(d.X, d.y, d.groups, /*n_folds=*/5, /*n_lambda2=*/20,
@@ -325,11 +325,11 @@ TEST(InformedElasticNetCVTest, DeterministicProfiledSelection) {
 }
 
 TEST(InformedElasticNetCVTest, GroupAndSparseKAgreeOnPicks) {
-    const auto d = makeGroupedData(50, 3, 4, 321);
+    const auto d = make_grouped_data(50, 3, 4, 321);
 
     ms::InformedElasticNetCV grp, gen;
     grp.fit(d.X, d.y, d.groups, 5, 15, 1e3, 12, -1.0, 3);
-    gen.fit(d.X, d.y, groupMeanK(d.groups), 5, 15, 1e3, 12, -1.0, 3);
+    gen.fit(d.X, d.y, group_mean_K(d.groups), 5, 15, 1e3, 12, -1.0, 3);
 
     EXPECT_DOUBLE_EQ(grp.get_cv_min(), gen.get_cv_min());
     EXPECT_DOUBLE_EQ(grp.get_cv_1se(), gen.get_cv_1se());
@@ -337,7 +337,7 @@ TEST(InformedElasticNetCVTest, GroupAndSparseKAgreeOnPicks) {
 }
 
 TEST(InformedElasticNetCVTest, ValidationThrows) {
-    const auto d = makeGroupedData(30, 3, 3, 11);
+    const auto d = make_grouped_data(30, 3, 3, 11);
     ms::InformedElasticNetCV cv;
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, /*n_folds=*/1),
                  std::invalid_argument);
@@ -352,7 +352,7 @@ TEST(InformedElasticNetCVTest, ValidationThrows) {
 // checks, leaves no fit behind. A training fold below two rows is refused
 // before the reference scan and the fold fits, with the text of InformedElasticNetCV.
 TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
-    const auto d = makeGroupedData(30, 3, 3, 41);
+    const auto d = make_grouped_data(30, 3, 3, 41);
     // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
     ct::MatrixXcd X_orth(4, 2);
     X_orth.col(0) << 1.0, 1.0, -1.0, -1.0;
@@ -392,7 +392,7 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 }
 
 TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
-    const auto d = makeGroupedData(30, 3, 3, 12);
+    const auto d = make_grouped_data(30, 3, 3, 12);
     ms::InformedElasticNetCV cv;
     const ct::MatrixXcd no_columns(30, 0);
     const Eigen::VectorXi no_groups(0);
@@ -405,7 +405,7 @@ TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
 }
 
 TEST(InformedElasticNetTest, RefusesANaNLambda2) {
-    const auto d = makeGroupedData(30, 3, 3, 13);
+    const auto d = make_grouped_data(30, 3, 3, 13);
     ct::VectorXd lambda1_grid(2);
     lambda1_grid << 1.0, 0.5;
     ms::InformedElasticNet en;

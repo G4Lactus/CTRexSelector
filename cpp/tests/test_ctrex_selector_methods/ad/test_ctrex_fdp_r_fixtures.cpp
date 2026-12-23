@@ -22,17 +22,17 @@ protected:
     double tFDR_{}, v_thresh_r_{};
 
     void SetUp() override {
-        phi_T_mat_ = fx::readRealMatrix("fdp_phi_T_mat");
-        Phi_ = fx::readRealVector("fdp_Phi");
-        V_ = fx::readRealVector("fdp_V");
-        Phi_prime_r_ = fx::readRealVector("fdp_Phi_prime_out");
-        FDP_hat_r_ = fx::readRealVector("fdp_FDP_hat_out");
-        FDP_hat_mat_ = fx::readRealMatrix("fdp_FDP_hat_mat");
-        selected_r_ = fx::readRealVector("fdp_selected_var");
-        v_thresh_r_ = fx::readRealVector("fdp_v_thresh")(0);
-        R_mat_ = fx::readRealMatrix("fdp_R_mat");
+        phi_T_mat_ = fx::read_real_matrix("fdp_phi_T_mat");
+        Phi_ = fx::read_real_vector("fdp_Phi");
+        V_ = fx::read_real_vector("fdp_V");
+        Phi_prime_r_ = fx::read_real_vector("fdp_Phi_prime_out");
+        FDP_hat_r_ = fx::read_real_vector("fdp_FDP_hat_out");
+        FDP_hat_mat_ = fx::read_real_matrix("fdp_FDP_hat_mat");
+        selected_r_ = fx::read_real_vector("fdp_selected_var");
+        v_thresh_r_ = fx::read_real_vector("fdp_v_thresh")(0);
+        R_mat_ = fx::read_real_matrix("fdp_R_mat");
 
-        const Eigen::VectorXd params = fx::readRealVector("fdp_params");
+        const Eigen::VectorXd params = fx::read_real_vector("fdp_params");
         p_ = static_cast<Eigen::Index>(params(0));
         num_dummies_ = static_cast<Eigen::Index>(params(1));
         T_stop_ = static_cast<Eigen::Index>(params(2));

@@ -54,7 +54,7 @@ protected:
         rnd::Normal gauss;
         for (Eigen::Index i = 0; i < n_; ++i) {
             for (Eigen::Index j = 0; j < num_dummies_; ++j) {
-                D_(i, j) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+                D_(i, j) = fx::draw_complex(gauss, rng) / std::sqrt(2.0);
             }
         }
 
@@ -63,7 +63,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    sd::SolverConfig makeConfig(sd::CTSolverParams hp = {},
+    sd::SolverConfig make_config(sd::CTSolverParams hp = {},
                                 long long tie_seed = -1) {
         // Maps are reseated per call via static thread-locals to keep the
         // reference members of SolverConfig valid for the test scope.
@@ -84,25 +84,25 @@ protected:
 TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
     {
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
-                                      makeConfig());
+                                      make_config());
         EXPECT_NE(dynamic_cast<lars::CTSolverLARS*>(s.get()), nullptr);
         EXPECT_EQ(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
     }
     {
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
-                                      makeConfig());
+                                      make_config());
         EXPECT_NE(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
     }
     {
         sd::CTSolverParams hp; hp.lambda2 = 0.5;
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET,
-                                      makeConfig(hp));
+                                      make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENET*>(s.get()), nullptr);
     }
     {
         sd::CTSolverParams hp; hp.lambda2 = 0.5;
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET_AUG,
-                                      makeConfig(hp));
+                                      make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENETAug*>(s.get()), nullptr);
     }
     {
@@ -113,31 +113,31 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
             hp.groups(j) = static_cast<int>(j / 5);
         }
         auto s1 = sd::make_solver_by_type(sd::CTSolverType::CTIENET,
-                                       makeConfig(hp));
+                                       make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverIENET*>(s1.get()), nullptr);
         auto s2 = sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
-                                       makeConfig(hp));
+                                       make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverIENETAug*>(s2.get()), nullptr);
     }
     {
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTOMP,
-                                      makeConfig());
+                                      make_config());
         EXPECT_NE(dynamic_cast<omp_ns::CTSolverOMP*>(s.get()), nullptr);
     }
 }
 
 TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET,
-                                      makeConfig()),
+                                      make_config()),
                  std::invalid_argument);
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
-                                      makeConfig()),
+                                      make_config()),
                  std::invalid_argument);
 }
 
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
     auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
-                                           makeConfig());
+                                           make_config());
     dispatched->execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
@@ -174,7 +174,7 @@ protected:
         support_ = data.support;
     }
 
-    core::CTRexResult runSelector(sd::CTSolverType type,
+    core::CTRexResult run_selector(sd::CTSolverType type,
                                       sd::CTSolverParams hp = {}) {
         ct::MatrixXcd X = X_;  // selector normalizes in place
         ct::VectorXcd y = y_;
@@ -189,7 +189,7 @@ protected:
         return selector.select();
     }
 
-    void expectSupportRecovered(const core::CTRexResult& res,
+    void expect_support_recovered(const core::CTRexResult& res,
                                 const char* label) {
         for (auto idx : support_) {
             EXPECT_EQ(res.selected_var(static_cast<Eigen::Index>(idx)), 1)
@@ -199,28 +199,28 @@ protected:
 };
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTLASSO) {
-    auto res = runSelector(sd::CTSolverType::CTLASSO);
-    expectSupportRecovered(res, "CTLASSO");
+    auto res = run_selector(sd::CTSolverType::CTLASSO);
+    expect_support_recovered(res, "CTLASSO");
 }
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTENET) {
     sd::CTSolverParams hp;
     hp.lambda2 = 0.1;
-    auto res = runSelector(sd::CTSolverType::CTENET, hp);
-    expectSupportRecovered(res, "CTENET");
+    auto res = run_selector(sd::CTSolverType::CTENET, hp);
+    expect_support_recovered(res, "CTENET");
 }
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTOMP) {
     sd::CTSolverParams hp;
     hp.exch_tie_alpha = 0.25;
-    auto res = runSelector(sd::CTSolverType::CTOMP, hp);
-    expectSupportRecovered(res, "CTOMP");
+    auto res = run_selector(sd::CTSolverType::CTOMP, hp);
+    expect_support_recovered(res, "CTOMP");
 }
 
 TEST_F(SelectorSolverTypeTest, DefaultTypeMatchesLegacyCTLARS) {
     // Default control (CTLARS) must select identically to an explicit
     // CTLARS request — and both go through the dispatch layer now.
-    auto res_default = runSelector(sd::CTSolverType::CTLARS);
+    auto res_default = run_selector(sd::CTSolverType::CTLARS);
 
     core::CTRexControl ctrl;  // untouched default
     ctrl.K = 10;

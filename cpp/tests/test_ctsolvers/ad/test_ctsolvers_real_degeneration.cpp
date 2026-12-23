@@ -59,7 +59,7 @@ protected:
      * @brief AR(1)-correlated Gaussian design (rho = 0.7) with mixed-sign
      * coefficients on the first five predictors; real or complex field.
      */
-    void buildData(bool real_valued, unsigned seed) {
+    void build_data(bool real_valued, unsigned seed) {
         std::mt19937_64 rng(seed);
         rnd::Normal gauss;
         const double rho = 0.7;
@@ -68,7 +68,7 @@ protected:
         auto draw = [&]() {
             return real_valued
                 ? ct::Scalar(gauss(rng), 0.0)
-                : fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+                : fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -116,7 +116,7 @@ protected:
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
-    ct::MatrixXcd fullDesign() const {
+    ct::MatrixXcd full_design() const {
         ct::MatrixXcd Z(n_, p_ + num_dummies_);
         Z << X_, D_;
         return Z;
@@ -124,7 +124,7 @@ protected:
 };
 
 TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
-    buildData(/*real_valued=*/true, /*seed=*/20260815u);
+    build_data(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
@@ -133,7 +133,7 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
         << "fixture produced no drops; the KKT sign check would not "
            "discriminate LASSO from LARS";
 
-    const ct::MatrixXcd Z = fullDesign();
+    const ct::MatrixXcd Z = full_design();
     const Eigen::MatrixXcd path = solver.get_beta_path().dense();
     ASSERT_GE(path.cols(), 3);
 
@@ -171,7 +171,7 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
 }
 
 TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
-    buildData(/*real_valued=*/true, /*seed=*/20260815u);
+    build_data(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
     ASSERT_GE(solver.get_num_removals(), 1u);
@@ -197,7 +197,7 @@ TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
 }
 
 TEST_F(RealDegenerationTest, ComplexPathInvariantsWithDrops) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
     ASSERT_GE(solver.get_num_removals(), 1u)
@@ -239,7 +239,7 @@ TEST_F(RealDegenerationTest, ComplexPathInvariantsWithDrops) {
 }
 
 TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
     // Cold full run
     auto cold = make_solver();

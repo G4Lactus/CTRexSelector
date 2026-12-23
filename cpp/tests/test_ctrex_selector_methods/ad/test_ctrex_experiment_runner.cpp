@@ -24,7 +24,7 @@ namespace ctrex::test::ctrex_selector_methods {
 namespace {
 
 /** Column-standardized complex Gaussian test matrix (unit L2 columns). */
-ct::MatrixXcd standardizedMatrix(Eigen::Index n, Eigen::Index p,
+ct::MatrixXcd standardized_matrix(Eigen::Index n, Eigen::Index p,
                                  std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
     dg::generate_dummies(M, static_cast<std::size_t>(n),
@@ -75,17 +75,17 @@ public:
     VotingRunner(int K, std::vector<int> votes)
         : er::ExperimentRunner(K, static_cast<Eigen::Index>(votes.size()), 1e-12,
                                /*parallel=*/false),
-          num_experiments_(K), votes_(std::move(votes)) {}
+          n_experiments_(K), votes_(std::move(votes)) {}
 
     /** Runs T = 1 on a zero design (the scripted solvers never read it). */
-    er::ExperimentResults runVotes() {
+    er::ExperimentResults run_votes() {
         const auto p = static_cast<Eigen::Index>(votes_.size());
         const Eigen::Index n = 4;
         design_ = ct::MatrixXcd::Zero(n, p);
         response_ = ct::VectorXcd::Zero(n);
         set_design(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
                   Eigen::Map<const Eigen::VectorXcd>(response_.data(), n),
-                  std::vector<ct::MatrixXcd>(static_cast<std::size_t>(num_experiments_),
+                  std::vector<ct::MatrixXcd>(static_cast<std::size_t>(n_experiments_),
                                              ct::MatrixXcd::Zero(n, 1)));
         return run(1);
     }
@@ -109,7 +109,7 @@ protected:
     }
 
 private:
-    int num_experiments_;
+    int n_experiments_;
     std::vector<int> votes_;
     ct::MatrixXcd design_;
     ct::VectorXcd response_;
@@ -146,7 +146,7 @@ public:
 class VotingGridProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    ct::VectorXd votingGrid() const { return create_voting_grid(); }
+    ct::VectorXd voting_grid() const { return create_voting_grid(); }
 };
 
 /** Selector probe that fails inside the experiment loop: a ThrowingRunner in
@@ -156,7 +156,7 @@ public:
     using tc::CTRexSelector::CTRexSelector;
 
     /** Replaces the runner by one whose solver factory throws for experiment k. */
-    void failInTheFirstRun(int k) {
+    void fail_in_the_first_run(int k) {
         auto runner = std::make_unique<ThrowingRunner>(
             ctrex_control_.K, p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
         runner->throw_at = k;
@@ -202,18 +202,18 @@ protected:
     ct::VectorXcd y_;
 
     void SetUp() override {
-        X_ = standardizedMatrix(n_, p_, 42);
+        X_ = standardized_matrix(n_, p_, 42);
         // Response correlated with the design so paths make progress
-        ct::MatrixXcd noise = standardizedMatrix(n_, 1, 43);
+        ct::MatrixXcd noise = standardized_matrix(n_, 1, 43);
         y_ = X_ * ct::VectorXcd::Ones(p_) + 0.5 * noise.col(0);
         y_.array() -= y_.mean();
     }
 
-    std::vector<ct::MatrixXcd> dummyBlocks() const {
+    std::vector<ct::MatrixXcd> dummy_blocks() const {
         std::vector<ct::MatrixXcd> blocks;
         blocks.reserve(K_);
         for (int k = 0; k < K_; ++k) {
-            blocks.push_back(standardizedMatrix(
+            blocks.push_back(standardized_matrix(
                 n_, nd_, 1000u + static_cast<std::uint64_t>(k)));
         }
         return blocks;
@@ -223,7 +223,7 @@ protected:
     void set_design(Runner& runner) const {
         Eigen::Map<const Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<const Eigen::VectorXcd> ym(y_.data(), n_);
-        runner.set_design(Xm, ym, dummyBlocks());
+        runner.set_design(Xm, ym, dummy_blocks());
     }
 };
 
@@ -281,7 +281,7 @@ TEST_F(ExperimentRunnerTest, VoteSharesAreTheCorrectlyRoundedMultiplesOfOneOverK
         std::vector<int> votes(static_cast<std::size_t>(K) + 1);
         for (std::size_t m = 0; m < votes.size(); ++m) { votes[m] = static_cast<int>(m); }
         VotingRunner runner(K, votes);
-        const er::ExperimentResults results = runner.runVotes();
+        const er::ExperimentResults results = runner.run_votes();
         ASSERT_EQ(results.Phi.size(), K + 1);
         for (int m = 0; m <= K; ++m) {
             EXPECT_EQ(results.Phi(m), static_cast<double>(m) / static_cast<double>(K))
@@ -305,7 +305,7 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
             tc::CTRexControl ctrl;
             ctrl.K = K;
             const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
-            grid = probe.votingGrid();
+            grid = probe.voting_grid();
         }
         const Eigen::Index levels = grid.size();
         ASSERT_EQ(levels, K / 2);
@@ -315,7 +315,7 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
             votes[static_cast<std::size_t>(i)] = K / 2 + static_cast<int>(i);
         }
         VotingRunner runner(K, votes);
-        const er::ExperimentResults results = runner.runVotes();
+        const er::ExperimentResults results = runner.run_votes();
 
         for (Eigen::Index i = 0; i < levels; ++i) {
             EXPECT_EQ(results.Phi(i), grid(i)) << "K = " << K << ", level " << i;
@@ -350,8 +350,8 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
     path.steps[2].val = {ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0)};
 
     for (const int K : {14, 24, 28}) {
-        ct::MatrixXcd X = standardizedMatrix(n, p, 77);
-        ct::VectorXcd y = standardizedMatrix(n, 1, 78).col(0);
+        ct::MatrixXcd X = standardized_matrix(n, p, 77);
+        ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
         tc::CTRexControl ctrl;
@@ -393,7 +393,7 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
 
         FailingSelector selector(Xm, ym, 0.2, ctrl, 7, false);
         ASSERT_FALSE(X.isApprox(X0, 1e-12)) << "normalized in place";
-        selector.failInTheFirstRun(1);
+        selector.fail_in_the_first_run(1);
         EXPECT_THROW(selector.select(), std::invalid_argument);
 
         // Given back while the selector is alive, and the claim is released

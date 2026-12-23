@@ -75,11 +75,11 @@ protected:
         rnd::Normal normal;
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
-            y_(i) = y_true(i) + fx::drawComplex(normal, gen, noise_sd);
+            y_(i) = y_true(i) + fx::draw_complex(normal, gen, noise_sd);
         }
     }
 
-    da::CTRexDAResult runDA(
+    da::CTRexDAResult run_da(
         da::DAMethod method,
         tc::dn::ScalingMode scaling_mode = tc::dn::ScalingMode::L2) {
         da::CTRexDAControl ctrl;
@@ -98,20 +98,20 @@ protected:
 };
 
 TEST_F(CTRexDATest, AR1RunsAndStays2D) {
-    const auto res = runDA(da::DAMethod::AR1);
+    const auto res = run_da(da::DAMethod::AR1);
     EXPECT_EQ(res.da_method_used, da::DAMethod::AR1);
     EXPECT_TRUE(res.rho_grid.empty());  // AR1 is 2-D
     EXPECT_EQ(res.selected_var.size(), p_);
 }
 
 TEST_F(CTRexDATest, EquiRunsAndStays2D) {
-    const auto res = runDA(da::DAMethod::EQUI);
+    const auto res = run_da(da::DAMethod::EQUI);
     EXPECT_EQ(res.da_method_used, da::DAMethod::EQUI);
     EXPECT_TRUE(res.rho_grid.empty());
 }
 
 TEST_F(CTRexDATest, BTIs3DAndSelects) {
-    const auto res = runDA(da::DAMethod::BT);
+    const auto res = run_da(da::DAMethod::BT);
     EXPECT_EQ(res.da_method_used, da::DAMethod::BT);
     EXPECT_FALSE(res.rho_grid.empty());  // BT-style is 3-D
     EXPECT_FALSE(res.Phi_array_bt.empty());
@@ -125,7 +125,7 @@ TEST_F(CTRexDATest, BTIs3DAndSelects) {
 }
 
 TEST_F(CTRexDATest, NNIs3DAndSelects) {
-    const auto res = runDA(da::DAMethod::NN);
+    const auto res = run_da(da::DAMethod::NN);
     EXPECT_EQ(res.da_method_used, da::DAMethod::NN);
     EXPECT_FALSE(res.rho_grid.empty());
     EXPECT_EQ(res.selected_var.size(), p_);
@@ -134,7 +134,7 @@ TEST_F(CTRexDATest, NNIs3DAndSelects) {
 // FDR control: the realized FDP on this correlated design should respect the
 // target for a dependency-aware method (BT).
 TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
-    const auto res = runDA(da::DAMethod::BT);
+    const auto res = run_da(da::DAMethod::BT);
     int selected = 0, false_pos = 0;
     for (Eigen::Index j = 0; j < p_; ++j) {
         if (res.selected_var(j) == 1) {
@@ -200,7 +200,7 @@ TEST_F(CTRexDATest, XRestoredAfterSelect) {
     // X is normalized in place through the Map during select() and must be
     // restored to the original values (up to round-trip FP error) on return.
     const ct::MatrixXcd X_before = X_;
-    runDA(da::DAMethod::BT);
+    run_da(da::DAMethod::BT);
     EXPECT_TRUE(X_.isApprox(X_before, 1e-12))
         << "The caller's X buffer must be restored after select().";
 }
@@ -212,9 +212,9 @@ TEST_F(CTRexDATest, ValidationThrows) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
 
-    da::CTRexDAControl bad_thr;
-    bad_thr.rho_thresh_da = 1.5;
-    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_thr, 11, false),
+    da::CTRexDAControl bad_thresh;
+    bad_thresh.rho_thresh_da = 1.5;
+    EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_thresh, 11, false),
                  std::invalid_argument);
 
     da::CTRexDAControl bad_groups;
@@ -282,10 +282,10 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
 
     ct::MatrixXcd X(n, p);
     for (Eigen::Index i = 0; i < n; ++i) {
-        ct::Scalar prev = fx::drawComplex(nd, gen) / std::sqrt(2.0);
+        ct::Scalar prev = fx::draw_complex(nd, gen) / std::sqrt(2.0);
         X(i, 0) = prev;
         for (Eigen::Index t = 1; t < p; ++t) {
-            const ct::Scalar e = fx::drawComplex(nd, gen) / std::sqrt(2.0);
+            const ct::Scalar e = fx::draw_complex(nd, gen) / std::sqrt(2.0);
             const ct::Scalar cur = rho * prev + s * e;
             X(i, t) = cur;
             prev = cur;
@@ -429,7 +429,7 @@ namespace {
 
 /** @brief Returns one column of the cluster @p id of an hclust merge list over
  *  @p p objects (an id >= p names the cluster formed by merge id - p). */
-Eigen::Index clusterMember(const std::vector<hac::MergeStep>& merges, Eigen::Index p, Eigen::Index id) {
+Eigen::Index cluster_member(const std::vector<hac::MergeStep>& merges, Eigen::Index p, Eigen::Index id) {
     while (id >= p) { id = merges[static_cast<std::size_t>(id - p)].cluster1; }
     return id;
 }
@@ -440,7 +440,7 @@ Eigen::Index clusterMember(const std::vector<hac::MergeStep>& merges, Eigen::Ind
  * Dendrogram g of @p merges runs over the columns @p groups[g] (local ids).
  * Returns the number of grid points checked.
  */
-std::size_t expectEveryGridPointKeepsItsMerge(const DASetupProbe& probe,
+std::size_t expect_every_grid_point_keeps_its_merge(const DASetupProbe& probe,
                                               const std::vector<std::vector<Eigen::Index>>& groups,
                                               const std::vector<std::vector<hac::MergeStep>>& merges) {
     std::size_t checked = 0;
@@ -451,8 +451,8 @@ std::size_t expectEveryGridPointKeepsItsMerge(const DASetupProbe& probe,
             for (const auto& step : merges[g]) {
                 if (1.0 - step.distance != probe.rho_grid_[r]) { continue; }
                 const auto& cols = groups[g];
-                const Eigen::Index a = cols[static_cast<std::size_t>(clusterMember(merges[g], size, step.cluster1))];
-                const Eigen::Index b = cols[static_cast<std::size_t>(clusterMember(merges[g], size, step.cluster2))];
+                const Eigen::Index a = cols[static_cast<std::size_t>(cluster_member(merges[g], size, step.cluster1))];
+                const Eigen::Index b = cols[static_cast<std::size_t>(cluster_member(merges[g], size, step.cluster2))];
                 const auto& mates = probe.gr_j_list_[static_cast<std::size_t>(a)][r];
                 EXPECT_NE(std::find(mates.begin(), mates.end(), b), mates.end())
                     << "grid point " << r << " lost the merge of columns " << a << " and " << b
@@ -474,7 +474,7 @@ std::size_t expectEveryGridPointKeepsItsMerge(const DASetupProbe& probe,
  * 0 and 1 merge first; their merge with column 2 has a height h whose 1 - h is a
  * rounding tie, with 1 - (1 - h) < h. Columns 3 and 4 form a second pair.
  */
-ct::MatrixXcd daCutEdgeDesign() {
+ct::MatrixXcd da_cut_edge_design() {
     const std::vector<std::vector<int>> columns = {
         {-2, -5, 2, -5, 3, 3, 3, 5, -2, -3, 3, -4, 5, 5, -4, 4, 2},
         {-2, -3, 2, -5, 5, 3, 4, 4, -3, -4, 5, -4, 4, 4, -3, 5, 1},
@@ -497,7 +497,7 @@ ct::MatrixXcd daCutEdgeDesign() {
 }  // namespace
 
 TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
-    const ct::MatrixXcd X = daCutEdgeDesign().leftCols(3);
+    const ct::MatrixXcd X = da_cut_edge_design().leftCols(3);
     const ct::VectorXcd y = X.rowwise().sum();
     da::CTRexDAControl ctrl;
     ctrl.da_method = da::DAMethod::BT;
@@ -513,14 +513,14 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     ASSERT_LT(1.0 - (1.0 - height), height);
 
     ASSERT_EQ(run.probe.rho_grid_len_, 3u);
-    EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run.probe, {{0, 1, 2}}, {merges}), 2u);
+    EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run.probe, {{0, 1, 2}}, {merges}), 2u);
     for (std::size_t j = 0; j < 3; ++j) {
         EXPECT_EQ(run.probe.gr_j_list_[j][0].size(), 2u) << "column " << j;
     }
 }
 
 TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
-    const ct::MatrixXcd X = daCutEdgeDesign();
+    const ct::MatrixXcd X = da_cut_edge_design();
     const ct::VectorXcd y = X.rowwise().sum();
     da::CTRexDAControl ctrl;
     ctrl.prior_groups = {{0, 0, 0, 1, 1}};
@@ -540,7 +540,7 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
 
     // Three pooled heights and the anchor.
     ASSERT_EQ(run.probe.rho_grid_len_, 4u);
-    EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run.probe, groups, merges), 3u);
+    EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run.probe, groups, merges), 3u);
 }
 
 TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
@@ -586,7 +586,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
                 merges.push_back(
                     hac::hclust(run->probe.raw_coherence_distance_matrix(cols), hac::LinkageMethod::SINGLE));
             }
-            EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run->probe, groups, merges),
+            EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run->probe, groups, merges),
                       run->probe.rho_grid_len_ - 1);
         }
     }
@@ -618,7 +618,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
 
     using Sets = std::vector<std::vector<Eigen::Index>>;
     // Hand computation of the deflated history for the comparison sets.
-    auto lastStep = [&](const Sets& sets) {
+    auto last_step = [&](const Sets& sets) {
         ct::MatrixXd out(p, T);
         for (Eigen::Index j = 0; j < p; ++j) {
             double min_diff = 0.0;  // an empty set divides by 2
@@ -632,9 +632,9 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         }
         return out;
     };
-    auto expectLastStep = [&](const ct::MatrixXd& deflated, const Sets& sets,
+    auto expect_last_step = [&](const ct::MatrixXd& deflated, const Sets& sets,
                               const std::string& what) {
-        const ct::MatrixXd expected = lastStep(sets);
+        const ct::MatrixXd expected = last_step(sets);
         ASSERT_EQ(deflated.rows(), p) << what;
         ASSERT_EQ(deflated.cols(), T) << what;
         for (Eigen::Index j = 0; j < p; ++j) {
@@ -655,7 +655,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         return ctrl;
     };
     // AR1 and EQUI through da_correct_2d: the history and Phi, deflated in place.
-    auto deflate2D = [&](da::DAMethod method, auto&& prepare) {
+    auto deflate_2d = [&](da::DAMethod method, auto&& prepare) {
         DAProbeRun run(X, y, control(method));
         prepare(run.probe);
         ct::MatrixXd history = phi;
@@ -665,10 +665,10 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     };
 
     // AR1 with a half-width of 1: the direct neighbors.
-    const auto [ar1, ar1_Phi] = deflate2D(da::DAMethod::AR1, [](DASetupProbe& probe) {
+    const auto [ar1, ar1_Phi] = deflate_2d(da::DAMethod::AR1, [](DASetupProbe& probe) {
         probe.kap_ = 1;
     });
-    expectLastStep(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
+    expect_last_step(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
     EXPECT_TRUE(ar1_Phi == ar1.col(T - 1));
 
     // The penalty of step 2 alone would give 0.5 / 1.6 for variable 3, above
@@ -677,14 +677,14 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     EXPECT_DOUBLE_EQ(ar1(3, 2), 0.5 / 2.0);
 
     // EQUI: all other variables.
-    const auto [equi, equi_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
+    const auto [equi, equi_Phi] = deflate_2d(da::DAMethod::EQUI, [](DASetupProbe& probe) {
         probe.corr_coef_used_ = 0.5;
     });
-    expectLastStep(equi, {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}}, "EQUI");
+    expect_last_step(equi, {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}}, "EQUI");
     EXPECT_TRUE(equi_Phi == equi.col(T - 1));
 
     // EQUI at or below the correlation threshold is skipped.
-    const auto [equi_off, equi_off_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
+    const auto [equi_off, equi_off_Phi] = deflate_2d(da::DAMethod::EQUI, [](DASetupProbe& probe) {
         probe.corr_coef_used_ = 0.01;
     });
     EXPECT_TRUE(equi_off == phi);
@@ -709,8 +709,8 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         const auto eval = run.probe.evaluate_experiment(rand_exp, T, num_dummies, V);
 
         const auto& [sets, what] = levels[r];
-        const ct::MatrixXd history = lastStep(sets);
-        expectLastStep(history, sets, what);
+        const ct::MatrixXd history = last_step(sets);
+        expect_last_step(history, sets, what);
         const ct::VectorXd Phi = history.col(T - 1);
         const ct::VectorXd Phi_prime = fdp::compute_Phi_prime(p, T, num_dummies, history, Phi);
         ASSERT_EQ(eval.Phi.size(), p) << what;

@@ -9,7 +9,7 @@
  * complex predictors, 10 active coefficients (1 + 1i), linear SNR 2,
  * tFDR = 0.1, K = 20 random experiments.
  *
- * Usage: demo_ctrex [n] [p] [num_actives] [snr] [tFDR] [seed]
+ * Usage: demo_ctrex [n] [p] [n_actives] [snr] [tFDR] [seed]
  */
 // ============================================================================
 
@@ -29,19 +29,19 @@ namespace rates = ctrex::cmetrics;
 int main(int argc, char** argv) {
     const Eigen::Index n = (argc > 1) ? std::atoll(argv[1]) : 1000;
     const Eigen::Index p = (argc > 2) ? std::atoll(argv[2]) : 1500;
-    const std::size_t num_actives = (argc > 3)
+    const std::size_t n_actives = (argc > 3)
         ? static_cast<std::size_t>(std::atoll(argv[3])) : 10;
     const double snr = (argc > 4) ? std::atof(argv[4]) : 2.0;
     const double tFDR = (argc > 5) ? std::atof(argv[5]) : 0.1;
     const std::int64_t seed = (argc > 6) ? std::atoll(argv[6]) : 42;
 
     std::cout << "Complex T-Rex demo: n = " << n << ", p = " << p
-              << ", actives = " << num_actives << ", SNR = " << snr
+              << ", actives = " << n_actives << ", SNR = " << snr
               << ", tFDR = " << tFDR << ", seed = " << seed << "\n";
 
     // 1. Synthetic WCCCG regression problem (ctlars::generate_ccg_data port)
     datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = num_actives;
+    config.beta_cardinality = n_actives;
     config.snr_linear = snr;
     auto data = datagen::generate_ccg_data(
         n, p, static_cast<unsigned int>(seed), config);

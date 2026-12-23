@@ -35,19 +35,19 @@ protected:
     std::size_t r_t_stop_{}, r_count_dummies_{}, r_steps_{};
 
     void SetUp() override {
-        X_ = fx::readComplexMatrix("base_X");
-        y_ = fx::readComplexVector("base_y");
-        D_ = fx::readComplexMatrix("base_D");
+        X_ = fx::read_complex_matrix("base_X");
+        y_ = fx::read_complex_vector("base_y");
+        D_ = fx::read_complex_matrix("base_D");
 
-        r_beta_history_ = fx::readComplexMatrix("ctlars_beta_history");
-        const Eigen::VectorXd active_1based = fx::readRealVector("ctlars_active_set");
+        r_beta_history_ = fx::read_complex_matrix("ctlars_beta_history");
+        const Eigen::VectorXd active_1based = fx::read_real_vector("ctlars_active_set");
         for (Eigen::Index i = 0; i < active_1based.size(); ++i) {
             r_active_set_.push_back(static_cast<std::size_t>(active_1based(i)) - 1);
         }
-        r_ssr_ = fx::readRealVector("ctlars_ssr");
-        r_r2_ = fx::readRealVector("ctlars_r2");
+        r_ssr_ = fx::read_real_vector("ctlars_ssr");
+        r_r2_ = fx::read_real_vector("ctlars_r2");
 
-        const Eigen::VectorXd meta = fx::readRealVector("ctlars_meta");
+        const Eigen::VectorXd meta = fx::read_real_vector("ctlars_meta");
         r_t_stop_ = static_cast<std::size_t>(meta(0));
         r_count_dummies_ = static_cast<std::size_t>(meta(1));
         r_steps_ = static_cast<std::size_t>(meta(2));
@@ -121,9 +121,9 @@ TEST_F(CTLARSFixtureTest, InternalStandardizationMatchesExternal) {
     // Run on the RAW fixture data with internal preprocessing (ZSCORE) and
     // verify the de-normalized final coefficients equal the externally
     // standardized run's coefficients divided by the column stds.
-    ct::MatrixXcd X_raw = fx::readComplexMatrix("base_X");
-    ct::MatrixXcd D_raw = fx::readComplexMatrix("base_D");
-    ct::VectorXcd y_raw = fx::readComplexVector("base_y");
+    ct::MatrixXcd X_raw = fx::read_complex_matrix("base_X");
+    ct::MatrixXcd D_raw = fx::read_complex_matrix("base_D");
+    ct::VectorXcd y_raw = fx::read_complex_vector("base_y");
 
     // Column stds of the raw data (scale_x definition)
     ct::MatrixXcd X_tmp = X_raw, D_tmp = D_raw;

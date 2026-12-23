@@ -47,7 +47,7 @@ protected:
         const double rho = 0.7;
         const double innov = std::sqrt(1.0 - rho * rho);
         auto draw = [&]() {
-            return fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+            return fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -86,24 +86,24 @@ protected:
         }
     }
 
-    Eigen::Map<Eigen::MatrixXcd> mapX() {
+    Eigen::Map<Eigen::MatrixXcd> map_X() {
         return {X_.data(), X_.rows(), X_.cols()};
     }
-    Eigen::Map<Eigen::MatrixXcd> mapD() {
+    Eigen::Map<Eigen::MatrixXcd> map_D() {
         return {D_.data(), D_.rows(), D_.cols()};
     }
-    Eigen::Map<Eigen::VectorXcd> mapY() { return {y_.data(), y_.size()}; }
+    Eigen::Map<Eigen::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
 };
 
 TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
     for (double lambda2 : {0.25, 0.5, 1.0}) {
-        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
         lars::CTSolverENET native(Xm, Dm, ym, lambda2, /*normalize=*/false,
                                    /*intercept=*/false, /*verbose=*/false);
         native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-        auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
+        auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverENETAug aug(Xm2, Dm2, ym2, lambda2,
                                    /*normalize=*/false, /*intercept=*/false,
                                    /*verbose=*/false);
@@ -127,14 +127,14 @@ TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
 }
 
 TEST_F(AugWrapperTest, Lambda2ZeroCollapsesToCTLASSO) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverLASSO lasso(Xm, Dm, ym, /*normalize=*/false,
                                /*intercept=*/false, /*verbose=*/false);
     lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
     const Eigen::MatrixXcd bp_lasso = lasso.get_beta_path().dense();
 
     {
-        auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
+        auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverENETAug aug(Xm2, Dm2, ym2, /*lambda2=*/0.0,
                                    /*normalize=*/false, /*intercept=*/false,
                                    /*verbose=*/false);
@@ -143,7 +143,7 @@ TEST_F(AugWrapperTest, Lambda2ZeroCollapsesToCTLASSO) {
         EXPECT_TRUE(aug.get_beta_path().dense().isApprox(bp_lasso, 1e-12));
     }
     {
-        auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
+        auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, /*lambda2=*/0.0, groups_,
                                     /*normalize=*/false, /*intercept=*/false,
                                     /*verbose=*/false);
@@ -154,7 +154,7 @@ TEST_F(AugWrapperTest, Lambda2ZeroCollapsesToCTLASSO) {
 }
 
 TEST_F(AugWrapperTest, LarsInnerNeverDrops) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverENETAug aug(Xm, Dm, ym, /*lambda2=*/0.5,
                                /*normalize=*/false, /*intercept=*/false,
                                /*verbose=*/false, ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE,
@@ -170,7 +170,7 @@ TEST_F(AugWrapperTest, LarsInnerNeverDrops) {
 }
 
 TEST_F(AugWrapperTest, IENGroupValidationThrows) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
     // Wrong length
     Eigen::VectorXi bad_len(p_ - 1);
@@ -204,7 +204,7 @@ TEST_F(AugWrapperTest, IENGroupValidationThrows) {
 
 TEST_F(AugWrapperTest, ANaNLambda2AndAMisshapenDesignAreRefused) {
     namespace fpc = ctrex::cutils::fp_classify;
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     for (const double bad : {fpc::quiet_nan(), -0.5}) {
         EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym, bad, false, false, false), std::invalid_argument)
             << "lambda2 = " << bad;
@@ -230,22 +230,22 @@ TEST_F(AugWrapperTest, RestoreOnAWrapperChangesNothing) {
     // restore() has nothing to write back: no change and no read of empty
     // statistics (an Eigen assertion in Debug, a null read in Release).
     const ct::MatrixXcd X0 = X_, D0 = D_;
-    auto sameBits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+    auto same_bits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
         return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
     };
     for (double lambda2 : {0.0, 0.5}) {
-        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         lars::CTSolverENETAug enet_aug(Xm, Dm, ym, lambda2, /*normalize=*/true);
         enet_aug.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         enet_aug.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X_, X0)) << "CTENETAug, lambda2 = " << lambda2;
-        EXPECT_TRUE(sameBits(D_, D0)) << "CTENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(same_bits(X_, X0)) << "CTENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(same_bits(D_, D0)) << "CTENETAug, lambda2 = " << lambda2;
 
         lars::CTSolverIENETAug ienet_aug(Xm, Dm, ym, lambda2, groups_, /*normalize=*/true);
         ienet_aug.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         ienet_aug.restore(Xm, Dm, ym);
-        EXPECT_TRUE(sameBits(X_, X0)) << "CTIENETAug, lambda2 = " << lambda2;
-        EXPECT_TRUE(sameBits(D_, D0)) << "CTIENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(same_bits(X_, X0)) << "CTIENETAug, lambda2 = " << lambda2;
+        EXPECT_TRUE(same_bits(D_, D0)) << "CTIENETAug, lambda2 = " << lambda2;
     }
 }
 
@@ -267,7 +267,7 @@ struct TiedDummyProblem {
     TiedDummyProblem() : X(n, p), D(n, L), y(n), groups(p) {
         std::mt19937_64 rng(3u);
         rnd::Normal gauss;
-        auto draw = [&]() { return fx::drawComplex(gauss, rng) / std::sqrt(2.0); };
+        auto draw = [&]() { return fx::draw_complex(gauss, rng) / std::sqrt(2.0); };
         for (Eigen::Index i = 0; i < n; ++i) {
             for (Eigen::Index j = 0; j < p; ++j) { X(i, j) = draw(); }
             for (Eigen::Index j = 0; j < L; ++j) { D(i, j) = draw(); }
@@ -275,14 +275,14 @@ struct TiedDummyProblem {
         D.col(1) = D.col(0);
         y = 3.0 * D.col(0);
         for (Eigen::Index i = 0; i < n; ++i) { y(i) += 0.1 * draw(); }
-        auto centerScale = [](ct::MatrixXcd& M) {
+        auto center_scale = [](ct::MatrixXcd& M) {
             for (Eigen::Index j = 0; j < M.cols(); ++j) {
                 M.col(j).array() -= M.col(j).mean();
                 M.col(j) /= M.col(j).norm();
             }
         };
-        centerScale(X);
-        centerScale(D);
+        center_scale(X);
+        center_scale(D);
         y.array() -= y.mean();
         for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
     }
@@ -346,7 +346,7 @@ TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {
     Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
     Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
-    const double stopAll = 1e6;
+    const double stop_all = 1e6;
 
     for (double lambda2 : {0.0, 0.5}) {
         std::vector<std::unique_ptr<CTSolverBase>> solvers;
@@ -354,7 +354,7 @@ TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {
         solvers.push_back(
             std::make_unique<lars::CTSolverIENETAug>(Xm, Dm, ym, lambda2, pb.groups, false, false, false));
         for (auto& solver : solvers) {
-            solver->set_tolerance(stopAll);
+            solver->set_tolerance(stop_all);
             EXPECT_THROW(solver->set_tolerance(-1.0), std::invalid_argument);
             solver->execute_step(/*T_stop=*/1, /*early_stop=*/true);
             EXPECT_EQ(solver->get_num_steps(), 0u)
@@ -363,18 +363,18 @@ TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {
         }
 
         lars::CTSolverENETAug concrete(Xm, Dm, ym, lambda2, false, false, false);
-        concrete.set_tolerance(stopAll);
+        concrete.set_tolerance(stop_all);
         concrete.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         EXPECT_EQ(concrete.get_num_steps(), 0u) << "CTENETAug on the concrete type, lambda2 = " << lambda2;
         lars::CTSolverIENETAug concrete_g(Xm, Dm, ym, lambda2, pb.groups, false, false, false);
-        concrete_g.set_tolerance(stopAll);
+        concrete_g.set_tolerance(stop_all);
         concrete_g.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         EXPECT_EQ(concrete_g.get_num_steps(), 0u) << "CTIENETAug on the concrete type, lambda2 = " << lambda2;
     }
 }
 
 TEST_F(AugWrapperTest, IENSmokeAndDiagnosticsSync) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverIENETAug aug(Xm, Dm, ym, /*lambda2=*/0.5, groups_,
                                 /*normalize=*/false, /*intercept=*/false,
                                 /*verbose=*/false);
@@ -404,12 +404,12 @@ TEST_F(AugWrapperTest, IENSmokeAndDiagnosticsSync) {
 
 TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
     for (bool lars_inner : {false, true}) {
-        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         lars::CTSolverENETAug cold(Xm, Dm, ym, 0.5, false, false, false,
                                     ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE, lars_inner);
         cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-        auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
+        auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverENETAug warm(Xm2, Dm2, ym2, 0.5, false, false, false,
                                     ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE, lars_inner);
         warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
@@ -419,7 +419,7 @@ TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
             ".bin";
         warm.save(path);
 
-        auto Xm3 = mapX(); auto Dm3 = mapD();
+        auto Xm3 = map_X(); auto Dm3 = map_D();
         auto loaded = lars::CTSolverENETAug::load(path, Xm3, Dm3);
         loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -432,12 +432,12 @@ TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
 
     // IEN wrapper round trip
     {
-        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         lars::CTSolverIENETAug cold(Xm, Dm, ym, 0.5, groups_,
                                      false, false, false);
         cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-        auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
+        auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverIENETAug warm(Xm2, Dm2, ym2, 0.5, groups_,
                                      false, false, false);
         warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
@@ -446,7 +446,7 @@ TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
             ::testing::TempDir() + "ctienet_aug_checkpoint.bin";
         warm.save(path);
 
-        auto Xm3 = mapX(); auto Dm3 = mapD();
+        auto Xm3 = map_X(); auto Dm3 = map_D();
         auto loaded = lars::CTSolverIENETAug::load(path, Xm3, Dm3);
         loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 

@@ -49,7 +49,7 @@ protected:
     ct::MatrixXcd X_, D_;
     ct::VectorXcd y_;
 
-    void buildData(bool real_valued, unsigned seed) {
+    void build_data(bool real_valued, unsigned seed) {
         std::mt19937_64 rng(seed);
         rnd::Normal gauss;
         const double rho = 0.7;
@@ -58,7 +58,7 @@ protected:
         auto draw = [&]() {
             return real_valued
                 ? ct::Scalar(gauss(rng), 0.0)
-                : fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+                : fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         };
 
         X_.resize(n_, p_);
@@ -93,7 +93,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    lars::CTSolverENET makeEnet(double lambda2) {
+    lars::CTSolverENET make_enet(double lambda2) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -101,7 +101,7 @@ protected:
                                    /*intercept=*/false, /*verbose=*/false);
     }
 
-    lars::CTSolverLASSO makeLasso() {
+    lars::CTSolverLASSO make_lasso() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -109,7 +109,7 @@ protected:
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
-    ct::MatrixXcd fullDesign() const {
+    ct::MatrixXcd full_design() const {
         ct::MatrixXcd Z(n_, p_ + num_dummies_);
         Z << X_, D_;
         return Z;
@@ -118,12 +118,12 @@ protected:
 };
 
 TEST_F(CTENETTest, Lambda2ZeroCollapsesToCTLASSO) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
-    auto enet = makeEnet(0.0);
+    auto enet = make_enet(0.0);
     enet.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    auto lasso = makeLasso();
+    auto lasso = make_lasso();
     lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     EXPECT_EQ(enet.get_actions(), lasso.get_actions());
@@ -133,19 +133,19 @@ TEST_F(CTENETTest, Lambda2ZeroCollapsesToCTLASSO) {
 }
 
 TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
-    buildData(/*real_valued=*/true, /*seed=*/20260815u);
+    build_data(/*real_valued=*/true, /*seed=*/20260815u);
 
     const double lambda2 = 0.5;
     const double d1 = std::sqrt(lambda2);
     const double d2 = 1.0 / std::sqrt(1.0 + lambda2);
 
-    auto solver = makeEnet(lambda2);
+    auto solver = make_enet(lambda2);
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     ASSERT_GE(solver.get_num_removals(), 1u)
         << "fixture produced no drops; weak coverage of the EN drop path";
 
-    const ct::MatrixXcd Z = fullDesign();
+    const ct::MatrixXcd Z = full_design();
     const Eigen::MatrixXcd path = solver.get_beta_path().dense();
     ASSERT_GE(path.cols(), 3);
 
@@ -180,9 +180,9 @@ TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
 }
 
 TEST_F(CTENETTest, ComplexENSmoke) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
-    auto solver = makeEnet(0.5);
+    auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(solver.get_num_active_dummies(), 3u);
@@ -209,11 +209,11 @@ TEST_F(CTENETTest, ComplexENSmoke) {
 }
 
 TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
     // With lambda2 > 0 the full-rank cap is p_total, not effective_n_;
     // on this small design the full path activates every column.
-    auto solver = makeEnet(1.0);
+    auto solver = make_enet(1.0);
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     EXPECT_EQ(solver.get_actives().size(),
@@ -222,12 +222,12 @@ TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
 }
 
 TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
 
-    auto cold = makeEnet(0.5);
+    auto cold = make_enet(0.5);
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    auto warm = makeEnet(0.5);
+    auto warm = make_enet(0.5);
     warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =
@@ -248,8 +248,8 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
 TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
     // get_cp(sigma_hat_sq) must be callable on a CTSolverENET object, whose
     // get_cp() override must not hide the base overload; both forms are called.
-    buildData(/*real_valued=*/false, /*seed=*/777u);
-    auto solver = makeEnet(0.5);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+    auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     const std::vector<double> cp = solver.get_cp(2.0);
@@ -267,7 +267,7 @@ TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
 }
 
 TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -281,21 +281,21 @@ TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
 TEST_F(CTENETTest, ARefusedLambda2LeavesTheDesignUntouched) {
     // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
     // writer's standardization would move every entry
-    buildData(/*real_valued=*/false, /*seed=*/777u);
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
     ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
     const ct::MatrixXcd X0 = X, D0 = D;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    auto sameBits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+    auto same_bits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
         return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
     };
 
     for (const double bad : {fpc::quiet_nan(), -0.5}) {
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, bad, /*normalize=*/true), std::invalid_argument)
             << "lambda2 = " << bad;
-        EXPECT_TRUE(sameBits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
-        EXPECT_TRUE(sameBits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";
+        EXPECT_TRUE(same_bits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
+        EXPECT_TRUE(same_bits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";
     }
 }
 

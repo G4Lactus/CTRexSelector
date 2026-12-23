@@ -38,7 +38,7 @@ protected:
         data_ = datagen::generate_ccg_data(n_, p_, 1234, config);
     }
 
-    tc::CTRexResult runSelector(tc::LLoopStrategy strategy,
+    tc::CTRexResult run_selector(tc::LLoopStrategy strategy,
                                     double tFDR = 0.2,
                                     std::int64_t seed = 7) {
         tc::CTRexControl ctrl;
@@ -53,7 +53,7 @@ protected:
         return selector.select();
     }
 
-    std::vector<std::size_t> selectedIndices(const tc::CTRexResult& result) const {
+    std::vector<std::size_t> selected_indices(const tc::CTRexResult& result) const {
         std::vector<std::size_t> selected;
         for (Eigen::Index j = 0; j < result.selected_var.size(); ++j) {
             if (result.selected_var(j) == 1) {
@@ -65,8 +65,8 @@ protected:
 };
 
 TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
-    const auto result = runSelector(tc::LLoopStrategy::STANDARD);
-    const auto selected = selectedIndices(result);
+    const auto result = run_selector(tc::LLoopStrategy::STANDARD);
+    const auto selected = selected_indices(result);
 
     // At SNR 5 the true support should be essentially fully recovered
     const double tpp = rates::tpp(selected, data_.support);
@@ -107,22 +107,22 @@ TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
 TEST_F(CTRexCoreTest, AllStrategiesRecoverTheSupport) {
     for (auto strategy : {tc::LLoopStrategy::SKIPL, tc::LLoopStrategy::STANDARD,
                           tc::LLoopStrategy::HCONCAT}) {
-        const auto result = runSelector(strategy);
-        const auto selected = selectedIndices(result);
+        const auto result = run_selector(strategy);
+        const auto selected = selected_indices(result);
         EXPECT_GE(rates::tpp(selected, data_.support), 0.8)
             << "strategy " << static_cast<int>(strategy);
     }
 }
 
 TEST_F(CTRexCoreTest, SkipLUsesMaximumDummies) {
-    const auto result = runSelector(tc::LLoopStrategy::SKIPL);
+    const auto result = run_selector(tc::LLoopStrategy::SKIPL);
     EXPECT_EQ(result.dummy_multiplier_L, 5);
     EXPECT_EQ(result.num_dummies, 5 * p_);
 }
 
 TEST_F(CTRexCoreTest, ReproducibleWithSeed) {
-    const auto a = runSelector(tc::LLoopStrategy::STANDARD, 0.2, 99);
-    const auto b = runSelector(tc::LLoopStrategy::STANDARD, 0.2, 99);
+    const auto a = run_selector(tc::LLoopStrategy::STANDARD, 0.2, 99);
+    const auto b = run_selector(tc::LLoopStrategy::STANDARD, 0.2, 99);
     EXPECT_TRUE((a.selected_var.array() == b.selected_var.array()).all());
     EXPECT_EQ(a.T_stop, b.T_stop);
     EXPECT_EQ(a.num_dummies, b.num_dummies);
@@ -135,8 +135,8 @@ TEST_F(CTRexCoreTest, SeedsBeyond32BitsDoNotAlias) {
     // identical runs. The occurrence statistics of two such seeds must now
     // differ (the selection itself may coincide on easy data). The seed is
     // a std::int64_t, because long holds 32 bits on Windows.
-    const auto a = runSelector(tc::LLoopStrategy::SKIPL, 0.2, 99);
-    const auto b = runSelector(tc::LLoopStrategy::SKIPL, 0.2,
+    const auto a = run_selector(tc::LLoopStrategy::SKIPL, 0.2, 99);
+    const auto b = run_selector(tc::LLoopStrategy::SKIPL, 0.2,
                                std::int64_t{99} + (std::int64_t{1} << 32));
     const bool identical_runs = (a.Phi_mat.rows() == b.Phi_mat.rows()) &&
                                 a.Phi_mat.isApprox(b.Phi_mat);
@@ -187,7 +187,7 @@ TEST_F(CTRexCoreTest, InvalidArgumentsThrow) {
 
 TEST_F(CTRexCoreTest, XRestoredAfterSelect) {
     const ct::MatrixXcd X_before = data_.X;
-    runSelector(tc::LLoopStrategy::SKIPL);
+    run_selector(tc::LLoopStrategy::SKIPL);
     EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
         << "select() must restore the caller's X buffer.";
 }
@@ -304,7 +304,7 @@ class DummyConventionProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
     using tc::CTRexSelector::build_design;
-    const std::vector<ct::MatrixXcd>& dummyBlocks() const {
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const {
         return runner_->get_dummy_blocks();
     }
 };
@@ -323,7 +323,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
         ctrl.center = false;  // the DESIGN stays uncentered ...
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
         probe.build_design(/*num_dummies=*/p_, /*lloop_iteration=*/1);
-        for (const auto& block : probe.dummyBlocks()) {
+        for (const auto& block : probe.dummy_blocks()) {
             for (Eigen::Index j = 0; j < block.cols(); ++j) {
                 EXPECT_LT(std::abs(block.col(j).mean()), 1e-13)
                     << "... but dummy column " << j
@@ -343,7 +343,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
         probe.build_design(p_, 1);
         const double sd_norm = std::sqrt(static_cast<double>(n_ - 1));
-        for (const auto& block : probe.dummyBlocks()) {
+        for (const auto& block : probe.dummy_blocks()) {
             for (Eigen::Index j = 0; j < block.cols(); ++j) {
                 EXPECT_LT(std::abs(block.col(j).mean()), 1e-13);
                 EXPECT_NEAR(block.col(j).norm(), sd_norm, 1e-10);
@@ -457,8 +457,8 @@ namespace {
 class VotingGridProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    ct::VectorXd votingGrid() const { return create_voting_grid(); }
-    Eigen::Index optPoint() const { return optimization_point_index(create_voting_grid()); }
+    ct::VectorXd voting_grid() const { return create_voting_grid(); }
+    Eigen::Index opt_point() const { return optimization_point_index(create_voting_grid()); }
 };
 }  // namespace
 
@@ -473,7 +473,7 @@ TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
         Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
-        const ct::VectorXd grid = probe.votingGrid();
+        const ct::VectorXd grid = probe.voting_grid();
 
         const auto length = static_cast<Eigen::Index>((K - 1) / 2 + 1);
         EXPECT_EQ(grid.size(), length) << "K = " << K;
@@ -493,31 +493,31 @@ TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold
     // The L-loop reads FDP_hat at the last grid point <= opt_thresh. For K
     // divisible by 4 that is 0.75 itself, bitwise (a running-sum grid held
     // 0.7500000000000002 at K = 20, 40, 48, 100, and the L-loop read 0.70).
-    auto referenceLevel = [&](int K, double thresh) {
+    auto reference_level = [&](int K, double thresh) {
         tc::CTRexControl ctrl;
         ctrl.K = K;
         ctrl.opt_thresh = thresh;
         Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
-        return std::make_pair(probe.votingGrid(), probe.optPoint());
+        return std::make_pair(probe.voting_grid(), probe.opt_point());
     };
 
     for (const int K : {20, 40, 48, 100}) {
-        const auto [grid, index] = referenceLevel(K, 0.75);
+        const auto [grid, index] = reference_level(K, 0.75);
         EXPECT_EQ(grid(index), 0.75) << "K = " << K;
     }
     {
-        const auto [grid, index] = referenceLevel(10, 0.75);
+        const auto [grid, index] = reference_level(10, 0.75);
         EXPECT_EQ(grid(index), 0.7) << "K = 10: no 0.75 on the grid, the point below";
     }
     {
-        const auto [grid, index] = referenceLevel(20, 0.3);
+        const auto [grid, index] = reference_level(20, 0.3);
         EXPECT_EQ(index, 0) << "a threshold below the grid reads its first point";
         EXPECT_EQ(grid(index), 0.5);
     }
     for (const double thresh : {1.0, 2.0}) {
-        const auto [grid, index] = referenceLevel(20, thresh);
+        const auto [grid, index] = reference_level(20, thresh);
         EXPECT_EQ(index, grid.size() - 1) << "threshold " << thresh << " reads the last point";
     }
 }
@@ -628,7 +628,7 @@ TEST(CTRexFdpTest, FdpHatCountsOnlySharesStrictlyAboveTheLevel) {
 
 namespace {
 /** The indices of the variables a 0/1 indicator selects. */
-std::vector<Eigen::Index> supportOf(const ct::VectorXi& selected_var) {
+std::vector<Eigen::Index> support_of(const ct::VectorXi& selected_var) {
     std::vector<Eigen::Index> support;
     for (Eigen::Index j = 0; j < selected_var.size(); ++j) {
         if (selected_var(j) == 1) { support.push_back(j); }
@@ -654,7 +654,7 @@ TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
     EXPECT_EQ(sel.R_mat(0, 0), 2.0);
     EXPECT_EQ(sel.R_mat(1, 0), 2.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
-    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1}));
+    EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1}));
 }
 
 TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
@@ -667,7 +667,7 @@ TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 3, 0.5);
 
     const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
-    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
     EXPECT_EQ(sel.R_mat.rows(), 2);
 }
@@ -691,7 +691,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
 
     const auto sel = fdp::select_var_fun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
     EXPECT_EQ(sel.v_thresh, 0.9);
-    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
+    EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 
     // Counts per row: (3, 3, 3), (4, 3, 3), (5, 4, 3). At the highest level
     // 0.9 the count 3 occurs at T = 1 ({0, 1, 2}) and T = 2 ({0, 1, 3}), both
@@ -710,7 +710,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
     const auto by_time = fdp::select_var_fun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
     EXPECT_EQ(by_time.R_mat(2, 2), 3.0) << "T = 3 ties at the highest level";
     EXPECT_EQ(by_time.v_thresh, 0.9);
-    EXPECT_EQ(supportOf(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
+    EXPECT_EQ(support_of(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
 }
 
 TEST(CTRexSelectionRuleTest, ANaNCellIsInfeasible) {
@@ -731,7 +731,7 @@ TEST(CTRexSelectionRuleTest, ANaNCellIsInfeasible) {
     const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(sel.R_mat(1, 0), 4.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
-    EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
+    EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 }
 
 TEST(CTRexSelectionRuleTest, AnAllNaNEstimateSelectsNothingAtLevelOne) {
@@ -741,7 +741,7 @@ TEST(CTRexSelectionRuleTest, AnAllNaNEstimateSelectsNothingAtLevelOne) {
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 2, std::numeric_limits<double>::quiet_NaN());
 
     const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
-    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
 }
 
@@ -761,7 +761,7 @@ TEST(CTRexSelectionRuleTest, FeasibleCellsWithCountZeroSelectNothingAtTheLastLev
 
     const auto sel = fdp::select_var_fun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE((sel.R_mat.array() == 0.0).all());
-    EXPECT_TRUE(supportOf(sel.selected_var).empty());
+    EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 0.75);
 }
 
@@ -783,11 +783,11 @@ TEST(CTRexSelectionRuleTest, TargetZeroAndOneAreTheEdgesOfTheRule) {
 
     const auto at_one = fdp::select_var_fun(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_one.v_thresh, 0.5);
-    EXPECT_EQ(supportOf(at_one.selected_var), (std::vector<Eigen::Index>{0, 1, 2, 3}));
+    EXPECT_EQ(support_of(at_one.selected_var), (std::vector<Eigen::Index>{0, 1, 2, 3}));
 
     const auto at_zero = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_zero.v_thresh, 0.5);
-    EXPECT_EQ(supportOf(at_zero.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
+    EXPECT_EQ(support_of(at_zero.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 }
 
 // ---------------------------------------------------------------------------
@@ -796,7 +796,7 @@ TEST(CTRexSelectionRuleTest, TargetZeroAndOneAreTheEdgesOfTheRule) {
 
 namespace {
 /** True when two complex matrices hold the same bytes (NaN-safe). */
-bool sameBits(const ct::MatrixXcd& a, const ct::MatrixXcd& b) {
+bool same_bits(const ct::MatrixXcd& a, const ct::MatrixXcd& b) {
     return a.rows() == b.rows() && a.cols() == b.cols() &&
            std::memcmp(a.data(), b.data(),
                        static_cast<std::size_t>(a.size()) * sizeof(ct::Scalar)) == 0;
@@ -805,7 +805,7 @@ bool sameBits(const ct::MatrixXcd& a, const ct::MatrixXcd& b) {
 /** Returns the text of the std::invalid_argument that f throws, or "" when f
  *  throws nothing (another exception class propagates). */
 template <typename F>
-std::string invalidArgumentText(F&& f) {
+std::string invalid_argument_text(F&& f) {
     try {
         f();
     } catch (const std::invalid_argument& e) {
@@ -814,7 +814,7 @@ std::string invalidArgumentText(F&& f) {
     return "";
 }
 
-const tc::dn::ScalingMode allScalingModes[] = {
+const tc::dn::ScalingMode all_scaling_modes[] = {
     tc::dn::ScalingMode::L2, tc::dn::ScalingMode::ZSCORE, tc::dn::ScalingMode::NONE};
 }  // namespace
 
@@ -824,7 +824,7 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInXIsRefusedInEveryModeAndXKeepsItsBits) {
     const ct::Scalar bad_entries[] = {
         ct::Scalar(nan, 0.5), ct::Scalar(0.5, nan), ct::Scalar(inf, 0.0), ct::Scalar(0.0, -inf)};
 
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         for (const bool center : {false, true}) {
             for (const ct::Scalar bad : bad_entries) {
                 ct::MatrixXcd X = data_.X;
@@ -836,11 +836,11 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInXIsRefusedInEveryModeAndXKeepsItsBits) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
                 Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-                const std::string what = invalidArgumentText(
+                const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
                 EXPECT_NE(what.find("X(3, 5)"), std::string::npos) << what;
                 EXPECT_NE(what.find("0-based"), std::string::npos) << what;
-                EXPECT_TRUE(sameBits(X, X_before))
+                EXPECT_TRUE(same_bits(X, X_before))
                     << "mode " << static_cast<int>(mode) << ", center " << center;
 
                 // The refused constructor released its buffer claim.
@@ -857,7 +857,7 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInYIsRefusedInEveryModeAndXKeepsItsBits) {
     const ct::Scalar bad_entries[] = {
         ct::Scalar(nan, 0.0), ct::Scalar(0.0, nan), ct::Scalar(-inf, 1.0), ct::Scalar(1.0, inf)};
 
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         for (const ct::Scalar bad : bad_entries) {
             ct::MatrixXcd X = data_.X;
             ct::VectorXcd y = data_.y;
@@ -868,11 +868,11 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInYIsRefusedInEveryModeAndXKeepsItsBits) {
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
 
-            const std::string what = invalidArgumentText(
+            const std::string what = invalid_argument_text(
                 [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
             EXPECT_NE(what.find("y(2)"), std::string::npos) << what;
             EXPECT_NE(what.find("0-based"), std::string::npos) << what;
-            EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+            EXPECT_TRUE(same_bits(X, X_before)) << "mode " << static_cast<int>(mode);
         }
     }
 }
@@ -880,7 +880,7 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInYIsRefusedInEveryModeAndXKeepsItsBits) {
 TEST_F(CTRexCoreTest, ConstantColumnIsRefusedUnderCentering) {
     // Centering annihilates a constant column: refused in every mode,
     // naming the column, and X keeps its bits.
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         ct::MatrixXcd X = data_.X;
         X.col(4).setConstant(ct::Scalar(0.125, -0.5));
         const ct::MatrixXcd X_before = X;
@@ -890,16 +890,16 @@ TEST_F(CTRexCoreTest, ConstantColumnIsRefusedUnderCentering) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-        const std::string what = invalidArgumentText(
+        const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
         EXPECT_NE(what.find("column 4 (0-based)"), std::string::npos) << what;
         EXPECT_NE(what.find("centering"), std::string::npos) << what;
-        EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+        EXPECT_TRUE(same_bits(X, X_before)) << "mode " << static_cast<int>(mode);
     }
 }
 
 TEST_F(CTRexCoreTest, AllZeroColumnIsRefusedWithoutCentering) {
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         ct::MatrixXcd X = data_.X;
         X.col(4).setZero();
         const ct::MatrixXcd X_before = X;
@@ -909,10 +909,10 @@ TEST_F(CTRexCoreTest, AllZeroColumnIsRefusedWithoutCentering) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-        const std::string what = invalidArgumentText(
+        const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
         EXPECT_NE(what.find("column 4 (0-based)"), std::string::npos) << what;
-        EXPECT_TRUE(sameBits(X, X_before)) << "mode " << static_cast<int>(mode);
+        EXPECT_TRUE(same_bits(X, X_before)) << "mode " << static_cast<int>(mode);
     }
 }
 
@@ -920,7 +920,7 @@ TEST_F(CTRexCoreTest, ConstantNonzeroColumnIsAcceptedWithoutCentering) {
     // A constant atom (e.g. the broadside steering vector) is a legitimate
     // column of an intercept-free dictionary: accepted in every mode when
     // centering is off (under NONE with the unit-L2 norm of the contract).
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         ct::MatrixXcd X = data_.X;
         X.col(4).setConstant(ct::Scalar(1.0, 0.0) / std::sqrt(static_cast<double>(n_)));
         tc::CTRexControl ctrl;
@@ -944,7 +944,7 @@ TEST_F(CTRexCoreTest, EmptyDesignAndShortResponseAreRefused) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> short_y(data_.y.data(), n_ - 1);
-    const std::string what = invalidArgumentText(
+    const std::string what = invalid_argument_text(
         [&] { tc::CTRexSelector selector(Xm, short_y, 0.2, {}, 7, false); });
     EXPECT_NE(what.find("one entry per row"), std::string::npos) << what;
 }
@@ -953,7 +953,7 @@ TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
     for (const double refused : {std::numeric_limits<double>::quiet_NaN(), -0.1, 1.1}) {
-        const std::string what = invalidArgumentText(
+        const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, refused, {}, 7, false); });
         EXPECT_NE(what.find("tFDR must be in [0, 1]"), std::string::npos)
             << "tFDR = " << refused << ": " << what;
@@ -978,7 +978,7 @@ TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
     for (const Eigen::Index n : {60, 150, 1000}) {
         auto data = datagen::generate_ccg_data(n, 8, 4321, config);
         for (const ct::Scalar value : values) {
-            for (const auto mode : allScalingModes) {
+            for (const auto mode : all_scaling_modes) {
                 ct::MatrixXcd X = data.X;
                 X.col(3).setConstant(value);
                 const ct::MatrixXcd X_before = X;
@@ -988,7 +988,7 @@ TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 8);
                 Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
 
-                const std::string what = invalidArgumentText(
+                const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
                 const std::string where = "n = " + std::to_string(n) + ", value (" +
                                           std::to_string(value.real()) + ", " + std::to_string(value.imag()) +
@@ -997,7 +997,7 @@ TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
                 EXPECT_NE(what.find("column 3 (0-based)"), std::string::npos) << where << ": " << what;
                 EXPECT_NE(what.find("centering"), std::string::npos) << where << ": " << what;
                 EXPECT_NE(what.find("centered norm / raw norm"), std::string::npos) << where << ": " << what;
-                EXPECT_TRUE(sameBits(X, X_before)) << where;
+                EXPECT_TRUE(same_bits(X, X_before)) << where;
             }
         }
     }
@@ -1008,7 +1008,7 @@ TEST_F(CTRexCoreTest, NearlyConstantColumnIsJudgedByItsRelativeVariation) {
     // valid column, r = 1e-10 is below sqrt(machine epsilon) and refused.
     const ct::Scalar c(0.3, 0.7);
     for (const double r : {1e-6, 1e-10}) {
-        for (const auto mode : allScalingModes) {
+        for (const auto mode : all_scaling_modes) {
             ct::MatrixXcd X = data_.X;
             for (Eigen::Index i = 0; i < n_; ++i) {
                 X(i, 6) = c * (1.0 + ((i % 2 == 0) ? r : -r));
@@ -1020,14 +1020,14 @@ TEST_F(CTRexCoreTest, NearlyConstantColumnIsJudgedByItsRelativeVariation) {
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-            const std::string what = invalidArgumentText(
+            const std::string what = invalid_argument_text(
                 [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
             if (r > 1e-8) {
                 EXPECT_TRUE(what.empty()) << "r = " << r << ", mode " << static_cast<int>(mode) << ": " << what;
             } else {
                 EXPECT_NE(what.find("column 6 (0-based)"), std::string::npos)
                     << "r = " << r << ", mode " << static_cast<int>(mode) << ": " << what;
-                EXPECT_TRUE(sameBits(X, X_before));
+                EXPECT_TRUE(same_bits(X, X_before));
             }
         }
     }
@@ -1053,7 +1053,7 @@ TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
             tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false);
             return selector.select();
         };
-        auto expectSameSelection = [&](const tc::CTRexResult& a, const tc::CTRexResult& b,
+        auto expect_same_selection = [&](const tc::CTRexResult& a, const tc::CTRexResult& b,
                                        const std::string& where) {
             EXPECT_TRUE((a.selected_var.array() == b.selected_var.array()).all()) << where;
             EXPECT_EQ(a.T_stop, b.T_stop) << where;
@@ -1069,16 +1069,16 @@ TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
             const std::string where = where_stream.str();
             tc::CTRexResult scaled;
             ASSERT_NO_THROW(scaled = run(scale, 1.0)) << where;
-            expectSameSelection(scaled, unscaled, where);
+            expect_same_selection(scaled, unscaled, where);
         }
-        expectSameSelection(run(1e9, 1e9), unscaled,
+        expect_same_selection(run(1e9, 1e9), unscaled,
                             "center " + std::to_string(center) + ", X and y scaled by 1e9");
 
         ctrl.solver_params.tol = 1e-300;
         const tc::CTRexResult unscaled_tol = run(1.0, 1.0);
         EXPECT_GT(unscaled_tol.T_stop, 1u) << "center " << center;
         EXPECT_GT(unscaled_tol.selected_var.sum(), 0) << "center " << center;
-        expectSameSelection(run(1e-9, 1e-9), unscaled_tol,
+        expect_same_selection(run(1e-9, 1e-9), unscaled_tol,
                             "center " + std::to_string(center) + ", X and y scaled by 1e-9");
     }
 }
@@ -1087,7 +1087,7 @@ TEST_F(CTRexCoreTest, TinyNonzeroColumnIsAcceptedInEveryMode) {
     // Scaling is what the normalization is for: a column of norm 1e-100 is
     // valid (centered or not), as is a constant nonzero column without
     // centering (ConstantNonzeroColumnIsAcceptedWithoutCentering).
-    for (const auto mode : allScalingModes) {
+    for (const auto mode : all_scaling_modes) {
         for (const bool center : {false, true}) {
             ct::MatrixXcd X = data_.X;
             X.col(4) *= 1e-100 / X.col(4).norm();
@@ -1108,7 +1108,7 @@ TEST_F(CTRexCoreTest, ColumnNormThatUnderflowsOrOverflowsIsRefused) {
     // cannot be formed, and the text names the cure (rescale the data).
     const std::pair<double, const char*> cases[] = {{1e-170, "underflows"}, {1e200, "overflows"}};
     for (const auto& [factor, word] : cases) {
-        for (const auto mode : allScalingModes) {
+        for (const auto mode : all_scaling_modes) {
             for (const bool center : {false, true}) {
                 ct::MatrixXcd X = data_.X;
                 X.col(2) *= factor;
@@ -1119,12 +1119,12 @@ TEST_F(CTRexCoreTest, ColumnNormThatUnderflowsOrOverflowsIsRefused) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
                 Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
 
-                const std::string what = invalidArgumentText(
+                const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl, 7, false); });
                 EXPECT_NE(what.find("column 2 (0-based)"), std::string::npos) << word << ": " << what;
                 EXPECT_NE(what.find(word), std::string::npos) << what;
                 EXPECT_NE(what.find("Rescale"), std::string::npos) << what;
-                EXPECT_TRUE(sameBits(X, X_before)) << word << ", mode " << static_cast<int>(mode)
+                EXPECT_TRUE(same_bits(X, X_before)) << word << ", mode " << static_cast<int>(mode)
                                                    << ", center " << center;
             }
         }
@@ -1140,7 +1140,7 @@ TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPi
     const ct::MatrixXcd X_before = X;
     tc::dn::NormalizationParams params;
     EXPECT_THROW(tc::dn::normalize_X(X, params, /*center=*/false), std::invalid_argument);
-    EXPECT_TRUE(sameBits(X, X_before));
+    EXPECT_TRUE(same_bits(X, X_before));
 
     // The dummy helper keeps warn-and-pin: an all-zero column stays zero.
     ct::MatrixXcd D = ct::MatrixXcd::Zero(6, 2);

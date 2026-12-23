@@ -186,7 +186,7 @@ TEST_F(HClustTest, NearestNeighborCycleThrows) {
 namespace {
 
 /** @brief Returns the distance matrix |x_i - x_j| of the five points x = {0, 2, 5, 10, 16}. */
-ct::MatrixXd fivePointDistances() {
+ct::MatrixXd five_point_distances() {
     const double x[] = {0.0, 2.0, 5.0, 10.0, 16.0};
     ct::MatrixXd dist(5, 5);
     for (Eigen::Index i = 0; i < 5; ++i) {
@@ -201,7 +201,7 @@ ct::MatrixXd fivePointDistances() {
 
 /** @brief Every malformed shape of a merge list throws before the cut indexes with it. */
 TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
-    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::SINGLE);
+    const auto merges = hc::hclust(five_point_distances(), hc::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
     EXPECT_EQ(hc::cut_tree_by_height(merges, 5, 3.5), (std::vector<int>{1, 1, 1, 2, 3}));
 
@@ -248,7 +248,7 @@ TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
 
 /** @brief The recorded sizes must be the sums of the two merged clusters, and p must be at least 1. */
 TEST_F(HClustTest, CutreeChecksSizesAndTheObjectCount) {
-    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::SINGLE);
+    const auto merges = hc::hclust(five_point_distances(), hc::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
 
     auto wrong = merges;

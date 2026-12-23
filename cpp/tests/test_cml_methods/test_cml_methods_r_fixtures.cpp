@@ -26,13 +26,13 @@ protected:
     ct::VectorXcd y_;
 
     void SetUp() override {
-        X_ = fx::readComplexMatrix("base_X");
-        y_ = fx::readComplexVector("base_y");
+        X_ = fx::read_complex_matrix("base_X");
+        y_ = fx::read_complex_vector("base_y");
     }
 };
 
 TEST_F(MlMethodsRFixtureTest, ScaleXMatchesR) {
-    const auto expected = fx::readComplexMatrix("scale_x_out");
+    const auto expected = fx::read_complex_matrix("scale_x_out");
     ct::MatrixXcd scaled = X_;
     scaler::scale_X_in_place(scaled);
     EXPECT_LT((scaled - expected).norm(), 1e-10 * expected.norm());
@@ -40,27 +40,27 @@ TEST_F(MlMethodsRFixtureTest, ScaleXMatchesR) {
 
 TEST_F(MlMethodsRFixtureTest, ComplexCovMatchesR) {
     // R's complex_cov is the UNCENTERED Hermitian second moment (R quirk)
-    const auto expected = fx::readComplexMatrix("complex_cov_out");
+    const auto expected = fx::read_complex_matrix("complex_cov_out");
     const auto moment = stats::hermitian_second_moment(X_);
     EXPECT_LT((moment - expected).norm(), 1e-10 * expected.norm());
 }
 
 TEST_F(MlMethodsRFixtureTest, CorrDistMatchesR) {
-    const Eigen::MatrixXd expected = fx::readRealMatrix("corr_dist_out");
+    const Eigen::MatrixXd expected = fx::read_real_matrix("corr_dist_out");
     const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
     EXPECT_LT((dist - expected).norm(), 1e-10);
 }
 
 TEST_F(MlMethodsRFixtureTest, RidgeMatchesR) {
-    const double lambda = fx::readRealVector("ridge_lambda")(0);
-    const auto expected = fx::readComplexVector("ridge_beta");
+    const double lambda = fx::read_real_vector("ridge_lambda")(0);
+    const auto expected = fx::read_complex_vector("ridge_beta");
     const ct::VectorXcd beta = ridge::Ridge::solve(X_, y_, lambda);
     EXPECT_LT((beta - expected).norm(), 1e-9 * std::max(1.0, expected.norm()));
 }
 
 TEST_F(MlMethodsRFixtureTest, LambdaGridMatchesR) {
-    const Eigen::VectorXd params = fx::readRealVector("lambda_grid_params");
-    const Eigen::VectorXd expected = fx::readRealVector("lambda_grid_out");
+    const Eigen::VectorXd params = fx::read_real_vector("lambda_grid_params");
+    const Eigen::VectorXd expected = fx::read_real_vector("lambda_grid_out");
     const ct::VectorXd grid =
         ms::lambda_grid(X_, y_, params(0), static_cast<int>(params(1)));
     ASSERT_EQ(grid.size(), expected.size());
@@ -68,10 +68,10 @@ TEST_F(MlMethodsRFixtureTest, LambdaGridMatchesR) {
 }
 
 TEST_F(MlMethodsRFixtureTest, LambdaCVMatchesRWithSameFolds) {
-    const Eigen::VectorXd params = fx::readRealVector("lambda_grid_params");
-    const Eigen::VectorXd folds_r = fx::readRealVector("lambda_cv_folds");
-    const Eigen::VectorXd expected_errors = fx::readRealVector("lambda_cv_errors");
-    const Eigen::VectorXd expected_sel = fx::readRealVector("lambda_cv_selection");
+    const Eigen::VectorXd params = fx::read_real_vector("lambda_grid_params");
+    const Eigen::VectorXd folds_r = fx::read_real_vector("lambda_cv_folds");
+    const Eigen::VectorXd expected_errors = fx::read_real_vector("lambda_cv_errors");
+    const Eigen::VectorXd expected_sel = fx::read_real_vector("lambda_cv_selection");
 
     std::vector<int> folds(static_cast<std::size_t>(folds_r.size()));
     for (Eigen::Index i = 0; i < folds_r.size(); ++i) {
@@ -103,9 +103,9 @@ TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
 
     for (const auto& c : cases) {
         const Eigen::VectorXd expected_heights =
-            fx::readRealVector(std::string("hclust_") + c.tag + "_heights");
+            fx::read_real_vector(std::string("hclust_") + c.tag + "_heights");
         const Eigen::VectorXd expected_labels =
-            fx::readRealVector(std::string("hclust_") + c.tag + "_labels_h05");
+            fx::read_real_vector(std::string("hclust_") + c.tag + "_labels_h05");
 
         const auto merges = hc::hclust(dist, c.method);
         ASSERT_EQ(merges.size(),

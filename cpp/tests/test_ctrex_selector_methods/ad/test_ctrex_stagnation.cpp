@@ -43,15 +43,15 @@ protected:
         y_.resize(n_);
         for (Eigen::Index i = 0; i < n_; ++i) {
             for (Eigen::Index j = 0; j < p_; ++j) {
-                X_(i, j) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+                X_(i, j) = fx::draw_complex(gauss, rng) / std::sqrt(2.0);
             }
-            y_(i) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
+            y_(i) = fx::draw_complex(gauss, rng) / std::sqrt(2.0);
         }
     }
 
     /** @brief Resolved stagnation flag for a control struct (selector
      *  constructed and destroyed inside; X copy scoped alongside). */
-    bool resolvedStagnation(core::CTRexControl ctrl) {
+    bool resolved_stagnation(core::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -62,7 +62,7 @@ protected:
     }
 
     /** @brief Full select() run for a control struct. */
-    core::CTRexResult runSelect(core::CTRexControl ctrl) {
+    core::CTRexResult run_select(core::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -76,25 +76,25 @@ protected:
 TEST_F(StagnationTest, AutoResolvesBySolverFamily) {
     {
         core::CTRexControl ctrl;  // AUTO + default CTLARS
-        EXPECT_FALSE(resolvedStagnation(ctrl))
+        EXPECT_FALSE(resolved_stagnation(ctrl))
             << "AUTO must resolve OFF for the LARS family";
     }
     {
         core::CTRexControl ctrl;
         ctrl.solver_type = sd::CTSolverType::CTOMP;
-        EXPECT_TRUE(resolvedStagnation(ctrl))
+        EXPECT_TRUE(resolved_stagnation(ctrl))
             << "AUTO must resolve ON for greedy solvers";
     }
     {
         core::CTRexControl ctrl;
         ctrl.solver_type = sd::CTSolverType::CTOMP;
         ctrl.tloop_stagnation_stop = false;  // explicit override
-        EXPECT_FALSE(resolvedStagnation(ctrl));
+        EXPECT_FALSE(resolved_stagnation(ctrl));
     }
     {
         core::CTRexControl ctrl;
         ctrl.tloop_stagnation_stop = true;  // explicit ON for CTLARS
-        EXPECT_TRUE(resolvedStagnation(ctrl));
+        EXPECT_TRUE(resolved_stagnation(ctrl));
     }
 }
 
@@ -106,7 +106,7 @@ TEST_F(StagnationTest, GreedyNoiseTrapTerminatesEarly) {
     ctrl.solver_type = sd::CTSolverType::CTOMP;
     ctrl.tloop_max_stagnant_steps = 3;
 
-    auto res = runSelect(ctrl);
+    auto res = run_select(ctrl);
 
     const std::size_t max_T = static_cast<std::size_t>(
         std::min<Eigen::Index>(res.num_dummies,
@@ -129,10 +129,10 @@ TEST_F(StagnationTest, WithoutGuardRunsLonger) {
     ctrl.solver_type = sd::CTSolverType::CTOMP;
     ctrl.tloop_max_stagnant_steps = 3;
 
-    auto guarded = runSelect(ctrl);
+    auto guarded = run_select(ctrl);
 
     ctrl.tloop_stagnation_stop = false;
-    auto unguarded = runSelect(ctrl);
+    auto unguarded = run_select(ctrl);
 
     EXPECT_GE(unguarded.T_stop, guarded.T_stop);
 }

@@ -26,20 +26,20 @@ namespace ctrex::test::ml_methods {
 namespace {
 
 // Fill an (n x p) complex matrix with independent CN(0,1)-ish entries.
-ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
+ct::MatrixXcd random_complex(Eigen::Index n, Eigen::Index p, unsigned seed) {
     std::mt19937 gen(seed);
     rnd::Normal nd;
     ct::MatrixXcd M(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            M(i, j) = fx::drawComplex(nd, gen);
+            M(i, j) = fx::draw_complex(nd, gen);
         }
     }
     return M;
 }
 
 // Center each column and scale it to unit population SD (sqrt(||xc||^2/n)).
-void standardizeColumns(ct::MatrixXcd& X) {
+void standardize_columns(ct::MatrixXcd& X) {
     const double inv_n = 1.0 / static_cast<double>(X.rows());
     for (Eigen::Index j = 0; j < X.cols(); ++j) {
         X.col(j).array() -= X.col(j).mean();
@@ -49,7 +49,7 @@ void standardizeColumns(ct::MatrixXcd& X) {
 }
 
 // Center and scale a complex vector to unit population SD.
-void standardizeVector(ct::VectorXcd& y) {
+void standardize_vector(ct::VectorXcd& y) {
     const double inv_n = 1.0 / static_cast<double>(y.size());
     y.array() -= y.mean();
     const double sd = std::sqrt(y.squaredNorm() * inv_n);
@@ -64,10 +64,10 @@ void standardizeVector(ct::VectorXcd& y) {
 // the CCD fixed point is (X^H X / n + lambda I) beta = X^H y / n.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
-    ct::MatrixXcd X = randomComplex(40, 8, 11);
-    standardizeColumns(X);
-    ct::VectorXcd y = randomComplex(40, 1, 22).col(0);
-    standardizeVector(y);
+    ct::MatrixXcd X = random_complex(40, 8, 11);
+    standardize_columns(X);
+    ct::VectorXcd y = random_complex(40, 1, 22).col(0);
+    standardize_vector(y);
 
     const double lambda = 0.7;
     ct::VectorXd grid(1);
@@ -96,13 +96,13 @@ TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
 // x_j^H r / n = l1 * (beta_j / |beta_j|) and inactive obey |x_j^H r / n| <= l1.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, LassoKKTStationarity) {
-    ct::MatrixXcd X = randomComplex(60, 12, 33);
-    standardizeColumns(X);
+    ct::MatrixXcd X = random_complex(60, 12, 33);
+    standardize_columns(X);
     // y from a sparse complex signal + noise, then standardized.
     ct::VectorXcd y = X.col(0) * ct::Scalar(1.5, -0.5) +
                       X.col(4) * ct::Scalar(-1.0, 1.0);
-    y += 0.1 * randomComplex(60, 1, 44).col(0);
-    standardizeVector(y);
+    y += 0.1 * random_complex(60, 1, 44).col(0);
+    standardize_vector(y);
 
     const double n = static_cast<double>(X.rows());
     const double lambda_max = (X.adjoint() * y).cwiseAbs().maxCoeff() / n;
@@ -139,10 +139,10 @@ TEST(ElasticNetTest, LassoKKTStationarity) {
 // active; dev_ratio is a fraction in [0, 1] and non-decreasing along the path.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, LassoPathEmptyThenGrows) {
-    ct::MatrixXcd X = randomComplex(80, 15, 55);
+    ct::MatrixXcd X = random_complex(80, 15, 55);
     ct::VectorXcd y = X.col(2) * ct::Scalar(2.0, 1.0) +
                       X.col(9) * ct::Scalar(-1.5, 0.5);
-    y += 0.05 * randomComplex(80, 1, 66).col(0);
+    y += 0.05 * random_complex(80, 1, 66).col(0);
 
     ms::ElasticNet en;
     en.fit(X, y, /*alpha=*/1.0);  // auto grid, standardize + intercept
@@ -167,12 +167,12 @@ TEST(ElasticNetTest, LassoPathEmptyThenGrows) {
 // Validation and degenerate-input handling.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, ValidationAndDegenerateThrows) {
-    ct::MatrixXcd X = randomComplex(20, 5, 77);
-    ct::VectorXcd y = randomComplex(20, 1, 88).col(0);
+    ct::MatrixXcd X = random_complex(20, 5, 77);
+    ct::VectorXcd y = random_complex(20, 1, 88).col(0);
 
     ms::ElasticNet en;
 
-    ct::VectorXcd y_bad = randomComplex(19, 1, 99).col(0);
+    ct::VectorXcd y_bad = random_complex(19, 1, 99).col(0);
     EXPECT_THROW(en.fit(X, y_bad), std::invalid_argument);       // size mismatch
     EXPECT_THROW(en.fit(X, y, 1.5), std::invalid_argument);      // alpha > 1
     EXPECT_THROW(en.fit(X, y, -0.1), std::invalid_argument);     // alpha < 0
@@ -189,9 +189,9 @@ TEST(ElasticNetTest, ValidationAndDegenerateThrows) {
 // CV is deterministic under a fixed seed and lambda.1se >= lambda.min.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetCVTest, DeterministicAndSelectsLambda) {
-    ct::MatrixXcd X = randomComplex(50, 6, 123);
+    ct::MatrixXcd X = random_complex(50, 6, 123);
     ct::VectorXcd y = X.col(1) * ct::Scalar(1.0, 1.0);
-    y += 0.2 * randomComplex(50, 1, 321).col(0);
+    y += 0.2 * random_complex(50, 1, 321).col(0);
 
     ms::ElasticNetCV cv_a, cv_b;
     cv_a.fit(X, y, /*alpha=*/0.0, /*n_folds=*/5, /*n_lambda=*/40,
@@ -208,11 +208,11 @@ TEST(ElasticNetCVTest, DeterministicAndSelectsLambda) {
 }
 
 TEST(ElasticNetCVTest, ValidationThrows) {
-    ct::MatrixXcd X = randomComplex(20, 5, 202);
-    ct::VectorXcd y = randomComplex(20, 1, 303).col(0);
+    ct::MatrixXcd X = random_complex(20, 5, 202);
+    ct::VectorXcd y = random_complex(20, 1, 303).col(0);
 
     ms::ElasticNetCV cv;
-    ct::VectorXcd y_bad = randomComplex(19, 1, 404).col(0);
+    ct::VectorXcd y_bad = random_complex(19, 1, 404).col(0);
     EXPECT_THROW(cv.fit(X, y_bad), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/25), std::invalid_argument);
@@ -225,14 +225,14 @@ TEST(ElasticNetCVTest, ValidationThrows) {
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
     const ct::MatrixXcd no_columns(20, 0);
-    const ct::VectorXcd y = randomComplex(20, 1, 505).col(0);
+    const ct::VectorXcd y = random_complex(20, 1, 505).col(0);
     ms::ElasticNet en;
     EXPECT_THROW(en.fit(no_columns, y), std::invalid_argument);
     ct::VectorXd grid(2);
     grid << 1.0, 0.1;
     EXPECT_THROW(en.fit(no_columns, y, grid), std::invalid_argument);
 
-    const ct::MatrixXcd X = randomComplex(20, 5, 506);
+    const ct::MatrixXcd X = random_complex(20, 5, 506);
     const double nan = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW(en.fit(X, y, nan), std::invalid_argument);
     EXPECT_THROW(en.fit(X, y, grid, nan), std::invalid_argument);
@@ -240,11 +240,11 @@ TEST(ElasticNetTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
 
 TEST(ElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
     const ct::MatrixXcd no_columns(20, 0);
-    const ct::VectorXcd y = randomComplex(20, 1, 507).col(0);
+    const ct::VectorXcd y = random_complex(20, 1, 507).col(0);
     ms::ElasticNetCV cv;
     EXPECT_THROW(cv.fit(no_columns, y), std::invalid_argument);
 
-    const ct::MatrixXcd X = randomComplex(20, 5, 508);
+    const ct::MatrixXcd X = random_complex(20, 5, 508);
     EXPECT_THROW(cv.fit(X, y, std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
 }
 
@@ -255,8 +255,8 @@ TEST(ElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
 // rows is refused before the fold fits, with the text of ElasticNetCV.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
-    const ct::MatrixXcd X = randomComplex(30, 6, 41);
-    const ct::VectorXcd y = X * randomComplex(6, 1, 42).col(0) + 0.3 * randomComplex(30, 1, 43).col(0);
+    const ct::MatrixXcd X = random_complex(30, 6, 41);
+    const ct::VectorXcd y = X * random_complex(6, 1, 42).col(0) + 0.3 * random_complex(30, 1, 43).col(0);
     // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
     ct::MatrixXcd X_orth(4, 2);
     X_orth.col(0) << 1.0, 1.0, -1.0, -1.0;
@@ -297,8 +297,8 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 // The ridge solver refuses a NaN lambda.
 // ---------------------------------------------------------------------------
 TEST(RidgeTest, RefusesANaNLambda) {
-    const ct::MatrixXcd X = randomComplex(20, 5, 509);
-    const ct::VectorXcd y = randomComplex(20, 1, 510).col(0);
+    const ct::MatrixXcd X = random_complex(20, 5, 509);
+    const ct::VectorXcd y = random_complex(20, 1, 510).col(0);
     EXPECT_THROW(ridge::Ridge::solve(X, y, std::numeric_limits<double>::quiet_NaN()),
                  std::invalid_argument);
     EXPECT_THROW(ridge::Ridge::solve(X, y, -1.0), std::invalid_argument);
