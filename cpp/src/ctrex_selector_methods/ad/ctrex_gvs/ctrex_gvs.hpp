@@ -30,15 +30,15 @@
  *    are KEPT — the chi fluctuation is part of the dummy null, reference
  *    convention), and the working response (X and y centered only under
  *    ctrl.center); the penalty lives in the solver:
- *    - cEN:  en_solver knob — native CTENET (Gram modification) or
+ *    - EN:  en_solver knob — native CTENET (Gram modification) or
  *            CTENET_AUG (row-augmented wrapper); machine-precision
  *            equivalent paths.
- *    - cIEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
+ *    - IEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
  *            wrapper, default, reference-demo-faithful) or the native
  *            pathwise CTIENET; equivalent paths.
  * 4. lambda_2, unless given explicitly, from the rule lambda_method: by
- *    default (AUTO) EnetCCD_1SE on the cEN track and IenetCCD_1SE on the
- *    cIEN track; the complex ridge CV of the R code (RidgeCV_1SE) stays
+ *    default (AUTO) CV_1SE_CCD on the EN track and CV_1SE_IEN_CCD on the
+ *    IEN track; the complex ridge CV of the R code (RIDGE_CV_1SE) stays
  *    selectable.
  *
  * @note Deviations from R (documented): lambda_2 is computed ONCE at
@@ -83,13 +83,13 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs {
  * @brief GVS penalty flavor.
  */
 enum class GVSType {
-    cEN,   // Complex Elastic Net (ridge penalty in the solver)
-    cIEN   // Complex Informed Elastic Net (group penalty in the solver)
+    EN,   // Complex Elastic Net (ridge penalty in the solver)
+    IEN   // Complex Informed Elastic Net (group penalty in the solver)
 };
 
 
 /**
- * @brief Solver realizing the cEN penalty (machine-precision equivalent
+ * @brief Solver realizing the EN penalty (machine-precision equivalent
  * paths; the native Gram modification avoids the augmented-row blow-up).
  */
 enum class ENSolverType {
@@ -99,7 +99,7 @@ enum class ENSolverType {
 
 
 /**
- * @brief Solver realizing the cIEN penalty (equivalent paths; the
+ * @brief Solver realizing the IEN penalty (equivalent paths; the
  * group-augmented wrapper is the reference-demo-faithful default).
  */
 enum class IENSolverType {
@@ -111,8 +111,8 @@ enum class IENSolverType {
 /**
  * @brief Oracle for the auto-selected L2 penalty lambda_2.
  *
- * @details EN-shaped oracles (RidgeCV_1SE, EnetCCD_*) calibrate lambda_2 in
- * the identity-ridge geometry; for the cIEN track that geometry is WRONG
+ * @details EN-shaped oracles (RIDGE_CV_1SE, EnetCCD_*) calibrate lambda_2 in
+ * the identity-ridge geometry; for the IEN track that geometry is WRONG
  * (the CTIENET penalty is the group-mean K, and with EN-shaped calibration
  * better groups make IEN worse — the reference's demo-08 finding). The
  * IenetCCD_* oracles run the 2D (lambda_2 x lambda_1) CV in the exact IEN
@@ -122,17 +122,17 @@ enum class IENSolverType {
  * (it validates shrinkage, not support recovery) — the *_min rules can pin
  * to the lower grid edge; prefer the 1SE rules.
  *
- * RidgeCV_1SE is the legacy R CTrex oracle, kept selectable for parity: its
+ * RIDGE_CV_1SE is the legacy R CTrex oracle, kept selectable for parity: its
  * "1SE" band is the SD of the CV curve across the lambda grid (an R quirk,
  * not a fold standard error) — the reference has since dropped it.
  */
 enum class GVSLambda2Method {
-    RidgeCV_1SE,   // Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE).
-    EnetCCD_1SE,   // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
-    EnetCCD_min,   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
-    IenetCCD_1SE,  // IEN-geometry 2D CCD CV lambda.1se, solver scale (cIEN only).
-    IenetCCD_min,  // IEN-geometry 2D CCD CV lambda.min, solver scale (cIEN only).
-    AUTO           // Track default: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE.
+    RIDGE_CV_1SE,   // Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE).
+    CV_1SE_CCD,   // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
+    CV_MIN_CCD,   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+    CV_1SE_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
+    CV_MIN_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
+    AUTO           // Track default: EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD.
 };
 
 
@@ -143,13 +143,13 @@ struct CTRexGVSControl {
     /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
     ctrex_core::CTRexControl ctrex_ctrl{};
 
-    /** @brief Penalty flavor (default cEN, matching the R default). */
-    GVSType gvs_type = GVSType::cEN;
+    /** @brief Penalty flavor (default EN, matching the R default). */
+    GVSType gvs_type = GVSType::EN;
 
-    /** @brief cEN solver realization (default: native CTENET). */
+    /** @brief EN solver realization (default: native CTENET). */
     ENSolverType en_solver = ENSolverType::CTENET;
 
-    /** @brief cIEN solver realization (default: CTIENET_AUG,
+    /** @brief IEN solver realization (default: CTIENET_AUG,
      *  reference-demo-faithful). */
     IENSolverType ien_solver = IENSolverType::CTIENET_AUG;
 
@@ -166,7 +166,7 @@ struct CTRexGVSControl {
 
     /** @brief Clustering linkage (R default "single"). */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::Single;
+        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
      *  1 - corr_max (R hc_tree_cut_height, default 0.5). */
@@ -185,16 +185,16 @@ struct CTRexGVSControl {
     double lambda_2 = -1.0;
 
     /** @brief Oracle used when lambda_2 < 0. Default AUTO resolves by track:
-     *  cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE (the IEN-geometry tuner;
-     *  see the GVSLambda2Method doc). IenetCCD_* with gvs_type == cEN
+     *  EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (the IEN-geometry tuner;
+     *  see the GVSLambda2Method doc). IenetCCD_* with gvs_type == EN
      *  throws (they consume the group structure). */
     GVSLambda2Method lambda_method = GVSLambda2Method::AUTO;
 
-    /** @brief Grid ratio of RidgeCV_1SE and EnetCCD_* (the lambda_min_ratio
+    /** @brief Grid ratio of RIDGE_CV_1SE and EnetCCD_* (the lambda_min_ratio
      *  of EnetCCD_*; R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Grid size of RidgeCV_1SE and EnetCCD_* (R call site: 100). */
+    /** @brief Grid size of RIDGE_CV_1SE and EnetCCD_* (R call site: 100). */
     int cv_L = 100;
 
     /** @brief Folds of every lambda_2 rule, in [2, n] (R call site: 10). */
@@ -304,7 +304,7 @@ private:
     void validateControl() const;
 
     /** @brief Returns the lambda_2 rule of the control, AUTO resolved by
-     *  track (cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE). */
+     *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
     GVSLambda2Method resolvedLambdaMethod() const;
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an

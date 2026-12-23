@@ -131,20 +131,20 @@ void CTRexGVSSelector::validateControl() const {
                 std::to_string(n_));
         }
         const GVSLambda2Method method = resolvedLambdaMethod();
-        if (method == GVSLambda2Method::IenetCCD_1SE ||
-            method == GVSLambda2Method::IenetCCD_min) {
+        if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
+            method == GVSLambda2Method::CV_MIN_IEN_CCD) {
             if (gvs_ctrl_.cv_n_lambda2 < 1 || gvs_ctrl_.cv_n_lambda1 < 1) {
                 throw std::invalid_argument(
                     who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
-                    "rules IenetCCD_1SE and IenetCCD_min. Got: cv_n_lambda2 = " +
+                    "rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. Got: cv_n_lambda2 = " +
                     std::to_string(gvs_ctrl_.cv_n_lambda2) +
                     ", cv_n_lambda1 = " +
                     std::to_string(gvs_ctrl_.cv_n_lambda1));
             }
         } else if (gvs_ctrl_.cv_L < 1) {
             throw std::invalid_argument(
-                who + "cv_L must be >= 1 for the rules RidgeCV_1SE, "
-                "EnetCCD_1SE and EnetCCD_min. Got: cv_L = " +
+                who + "cv_L must be >= 1 for the rules RIDGE_CV_1SE, "
+                "CV_1SE_CCD and CV_MIN_CCD. Got: cv_L = " +
                 std::to_string(gvs_ctrl_.cv_L));
         }
     }
@@ -199,9 +199,9 @@ GVSLambda2Method CTRexGVSSelector::resolvedLambdaMethod() const {
     if (gvs_ctrl_.lambda_method != GVSLambda2Method::AUTO) {
         return gvs_ctrl_.lambda_method;
     }
-    return (gvs_ctrl_.gvs_type == GVSType::cIEN)
-        ? GVSLambda2Method::IenetCCD_1SE
-        : GVSLambda2Method::EnetCCD_1SE;
+    return (gvs_ctrl_.gvs_type == GVSType::IEN)
+        ? GVSLambda2Method::CV_1SE_IEN_CCD
+        : GVSLambda2Method::CV_1SE_CCD;
 }
 
 
@@ -299,19 +299,19 @@ void CTRexGVSSelector::onSelectBegin() {
         case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
     }
 
-    // Resolve the AUTO track default (cEN -> EnetCCD_1SE, the EN-geometry
-    // glmnet oracle; cIEN -> IenetCCD_1SE, the IEN-geometry tuner) and gate
+    // Resolve the AUTO track default (EN -> CV_1SE_CCD, the EN-geometry
+    // glmnet oracle; IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner) and gate
     // the IEN-geometry oracles: with EN-shaped calibration better groups
     // make IEN worse (reference demo-08 finding), and conversely the
-    // IenetCCD_* oracles consume the group structure, which the cEN track
+    // IenetCCD_* oracles consume the group structure, which the EN track
     // does not have in its penalty.
     const GVSLambda2Method method = resolvedLambdaMethod();
-    const bool ien_method = (method == GVSLambda2Method::IenetCCD_1SE ||
-                             method == GVSLambda2Method::IenetCCD_min);
-    if (ien_method && gvs_ctrl_.gvs_type != GVSType::cIEN) {
+    const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
+                             method == GVSLambda2Method::CV_MIN_IEN_CCD);
+    if (ien_method && gvs_ctrl_.gvs_type != GVSType::IEN) {
         throw std::invalid_argument(
             "CTRexGVSSelector: the IEN-geometry lambda_2 oracles "
-            "(IenetCCD_*) require gvs_type = cIEN (they consume the group "
+            "(IenetCCD_*) require gvs_type = IEN (they consume the group "
             "structure).");
     }
 
@@ -340,11 +340,11 @@ void CTRexGVSSelector::onSelectBegin() {
                gvs_ctrl_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_);
         lambda2_cv_diag_ = cv.diagnostics();
-        const double l2 = (method == GVSLambda2Method::IenetCCD_min)
+        const double l2 = (method == GVSLambda2Method::CV_MIN_IEN_CCD)
             ? cv.cv_min()
             : cv.cv_1se();
         gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
-    } else if (method == GVSLambda2Method::RidgeCV_1SE) {
+    } else if (method == GVSLambda2Method::RIDGE_CV_1SE) {
         // lambdaCV has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
         // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
@@ -377,7 +377,7 @@ void CTRexGVSSelector::onSelectBegin() {
                /*n_lambda=*/gvs_ctrl_.cv_L,
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
-        const double lam = (method == GVSLambda2Method::EnetCCD_1SE)
+        const double lam = (method == GVSLambda2Method::CV_1SE_CCD)
             ? cv.cv_1se()
             : cv.cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
@@ -503,8 +503,8 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
     }
 
     // 3. Per-L-iteration solver spec: the penalty lives in the solver now.
-    //    cEN: en_solver knob (native CTENET or the row-augmented wrapper);
-    //    cIEN: ien_solver knob with the 0-based group labels. Spec BEFORE
+    //    EN: en_solver knob (native CTENET or the row-augmented wrapper);
+    //    IEN: ien_solver knob with the 0-based group labels. Spec BEFORE
     //    setDesign (which clears the warm-started solvers).
     namespace sdisp = ctrex_core::sd;
     sdisp::CTSolverParams hp;
@@ -512,7 +512,7 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
     hp.use_lars_inner = gvs_ctrl_.aug_use_lars_inner;
 
     sdisp::CTSolverType type;
-    if (gvs_ctrl_.gvs_type == GVSType::cEN) {
+    if (gvs_ctrl_.gvs_type == GVSType::EN) {
         type = (gvs_ctrl_.en_solver == ENSolverType::CTENET)
             ? sdisp::CTSolverType::CTENET
             : sdisp::CTSolverType::CTENET_AUG;

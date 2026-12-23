@@ -95,10 +95,10 @@ TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
 
     struct Case { const char* tag; hc::LinkageMethod method; };
     const Case cases[] = {
-        {"single", hc::LinkageMethod::Single},
-        {"complete", hc::LinkageMethod::Complete},
-        {"average", hc::LinkageMethod::Average},
-        {"wardD2", hc::LinkageMethod::WardD2},
+        {"single", hc::LinkageMethod::SINGLE},
+        {"complete", hc::LinkageMethod::COMPLETE},
+        {"average", hc::LinkageMethod::AVERAGE},
+        {"wardD2", hc::LinkageMethod::WARD_D2},
     };
 
     for (const auto& c : cases) {

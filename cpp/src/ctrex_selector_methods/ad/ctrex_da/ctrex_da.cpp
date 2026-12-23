@@ -213,14 +213,14 @@ void CTRexDASelector::validateDAParameters() const {
         }
     }
     // BT and PRIOR_GROUPS both run hierarchical clustering with this linkage.
-    // WardD2 is deliberately excluded here (unlike GVS, where it is
+    // WARD_D2 is deliberately excluded here (unlike GVS, where it is
     // R-faithful for the fixed-height cut): Ward-D2 merge heights are not
     // correlation distances in [0, 1], so the DA rho grid rho = 1 - height
     // would leave the correlation scale (negative rho levels).
     switch (da_ctrl_.hc_linkage) {
-        case hac::LinkageMethod::Single:
-        case hac::LinkageMethod::Complete:
-        case hac::LinkageMethod::Average:
+        case hac::LinkageMethod::SINGLE:
+        case hac::LinkageMethod::COMPLETE:
+        case hac::LinkageMethod::AVERAGE:
             break;
         default:
             throw std::invalid_argument(

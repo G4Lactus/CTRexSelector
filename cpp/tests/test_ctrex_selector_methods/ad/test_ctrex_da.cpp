@@ -228,11 +228,11 @@ TEST_F(CTRexDATest, ValidationThrows) {
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_labels, 11, false),
                  std::invalid_argument);
 
-    // WardD2 heights are not correlation distances, so the DA rho grid
+    // WARD_D2 heights are not correlation distances, so the DA rho grid
     // rho = 1 - height would leave [0, 1]; rejected for BT/PRIOR_GROUPS.
     da::CTRexDAControl bad_linkage;
     bad_linkage.hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::WardD2;
+        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::WARD_D2;
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_linkage, 11, false),
                  std::invalid_argument);
 }
@@ -501,12 +501,12 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     const ct::VectorXcd y = X.rowwise().sum();
     da::CTRexDAControl ctrl;
     ctrl.method = da::DAMethod::BT;
-    ctrl.hc_linkage = hac::LinkageMethod::Average;
+    ctrl.hc_linkage = hac::LinkageMethod::AVERAGE;
     ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     DAProbeRun run(X, y, ctrl);
     run.probe.setupDA();
 
-    const auto merges = hac::hclust(run.probe.rawCoherenceDistanceMatrix(), hac::LinkageMethod::Average);
+    const auto merges = hac::hclust(run.probe.rawCoherenceDistanceMatrix(), hac::LinkageMethod::AVERAGE);
     ASSERT_EQ(merges.size(), 2u);
     // The design sits on the edge on this platform: 1 - rho is below the height.
     const double height = merges[1].distance;
@@ -524,7 +524,7 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     const ct::VectorXcd y = X.rowwise().sum();
     da::CTRexDAControl ctrl;
     ctrl.prior_groups = {{0, 0, 0, 1, 1}};
-    ctrl.hc_linkage = hac::LinkageMethod::Average;
+    ctrl.hc_linkage = hac::LinkageMethod::AVERAGE;
     ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     DAProbeRun run(X, y, ctrl);
     run.probe.setupDA();
@@ -532,7 +532,7 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     const std::vector<std::vector<Eigen::Index>> groups = {{0, 1, 2}, {3, 4}};
     std::vector<std::vector<hac::MergeStep>> merges;
     for (const auto& cols : groups) {
-        merges.push_back(hac::hclust(run.probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::Average));
+        merges.push_back(hac::hclust(run.probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::AVERAGE));
     }
     ASSERT_EQ(merges[0].size(), 2u);
     const double height = merges[0][1].distance;
@@ -584,7 +584,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
             std::vector<std::vector<hac::MergeStep>> merges;
             for (const auto& cols : groups) {
                 merges.push_back(
-                    hac::hclust(run->probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::Single));
+                    hac::hclust(run->probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::SINGLE));
             }
             EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run->probe, groups, merges),
                       run->probe.rho_grid_len_ - 1);

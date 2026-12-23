@@ -37,7 +37,7 @@ protected:
 };
 
 TEST_F(HClustTest, SingleLinkageHeights) {
-    const auto merges = hc::hclust(D_, hc::LinkageMethod::Single);
+    const auto merges = hc::hclust(D_, hc::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 3u);
     EXPECT_NEAR(merges[0].distance, 0.1, 1e-15);
     EXPECT_NEAR(merges[1].distance, 0.2, 1e-15);
@@ -52,15 +52,15 @@ TEST_F(HClustTest, SingleLinkageHeights) {
 }
 
 TEST_F(HClustTest, CompleteAndAverageLinkageHeights) {
-    const auto complete = hc::hclust(D_, hc::LinkageMethod::Complete);
+    const auto complete = hc::hclust(D_, hc::LinkageMethod::COMPLETE);
     EXPECT_NEAR(complete[2].distance, 1.0, 1e-15);  // max cross distance
 
-    const auto average = hc::hclust(D_, hc::LinkageMethod::Average);
+    const auto average = hc::hclust(D_, hc::LinkageMethod::AVERAGE);
     EXPECT_NEAR(average[2].distance, 0.85, 1e-15);  // mean cross distance
 }
 
 TEST_F(HClustTest, WardD2HeightsAreMonotone) {
-    const auto merges = hc::hclust(D_, hc::LinkageMethod::WardD2);
+    const auto merges = hc::hclust(D_, hc::LinkageMethod::WARD_D2);
     ASSERT_EQ(merges.size(), 3u);
     EXPECT_NEAR(merges[0].distance, 0.1, 1e-15);
     EXPECT_NEAR(merges[1].distance, 0.2, 1e-15);
@@ -72,7 +72,7 @@ TEST_F(HClustTest, WardD2HeightsAreMonotone) {
 }
 
 TEST_F(HClustTest, CutreeMatchesRSemantics) {
-    const auto merges = hc::hclust(D_, hc::LinkageMethod::Single);
+    const auto merges = hc::hclust(D_, hc::LinkageMethod::SINGLE);
 
     // Cut below all merges: singletons, numbered by observation order
     EXPECT_EQ(hc::cutreeByHeight(merges, 4, 0.05),
@@ -113,8 +113,8 @@ TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
     }
 
     const ct::MatrixXd dist = stats::correlationDistanceMatrix(X);
-    for (auto method : {hc::LinkageMethod::Single, hc::LinkageMethod::Complete,
-                        hc::LinkageMethod::Average, hc::LinkageMethod::WardD2}) {
+    for (auto method : {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
+                        hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WARD_D2}) {
         const auto merges = hc::hclust(dist, method);
         const auto labels = hc::cutreeByHeight(merges, p, 0.5);
         // First-appearance numbering => group g gets label g + 1
@@ -135,22 +135,22 @@ TEST_F(HClustTest, RejectsNonFiniteDistances) {
     ct::MatrixXd bad = D_;
     bad(1, 3) = fpc::quiet_nan();
     bad(3, 1) = fpc::quiet_nan();
-    EXPECT_THROW(hc::hclust(bad, hc::LinkageMethod::WardD2),
+    EXPECT_THROW(hc::hclust(bad, hc::LinkageMethod::WARD_D2),
                  std::invalid_argument);
 
     ct::MatrixXd inf_dist = D_;
     inf_dist(0, 2) = std::numeric_limits<double>::infinity();
     inf_dist(2, 0) = std::numeric_limits<double>::infinity();
-    EXPECT_THROW(hc::hclust(inf_dist, hc::LinkageMethod::Single),
+    EXPECT_THROW(hc::hclust(inf_dist, hc::LinkageMethod::SINGLE),
                  std::invalid_argument);
 }
 
-/** @brief WardD2 refuses a finite distance whose square overflows, at the entry. */
+/** @brief WARD_D2 refuses a finite distance whose square overflows, at the entry. */
 TEST_F(HClustTest, WardD2RefusesADistanceWhoseSquareOverflows) {
     const ct::MatrixXd huge = D_ * 1.4e155;  // entries 1.4e154 .. 1.4e155, all finite
-    EXPECT_THROW(hc::hclust(huge, hc::LinkageMethod::WardD2), std::invalid_argument);
+    EXPECT_THROW(hc::hclust(huge, hc::LinkageMethod::WARD_D2), std::invalid_argument);
     // the other linkages work on the distances themselves and cluster them
-    for (auto method : {hc::LinkageMethod::Single, hc::LinkageMethod::Complete, hc::LinkageMethod::Average}) {
+    for (auto method : {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE, hc::LinkageMethod::AVERAGE}) {
         const auto merges = hc::hclust(huge, method);
         ASSERT_EQ(merges.size(), 3u);
         EXPECT_EQ(hc::cutreeByHeight(merges, 4, 0.5e155), (std::vector<int>{1, 1, 2, 2}));
@@ -160,14 +160,14 @@ TEST_F(HClustTest, WardD2RefusesADistanceWhoseSquareOverflows) {
 /** @brief A linkage update that overflows throws instead of indexing with the no-neighbor sentinel. */
 TEST_F(HClustTest, OverflowingLinkageUpdateThrows) {
     // squares finite (1.69e308 at most), the Ward recurrence (s_i + s_k) d_ik^2 overflows after the first merge
-    EXPECT_THROW(hc::hclust(D_ * 1.3e154, hc::LinkageMethod::WardD2), std::runtime_error);
+    EXPECT_THROW(hc::hclust(D_ * 1.3e154, hc::LinkageMethod::WARD_D2), std::runtime_error);
 
     // every off-diagonal entry at 1e308: the average of two of them overflows in its sum
     for (Eigen::Index p : {3, 4, 6}) {
         ct::MatrixXd dist = ct::MatrixXd::Constant(p, p, 1e308);
         dist.diagonal().setZero();
-        EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::Average), std::runtime_error) << "p = " << p;
-        const auto single = hc::hclust(dist, hc::LinkageMethod::Single);
+        EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::AVERAGE), std::runtime_error) << "p = " << p;
+        const auto single = hc::hclust(dist, hc::LinkageMethod::SINGLE);
         ASSERT_EQ(single.size(), static_cast<std::size_t>(p - 1));
         EXPECT_EQ(single.back().distance, 1e308);
     }
@@ -180,7 +180,7 @@ TEST_F(HClustTest, NearestNeighborCycleThrows) {
     dist << 0.0, 1.0, 2.0,
             2.0, 0.0, 1.0,
             1.0, 2.0, 0.0;
-    EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::Single), std::runtime_error);
+    EXPECT_THROW(hc::hclust(dist, hc::LinkageMethod::SINGLE), std::runtime_error);
 }
 
 namespace {
@@ -201,7 +201,7 @@ ct::MatrixXd fivePointDistances() {
 
 /** @brief Every malformed shape of a merge list throws before the cut indexes with it. */
 TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
-    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::Single);
+    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
     EXPECT_EQ(hc::cutreeByHeight(merges, 5, 3.5), (std::vector<int>{1, 1, 1, 2, 3}));
 
@@ -248,7 +248,7 @@ TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
 
 /** @brief The recorded sizes must be the sums of the two merged clusters, and p must be at least 1. */
 TEST_F(HClustTest, CutreeChecksSizesAndTheObjectCount) {
-    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::Single);
+    const auto merges = hc::hclust(fivePointDistances(), hc::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
 
     auto wrong = merges;
@@ -293,8 +293,8 @@ TEST_F(HClustTest, OwnMergesPassTheCutChecksOnTiedDistances) {
         ct::MatrixXd dist = ct::MatrixXd::Constant(4, 4, tie);
         dist.diagonal().setZero();
         dist(0, 1) = dist(1, 0) = 0.1;
-        for (auto method : {hc::LinkageMethod::Single, hc::LinkageMethod::Complete,
-                            hc::LinkageMethod::Average, hc::LinkageMethod::WardD2}) {
+        for (auto method : {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
+                            hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WARD_D2}) {
             const auto merges = hc::hclust(dist, method);
             EXPECT_NO_THROW(hc::cutreeByHeight(merges, 4, tie)) << "tie " << tie;
             std::vector<Eigen::Index> size(7, 1);

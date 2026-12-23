@@ -17,7 +17,7 @@
  * - Single:   d(ij, k) = min(d_ik, d_jk)
  * - Complete: d(ij, k) = max(d_ik, d_jk)
  * - Average:  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j)   (UPGMA)
- * - WardD2:   Lance-Williams on SQUARED distances,
+ * - WARD_D2:   Lance-Williams on SQUARED distances,
  *             d(ij, k)^2 = ((s_i+s_k) d_ik^2 + (s_j+s_k) d_jk^2
  *                           - s_k d_ij^2) / (s_i+s_j+s_k),
  *             merge heights reported unsquared — matching R's "ward.D2".
@@ -62,10 +62,10 @@ namespace ctrex::cml_methods::clustering::hierarchical {
  * @brief Available linkage methods (R hclust method names in parentheses).
  */
 enum class LinkageMethod {
-    Single,    // "single"
-    Complete,  // "complete"
-    Average,   // "average"
-    WardD2     // "ward.D2"
+    SINGLE,    // "single"
+    COMPLETE,  // "complete"
+    AVERAGE,   // "average"
+    WARD_D2     // "ward.D2"
 };
 
 
@@ -100,10 +100,10 @@ inline double lanceWilliamsUpdate(
     double s_i, double s_j, double s_k
 ) {
     switch (method) {
-        case LinkageMethod::Single:   return std::min(d_ik, d_jk);
-        case LinkageMethod::Complete: return std::max(d_ik, d_jk);
-        case LinkageMethod::Average:  return (s_i * d_ik + s_j * d_jk) / (s_i + s_j);
-        case LinkageMethod::WardD2:
+        case LinkageMethod::SINGLE:   return std::min(d_ik, d_jk);
+        case LinkageMethod::COMPLETE: return std::max(d_ik, d_jk);
+        case LinkageMethod::AVERAGE:  return (s_i * d_ik + s_j * d_jk) / (s_i + s_j);
+        case LinkageMethod::WARD_D2:
             return ((s_i + s_k) * d_ik + (s_j + s_k) * d_jk - s_k * d_ij) /
                    (s_i + s_j + s_k);
     }
@@ -205,7 +205,7 @@ inline void validateMerges(const std::string& owner, const std::vector<MergeStep
  * (observations 0..p-1; sorted merge t creates cluster p + t).
  *
  * @throws std::invalid_argument for non-square input, p < 2, non-finite
- * distances, or (WardD2) a distance whose square overflows.
+ * distances, or (WARD_D2) a distance whose square overflows.
  * @throws std::runtime_error if a linkage update overflows (no nearest
  * neighbor below DBL_MAX, or a non-finite merge height) or the
  * nearest-neighbor chain cycles (an asymmetric matrix).
@@ -230,7 +230,7 @@ inline std::vector<MergeStep> hclust(
     // comparator; both degenerate into out-of-range indexing. Reject loudly
     // instead. Bit-based check (fp_classify): this header may be compiled by
     // consumers under -ffast-math, where std::isfinite constant-folds away.
-    const bool squared = (method == LinkageMethod::WardD2);
+    const bool squared = (method == LinkageMethod::WARD_D2);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < p; ++i) {
             const double d = dist(i, j);
@@ -240,10 +240,10 @@ inline std::vector<MergeStep> hclust(
                     "(first at row " + std::to_string(i) + ", column " +
                     std::to_string(j) + ").");
             }
-            // WardD2 runs on squared distances: the square must be finite as well
+            // WARD_D2 runs on squared distances: the square must be finite as well
             if (squared && !fpc::isfinite(d * d)) {
                 throw std::invalid_argument(
-                    "hclust: WardD2 squares the distances, and the square of the entry at row " +
+                    "hclust: WARD_D2 squares the distances, and the square of the entry at row " +
                     std::to_string(i) + ", column " + std::to_string(j) +
                     " overflows; every |distance| must be <= sqrt(DBL_MAX), about 1.34e154.");
             }
@@ -252,7 +252,7 @@ inline std::vector<MergeStep> hclust(
 
     // Working distances; Ward's recurrence runs on squared distances
     MatrixXd D = dist;
-    if (method == LinkageMethod::WardD2) {
+    if (method == LinkageMethod::WARD_D2) {
         D = D.array().square().matrix();
     }
 
@@ -326,7 +326,7 @@ inline std::vector<MergeStep> hclust(
                 const double s_a = sizes[static_cast<std::size_t>(a)];
                 const double s_b = sizes[static_cast<std::size_t>(prev)];
 
-                const double height = (method == LinkageMethod::WardD2)
+                const double height = (method == LinkageMethod::WARD_D2)
                     ? std::sqrt(d_ab) : d_ab;
                 raw_merges.push_back({representative[static_cast<std::size_t>(a)],
                                       representative[static_cast<std::size_t>(prev)],

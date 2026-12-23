@@ -331,7 +331,7 @@ protected:
      * white dummies are ALWAYS centered and scaled to
      * the working convention (exact zero mean + exact norms, independent of
      * ctrl.center; reference convention). GVS overrides this with center-only
-     * cluster-MVN dummies (realized norms kept) and the cEN/cIEN solver spec.
+     * cluster-MVN dummies (realized norms kept) and the EN/IEN solver spec.
      *
      * @param num_dummies Number of dummies of this L iteration.
      * @param lloop_iteration 1-based L iteration counter (seeding tag).

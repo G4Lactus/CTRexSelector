@@ -129,11 +129,11 @@ struct CTRexDAControl {
     double rho_thr_DA = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
-     *  Supported: Single, Complete, Average — WardD2 is rejected because its
+     *  Supported: Single, Complete, Average — WARD_D2 is rejected because its
      *  merge heights are not correlation distances in [0, 1], which the
      *  rho = 1 - height grid mapping requires. */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::Single;
+        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p];
      *  0 -> min(20, p). AR1 and EQUI ignore it. */

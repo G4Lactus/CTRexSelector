@@ -202,7 +202,7 @@ protected:
 
 TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
     tg::GVSInfo info;
-    runGVS(tg::GVSType::cEN, hcl::LinkageMethod::Single, &info);
+    runGVS(tg::GVSType::EN, hcl::LinkageMethod::SINGLE, &info);
 
     EXPECT_EQ(info.max_clusters, static_cast<int>(num_groups_));
     ASSERT_EQ(info.cluster_labels.size(), static_cast<std::size_t>(p_));
@@ -218,9 +218,9 @@ TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
 }
 
 TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
-    for (auto type : {tg::GVSType::cEN, tg::GVSType::cIEN}) {
-        for (auto linkage : {hcl::LinkageMethod::Single,
-                             hcl::LinkageMethod::WardD2}) {
+    for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        for (auto linkage : {hcl::LinkageMethod::SINGLE,
+                             hcl::LinkageMethod::WARD_D2}) {
             const auto result = runGVS(type, linkage);
             const auto hit = groupsHit(result);
 
@@ -308,9 +308,9 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.lambda_method = method;
         return ctrl;
     };
-    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::RidgeCV_1SE,
-                              tg::GVSLambda2Method::EnetCCD_min}) {
-        auto ctrl = control(tg::GVSType::cEN, method);
+    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::RIDGE_CV_1SE,
+                              tg::GVSLambda2Method::CV_MIN_CCD}) {
+        auto ctrl = control(tg::GVSType::EN, method);
         ctrl.cv_nfolds = 1;
         expectRefused(ctrl, {who + "cv_nfolds must be in [2, n]", "cv_nfolds = 1, n = 80"});
         ctrl.cv_nfolds = 81;
@@ -319,8 +319,8 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_L = 0;
         expectRefused(ctrl, {who + "cv_L must be >= 1", "cv_L = 0"});
     }
-    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::IenetCCD_min}) {
-        auto ctrl = control(tg::GVSType::cIEN, method);
+    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
+        auto ctrl = control(tg::GVSType::IEN, method);
         ctrl.cv_nfolds = 0;
         expectRefused(ctrl, {who + "cv_nfolds must be in [2, n]", "cv_nfolds = 0, n = 80"});
         ctrl.cv_nfolds = 10;
@@ -334,7 +334,7 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
 
     // The edges of the fold count, and the sizes that the rule does not read
     {
-        auto ctrl = control(tg::GVSType::cEN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::AUTO);
         ctrl.cv_nfolds = 80;
         expectAccepted(ctrl);
         ctrl.cv_nfolds = 2;
@@ -343,12 +343,12 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         expectAccepted(ctrl);
     }
     {
-        auto ctrl = control(tg::GVSType::cIEN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::AUTO);
         ctrl.cv_L = 0;
         expectAccepted(ctrl);
     }
     {
-        auto ctrl = control(tg::GVSType::cIEN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::AUTO);
         ctrl.lambda_2 = 0.1;  // fixed: no cross-validation runs
         ctrl.cv_nfolds = 0;
         ctrl.cv_L = 0;
@@ -397,9 +397,9 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
     // augmented systems global scalar multiples of each other, and LARS
     // paths are invariant under global column scaling. Regression for the
     // missing scale_adjust (the parent's 5ad5425 class of bug).
-    for (auto method : {tg::GVSLambda2Method::RidgeCV_1SE,
-                        tg::GVSLambda2Method::EnetCCD_1SE}) {
-        for (auto type : {tg::GVSType::cEN, tg::GVSType::cIEN}) {
+    for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
+                        tg::GVSLambda2Method::CV_1SE_CCD}) {
+        for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
             tg::CTRexGVSControl ctrl;
             ctrl.ctrex_ctrl.K = 20;
             ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
@@ -464,8 +464,8 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
         X_unit.col(j) /= X_unit.col(j).norm();
     }
 
-    for (auto method : {tg::GVSLambda2Method::RidgeCV_1SE,
-                        tg::GVSLambda2Method::EnetCCD_1SE}) {
+    for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
+                        tg::GVSLambda2Method::CV_1SE_CCD}) {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
@@ -502,7 +502,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
 
 TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
     // AUTO (the default) must behave exactly like the explicit track
-    // default: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE (same seed => same
+    // default: EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (same seed => same
     // folds => identical lambda_2 and selection).
     auto run = [&](tg::GVSType type, tg::GVSLambda2Method method,
                    double& lambda_out) {
@@ -521,10 +521,10 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
         return res;
     };
 
-    for (auto type : {tg::GVSType::cEN, tg::GVSType::cIEN}) {
-        const auto expected = (type == tg::GVSType::cIEN)
-            ? tg::GVSLambda2Method::IenetCCD_1SE
-            : tg::GVSLambda2Method::EnetCCD_1SE;
+    for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        const auto expected = (type == tg::GVSType::IEN)
+            ? tg::GVSLambda2Method::CV_1SE_IEN_CCD
+            : tg::GVSLambda2Method::CV_1SE_CCD;
         double lambda_auto = 0.0, lambda_explicit = 0.0;
         const auto res_auto =
             run(type, tg::GVSLambda2Method::AUTO, lambda_auto);
@@ -544,25 +544,25 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
 
 TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
     // Misuse gate: the IEN-geometry oracles consume the group structure and
-    // must refuse the cEN track.
+    // must refuse the EN track.
     {
         tg::CTRexGVSControl ctrl;
-        ctrl.gvs_type = tg::GVSType::cEN;
-        ctrl.lambda_method = tg::GVSLambda2Method::IenetCCD_1SE;
+        ctrl.gvs_type = tg::GVSType::EN;
+        ctrl.lambda_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
         EXPECT_THROW(s.select(), std::invalid_argument);
     }
 
-    // cIEN + IenetCCD_1SE end-to-end: positive solver-scale lambda_2 and a
+    // IEN + CV_1SE_IEN_CCD end-to-end: positive solver-scale lambda_2 and a
     // populated tuner health record (structural fields are IEN-only).
     {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
-        ctrl.gvs_type = tg::GVSType::cIEN;
-        ctrl.lambda_method = tg::GVSLambda2Method::IenetCCD_1SE;
+        ctrl.gvs_type = tg::GVSType::IEN;
+        ctrl.lambda_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
         ctrl.cv_n_lambda2 = 8;
         ctrl.cv_n_lambda1 = 8;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
@@ -582,7 +582,7 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
-        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.lambda_2 = 0.42;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
@@ -600,8 +600,8 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     tg::CTRexGVSControl ctrl;
     ctrl.ctrex_ctrl.K = 20;
     ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
-    ctrl.gvs_type = tg::GVSType::cIEN;
-    ctrl.lambda_method = tg::GVSLambda2Method::IenetCCD_1SE;
+    ctrl.gvs_type = tg::GVSType::IEN;
+    ctrl.lambda_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
     ctrl.cv_n_lambda2 = 8;
     ctrl.cv_n_lambda1 = 8;
 
@@ -643,7 +643,7 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     tg::CTRexGVSControl ctrl;
     ctrl.ctrex_ctrl.K = 20;
     ctrl.ctrex_ctrl.max_dummy_multiplier = 2;
-    ctrl.lambda_method = tg::GVSLambda2Method::EnetCCD_1SE;
+    ctrl.lambda_method = tg::GVSLambda2Method::CV_1SE_CCD;
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
@@ -665,7 +665,7 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
-        ctrl.gvs_type = tg::GVSType::cEN;
+        ctrl.gvs_type = tg::GVSType::EN;
         ctrl.en_solver = en_solver;
         ctrl.corr_max = 0.5;
 
@@ -691,7 +691,7 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
-        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.ien_solver = ien_solver;
         ctrl.corr_max = 0.5;
         // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap.
@@ -723,7 +723,7 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
     tg::CTRexGVSControl ctrl;
     ctrl.ctrex_ctrl.K = 20;
     ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
-    ctrl.gvs_type = tg::GVSType::cEN;
+    ctrl.gvs_type = tg::GVSType::EN;
     // Oracle labels: the TRUE groups (0-based)
     ctrl.prior_groups.resize(static_cast<std::size_t>(p_));
     for (Eigen::Index j = 0; j < p_; ++j) {
@@ -809,8 +809,8 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
         ctrl.ctrex_ctrl.center = center;
-        ctrl.gvs_type = tg::GVSType::cEN;
-        ctrl.hc_linkage = hcl::LinkageMethod::WardD2;
+        ctrl.gvs_type = tg::GVSType::EN;
+        ctrl.hc_linkage = hcl::LinkageMethod::WARD_D2;
         ctrl.corr_max = 0.5;
         ctrl.lambda_2 = 0.1;  // fixed: keep the test off the CV path
         return ctrl;
@@ -862,7 +862,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
 // its members, also when a cluster is not an index-contiguous block.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
-    // Interleaved prior groups (id i % M) on the cIEN track. The expected
+    // Interleaved prior groups (id i % M) on the IEN track. The expected
     // blocks are recomputed from the same stream and the stored Cholesky
     // factors: per layer, cluster by cluster, column c of the colored draw at
     // the c-th member. The columns of one group carry its covariance, the
@@ -874,7 +874,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
 
     tg::CTRexGVSControl ctrl;
     ctrl.ctrex_ctrl.K = 3;
-    ctrl.gvs_type = tg::GVSType::cIEN;
+    ctrl.gvs_type = tg::GVSType::IEN;
     ctrl.lambda_2 = 0.1;  // fixed: no cross-validation
     ctrl.prior_groups = interleavedGroups();
 
@@ -940,7 +940,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     // at the positions of their variables both runs solve the same systems up
     // to the column order, so the selection and the relative occurrences are
     // the ones of the contiguous run, mapped through the permutation. Prior
-    // groups and the clustering, both cIEN solvers.
+    // groups and the clustering, both IEN solvers.
     const ct::MatrixXcd X_int = interleavedDesign();
 
     auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
@@ -948,7 +948,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
         tg::CTRexGVSControl ctrl;
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
-        ctrl.gvs_type = tg::GVSType::cIEN;
+        ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.ien_solver = ien_solver;
         ctrl.corr_max = 0.5;
         ctrl.lambda_2 = 0.1;  // fixed: no cross-validation

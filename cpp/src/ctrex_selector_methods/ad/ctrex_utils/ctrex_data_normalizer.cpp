@@ -54,12 +54,12 @@ Eigen::Index firstNonFinite(const Column& col) {
 }
 
 /** @brief Why a finite column of X cannot be normalized (none: it can). */
-enum class ColumnDefect { none, zero, underflow, overflow, constant };
+enum class ColumnDefect { NONE, ZERO, UNDERFLOW_ERROR, OVERFLOW_ERROR, CONSTANT };
 
 /** @brief Result of the dead-column test of one finite column. */
 struct ColumnCheck {
     /** @brief The defect found, none for a valid column. */
-    ColumnDefect defect = ColumnDefect::none;
+    ColumnDefect defect = ColumnDefect::NONE;
     /** @brief Centered norm over raw norm (centering only, else 0). */
     double ratio = 0.0;
     /** @brief Norm of the working column (centered when centering is on). */
@@ -76,12 +76,12 @@ ColumnCheck checkColumn(const Column& col, bool center) {
     ColumnCheck check;
     const double raw_squared = col.squaredNorm();
     if (!fpc::isfinite(raw_squared)) {
-        check.defect = ColumnDefect::overflow;
+        check.defect = ColumnDefect::OVERFLOW_ERROR;
         return check;
     }
     if (raw_squared == 0.0) {
         const bool all_zero = (col.array() == Scalar(0.0, 0.0)).all();
-        check.defect = all_zero ? ColumnDefect::zero : ColumnDefect::underflow;
+        check.defect = all_zero ? ColumnDefect::ZERO : ColumnDefect::UNDERFLOW_ERROR;
         return check;
     }
     const double raw_norm = std::sqrt(raw_squared);
@@ -91,7 +91,7 @@ ColumnCheck checkColumn(const Column& col, bool center) {
         const double centered_norm = std::sqrt((col.array() - mean).abs2().sum());
         check.ratio = centered_norm / raw_norm;
         check.working_norm = centered_norm;
-        if (centered_norm <= constantColumnRatio * raw_norm) { check.defect = ColumnDefect::constant; }
+        if (centered_norm <= constantColumnRatio * raw_norm) { check.defect = ColumnDefect::CONSTANT; }
     }
     return check;
 }
@@ -130,7 +130,7 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& 
         }
 
         const ColumnCheck check = checkColumn(col, center);
-        if (check.defect != ColumnDefect::none) {
+        if (check.defect != ColumnDefect::NONE) {
             #pragma omp critical(ctrex_validate_x)
             {
                 if (dead_col < 0 || j < dead_col) { dead_col = j; dead_check = check; }
@@ -153,19 +153,19 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& 
         std::ostringstream msg;
         msg.imbue(std::locale::classic());
         switch (dead_check.defect) {
-            case ColumnDefect::constant:
+            case ColumnDefect::CONSTANT:
                 msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
                        "(ctrl.center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
                     << ", at most sqrt(machine epsilon) = " << constantColumnRatio << "), and a constant "
                        "column cannot be selected after centering. Remove it from X, or keep ctrl.center = "
                        "false for an intercept-free model, where a constant atom is a legitimate column.";
                 break;
-            case ColumnDefect::underflow:
+            case ColumnDefect::UNDERFLOW_ERROR:
                 msg << owner << ": the norm of column " << dead_col << " (0-based) of X underflows (its "
                        "squared norm rounds to 0 although the column has nonzero entries). Rescale the data: "
                        "multiply X by a constant.";
                 break;
-            case ColumnDefect::overflow:
+            case ColumnDefect::OVERFLOW_ERROR:
                 msg << owner << ": the norm of column " << dead_col << " (0-based) of X overflows (its "
                        "squared norm is not finite). Rescale the data: divide X by a constant.";
                 break;
