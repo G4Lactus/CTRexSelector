@@ -5,7 +5,7 @@
 include(CMakeFindDependencyMacro)
 
 # ── Required dependencies (must match root CMakeLists.txt) ──────────────────
-find_dependency(Eigen3    REQUIRED NO_MODULE)
+find_dependency(Eigen3 5  REQUIRED NO_MODULE)
 find_dependency(OpenMP    REQUIRED)
 find_dependency(cereal    REQUIRED)
 

@@ -152,11 +152,14 @@ propagate to the caller.
 ## Building
 
 Requirements: CMake ≥ 3.26 (≥ 3.30 with MSVC), a C++20 compiler (macOS:
-Homebrew LLVM for OpenMP), Eigen3, cereal, GoogleTest. On macOS:
+Homebrew LLVM for OpenMP), Eigen 5, cereal, GoogleTest. On macOS:
 
 ```sh
 brew install llvm libomp eigen cereal googletest
 ```
+
+Eigen 3.4 is refused at configure time. Where a system packages only Eigen 3.4, as Ubuntu 24.04 does, Eigen 5 is
+installed from its release. The workflow `.github/workflows/cpp-tests.yml` holds the commands.
 
 Then:
 

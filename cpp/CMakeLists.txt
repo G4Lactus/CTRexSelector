@@ -101,8 +101,8 @@ if(MSVC)
 endif()
 find_package(OpenMP REQUIRED)
 
-# Eigen3 (required)
-find_package(Eigen3 REQUIRED NO_MODULE)
+# Eigen 5 (required). One version component accepts every 5.x release.
+find_package(Eigen3 5 REQUIRED NO_MODULE)
 
 # Cereal (required for serialization)
 find_package(cereal REQUIRED)

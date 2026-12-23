@@ -23,21 +23,27 @@ jobs:
       - uses: actions/checkout@v7
 
       # -----------------------------------------------------------------------
-      # Ubuntu: all C++ dependencies via apt. No Boost (CTRexSelector dropped
-      # it); OpenBLAS/LAPACK back Eigen because CTREX_USE_BLAS_LAPACK defaults
-      # to ON off-Windows.
+      # Ubuntu: the C++ dependencies via apt, except Eigen. Ubuntu 24.04 packages
+      # Eigen 3.4.0 and the library requires Eigen 5, so Eigen is installed from
+      # its release, as in python-wheels.yml. Its optional BLAS/LAPACK builds are
+      # off, or the install step looks for libraries that were never built.
+      # OpenBLAS/LAPACK back Eigen because CTREX_USE_BLAS_LAPACK defaults to ON
+      # off-Windows. No Boost.
       # -----------------------------------------------------------------------
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libeigen3-dev \
             libcereal-dev \
             libgtest-dev \
             libomp-dev \
             libopenblas-dev \
             liblapack-dev
+          curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz | tar xz -C /tmp
+          cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
+            -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          sudo cmake --install /tmp/eigen-build
 
       # -----------------------------------------------------------------------
       # macOS: Homebrew; Homebrew LLVM for OpenMP (Apple Clang ships none).
