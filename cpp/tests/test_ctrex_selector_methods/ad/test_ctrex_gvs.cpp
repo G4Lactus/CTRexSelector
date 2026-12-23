@@ -33,13 +33,13 @@ namespace ctrex::test::ctrex_selector_methods {
 class GVSDummyProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
-    using tg::CTRexGVSSelector::onSelectBegin;
-    using tg::CTRexGVSSelector::buildDesign;
+    using tg::CTRexGVSSelector::on_select_begin;
+    using tg::CTRexGVSSelector::build_design;
     using tg::CTRexGVSSelector::clusters_;
     using tg::CTRexGVSSelector::cluster_chol_;
 
     /** @brief Returns the centered dummy blocks the runner holds. */
-    const std::vector<ct::MatrixXcd>& dummyBlocks() const { return runner_->getDummyBlocks(); }
+    const std::vector<ct::MatrixXcd>& dummyBlocks() const { return runner_->get_dummy_blocks(); }
 
     /** @brief Returns a copy of the working (normalized) design. */
     ct::MatrixXcd workingX() const { return *X_; }
@@ -571,7 +571,7 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         const auto result = s.select();
         EXPECT_GT(s.getGVSInfo().lambda2_used, 0.0);
         EXPECT_EQ(result.selected_var.size(), p_);
-        const auto& diag = s.getLambda2CVDiagnostics();
+        const auto& diag = s.get_lambda2_cv_diagnostics();
         EXPECT_TRUE(diag.ran);
         EXPECT_GT(diag.seconds, 0.0);
         EXPECT_GT(diag.support_cap, 0);
@@ -588,7 +588,7 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl, 11, false);
         s.select();
-        EXPECT_FALSE(s.getLambda2CVDiagnostics().ran);
+        EXPECT_FALSE(s.get_lambda2_cv_diagnostics().ran);
     }
 }
 
@@ -881,8 +881,8 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
     constexpr Eigen::Index layers = 2;
     constexpr int lloop_iteration = 1;
     GVSDummyProbe probe(Xm, ym, 0.2, ctrl, 11, false);
-    probe.onSelectBegin();
-    probe.buildDesign(layers * p_, lloop_iteration);
+    probe.on_select_begin();
+    probe.build_design(layers * p_, lloop_iteration);
 
     // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
     // factor is the one of these columns of the working design.

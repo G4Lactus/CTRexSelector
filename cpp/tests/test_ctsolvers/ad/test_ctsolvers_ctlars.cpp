@@ -57,7 +57,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    lars::CTSolverLARS makeSolver() {
+    lars::CTSolverLARS make_solver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -79,7 +79,7 @@ protected:
 };
 
 TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     EXPECT_EQ(solver.get_num_active_dummies(), 1u);
@@ -95,7 +95,7 @@ TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
 }
 
 TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     const auto beta_path = solver.get_beta_path().dense();
@@ -139,7 +139,7 @@ TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
 }
 
 TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     const auto& rss = solver.get_rss();
@@ -155,14 +155,14 @@ TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
 
 TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
     // Warm: T_stop=1, then continue to T_stop=3
-    auto warm = makeSolver();
+    auto warm = make_solver();
     warm.execute_step(1, true);
     const auto steps_after_first = warm.get_num_steps();
     warm.execute_step(3, true);
     EXPECT_GE(warm.get_num_steps(), steps_after_first);
 
     // Cold: directly T_stop=3
-    auto cold = makeSolver();
+    auto cold = make_solver();
     cold.execute_step(3, true);
 
     EXPECT_EQ(warm.get_num_steps(), cold.get_num_steps());
@@ -174,7 +174,7 @@ TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
 TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
     // Without dummies-based stopping, on n > p_total data the path ends at
     // the least-squares fit of [X D]
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     ct::MatrixXcd Z(n_, p_ + num_dummies_);
@@ -190,7 +190,7 @@ TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
 TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
     const std::string path = ::testing::TempDir() + "ctlars_checkpoint.bin";
 
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(1, true);
     solver.save(path);
 
@@ -209,7 +209,7 @@ TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
 }
 
 TEST_F(CTLARSTest, GettersAreConsistent) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(2, true);
 
     // Beta path last column equals get_beta()
@@ -426,9 +426,9 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
 TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     // The saved response fixes n = 100: maps of n - 1 rows are refused by
     // reconnect() and by the static load, and the refusal changes nothing.
-    auto reader = makeSolver();
+    auto reader = make_solver();
     reader.execute_step(/*T_stop=*/2, /*early_stop=*/true);
-    auto twin = makeSolver();
+    auto twin = make_solver();
     twin.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     ct::MatrixXcd X_short = X_.topRows(n_ - 1), D_short = D_.topRows(n_ - 1);
@@ -448,7 +448,7 @@ TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
 }
 
 TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_TRUE(solver.get_beta(-1) == solver.get_beta(static_cast<int>(solver.get_num_steps())));
     for (const int bad : {-2, -5, std::numeric_limits<int>::min()}) {

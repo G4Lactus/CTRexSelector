@@ -181,7 +181,7 @@ SelectorRun runDA(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t se
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     return {omp ? "T-Rex+DA BT, CT-OMP" : "T-Rex+DA BT, CT-LARS",
-            selectedColumns(selector.getDAResult().selected_var), seconds};
+            selectedColumns(selector.get_result().selected_var), seconds};
 }
 
 } // namespace

@@ -58,7 +58,7 @@ protected:
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         core::CTRexSelector sel(Xm, ym, /*tFDR=*/0.2, ctrl,
                                 /*seed=*/1234, /*verbose=*/false);
-        return sel.getStagnationCheck();
+        return sel.get_tloop_stagnation_stop();
     }
 
     /** @brief Full select() run for a control struct. */

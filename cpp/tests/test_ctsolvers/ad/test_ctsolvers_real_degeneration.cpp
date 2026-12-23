@@ -108,7 +108,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    lars::CTSolverLASSO makeSolver() {
+    lars::CTSolverLASSO make_solver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -125,7 +125,7 @@ protected:
 
 TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
     buildData(/*real_valued=*/true, /*seed=*/20260815u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     // The fixture must genuinely exercise the drop machinery
@@ -172,7 +172,7 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
 
 TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
     buildData(/*real_valued=*/true, /*seed=*/20260815u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
     ASSERT_GE(solver.get_num_removals(), 1u);
 
@@ -198,7 +198,7 @@ TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
 
 TEST_F(RealDegenerationTest, ComplexPathInvariantsWithDrops) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
     ASSERT_GE(solver.get_num_removals(), 1u)
         << "complex fixture produced no drops";
@@ -242,11 +242,11 @@ TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
 
     // Cold full run
-    auto cold = makeSolver();
+    auto cold = make_solver();
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     // Warm: stop at 1 dummy, checkpoint, reload, continue to 3
-    auto warm = makeSolver();
+    auto warm = make_solver();
     warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =

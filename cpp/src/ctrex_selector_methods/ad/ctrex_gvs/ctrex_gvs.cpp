@@ -82,7 +82,7 @@ CTRexGVSSelector::CTRexGVSSelector(
 
     // The base has normalized X already; a refusal here gives X back through
     // the base destructor
-    validateControl();
+    validate_gvs_parameters();
 
     // Resolve the CV fold-permutation seed. Derived through the 32-bit
     // mix_seed from the USER seed while dummy block seeds live in the 64-bit
@@ -103,7 +103,7 @@ CTRexGVSSelector::CTRexGVSSelector(
 // Control checks
 // ============================================================================
 
-void CTRexGVSSelector::validateControl() const {
+void CTRexGVSSelector::validate_gvs_parameters() const {
     const std::string who = "CTRexGVSSelector: ";
 
     if (fpc::isnan(gvs_ctrl_.corr_max) || gvs_ctrl_.corr_max <= 0.0 ||
@@ -130,7 +130,7 @@ void CTRexGVSSelector::validateControl() const {
                 std::to_string(gvs_ctrl_.cv_nfolds) + ", n = " +
                 std::to_string(n_));
         }
-        const GVSLambda2Method method = resolvedLambdaMethod();
+        const GVSLambda2Method method = resolved_lambda2_method();
         if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
             method == GVSLambda2Method::CV_MIN_IEN_CCD) {
             if (gvs_ctrl_.cv_n_lambda2 < 1 || gvs_ctrl_.cv_n_lambda1 < 1) {
@@ -195,7 +195,7 @@ void CTRexGVSSelector::validateControl() const {
 }
 
 
-GVSLambda2Method CTRexGVSSelector::resolvedLambdaMethod() const {
+GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method() const {
     if (gvs_ctrl_.lambda_method != GVSLambda2Method::AUTO) {
         return gvs_ctrl_.lambda_method;
     }
@@ -206,10 +206,10 @@ GVSLambda2Method CTRexGVSSelector::resolvedLambdaMethod() const {
 
 
 // ============================================================================
-// onSelectBegin: clustering, Cholesky factors, lambda_2
+// on_select_begin: clustering, Cholesky factors, lambda_2
 // ============================================================================
 
-void CTRexGVSSelector::onSelectBegin() {
+void CTRexGVSSelector::on_select_begin() {
     // 1. Grouping. Route 1 (prior_groups non-empty, checked at
     //    construction): the user labels are hard oracle groups — the
     //    clustering is skipped entirely. Route 2 (default): hierarchical
@@ -230,7 +230,7 @@ void CTRexGVSSelector::onSelectBegin() {
         // degenerates to a zero column with 0/0 coherence. Computed via the
         // rank-2 Gram correction — no raw-matrix copy; the working matrix
         // *X_ stays untouched and the solvers see the preprocessed design.
-        const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
+        const ct::MatrixXd dist = raw_coherence_distance_matrix();
         const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
         gvs_info_.cluster_labels =
             hc::cut_tree_by_height(merges, p_, 1.0 - gvs_ctrl_.corr_max);
@@ -305,7 +305,7 @@ void CTRexGVSSelector::onSelectBegin() {
     // make IEN worse (reference demo-08 finding), and conversely the
     // IenetCCD_* oracles consume the group structure, which the EN track
     // does not have in its penalty.
-    const GVSLambda2Method method = resolvedLambdaMethod();
+    const GVSLambda2Method method = resolved_lambda2_method();
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
     if (ien_method && gvs_ctrl_.gvs_type != GVSType::IEN) {
@@ -404,7 +404,7 @@ void CTRexGVSSelector::onSelectBegin() {
 // Cluster-MVN dummy replicate block
 // ============================================================================
 
-ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
+ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
 
@@ -437,10 +437,10 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
 
 
 // ============================================================================
-// buildDesign: MVN dummies (center-only) + per-L-iteration solver spec
+// build_design: MVN dummies (center-only) + per-L-iteration solver spec
 // ============================================================================
 
-void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
+void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
                                    int lloop_iteration) {
     if (num_dummies % p_ != 0) {
         throw std::logic_error(
@@ -481,7 +481,7 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
         std::mt19937 rng(seq);
 
         for (Eigen::Index w = old_cols / p_; w < w_max; ++w) {
-            D_raw.middleCols(w * p_, p_) = drawClusterDummyBlock(rng);
+            D_raw.middleCols(w * p_, p_) = draw_cluster_dummy_block(rng);
         }
         raw[static_cast<std::size_t>(k)] = std::move(D_raw);
     }
@@ -505,7 +505,7 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
     // 3. Per-L-iteration solver spec: the penalty lives in the solver now.
     //    EN: en_solver knob (native CTENET or the row-augmented wrapper);
     //    IEN: ien_solver knob with the 0-based group labels. Spec BEFORE
-    //    setDesign (which clears the warm-started solvers).
+    //    set_design (which clears the warm-started solvers).
     namespace sdisp = ctrex_core::sd;
     sdisp::CTSolverParams hp;
     hp.lambda2 = gvs_info_.lambda2_used;
@@ -527,11 +527,11 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
                 gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
         }
     }
-    runner_->setSolverSpec(type, std::move(hp));
+    runner_->set_solver_spec(type, std::move(hp));
 
     // 4. Shared design: the PLAIN working X and the working response
     //    (centered only under ctrl.center).
-    runner_->setDesign(
+    runner_->set_design(
         Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(),
                                            X_->cols()),
         Eigen::Map<const Eigen::VectorXcd>(y_centered_.data(),

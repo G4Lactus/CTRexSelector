@@ -79,7 +79,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    omp_ns::CTSolverOMP makeSolver() {
+    omp_ns::CTSolverOMP make_solver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -127,7 +127,7 @@ protected:
 
 TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     ASSERT_GT(solver.get_num_steps(), 4u);
@@ -149,7 +149,7 @@ TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
 
 TEST_F(CTOMPTest, RealDegenerationStaysReal) {
     buildData(/*real_valued=*/true, /*seed=*/20260815u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     const Eigen::MatrixXcd path = solver.get_beta_path().dense();
@@ -168,7 +168,7 @@ TEST_F(CTOMPTest, RealDegenerationStaysReal) {
 
 TEST_F(CTOMPTest, PathInvariants) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(solver.get_num_active_dummies(), 3u);
@@ -222,7 +222,7 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
 
     std::vector<int> first_pick;
     for (uint32_t seed = 1; seed <= 12; ++seed) {
-        auto solver = makeSolver();
+        auto solver = make_solver();
         solver.set_exchangeable_tie(/*alpha=*/0.25);
         solver.set_tie_seed(seed);
         solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
@@ -238,10 +238,10 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
         << "exchangeable phase-tied pair must be randomized across seeds";
 
     // With alpha = 0 the pick is deterministic
-    auto det1 = makeSolver();
+    auto det1 = make_solver();
     det1.set_tie_seed(1u);
     det1.execute_step(1, true);
-    auto det2 = makeSolver();
+    auto det2 = make_solver();
     det2.set_tie_seed(99u);
     det2.execute_step(1, true);
     EXPECT_EQ(det1.get_actions()[0][0], det2.get_actions()[0][0])
@@ -265,7 +265,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
 
         std::vector<int> picks;
         for (uint32_t seed = 1; seed <= 8; ++seed) {
-            auto solver = makeSolver();
+            auto solver = make_solver();
             solver.set_exchangeable_tie(/*alpha=*/0.25, /*floor=*/0.9);
             solver.set_tie_seed(seed);
             solver.execute_step(1, true);
@@ -287,7 +287,7 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
 
         std::vector<int> picks;
         for (uint32_t seed = 1; seed <= 6; ++seed) {
-            auto solver = makeSolver();
+            auto solver = make_solver();
             solver.set_exchangeable_tie(/*alpha=*/0.25);
             solver.set_tie_seed(seed);
             solver.execute_step(1, true);
@@ -304,10 +304,10 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
 TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
 
-    auto cold = makeSolver();
+    auto cold = make_solver();
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    auto warm = makeSolver();
+    auto warm = make_solver();
     warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path = ::testing::TempDir() + "ctomp_checkpoint.bin";

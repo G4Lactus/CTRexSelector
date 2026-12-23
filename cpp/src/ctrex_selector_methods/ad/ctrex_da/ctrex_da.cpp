@@ -155,7 +155,7 @@ CTRexDASelector::CTRexDASelector(
     if (!da_ctrl_.prior_groups.empty()) {
         da_ctrl_.method = DAMethod::PRIOR_GROUPS;
     }
-    validateDAParameters();
+    validate_da_parameters();
     if (da_ctrl_.hc_grid_length == 0) {
         da_ctrl_.hc_grid_length =
             std::min<std::size_t>(20, static_cast<std::size_t>(p_));
@@ -163,7 +163,7 @@ CTRexDASelector::CTRexDASelector(
 }
 
 
-void CTRexDASelector::validateDAParameters() const {
+void CTRexDASelector::validate_da_parameters() const {
     const auto p = static_cast<std::size_t>(p_);
     // BT cuts a hierarchical clustering of the columns.
     if (da_ctrl_.method == DAMethod::BT && p < 2) {
@@ -235,7 +235,7 @@ void CTRexDASelector::validateDAParameters() const {
 // Correlation estimators
 // ============================================================================
 
-double CTRexDASelector::estimateAR1Correlation() const {
+double CTRexDASelector::estimate_ar1_corr() const {
     const Eigen::Index n = (*X_).rows();
     const Eigen::Index p = (*X_).cols();
     if (p < 2 || n < 1) { return 0.0; }
@@ -259,7 +259,7 @@ double CTRexDASelector::estimateAR1Correlation() const {
 }
 
 
-double CTRexDASelector::estimateEquiCorrelation() const {
+double CTRexDASelector::estimate_equi_corr() const {
     const Eigen::Index p = (*X_).cols();
     if (p < 2) { return 0.0; }
 
@@ -283,9 +283,9 @@ double CTRexDASelector::estimateEquiCorrelation() const {
 // Dependency-structure setup
 // ============================================================================
 
-void CTRexDASelector::onSelectBegin() {
+void CTRexDASelector::on_select_begin() {
     if (verbose_) { CTREX_INFO("[CTRex+DA] building dependency structure..."); }
-    setupDA();
+    setup_da();
     if (verbose_) {
         CTREX_INFO("[CTRex+DA] method set up; BT-style = "
                    << (use_BT_style_ ? "yes" : "no")
@@ -294,13 +294,13 @@ void CTRexDASelector::onSelectBegin() {
 }
 
 
-void CTRexDASelector::setupDA() {
+void CTRexDASelector::setup_da() {
     switch (da_ctrl_.method) {
-        case DAMethod::AR1:          setupDA_AR1();         break;
-        case DAMethod::EQUI:         setupDA_EQUI();        break;
-        case DAMethod::BT:           setupDA_BT();          break;
-        case DAMethod::NN:           setupDA_NN();          break;
-        case DAMethod::PRIOR_GROUPS: setupDA_PriorGroups(); break;
+        case DAMethod::AR1:          setup_da_ar1();         break;
+        case DAMethod::EQUI:         setup_da_equi();        break;
+        case DAMethod::BT:           setup_da_bt();          break;
+        case DAMethod::NN:           setup_da_nn();          break;
+        case DAMethod::PRIOR_GROUPS: setup_da_prior_groups(); break;
     }
 
     if (use_BT_style_) {
@@ -313,7 +313,7 @@ void CTRexDASelector::setupDA() {
 }
 
 
-bool CTRexDASelector::estimatesCorrelation() const {
+bool CTRexDASelector::estimates_corr() const {
     const double supplied = da_ctrl_.cor_coef;
     if (supplied == kAutoEstimateCorrelation) { return true; }
     if (is_corr_coef(supplied)) { return false; }
@@ -325,27 +325,27 @@ bool CTRexDASelector::estimatesCorrelation() const {
 }
 
 
-void CTRexDASelector::setupDA_AR1() {
+void CTRexDASelector::setup_da_ar1() {
     use_BT_style_ = false;
     // The coefficient keeps its sign as supplied; the window uses its magnitude.
-    cor_coef_ = estimatesCorrelation() ? estimateAR1Correlation() : da_ctrl_.cor_coef;
+    cor_coef_ = estimates_corr() ? estimate_ar1_corr() : da_ctrl_.cor_coef;
     kap_ = ar1_half_width(cor_coef_, da_ctrl_.rho_thr_DA, static_cast<std::size_t>(p_));
 }
 
 
-void CTRexDASelector::setupDA_EQUI() {
+void CTRexDASelector::setup_da_equi() {
     use_BT_style_ = false;
-    cor_coef_ = estimatesCorrelation() ? estimateEquiCorrelation() : da_ctrl_.cor_coef;
+    cor_coef_ = estimates_corr() ? estimate_equi_corr() : da_ctrl_.cor_coef;
 }
 
 
-void CTRexDASelector::setupDA_BT() {
+void CTRexDASelector::setup_da_bt() {
     use_BT_style_ = true;
 
     // Coherence clustering runs on the RAW column directions (correlation is
     // scaling-invariant but not centering-invariant; computed via the rank-2
     // Gram correction, no raw-matrix copy).
-    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
+    const ct::MatrixXd dist = raw_coherence_distance_matrix();
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_ctrl_.hc_linkage);
 
     // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
@@ -376,7 +376,7 @@ void CTRexDASelector::setupDA_BT() {
 }
 
 
-void CTRexDASelector::setupDA_NN() {
+void CTRexDASelector::setup_da_nn() {
     use_BT_style_ = true;
 
     const std::size_t grid_len = da_ctrl_.hc_grid_length;
@@ -390,7 +390,7 @@ void CTRexDASelector::setupDA_NN() {
 
     // Neighbors by the coherence of the RAW column directions, as BT and
     // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on ctrl.center.
-    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
+    const ct::MatrixXd dist = raw_coherence_distance_matrix();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
@@ -423,7 +423,7 @@ void CTRexDASelector::setupDA_NN() {
 // neighborhoods (coarsest cut) down to the conservative rho = 1 singleton
 // anchor, exactly like DA-BT. (Reference port: TRexSelector de982ee.)
 
-void CTRexDASelector::setupDA_PriorGroups() {
+void CTRexDASelector::setup_da_prior_groups() {
     use_BT_style_ = true;
     const auto p = p_;
     const auto& levels = da_ctrl_.prior_groups;
@@ -455,7 +455,7 @@ void CTRexDASelector::setupDA_PriorGroups() {
     pooled_heights.reserve(static_cast<std::size_t>(p));
     for (std::size_t g = 0; g < num_groups; ++g) {
         if (constraint_groups[g].size() < 2) { continue; }
-        merges[g] = clusterColumns(constraint_groups[g]);
+        merges[g] = cluster_columns(constraint_groups[g]);
         for (const auto& m : merges[g]) {
             pooled_heights.push_back(m.distance);
         }
@@ -509,12 +509,12 @@ void CTRexDASelector::setupDA_PriorGroups() {
 }
 
 
-std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
+std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
     const std::vector<Eigen::Index>& cols) const {
     // Subset coherence on the RAW column directions (rank-2 Gram correction,
     // no raw-matrix copy); the correlation distance depends only on the two
     // columns of each pair, so clustering the subset is exact.
-    return hac::hclust(rawCoherenceDistanceMatrix(cols),
+    return hac::hclust(raw_coherence_distance_matrix(cols),
                        da_ctrl_.hc_linkage);
 }
 
@@ -523,7 +523,7 @@ std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
 // Deflation + evaluation
 // ============================================================================
 
-void CTRexDASelector::daCorrect2D(ct::MatrixXd& phi_T_mat,
+void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
                                   ct::VectorXd& Phi) const {
     const Eigen::Index p = p_;
     const double eps = ctrl_.eps;
@@ -565,7 +565,7 @@ void CTRexDASelector::daCorrect2D(ct::MatrixXd& phi_T_mat,
 }
 
 
-ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
+ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
     const tu::ExperimentResults& rand_exp,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
@@ -577,7 +577,7 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
     if (!use_BT_style_) {
         ct::MatrixXd phi = rand_exp.phi_T_mat;
         ct::VectorXd Phi = rand_exp.Phi;
-        daCorrect2D(phi, Phi);
+        da_correct_2d(phi, Phi);
         eval.Phi = Phi;
         eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, phi, Phi, eps);
         eval.FDP_hat = fdp::compute_FDP_hat(V, Phi, eval.Phi_prime);
@@ -638,7 +638,7 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
 // Accumulators
 // ============================================================================
 
-void CTRexDASelector::initAccumulators(const ctrex_core::StepEvaluation& eval) {
+void CTRexDASelector::init_T_accumulators(const ctrex_core::StepEvaluation& eval) {
     if (!use_BT_style_) { return; }
     const Eigen::Index V_len = eval.FDP_hat.size();
     const std::size_t R = rho_grid_len_;
@@ -654,7 +654,7 @@ void CTRexDASelector::initAccumulators(const ctrex_core::StepEvaluation& eval) {
 }
 
 
-void CTRexDASelector::appendAccumulators(const ctrex_core::StepEvaluation& /*eval*/) {
+void CTRexDASelector::append_T_row(const ctrex_core::StepEvaluation& /*eval*/) {
     if (!use_BT_style_) { return; }
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
         auto& phi = phi_acc_bt_[r];
@@ -674,7 +674,7 @@ void CTRexDASelector::appendAccumulators(const ctrex_core::StepEvaluation& /*eva
 // BT-style 3-D selection
 // ============================================================================
 
-CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
+CTRexDASelector::BTSelection CTRexDASelector::select_variables_bt(
     const ct::VectorXd& V, Eigen::Index T_stop) const {
 
     const Eigen::Index V_len = V.size();
@@ -746,9 +746,9 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
 // Finalization
 // ============================================================================
 
-void CTRexDASelector::finalizeSelectionResult(ctrex_core::CTRexResult& result) {
+void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result) {
     if (use_BT_style_) {
-        const BTSelection sel = selectVariablesBT(
+        const BTSelection sel = select_variables_bt(
             result.voting_grid, static_cast<Eigen::Index>(result.T_stop));
 
         result.selected_var = sel.selected_var;

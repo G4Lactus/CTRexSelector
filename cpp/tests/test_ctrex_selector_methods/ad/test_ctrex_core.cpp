@@ -298,14 +298,14 @@ TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
 }
 
 namespace {
-// Probe exposing buildDesign and the runner's dummy blocks: pins the
+// Probe exposing build_design and the runner's dummy blocks: pins the
 // white-dummy standardization convention.
 class DummyConventionProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    using tc::CTRexSelector::buildDesign;
+    using tc::CTRexSelector::build_design;
     const std::vector<ct::MatrixXcd>& dummyBlocks() const {
-        return runner_->getDummyBlocks();
+        return runner_->get_dummy_blocks();
     }
 };
 }  // namespace
@@ -322,7 +322,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
         ctrl.K = 4;
         ctrl.center = false;  // the DESIGN stays uncentered ...
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
-        probe.buildDesign(/*num_dummies=*/p_, /*lloop_iteration=*/1);
+        probe.build_design(/*num_dummies=*/p_, /*lloop_iteration=*/1);
         for (const auto& block : probe.dummyBlocks()) {
             for (Eigen::Index j = 0; j < block.cols(); ++j) {
                 EXPECT_LT(std::abs(block.col(j).mean()), 1e-13)
@@ -341,7 +341,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
         ctrl.center = false;
         ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl, 7, false);
-        probe.buildDesign(p_, 1);
+        probe.build_design(p_, 1);
         const double sd_norm = std::sqrt(static_cast<double>(n_ - 1));
         for (const auto& block : probe.dummyBlocks()) {
             for (Eigen::Index j = 0; j < block.cols(); ++j) {
@@ -457,8 +457,8 @@ namespace {
 class VotingGridProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    ct::VectorXd votingGrid() const { return makeVotingGrid(); }
-    Eigen::Index optPoint() const { return optimizationPointIndex(makeVotingGrid()); }
+    ct::VectorXd votingGrid() const { return create_voting_grid(); }
+    Eigen::Index optPoint() const { return optimization_point_index(create_voting_grid()); }
 };
 }  // namespace
 

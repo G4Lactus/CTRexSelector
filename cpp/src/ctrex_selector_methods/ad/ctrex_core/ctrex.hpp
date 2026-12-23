@@ -237,7 +237,7 @@ struct CTRexResult {
  *
  * @details All three vectors are real. The base selector fills them by the
  * plain Phi_prime / FDP_hat math; the dependency-aware variant (ctrex_da)
- * overrides evaluateExperiment() to deflate Phi/phi_T_mat first and, for
+ * overrides evaluate_experiment() to deflate Phi/phi_T_mat first and, for
  * BT-style methods, to stash its per-rho calibration arrays as a side effect.
  */
 struct StepEvaluation {
@@ -309,7 +309,7 @@ public:
 
     /** @brief The RESOLVED stagnation-stop setting (AUTO already replaced
      *  by the solver-family default in the constructor). */
-    bool getStagnationCheck() const {
+    bool get_tloop_stagnation_stop() const {
         return ctrl_.tloop_stagnation_stop.value_or(false);
     }
 
@@ -319,7 +319,7 @@ protected:
     // ==========================================================================
 
     /** @brief Called once at the start of select() (GVS: clustering, lambda_2 CV). */
-    virtual void onSelectBegin() {}
+    virtual void on_select_begin() {}
 
     /**
      * @brief Build the experiment design for the current L iteration and hand
@@ -336,7 +336,7 @@ protected:
      * @param num_dummies Number of dummies of this L iteration.
      * @param lloop_iteration 1-based L iteration counter (seeding tag).
      */
-    virtual void buildDesign(Eigen::Index num_dummies, int lloop_iteration);
+    virtual void build_design(Eigen::Index num_dummies, int lloop_iteration);
 
     /**
      * @brief Turn one random-experiment result into the (Phi, Phi_prime,
@@ -352,7 +352,7 @@ protected:
      * @param num_dummies Number of dummy variables.
      * @param V Voting grid.
      */
-    virtual StepEvaluation evaluateExperiment(
+    virtual StepEvaluation evaluate_experiment(
         const ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentResults& rand_exp,
         Eigen::Index T_stop,
         Eigen::Index num_dummies,
@@ -360,14 +360,14 @@ protected:
 
     /** @brief Seed per-T accumulators with the final L-loop evaluation (row 0).
      *  Default: no-op. ctrex_da seeds its per-rho BT accumulators. */
-    virtual void initAccumulators(const StepEvaluation& /*eval*/) {}
+    virtual void init_T_accumulators(const StepEvaluation& /*eval*/) {}
 
     /** @brief Append the current T-iteration evaluation to the accumulators.
      *  Default: no-op. ctrex_da appends a row to its per-rho BT accumulators. */
-    virtual void appendAccumulators(const StepEvaluation& /*eval*/) {}
+    virtual void append_T_row(const StepEvaluation& /*eval*/) {}
 
     /** @brief Final hook before select() returns (GVS: attach extra results). */
-    virtual void finalizeSelectionResult(CTRexResult& /*result*/) {}
+    virtual void finalize_selection_result(CTRexResult& /*result*/) {}
 
     // ==========================================================================
     // Shared helpers
@@ -378,13 +378,13 @@ protected:
      *  It ends at 1 - 1/K (even K) or 1 - 1/(2K) (odd K) and has
      *  floor((K - 1) / 2) + 1 points; a vote share m / K on a point is the
      *  identical double. */
-    ctrex::cutils::types::VectorXd makeVotingGrid() const;
+    ctrex::cutils::types::VectorXd create_voting_grid() const;
 
     /** @brief Returns the index of the L-loop's reference level in the grid
      *  V: the last point <= ctrl.opt_threshold; 0 when the threshold lies
      *  below the grid (or is NaN), the last index for a threshold >= 1.
      *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
-    Eigen::Index optimizationPointIndex(const ctrex::cutils::types::VectorXd& V) const;
+    Eigen::Index optimization_point_index(const ctrex::cutils::types::VectorXd& V) const;
 
     /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.
      *
@@ -395,14 +395,14 @@ protected:
      *  SKIPL use l_tag = L-iteration; HCONCAT uses l_tag = 0 for all blocks
      *  (prefix-stable — expansions continue the same seed domain via the
      *  global column offset). */
-    std::uint64_t deriveBlockSeed64(std::size_t experiment_k,
+    std::uint64_t derive_block_seed64(std::size_t experiment_k,
                                     std::size_t l_tag) const;
 
     /** @brief Restore X to the original scale and release the buffer claim.
      *  Idempotent (no-op if X is already denormalized). Subclasses that
      *  restore X inside their own overrides must call this instead of
      *  denormalizing directly, so the buffer claim is released. */
-    void denormalizeAndReleaseX();
+    void denormalize_and_release_X();
 
     /** @brief Coherence distance matrix of the RAW column directions.
      *  Coherence-based clustering must run on the raw columns: correlation
@@ -413,12 +413,12 @@ protected:
      *  raw n x p matrix is never materialized, so this stays O(p^2) extra
      *  memory for huge designs. With centering off (the default) the
      *  correction vanishes identically. */
-    ctrex::cutils::types::MatrixXd rawCoherenceDistanceMatrix() const;
+    ctrex::cutils::types::MatrixXd raw_coherence_distance_matrix() const;
 
-    /** @brief Same as rawCoherenceDistanceMatrix() restricted to a column
+    /** @brief Same as raw_coherence_distance_matrix() restricted to a column
      *  subset (the coherence of a pair depends only on the two columns, so
      *  clustering a subset on its own distance matrix is exact). */
-    ctrex::cutils::types::MatrixXd rawCoherenceDistanceMatrix(
+    ctrex::cutils::types::MatrixXd raw_coherence_distance_matrix(
         const std::vector<Eigen::Index>& cols) const;
 
     // ==========================================================================

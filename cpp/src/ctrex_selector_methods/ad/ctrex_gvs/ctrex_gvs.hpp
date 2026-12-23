@@ -273,16 +273,16 @@ public:
      *  select(); `ran == false` when lambda_2 was user-supplied). The
      *  structural fields are filled by the IenetCCD_* oracles only. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
-    getLambda2CVDiagnostics() const noexcept { return lambda2_cv_diag_; }
+    get_lambda2_cv_diagnostics() const noexcept { return lambda2_cv_diag_; }
 
 protected:
     /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
      *  Cholesky factors, and lambda_2 CV. */
-    void onSelectBegin() override;
+    void on_select_begin() override;
 
     /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
      *  per-L-iteration solver spec (penalty lives in the solver). */
-    void buildDesign(Eigen::Index num_dummies, int lloop_iteration) override;
+    void build_design(Eigen::Index num_dummies, int lloop_iteration) override;
 
     /** @brief Per-cluster variable indices (cluster order). Index c of the
      *  Cholesky factor of cluster z and column c of its colored dummy draw
@@ -301,22 +301,22 @@ private:
      * finite, a cross-validation size of the rule that will run out of range,
      * a clustering of fewer than two columns, and malformed prior_groups.
      */
-    void validateControl() const;
+    void validate_gvs_parameters() const;
 
     /** @brief Returns the lambda_2 rule of the control, AUTO resolved by
      *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
-    GVSLambda2Method resolvedLambdaMethod() const;
+    GVSLambda2Method resolved_lambda2_method() const;
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream);
      *  column j is drawn for the cluster of variable j. */
-    ctrex::cutils::types::MatrixXcd drawClusterDummyBlock(
+    ctrex::cutils::types::MatrixXcd draw_cluster_dummy_block(
         std::mt19937& rng) const;
 
     CTRexGVSControl gvs_ctrl_;
     GVSInfo gvs_info_{};
 
-    /** @brief lambda_2 tuner health record (see getLambda2CVDiagnostics). */
+    /** @brief lambda_2 tuner health record (see get_lambda2_cv_diagnostics). */
     ctrex::cml_methods::model_selection::Lambda2CVDiagnostics
         lambda2_cv_diag_{};
 

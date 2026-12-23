@@ -59,7 +59,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    lars::CTSolverLARS makeSolver() {
+    lars::CTSolverLARS make_solver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -69,7 +69,7 @@ protected:
 };
 
 TEST_F(CTLARSFixtureTest, ActiveSetMatchesRInOrder) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
     EXPECT_EQ(solver.get_num_active_dummies(), r_count_dummies_);
@@ -81,7 +81,7 @@ TEST_F(CTLARSFixtureTest, ActiveSetMatchesRInOrder) {
 }
 
 TEST_F(CTLARSFixtureTest, BetaPathMatchesR) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
     // R history: (p_total x steps), column k = beta after step k+1 (no zero
@@ -100,7 +100,7 @@ TEST_F(CTLARSFixtureTest, BetaPathMatchesR) {
 }
 
 TEST_F(CTLARSFixtureTest, SsrAndR2MatchR) {
-    auto solver = makeSolver();
+    auto solver = make_solver();
     solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
     const auto& rss = solver.get_rss();

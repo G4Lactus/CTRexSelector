@@ -44,11 +44,11 @@ public:
     int throw_at = 1;
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int k) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int k) override {
         if (k == throw_at) {
             throw std::invalid_argument("probe: injected solver failure");
         }
-        return er::ExperimentRunner::makeSolver(k);
+        return er::ExperimentRunner::make_solver(k);
     }
 };
 
@@ -83,7 +83,7 @@ public:
         const Eigen::Index n = 4;
         design_ = ct::MatrixXcd::Zero(n, p);
         response_ = ct::VectorXcd::Zero(n);
-        setDesign(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
+        set_design(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
                   Eigen::Map<const Eigen::VectorXcd>(response_.data(), n),
                   std::vector<ct::MatrixXcd>(static_cast<std::size_t>(num_experiments_),
                                              ct::MatrixXcd::Zero(n, 1)));
@@ -91,7 +91,7 @@ public:
     }
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int k) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int k) override {
         const std::size_t p = votes_.size();
         ctrex::ctsolvers::ad::SparseBetaPath path;
         path.p_total = p + 1;
@@ -122,7 +122,7 @@ public:
         : er::ExperimentRunner(K, p, 1e-12, /*parallel=*/false), path_(std::move(path)) {}
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int /*k*/) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int /*k*/) override {
         return std::make_unique<ScriptedSolver>(path_);
     }
 
@@ -130,7 +130,7 @@ private:
     ctrex::ctsolvers::ad::SparseBetaPath path_;
 };
 
-/** Selector probe whose experiments replay a scripted path; buildDesign still
+/** Selector probe whose experiments replay a scripted path; build_design still
  *  draws the dummy blocks, which the scripted solvers never read. */
 class ScriptedPathSelector : public tc::CTRexSelector {
 public:
@@ -146,7 +146,7 @@ public:
 class VotingGridProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    ct::VectorXd votingGrid() const { return makeVotingGrid(); }
+    ct::VectorXd votingGrid() const { return create_voting_grid(); }
 };
 
 /** Selector probe that fails inside the experiment loop: a ThrowingRunner in
@@ -167,14 +167,14 @@ public:
     Eigen::Index fail_at_T = 0;
 
 protected:
-    tc::StepEvaluation evaluateExperiment(const er::ExperimentResults& rand_exp,
+    tc::StepEvaluation evaluate_experiment(const er::ExperimentResults& rand_exp,
                                           Eigen::Index T_stop,
                                           Eigen::Index num_dummies,
                                           const ct::VectorXd& V) override {
         if (fail_at_T > 0 && T_stop >= fail_at_T) {
             throw std::runtime_error("probe: injected T-loop failure");
         }
-        return tc::CTRexSelector::evaluateExperiment(rand_exp, T_stop, num_dummies, V);
+        return tc::CTRexSelector::evaluate_experiment(rand_exp, T_stop, num_dummies, V);
     }
 };
 
@@ -220,18 +220,18 @@ protected:
     }
 
     template <typename Runner>
-    void setDesign(Runner& runner) const {
+    void set_design(Runner& runner) const {
         Eigen::Map<const Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<const Eigen::VectorXcd> ym(y_.data(), n_);
-        runner.setDesign(Xm, ym, dummyBlocks());
+        runner.set_design(Xm, ym, dummyBlocks());
     }
 };
 
 TEST_F(ExperimentRunnerTest, RunsAndAggregates) {
-    // Baseline smoke for the makeSolver seam: identical behavior through the
+    // Baseline smoke for the make_solver seam: identical behavior through the
     // virtual factory (the selector-level suites cover the statistics).
     er::ExperimentRunner runner(K_, p_, 1e-12, /*parallel=*/true);
-    setDesign(runner);
+    set_design(runner);
     const auto results = runner.run(1);
     EXPECT_EQ(results.phi_T_mat.rows(), p_);
     EXPECT_EQ(results.phi_T_mat.cols(), 1);
@@ -243,7 +243,7 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesParallel) {
     // to escape the structured block and std::terminate() the process. It
     // must surface as the original exception at the call site.
     ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/true);
-    setDesign(runner);
+    set_design(runner);
     try {
         runner.run(1);
         FAIL() << "run() must propagate the injected exception.";
@@ -258,7 +258,7 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesSerial) {
     // if(false) creates the region on a single thread, so an unguarded throw
     // terminates there too. Both paths must behave identically.
     ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/false);
-    setDesign(runner);
+    set_design(runner);
     EXPECT_THROW(runner.run(1), std::invalid_argument);
 }
 
@@ -266,7 +266,7 @@ TEST_F(ExperimentRunnerTest, UsableErrorFreeExperimentsAfterThrow) {
     // After a propagated failure the error-free experiments remain warm;
     // a probe that stops throwing can finish the remaining one.
     ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/true);
-    setDesign(runner);
+    set_design(runner);
     EXPECT_THROW(runner.run(1), std::invalid_argument);
     runner.throw_at = -1;
     const auto results = runner.run(1);

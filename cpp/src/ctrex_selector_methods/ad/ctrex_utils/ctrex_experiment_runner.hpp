@@ -29,7 +29,7 @@
  * the last path column, inflating Phi with whatever was active at
  * termination; skipping is the conservative choice).
  *
- * Design-matrix convention: setDesign() receives the ALREADY STANDARDIZED
+ * Design-matrix convention: set_design() receives the ALREADY STANDARDIZED
  * shared X block, the centered (possibly row-extended) response, and the
  * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run with
  * normalize = false. Standardizing once outside is numerically equivalent to
@@ -121,7 +121,7 @@ public:
     ExperimentRunner(const ExperimentRunner&) = delete;
     ExperimentRunner& operator=(const ExperimentRunner&) = delete;
 
-    /** @brief Virtual destructor (makeSolver is an injection seam). */
+    /** @brief Virtual destructor (make_solver is an injection seam). */
     virtual ~ExperimentRunner() = default;
 
     /**
@@ -133,7 +133,7 @@ public:
      * shuffles in prune_tied_dummies. When < 0 (default), solvers keep their
      * nondeterministic random_device tie-break seeding.
      */
-    void setTieSeedBase(long long base) { tie_seed_base_ = base; }
+    void set_tie_seed_base(long long base) { tie_seed_base_ = base; }
 
     /**
      * @brief Select the solver type (and its hyperparameters) used for
@@ -141,10 +141,10 @@ public:
      *
      * @details Default: CTLARS with default hyperparameters — bit-identical
      * to the pre-dispatch behavior. Existing warm-started solvers are NOT
-     * rebuilt; call before setDesign() (which clears them) so the choice
+     * rebuilt; call before set_design() (which clears them) so the choice
      * applies to the whole run.
      */
-    void setSolverSpec(solver_dispatch::CTSolverType type,
+    void set_solver_spec(solver_dispatch::CTSolverType type,
                        solver_dispatch::CTSolverParams params = {}) {
         solver_type_ = type;
         solver_params_ = std::move(params);
@@ -155,28 +155,28 @@ public:
      *
      * @param X_block Standardized shared design block (n_aug x p_block),
      * viewed ZERO-COPY: the caller's buffer must stay alive AND unchanged
-     * until the next setDesign() call or the runner's destruction (solvers
+     * until the next set_design() call or the runner's destruction (solvers
      * keep non-owning maps into it; they never write through the view).
      * @param y Centered (and possibly row-extended) response (n_aug),
      * likewise viewed zero-copy.
      * @param D_blocks K standardized per-experiment dummy blocks
      * (n_aug x num_dummies each); moved in and owned.
      */
-    void setDesign(Eigen::Map<const Eigen::MatrixXcd> X_block,
+    void set_design(Eigen::Map<const Eigen::MatrixXcd> X_block,
                    Eigen::Map<const Eigen::VectorXcd> y,
                    std::vector<ctrex::cutils::types::MatrixXcd> D_blocks) {
         if (static_cast<int>(D_blocks.size()) != K_) {
             throw std::invalid_argument(
-                "ExperimentRunner::setDesign: need one dummy block per experiment.");
+                "ExperimentRunner::set_design: need one dummy block per experiment.");
         }
         if (X_block.rows() != y.size()) {
             throw std::invalid_argument(
-                "ExperimentRunner::setDesign: X rows and y length must match.");
+                "ExperimentRunner::set_design: X rows and y length must match.");
         }
         for (const auto& D : D_blocks) {
             if (D.rows() != X_block.rows()) {
                 throw std::invalid_argument(
-                    "ExperimentRunner::setDesign: dummy block rows must match X.");
+                    "ExperimentRunner::set_design: dummy block rows must match X.");
             }
         }
 
@@ -193,7 +193,7 @@ public:
     /** @brief Read-only view of the per-experiment dummy blocks (diagnostic;
      *  used by tests to pin the dummy standardization convention). */
     const std::vector<ctrex::cutils::types::MatrixXcd>&
-    getDummyBlocks() const noexcept { return D_blocks_; }
+    get_dummy_blocks() const noexcept { return D_blocks_; }
 
     /**
      * @brief Run (or warm-continue) all K experiments up to T_stop dummies
@@ -205,7 +205,7 @@ public:
      */
     ExperimentResults run(std::size_t T_stop) {
         if (D_blocks_.empty()) {
-            throw std::runtime_error("ExperimentRunner::run: setDesign() first.");
+            throw std::runtime_error("ExperimentRunner::run: set_design() first.");
         }
 
         // An exception may not leave an OpenMP structured block — not even
@@ -222,13 +222,13 @@ public:
             if (has_error.load(std::memory_order_relaxed)) { continue; }
             try {
                 auto& solver = solvers_[static_cast<std::size_t>(k)];
-                if (!solver) { solver = makeSolver(k); }
+                if (!solver) { solver = make_solver(k); }
                 solver->execute_step(T_stop, /*early_stop=*/true);
                 // Streaming reduction: summarize this experiment's path right
                 // here (the sparse path itself stays inside the solver for
                 // warm starts; only the summary leaves the loop).
                 summaries[static_cast<std::size_t>(k)] =
-                    summarizePath(solver->get_beta_path(), T_stop);
+                    summarize_path(solver->get_beta_path(), T_stop);
             } catch (...) {
                 #pragma omp critical(ctrex_runner_error)
                 {
@@ -241,7 +241,7 @@ public:
         }
         if (first_error) { std::rethrow_exception(first_error); }
 
-        return aggregateResults(summaries, T_stop);
+        return aggregate_results(summaries, T_stop);
     }
 
 protected:
@@ -257,7 +257,7 @@ protected:
      * parallel region, so overrides must be thread-safe.
      */
     virtual std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>
-    makeSolver(int k) {
+    make_solver(int k) {
         namespace sd = solver_dispatch;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(
@@ -305,7 +305,7 @@ private:
      * @param bp Sparse beta path from the solver (consumed by value).
      * @param T_stop Number of dummies terminating each solution path.
      */
-    ExperimentSummary summarizePath(ctrex::ctsolvers::ad::SparseBetaPath bp,
+    ExperimentSummary summarize_path(ctrex::ctsolvers::ad::SparseBetaPath bp,
                                     std::size_t T_stop) const {
         const auto p = static_cast<std::size_t>(p_original_);
 
@@ -358,7 +358,7 @@ private:
      * share on the voting grid is then the identical double of its grid point
      * (one division each), and the strict Phi > v excludes the tie.
      */
-    ExperimentResults aggregateResults(
+    ExperimentResults aggregate_results(
         const std::vector<ExperimentSummary>& summaries,
         std::size_t T_stop) const {
         using ctrex::cutils::types::MatrixXd;
@@ -390,7 +390,7 @@ private:
     long long tie_seed_base_ = -1;
 
     /** @brief Non-owning views of the shared design block and response
-     *  (rebound by setDesign via placement new). */
+     *  (rebound by set_design via placement new). */
     Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};

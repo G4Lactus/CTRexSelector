@@ -41,10 +41,10 @@
  * evidence is real-valued (reference library); complex designs are untested.
  *
  * Integration: extends CTRexSelector purely through hooks (no select()
- * override). onSelectBegin builds the dependency structure; evaluateExperiment
- * deflates and (BT-style) stashes per-rho arrays; initAccumulators /
- * appendAccumulators mirror the base T-loop accumulators per rho;
- * finalizeSelectionResult runs the 3-D selection for BT-style methods.
+ * override). on_select_begin builds the dependency structure; evaluate_experiment
+ * deflates and (BT-style) stashes per-rho arrays; init_T_accumulators /
+ * append_T_row mirror the base T-loop accumulators per rho;
+ * finalize_selection_result runs the 3-D selection for BT-style methods.
  */
 // ===================================================================================
 
@@ -207,7 +207,7 @@ public:
                     bool verbose = true);
 
     /** @brief Dependency-aware diagnostics (valid after select()). */
-    const CTRexDAResult& getDAResult() const noexcept { return da_result_; }
+    const CTRexDAResult& get_result() const noexcept { return da_result_; }
 
 protected:
     // ==========================================================================
@@ -215,50 +215,50 @@ protected:
     // ==========================================================================
 
     /** @brief Build the dependency structure once (clustering / correlation). */
-    void onSelectBegin() override;
+    void on_select_begin() override;
 
     /** @brief Deflate the occurrences; BT-style: build & stash per-rho arrays. */
-    ctrex_core::StepEvaluation evaluateExperiment(
+    ctrex_core::StepEvaluation evaluate_experiment(
         const ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentResults& rand_exp,
         Eigen::Index T_stop,
         Eigen::Index num_dummies,
         const ctrex::cutils::types::VectorXd& V) override;
 
     /** @brief Seed the per-rho BT accumulators with the final L-loop evaluation. */
-    void initAccumulators(const ctrex_core::StepEvaluation& eval) override;
+    void init_T_accumulators(const ctrex_core::StepEvaluation& eval) override;
 
     /** @brief Append the current T-iteration to the per-rho BT accumulators. */
-    void appendAccumulators(const ctrex_core::StepEvaluation& eval) override;
+    void append_T_row(const ctrex_core::StepEvaluation& eval) override;
 
     /** @brief 3-D BT selection (overwrites the base 2-D) + result widening. */
-    void finalizeSelectionResult(ctrex_core::CTRexResult& result) override;
+    void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
     // ==========================================================================
     // Correlation estimators (protected for probe-based testing)
     // ==========================================================================
 
     /** @brief Row-wise complex Yule-Walker AR(1) coefficient (magnitude). */
-    double estimateAR1Correlation() const;
+    double estimate_ar1_corr() const;
 
     /** @brief Mean off-diagonal (real-part) equicorrelation. */
-    double estimateEquiCorrelation() const;
+    double estimate_equi_corr() const;
 
     // ==========================================================================
     // Setup (protected for probe-based testing)
     // ==========================================================================
 
     /** @brief Dispatch to the per-method dependency-structure builder. */
-    void setupDA();
-    void setupDA_AR1();
-    void setupDA_EQUI();
-    void setupDA_BT();
-    void setupDA_NN();
-    void setupDA_PriorGroups();
+    void setup_da();
+    void setup_da_ar1();
+    void setup_da_equi();
+    void setup_da_bt();
+    void setup_da_nn();
+    void setup_da_prior_groups();
 
     /** @brief HAC (correlation distance, configured linkage) on a column
      *  subset of X; merge steps refer to LOCAL indices 0..cols.size()-1. */
     std::vector<ctrex::cml_methods::clustering::hierarchical::MergeStep>
-    clusterColumns(const std::vector<Eigen::Index>& cols) const;
+    cluster_columns(const std::vector<Eigen::Index>& cols) const;
 
     // ==========================================================================
     // Deflation (protected for probe-based testing)
@@ -272,7 +272,7 @@ protected:
      * (EQUI), divides row j of every step and Phi_j. EQUI with |cor_coef| at
      * or below rho_thr_DA leaves both unchanged.
      */
-    void daCorrect2D(ctrex::cutils::types::MatrixXd& phi_T_mat,
+    void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,
                      ctrex::cutils::types::VectorXd& Phi) const;
 
     // ==========================================================================
@@ -291,18 +291,18 @@ protected:
     /** @brief Returns the BT-style selection over the per-rho accumulators:
      *  the largest count among the feasible cells (T, v, rho). Without a
      *  feasible cell it is empty, v_thresh is 1 and rho_thresh the 75% point. */
-    BTSelection selectVariablesBT(const ctrex::cutils::types::VectorXd& V,
+    BTSelection select_variables_bt(const ctrex::cutils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 
 private:
-    void validateDAParameters() const;
+    void validate_da_parameters() const;
 
     /**
      * @brief Returns whether AR1/EQUI estimate the coefficient: true for the
      * sentinel, and, with one warning, for a value that is not a correlation
      * coefficient; false for a supplied value in [-1, 1].
      */
-    bool estimatesCorrelation() const;
+    bool estimates_corr() const;
 
     // ==========================================================================
     // State (structure fields protected for probe-based testing)
@@ -342,7 +342,7 @@ protected:
 private:
     CTRexDAResult da_result_{};
 
-    // --- BT stash from the most recent evaluateExperiment() -----------------
+    // --- BT stash from the most recent evaluate_experiment() -----------------
     /** @brief Deflated occurrences per rho (p x rho_len). */
     ctrex::cutils::types::MatrixXd Phi_BT_last_;
 

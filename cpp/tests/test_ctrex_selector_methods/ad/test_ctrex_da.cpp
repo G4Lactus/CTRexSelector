@@ -93,7 +93,7 @@ protected:
         da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11,
                                      /*verbose=*/false);
         selector.select();
-        return selector.getDAResult();
+        return selector.get_result();
     }
 };
 
@@ -177,7 +177,7 @@ TEST_F(CTRexDATest, ScalingModeParity) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11, /*verbose=*/false);
         selector.select();
-        return selector.getDAResult();
+        return selector.get_result();
     };
 
     for (const bool prior_groups : {false, true}) {
@@ -254,7 +254,7 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     selector.select();
-    const auto res = selector.getDAResult();
+    const auto res = selector.get_result();
     EXPECT_EQ(res.method, da::DAMethod::PRIOR_GROUPS);
     EXPECT_EQ(res.rho_grid.size(), 20u);
     EXPECT_DOUBLE_EQ(res.rho_grid.back(), 1.0);
@@ -267,8 +267,8 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
 class DAProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
-    double ar1() const { return estimateAR1Correlation(); }
-    double equi() const { return estimateEquiCorrelation(); }
+    double ar1() const { return estimate_ar1_corr(); }
+    double equi() const { return estimate_equi_corr(); }
 };
 
 TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
@@ -309,9 +309,9 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
 class DASetupProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
-    using da::CTRexDASelector::setupDA;
-    using da::CTRexDASelector::daCorrect2D;
-    using da::CTRexDASelector::evaluateExperiment;
+    using da::CTRexDASelector::setup_da;
+    using da::CTRexDASelector::da_correct_2d;
+    using da::CTRexDASelector::evaluate_experiment;
     using da::CTRexDASelector::use_BT_style_;
     using da::CTRexDASelector::gr_j_list_;
     using da::CTRexDASelector::rho_grid_;
@@ -322,8 +322,8 @@ public:
     using da::CTRexDASelector::phi_acc_bt_;
     using da::CTRexDASelector::fdp_acc_bt_;
     using da::CTRexDASelector::BTSelection;
-    using da::CTRexDASelector::selectVariablesBT;
-    using da::CTRexDASelector::rawCoherenceDistanceMatrix;
+    using da::CTRexDASelector::select_variables_bt;
+    using da::CTRexDASelector::raw_coherence_distance_matrix;
 };
 
 /** @brief A DASetupProbe on its own copy of (X, y); the copies and their
@@ -356,7 +356,7 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     DASetupProbe probe(Xm, ym, 0.2, ctrl, 42, false);
-    probe.setupDA();
+    probe.setup_da();
 
     ASSERT_TRUE(probe.use_BT_style_);
     const std::size_t grid_len = probe.rho_grid_len_;
@@ -405,7 +405,7 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     DASetupProbe probe(Xm, ym, 0.2, ctrl, 42, false);
-    probe.setupDA();
+    probe.setup_da();
 
     for (Eigen::Index j = 0; j < p_; ++j) {
         for (std::size_t r = 0; r < probe.rho_grid_len_; ++r) {
@@ -504,9 +504,9 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     ctrl.hc_linkage = hac::LinkageMethod::AVERAGE;
     ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     DAProbeRun run(X, y, ctrl);
-    run.probe.setupDA();
+    run.probe.setup_da();
 
-    const auto merges = hac::hclust(run.probe.rawCoherenceDistanceMatrix(), hac::LinkageMethod::AVERAGE);
+    const auto merges = hac::hclust(run.probe.raw_coherence_distance_matrix(), hac::LinkageMethod::AVERAGE);
     ASSERT_EQ(merges.size(), 2u);
     // The design sits on the edge on this platform: 1 - rho is below the height.
     const double height = merges[1].distance;
@@ -527,12 +527,12 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     ctrl.hc_linkage = hac::LinkageMethod::AVERAGE;
     ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     DAProbeRun run(X, y, ctrl);
-    run.probe.setupDA();
+    run.probe.setup_da();
 
     const std::vector<std::vector<Eigen::Index>> groups = {{0, 1, 2}, {3, 4}};
     std::vector<std::vector<hac::MergeStep>> merges;
     for (const auto& cols : groups) {
-        merges.push_back(hac::hclust(run.probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::AVERAGE));
+        merges.push_back(hac::hclust(run.probe.raw_coherence_distance_matrix(cols), hac::LinkageMethod::AVERAGE));
     }
     ASSERT_EQ(merges[0].size(), 2u);
     const double height = merges[0][1].distance;
@@ -561,8 +561,8 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
 
         DAProbeRun l2(X_, y_, ctrl_l2);
         DAProbeRun z(X_, y_, ctrl_z);
-        l2.probe.setupDA();
-        z.probe.setupDA();
+        l2.probe.setup_da();
+        z.probe.setup_da();
 
         ASSERT_EQ(l2.probe.rho_grid_len_, z.probe.rho_grid_len_);
         EXPECT_EQ(l2.probe.gr_j_list_, z.probe.gr_j_list_) << "prior groups " << prior_groups;
@@ -584,7 +584,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
             std::vector<std::vector<hac::MergeStep>> merges;
             for (const auto& cols : groups) {
                 merges.push_back(
-                    hac::hclust(run->probe.rawCoherenceDistanceMatrix(cols), hac::LinkageMethod::SINGLE));
+                    hac::hclust(run->probe.raw_coherence_distance_matrix(cols), hac::LinkageMethod::SINGLE));
             }
             EXPECT_EQ(expectEveryGridPointKeepsItsMerge(run->probe, groups, merges),
                       run->probe.rho_grid_len_ - 1);
@@ -654,13 +654,13 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         ctrl.method = method;
         return ctrl;
     };
-    // AR1 and EQUI through daCorrect2D: the history and Phi, deflated in place.
+    // AR1 and EQUI through da_correct_2d: the history and Phi, deflated in place.
     auto deflate2D = [&](da::DAMethod method, auto&& prepare) {
         DAProbeRun run(X, y, control(method));
         prepare(run.probe);
         ct::MatrixXd history = phi;
         ct::VectorXd Phi = phi_last;
-        run.probe.daCorrect2D(history, Phi);
+        run.probe.da_correct_2d(history, Phi);
         return std::pair{history, Phi};
     };
 
@@ -706,7 +706,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         run.probe.rho_grid_len_ = 2;
         run.probe.gr_j_list_ = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
         run.probe.opt_point_BT_ = r;
-        const auto eval = run.probe.evaluateExperiment(rand_exp, T, num_dummies, V);
+        const auto eval = run.probe.evaluate_experiment(rand_exp, T, num_dummies, V);
 
         const auto& [sets, what] = levels[r];
         const ct::MatrixXd history = lastStep(sets);
@@ -770,7 +770,7 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
         ctrl.cor_coef = cor_coef;
         ctrl.rho_thr_DA = rho_thr;
         DAProbeRun run(X, y, ctrl);
-        run.probe.setupDA();
+        run.probe.setup_da();
         return std::pair{run.probe.kap_, run.probe.cor_coef_};
     };
     const auto full = static_cast<std::size_t>(p);
@@ -802,7 +802,7 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
         ctrl.cor_coef = cor_coef;
         DAProbeRun run(X, y, ctrl);
         testing::internal::CaptureStderr();
-        run.probe.setupDA();
+        run.probe.setup_da();
         warning = testing::internal::GetCapturedStderr();
         return run.probe.cor_coef_;
     };
@@ -838,7 +838,7 @@ TEST_F(CTRexDATest, ResultReportsTheCoefficientAsSupplied) {
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     selector.select();
-    EXPECT_EQ(selector.getDAResult().cor_coef, -0.5);
+    EXPECT_EQ(selector.get_result().cor_coef, -0.5);
 }
 
 TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
@@ -923,7 +923,7 @@ protected:
         run.probe.opt_point_BT_ = 1;
         run.probe.phi_acc_bt_ = phi;
         run.probe.fdp_acc_bt_ = fdp;
-        return run.probe.selectVariablesBT(V_, T_stop_);
+        return run.probe.select_variables_bt(V_, T_stop_);
     }
 };
 
@@ -1012,7 +1012,7 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
     da::CTRexDASelector selector(Xm, ym, tFDR, ctrl, 5, false);
     selector.select();
-    const auto& res = selector.getDAResult();
+    const auto& res = selector.get_result();
 
     // The branch is reached: every cell selects and lies above the target.
     ASSERT_EQ(res.rho_grid.size(), 1U);
@@ -1045,10 +1045,10 @@ TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
         ctrl.method = da::DAMethod::NN;
         ctrl.ctrex_ctrl.center = center;
         DAProbeRun run(X, y, ctrl);
-        run.probe.setupDA();
+        run.probe.setup_da();
 
         // Each set holds exactly the k != j with rho_r <= |rho_jk| = 1 - d_jk.
-        const ct::MatrixXd dist = run.probe.rawCoherenceDistanceMatrix();
+        const ct::MatrixXd dist = run.probe.raw_coherence_distance_matrix();
         const auto& lists = run.probe.gr_j_list_;
         for (Eigen::Index j = 0; j < p; ++j) {
             for (std::size_t r = 0; r < run.probe.rho_grid_len_; ++r) {
@@ -1120,7 +1120,7 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
     // NN builds the grid it is given: 0 resolves to min(20, p), p is the longest grid.
     for (const auto& [grid_length, expected] : {std::pair<std::size_t, std::size_t>{0, 20}, {p, p}}) {
         DAProbeRun run(X_, y_, control(da::DAMethod::NN, grid_length));
-        run.probe.setupDA();
+        run.probe.setup_da();
         EXPECT_EQ(run.probe.rho_grid_len_, expected) << "hc_grid_length = " << grid_length;
     }
 }
@@ -1175,7 +1175,7 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
         da::CTRexDASelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 11,
                                      /*verbose=*/false);
         selector.select();
-        return selector.getDAResult();
+        return selector.get_result();
     };
 
     // Occurrence profile of active group 0 (columns 0..grp_size_-1, all
