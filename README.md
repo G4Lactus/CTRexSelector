@@ -31,9 +31,10 @@ cpp/
 ├── CMakeLists.txt              # C++20, Eigen + OpenMP + cereal, GoogleTest tests
 ├── cmake/                      # compiler options, package config template
 ├── src/
-│   ├── ctrex_utils/            # types, logging, OpenMP shim, serialization,
-│   │                           # seeded data/noise generation, 64-bit seeded dummies, metrics
-│   ├── ctrex_ml_methods/       # complex scalers, Hermitian moments + coherence
+│   ├── cutils/                 # types, logging, OpenMP shim, serialization,
+│   │                           # seeded data/noise generation, 64-bit seeded dummies
+│   ├── cmetrics/               # metrics of a selection (counts, FDP, TPP)
+│   ├── cml_methods/            # complex scalers, Hermitian moments + coherence
 │   │                           # distance, hclust/cutree, ridge (+CV), EN/IEN CCD (+CV),
 │   │                           # SVD, PCA
 │   ├── ctsolvers/              # terminating solvers: lars_based/ (CT-LARS, CT-LASSO,
@@ -125,7 +126,7 @@ seeds from the full user seed). The solver tie-break seeds are derived from the
 user seed as well, and the fold seed of the grouped selector's CV, unless
 `cv_seed` is set, from its low 32 bits. Every draw goes through the
 library's own distribution transforms over the standard engines
-(`ctrex_utils/random/portable_distributions.hpp`: 53-bit uniforms,
+(`cutils/random/portable_distributions.hpp`: 53-bit uniforms,
 Marsaglia-polar normals, unbiased index sampling, Fisher–Yates shuffles) —
 `std::normal_distribution` and friends are implementation-defined, so a
 seeded run would otherwise differ between Linux, macOS and Windows. The K
@@ -144,7 +145,7 @@ propagate to the caller.
 - Release builds use `-O3 -funroll-loops` (plus `-march=native` unless
   `CTREX_PORTABLE_BUILD=ON`) and **no** `-ffast-math`: the selector's failure
   modes are diagnosed through NaN/Inf detection, which fast-math folds away.
-  Bit-pattern classification helpers (`ctrex_utils/fp_classify`) remain the
+  Bit-pattern classification helpers (`cutils/fp_classify`) remain the
   canonical NaN/Inf checks in headers, which a consumer may compile with
   fast-math flags of its own.
 

@@ -1,0 +1,1014 @@
+// ===================================================================================
+// ctsolver_base.hpp
+// ===================================================================================
+#ifndef CTSOLVERS_CTSOLVER_BASE_HPP
+#define CTSOLVERS_CTSOLVER_BASE_HPP
+// ===================================================================================
+/**
+ * @file ctsolver_base.hpp
+ *
+ * @brief Abstract base class CTSolver_Base as template for all terminating
+ * variable selection solvers on complex-valued data.
+ *
+ * @details Complex port of the real-valued TRexSelector CTSolver_Base:
+ * - Design matrices, response, residual, correlations, Cholesky factor, and
+ *   coefficient paths are complex (Eigen::MatrixXcd / VectorXcd).
+ * - "Correlations" are Hermitian inner products c_j = x_j^H r; their MODULUS
+ *   |c_j| replaces the real absolute correlation everywhere.
+ * - The Cholesky factor R_ is the upper-triangular factor of the Hermitian
+ *   Gram matrix G = X_A^H X_A (G = R^H R) with real positive diagonal.
+ * - RSS/R^2 remain real (sum |r|^2); column norms are real magnitudes.
+ *
+ * @note Preprocessing semantics follow the ctlars R reference rather than the
+ * real-valued C++ reference: the `normalize` (standardize) flag controls BOTH
+ * centering and scaling of X, D, and y, while `intercept` only affects the
+ * effective sample size (effective_n = n - 1) and the DoF bookkeeping. (In
+ * the real-valued reference, centering was tied to the intercept flag.)
+ */
+// ===================================================================================
+
+// std includes
+#include <fstream>
+#include <optional>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <random>
+#include <unordered_map>
+#include <vector>
+
+// Cereal includes
+#include <cereal/cereal.hpp>
+#include <cereal/types/vector.hpp>
+#include <cereal/types/string.hpp>
+#include <cereal/types/complex.hpp>
+#include <cereal/archives/portable_binary.hpp>
+#include <cereal/types/polymorphic.hpp>
+
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// Utils includes
+#include <cutils/serialization/utils_cereal_eigen.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+// ctsolvers includes
+#include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
+
+// ===================================================================================
+
+namespace ctrex::ctsolvers::ad {
+
+// ===================================================================================
+
+/** @brief Column-scaling convention used by all solvers (unit-L2 or z-score).
+ *  Aliased from the preprocessing utility so derived solvers in nested
+ *  namespaces can refer to it unqualified as `ScalingMode`. */
+using ScalingMode = solver_utils::preprocessing::ScalingMode;
+
+/** @brief Complex scalar type shared by all solvers. */
+using Scalar = ctrex::cutils::types::Scalar;
+
+// ===================================================================================
+
+/**
+ * @brief RAII guard forcing Eigen into single-threaded mode for the enclosing
+ * scope (the solvers parallelize with OpenMP themselves) and restoring the
+ * previous process-wide count on exit. Inert inside an active OpenMP region:
+ * the owner of that region owns the count, and a write from a team would race.
+ */
+class EigenSingleThreadGuard {
+public:
+    /** @brief Sets Eigen's thread count to 1 unless called inside an active OpenMP region. */
+    EigenSingleThreadGuard();
+
+    /** @brief Restores the count saved by the constructor (nothing if inert). */
+    ~EigenSingleThreadGuard();
+
+    EigenSingleThreadGuard(const EigenSingleThreadGuard&) = delete;
+    EigenSingleThreadGuard& operator=(const EigenSingleThreadGuard&) = delete;
+
+private:
+    /** @brief True when the guard owns the count (constructed outside an active region). */
+    bool active_;
+
+    /** @brief Eigen's thread count before the guard (meaningful only when active). */
+    int previous_;
+};
+
+// ===================================================================================
+
+/**
+ * @brief One recorded step of the sparse coefficient path: the coefficient
+ * values on the step's support. Every index not listed is exactly zero.
+ * Indices live in the unified [0, p_original + num_dummies) space.
+ */
+struct SparseBetaStep {
+    /** @brief Global variable indices carrying a coefficient at this step. */
+    std::vector<std::size_t> idx;
+
+    /** @brief Coefficient values aligned with idx. */
+    std::vector<Scalar> val;
+
+    template<class Archive>
+    void serialize(Archive& archive) { archive(idx, val); }
+};
+
+
+/**
+ * @brief Consumer-facing sparse beta path on the original coefficient scale;
+ * steps[s] corresponds to dense column s.
+ */
+struct SparseBetaPath {
+    /** @brief Number of rows of the dense equivalent (p_original + num_dummies). */
+    std::size_t p_total{0};
+
+    /** @brief Recorded steps; steps.size() == recorded solver steps + 1. */
+    std::vector<SparseBetaStep> steps;
+
+    /** @brief Densify to the (p_total x steps) coefficient-path matrix.
+     *  O(p_total * steps) memory — small-scale/test use only. */
+    Eigen::MatrixXcd dense() const {
+        Eigen::MatrixXcd M = Eigen::MatrixXcd::Zero(
+            static_cast<Eigen::Index>(p_total),
+            static_cast<Eigen::Index>(steps.size()));
+        for (std::size_t s = 0; s < steps.size(); ++s) {
+            for (std::size_t k = 0; k < steps[s].idx.size(); ++k) {
+                M(static_cast<Eigen::Index>(steps[s].idx[k]),
+                  static_cast<Eigen::Index>(s)) = steps[s].val[k];
+            }
+        }
+        return M;
+    }
+};
+
+// ===================================================================================
+
+/**
+ * @brief Abstract base class for all terminating complex variable selection
+ * solvers. Provides unified state management and handles the split design
+ * matrix (Original Predictors X + Dummy Predictors D) via a unified index
+ * space.
+ */
+class CTSolver_Base {
+protected:
+    // ==========================================================================
+    // Data Members
+    // ==========================================================================
+    /** @brief View of the original design matrix X (disengaged until connected).
+     *  Stored by value: only the underlying DATA buffer must outlive the
+     *  solver, not the caller's Eigen::Map wrapper object. */
+    std::optional<Eigen::Map<Eigen::MatrixXcd>> X_{};
+
+    /** @brief View of the dummy design matrix D (disengaged until connected). */
+    std::optional<Eigen::Map<Eigen::MatrixXcd>> D_{};
+
+    /** @brief Complex response vector y. */
+    Eigen::VectorXcd y_{};
+
+    /** @brief Complex residual vector r. */
+    Eigen::VectorXcd r_{};
+
+    /** @brief Complex correlations vector (c_j = x_j^H r). */
+    Eigen::VectorXcd correlations_{};
+
+    /** @brief Upper-triangular Cholesky factor of the Hermitian active-set
+     *  Gram matrix (G = R^H R), real positive diagonal. */
+    Eigen::MatrixXcd R_{};
+
+    /** @brief Rank of the last update to R. */
+    int last_updateR_rank_{0};
+
+    // ==========================================================================
+    // Path and Diagnostics
+    // ==========================================================================
+    /** @brief Recorded sparse coefficient path (solver working scale);
+     *  entry 0 is the all-zero start. */
+    std::vector<SparseBetaStep> betaPathSparse_{};
+
+    /** @brief Running sparse coefficient vector — support indices
+     *  (beta_idx_/beta_val_ aligned; beta_pos_ maps global index -> slot).
+     *  The support may be a SUPERSET of the active set. */
+    std::vector<std::size_t> beta_idx_{};
+
+    /** @brief Values aligned with beta_idx_. */
+    std::vector<Scalar> beta_val_{};
+
+    /** @brief Lookup: global variable index -> slot in beta_idx_/beta_val_.
+     *  Rebuilt from beta_idx_ after deserialization (not serialized). */
+    std::unordered_map<std::size_t, std::size_t> beta_pos_{};
+
+    /** @brief Residual sum of squares (sum |r|^2, real) at each step. */
+    std::vector<double> RSS_{};
+
+    /** @brief Coefficient of determination (R^2, real) at each step. */
+    std::vector<double> R2_{};
+
+    /** @brief Actions taken at each step. */
+    std::vector<std::vector<int>> actions_{};
+
+    /** @brief Degrees of freedom at each step. */
+    std::vector<std::size_t> DoF_{};
+
+    /** @brief Number of variable additions at each step. */
+    std::size_t num_additions_{0};
+
+    /** @brief Indices of active variables at each step. */
+    std::vector<std::size_t> actives_{};
+
+    /** @brief Indices of inactive variables at each step. */
+    std::vector<std::size_t> inactives_{};
+
+    /** @brief Indices of dropped variables at each step. */
+    std::vector<std::size_t> dropped_indices_{};
+
+    /** @brief Flag indicating if any variables have been dropped. Default is false. */
+    bool any_dropped_{false};
+
+    // ==========================================================================
+    // Configuration & Preprocessing
+    // ==========================================================================
+    /** @brief Standardize flag: centers AND scales X, D, and y when true
+     *  (ctlars R semantics). Default is true. */
+    bool normalize_{true};
+
+    /** @brief Column-scaling convention applied when normalize_ is true.
+     *  Default ZSCORE (magnitude-based sample SD, ctlars R convention);
+     *  L2 divides by the column L2-norm instead. */
+    ScalingMode scaling_mode_{ScalingMode::ZSCORE};
+
+    /** @brief Intercept flag: reduces effective_n_ by one and enters the DoF
+     *  bookkeeping (does NOT control centering; see class note). Default true. */
+    bool intercept_{true};
+
+    /** @brief Flag indicating if verbose output is enabled. Default is false. */
+    bool verbose_{false};
+
+    /** @brief Complex means of the original predictors X. */
+    Eigen::VectorXcd meansx_{};
+
+    /** @brief Real norms of the original predictors X. */
+    Eigen::VectorXd normsx_{};
+
+    /** @brief Complex means of the dummy predictors D. */
+    Eigen::VectorXcd meansd_{};
+
+    /** @brief Real norms of the dummy predictors D. */
+    Eigen::VectorXd normsd_{};
+
+    /** @brief Complex mean of the response variable y. Default is 0. */
+    Scalar mu_y_{0.0, 0.0};
+
+    /** @brief Boolean that a move hands over: the moved-from object reads false afterwards. */
+    struct MoveResetFlag {
+        bool value{false};
+
+        MoveResetFlag() = default;
+        MoveResetFlag(MoveResetFlag&& other) noexcept : value(other.value) { other.value = false; }
+        MoveResetFlag& operator=(MoveResetFlag&& other) noexcept {
+            value = other.value;
+            other.value = false;
+            return *this;
+        }
+        MoveResetFlag(const MoveResetFlag&) = delete;
+        MoveResetFlag& operator=(const MoveResetFlag&) = delete;
+    };
+
+    /** @brief True while this object's in-place preprocessing is in effect on the caller's X and D: set by
+     *  preprocess(), cleared by restore(). Not serialized (a loaded solver never preprocessed them). */
+    mutable MoveResetFlag holds_preprocessed_{};
+
+    /** @brief Maximum number of steps allowed. Default is 0. */
+    std::size_t maxSteps_{0};
+
+    /** @brief Current step in the algorithm. Default is 0. */
+    std::size_t currentStep_{0};
+
+    /** @brief Effective number of samples. Default is 0. */
+    std::size_t effective_n_{0};
+
+    /** @brief Maximum allowed size of the active set. Default is 0. */
+    std::size_t max_actives_{0};
+
+    /**
+     * @brief Numerical tolerance for various checks (e.g., collinearity).
+     * Default is machine epsilon.
+     */
+    double eps_ = std::numeric_limits<double>::epsilon();
+
+    /** @brief Flag indicating if the solver is connected to the data. Default is false. */
+    bool is_connected_{false};
+
+    // ==========================================================================
+    // Dummy Tracking for FDR
+    // ==========================================================================
+    /** @brief Number of dummy variables. Default is 0. */
+    std::size_t num_dummies_{0};
+
+    /** @brief Number of active dummy variables. Default is 0. */
+    std::size_t count_active_dummies_{0};
+
+    /** @brief Number of original predictors. Default is 0. */
+    std::size_t p_original_{0};
+
+    /** @brief Start index of dummy variables. Default is 0. */
+    std::size_t dummy_start_idx_{0};
+
+    /** @brief Indices of dummy variables at each step. */
+    std::vector<std::size_t> dummies_at_step_{};
+
+    // ==========================================================================
+    // Constructors
+    // ==========================================================================
+    /** @brief Default constructor. */
+    CTSolver_Base() = default;
+
+    /**
+     * @brief Constructor of a CTSolver_Base object using data and configuration parameters.
+     *
+     * @param X Complex design matrix (n x p).
+     * @param D Complex dummy design matrix (n x num_dummies).
+     * @param y Complex response vector (n).
+     * @param normalize If true, X, D, and y are centered and the predictor
+     *        columns scaled (standardize semantics of the ctlars R reference).
+     * @param intercept If true, the effective sample size is n - 1 and the
+     *        intercept enters the DoF bookkeeping.
+     * @param verbose If true, print status and diagnostics during execution.
+     *
+     * @note X and D are not copied nor owned, so changes to them alter the underlying data.
+     *
+     * @note The class has an internal column-dropping logic for near-constant columns which is
+     * active if normalize is true. Otherwise ensure that you exclude collinear columns a priori
+     * before passing X or use an external preprocessing step for centering and normalization.
+     */
+    CTSolver_Base(Eigen::Map<Eigen::MatrixXcd>& X,
+                 Eigen::Map<Eigen::MatrixXcd>& D,
+                 Eigen::Map<Eigen::VectorXcd>& y,
+                 bool normalize,
+                 bool intercept,
+                 bool verbose,
+                 ScalingMode scaling_mode = ScalingMode::ZSCORE);
+
+public:
+    /** @brief Virtual default destructor. (X_, D_ are non-owning views). */
+    virtual ~CTSolver_Base() = default;
+
+    /** @brief Deleted copy constructor. */
+    CTSolver_Base(const CTSolver_Base&) = delete;
+
+    /** @brief Deleted copy assignment operator. */
+    CTSolver_Base& operator=(const CTSolver_Base&) = delete;
+
+    /** @brief Defaulted move constructor. */
+    CTSolver_Base(CTSolver_Base&&) = default;
+
+    /**
+     * @brief Sets the numerical tolerance of the internal comparisons. Virtual: the augmented wrappers
+     * forward it to their inner solver, also through a CTSolver_Base pointer or reference.
+     *
+     * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
+     */
+    virtual void setTolerance(double tol) { eps_ = validTolerance(tol, solverTypeToString()); }
+
+    /**
+     * @brief Set the random seed for reproducible tie-breaking. Virtual: the augmented wrappers forward
+     * it to their inner solver, whose engine breaks the ties.
+     *
+     * @param seed The seed value to initialize the random engine.
+     */
+    virtual void setTieSeed(uint32_t seed) { rng_.seed(seed); }
+
+    /** @brief Get the current random engine state (for serialization and reporting). */
+    const std::mt19937& getRNG() const noexcept { return rng_; }
+
+    /**
+     * @brief Configure the exchangeability-calibrated random tie-break for
+     *        greedy candidate selection (CT-OMP family).
+     *
+     * @details When alpha > 0 and the step's top candidate j* is a real
+     * predictor, the inactive real predictors k with |corr(x_j*, x_k)| >=
+     * floor whose correlation-with-residual gap to the maximum lies within
+     * alpha * ||x_j* -/+ x_k|| * ||r|| / sqrt(n) (the noise scale of the
+     * pairwise ranking) are treated as statistically exchangeable with j*,
+     * and ONE member of that set is picked uniformly at random (tie-break
+     * RNG). Dummy picks are never randomized, so the dummy budget /
+     * early-stop semantics are unchanged. The complex band uses the
+     * Hermitian-dot MODULUS |x_j^H x_k| — the phase-blind generalization
+     * of the reference's sign-blind |dot| (the |c| ranking is phase-blind).
+     *
+     * Purpose: greedy solvers are winner-take-all — within a CT-Rex random
+     * experiment the in-sample winner of a highly correlated cluster is a
+     * deterministic function of (X, y), so occurrence mass concentrates on
+     * one cluster member and the dependency-aware (DA) deflation
+     * delta = 2 - min|Phi_j - Phi_k| degenerates to the identity.
+     * Randomizing statistically indistinguishable picks restores the
+     * within-trial occurrence spread the DA FDR control relies on
+     * (LARS-type solvers produce this spread via their path geometry).
+     * Recommended alpha for greedy solvers under ctrex+DA: 0.25.
+     * Default 0 = off (exact legacy behavior). Virtual: the augmented
+     * wrappers forward it to their inner solver (the LARS family never
+     * reads the band).
+     *
+     * @param alpha Band width in units of the pairwise noise sd (<= 0: off).
+     * @param floor Minimum |correlation| for exchangeability candidates,
+     *              clamped to [0, 1) (default 0.5).
+     */
+    virtual void setExchangeableTie(double alpha, double floor = 0.5) {
+        exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
+        exch_tie_floor_ = std::min(std::max(floor, 0.0),
+                                   1.0 - std::numeric_limits<double>::epsilon());
+    }
+
+    // ==========================================================================
+    // Pure Virtual Interface
+    // ==========================================================================
+    /**
+     * @brief Execute a single step of the solver.
+     *
+     * @param T_stop The maximum number of dummy variables to include into the active set.
+     * @param early_stop If true, the solver may stop early. Otherwise, the full path is computed.
+     */
+    virtual void executeStep(std::size_t T_stop = 0, bool early_stop = true) = 0;
+
+    /** @brief Return the type of the solver as a string. */
+    virtual std::string solverTypeToString() const = 0;
+
+    // ==========================================================================
+    // Unified Public API
+    // ==========================================================================
+    /**
+     * @brief Return the estimated complex regression coefficients at a given step.
+     *
+     * @param step Path step in [0, number of steps]; -1 reads the last step.
+     *
+     * @throws std::invalid_argument for any other step (another negative value included).
+     */
+    virtual Eigen::VectorXcd getBeta(int step = -1) const;
+
+    /** @brief Return the estimated complex intercept at a given step. */
+    virtual Scalar getIntercept(int step = -1) const;
+
+    /** @brief Return the sparse coefficient path on the original scale (the
+     *  ONLY path accessor). Consumers that genuinely need a matrix call
+     *  .dense() at the call site, making the O(p_total x steps) allocation
+     *  visible where it is paid. */
+    virtual SparseBetaPath getBetaPathSparse() const;
+
+    /** @brief Return the estimated Mallow's Cp values at each step. */
+    virtual std::vector<double> getCp() const;
+
+    /** @brief Return the estimated Mallow's Cp values at each step with provided sigma squared. */
+    std::vector<double> getCp(double sigma_hat_sq) const;
+
+    /**
+     * @brief Reverse the in-place preprocessing (centering/scaling) applied to
+     * the design matrices at construction.
+     *
+     * @details Idempotent: only the object whose preprocessing is in effect
+     * writes back, once. A no-op for readers (normalize = false), the
+     * augmented wrappers (they standardize own copies), a loaded solver and a
+     * moved-from object.
+     *
+     * @param X Reference to the design matrix (n x p), un-preprocessed in place;
+     *          must be the matrix the solver was constructed on.
+     * @param D Reference to the dummy matrix (n x num_dummies), un-preprocessed in place;
+     *          must be the matrix the solver was constructed on.
+     * @param y Reference to the response vector (n); only validated — the
+     *          constructor centers an internal copy, so the caller's y buffer
+     *          is never modified and needs no restoration.
+     *
+     * @throws std::invalid_argument if a shape differs or X / D is another matrix (nothing is written).
+     */
+    void restore(Eigen::Map<Eigen::MatrixXcd>& X,
+                 Eigen::Map<Eigen::MatrixXcd>& D,
+                 Eigen::Map<Eigen::VectorXcd>& y) const;
+
+    /**
+     * @brief Reconnect the solver with new data matrices.
+     *
+     * @param X Reference to the new design matrix (n x p); n must equal the length of the solver's
+     *          response (any n for a solver without one, the augmented wrappers).
+     * @param D Reference to the new dummy design matrix (n x num_dummies).
+     *
+     * @throws std::runtime_error if a dimension differs (the solver stays bound to its matrices).
+     */
+    virtual void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D);
+
+    // --- Inline Getters (no explicit inline attribute necessary) ---
+    /** @brief Return the residual sum of squares at each step. */
+    const std::vector<double>& getRSS() const noexcept { return RSS_; }
+
+    /** @brief Return the R-squared values at each step. */
+    const std::vector<double>& getR2() const noexcept { return R2_; }
+
+    /** @brief Return the degrees of freedom at each step. */
+    const std::vector<std::size_t>& getDoF() const noexcept { return DoF_; }
+
+    /** @brief Return the complex residuals at the current step. */
+    Eigen::VectorXcd getResiduals() const { return r_; }
+
+    /**
+     * @brief Return the actions taken at each step.
+     *
+     * @details Entries follow the R `lars` convention: 1-based signed indices,
+     * i.e. +(j+1) records the addition and -(j+1) the removal of 0-based
+     * variable j. This keeps the sign meaningful for variable 0 and lets a
+     * future R interface pass the values through unchanged; 0-based consumers
+     * decode with |a| - 1.
+     */
+    const std::vector<std::vector<int>>& getActions() const noexcept { return actions_; }
+
+    /** @brief Return the indices of active variables at each step. */
+    const std::vector<std::size_t>& getActives() const noexcept { return actives_; }
+
+    /** @brief Return the indices of inactive variables at each step. */
+    const std::vector<std::size_t>& getInactives() const noexcept { return inactives_; }
+
+    /** @brief Return the indices of dropped variables at each step. */
+    const std::vector<std::size_t>& getDroppedIndices() const noexcept { return dropped_indices_; }
+
+    /** @brief Return the number of active variables at the current step. */
+    std::size_t getNumActives() const noexcept { return actives_.size(); }
+
+    /** @brief Return the starting index of dummy variables. */
+    std::size_t getDummyStartIndex() const noexcept { return dummy_start_idx_; }
+
+    /** @brief Return the number of active dummy variables at the current step. */
+    std::size_t getCountActiveDummies() const noexcept { return count_active_dummies_; }
+
+    /** @brief Return the number of steps taken so far. */
+    std::size_t getNumSteps() const noexcept { return currentStep_; }
+
+    /** @brief Return whether the solver is currently connected to data. */
+    bool isConnected() const noexcept { return is_connected_; }
+
+    /** @brief Return the indices of active predictor variables at the current step. */
+    std::vector<std::size_t> getActivePredictorIndices() const;
+
+    /** @brief Return the indices of active dummy variables at the current step. */
+    std::vector<std::size_t> getActiveDummyIndices() const;
+
+    /**
+     * @brief Return all warnings recorded so far (dropped columns, collinear
+     * rejections, numerical issues). Warnings are always recorded and printed
+     * to the warning stream regardless of the verbose flag.
+     */
+    const std::vector<std::string>& getWarnings() const noexcept { return warnings_; }
+
+    /** @brief Clear the recorded warnings. */
+    void clearWarnings() noexcept { warnings_.clear(); }
+
+protected:
+    // ==========================================================================
+    // Unified Internal Tools
+    // ==========================================================================
+
+    /** @brief Encode the addition of 0-based variable @p j for actions_
+     *  (1-based signed, R lars convention; see getActions()). */
+    static constexpr int actionAdd(std::size_t j) noexcept {
+        return static_cast<int>(j) + 1;
+    }
+
+    /** @brief Encode the removal of 0-based variable @p j for actions_
+     *  (1-based signed, R lars convention; see getActions()). */
+    static constexpr int actionDrop(std::size_t j) noexcept {
+        return -(static_cast<int>(j) + 1);
+    }
+
+    /**
+     * @brief Unified index management. Returns an Eigen::Ref to the correct
+     * column from either X_ or D_ with zero copy overhead.
+     *
+     * @param j The unified column index (0 to p_original + num_dummies - 1).
+     *
+     * @return A reference to the j-th column of X_ if j < p_original.
+     */
+    inline Eigen::Ref<const Eigen::VectorXcd> getColumn(std::size_t j) const {
+        if (j < p_original_) {
+            return X_->col(static_cast<Eigen::Index>(j));
+        } else {
+            return D_->col(static_cast<Eigen::Index>(j - p_original_));
+        }
+    }
+
+    /** @brief Preprocess the data as part of class constructor. */
+    void preprocess();
+
+    /**
+     * @brief Checks the shape of a design: X has at least one row and one column, y has one entry per
+     * row of X, D has the rows of X, and an intercept needs at least two rows.
+     *
+     * @throws std::invalid_argument naming @p owner when a check fails.
+     */
+    void validateDesign(const Eigen::Map<Eigen::MatrixXcd>& X,
+                        const Eigen::Map<Eigen::MatrixXcd>& D,
+                        const Eigen::Map<Eigen::VectorXcd>& y,
+                        bool intercept,
+                        const std::string& owner) const;
+
+    /**
+     * @brief Returns @p tol when it is positive and finite.
+     *
+     * @throws std::invalid_argument naming @p owner otherwise.
+     */
+    double validTolerance(double tol, const std::string& owner) const;
+
+    /**
+     * @brief Refuses a matrix with a non-finite entry (real or imaginary part) before an in-place
+     * standardization, which would turn its column into NaN.
+     *
+     * @throws std::invalid_argument naming the first such entry (0-based indices).
+     */
+    void refuseNonFinite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
+
+    /** @brief Validate that the solver is connected to data. */
+    void validateConnected() const;
+
+    /** @brief Update the tracking of dummy variables. */
+    void updateDummyTracking();
+
+    /** @brief Initialize inactives_ to all predictor indices not in dropped_indices_. */
+    void initializeInactives();
+
+    /** @brief Rebuild inactives_ after drop event, exluding actives_ and dropped_indices_.
+     * In no-dropping solvers this a no-op. Derived classes that perform active-set cycling
+     * should call this after every removal.
+     */
+    void updateInactiveSet();
+
+    // ============================================================================
+    // Beta Path Storage (sparse)
+    // ============================================================================
+
+    /**
+     * @brief Reset the sparse path storage and record the all-zero step 0.
+     * Call once at the end of construction.
+     */
+    void initBetaPathStorage();
+
+    /** @brief Current coefficient of global variable @p j (0 if not in support). */
+    Scalar runningBeta(std::size_t j) const;
+
+    /**
+     * @brief Mutable reference to the coefficient of global variable @p j,
+     * inserting a zero entry if @p j is not yet in the support.
+     */
+    Scalar& runningBetaRef(std::size_t j);
+
+    /**
+     * @brief Remove @p j from the running support (coefficient becomes exactly
+     * zero). LASSO-style drop machinery; a re-entering variable gets a fresh
+     * zero entry via runningBetaRef().
+     */
+    void removeRunningBeta(std::size_t j);
+
+    /** @brief Clear the running support (all coefficients exactly zero). */
+    void clearRunningBeta();
+
+    /**
+     * @brief Replace the running coefficients with values over the given
+     * indices (full-refit solvers).
+     *
+     * @param idx Global variable indices (typically actives_).
+     * @param values Coefficients aligned with idx.
+     */
+    void setRunningBeta(const std::vector<std::size_t>& idx,
+                        const Eigen::Ref<const Eigen::VectorXcd>& values);
+
+    /**
+     * @brief Snapshot the running coefficients as the next recorded path step.
+     * Call exactly once per recorded step, AFTER all same-step mutations.
+     */
+    void recordBetaStep();
+
+    /**
+     * @brief Build the consumer-facing sparse path: values are divided by
+     * @p pre_divisor first (1.0 for unpenalized solvers — bit-exact no-op;
+     * same order as the former dense accessors) and then de-normalized by
+     * the column norms when normalize_ is set.
+     */
+    SparseBetaPath makeScaledSparsePath(double pre_divisor) const;
+
+    // ============================================================================
+    // Correlation Utilities
+    // ============================================================================
+
+    /**
+    * @brief Initialize correlations_ as X^H y over all inactive columns.
+    * Called once in the constructor after preprocessing.
+    */
+    void initializeCorrelations();
+
+    /**
+    * @brief Find all inactive columns tied at maximum correlation MODULUS.
+    *
+    * Returns the maximum value and all indices within eps_ of that maximum.
+    * Virtual to allow descendants to override tie-selection behaviour.
+    *
+    * @return {Cmax, tied_indices}
+    */
+    virtual std::pair<double, std::vector<std::size_t>>
+        findTiedMaxCorrelations() const;
+
+    /**
+     * @brief Refresh correlations_ as X^H r over all inactive columns.
+     * Shared full-recompute helper.
+     */
+    void refreshInactiveCorrelations();
+
+    // ============================================================================
+    // Hermitian Cholesky update/downdate
+    // ============================================================================
+
+    /**
+     * @brief Cholesky rank-1 update adding xnew to the active set factor R.
+     *
+     * @details The Hermitian Gram matrix satisfies G = R^H R with R upper
+     * triangular and real positive diagonal. The new column is
+     * r = R^-H g with g_k = x_k^H x_new, and the new pivot
+     * rpp = sqrt(|x_new|^2 - r^H r) (real).
+     *
+     * Default implementation covers the standard unpenalized case.
+     * Override in penalized variants to incorporate an L2 penalty term into
+     * the pivot computation.
+     *
+     * @param xnew  New column to incorporate (from getColumn(j)).
+     * @param eps   Numerical tolerance for collinearity detection.
+     *
+     * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor.
+     */
+    virtual Eigen::MatrixXcd updateR(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
+
+    /**
+     * @brief Cholesky rank-1 downdate removing the k-th variable from R.
+     *
+     * @details
+     * Restores upper-triangular form after column removal via complex Givens
+     * rotations (keeping the diagonal real positive). Not used by plain
+     * CT-LARS (no drop step); provided for future cycling descendants.
+     *
+     * @param R    Current upper-triangular Cholesky factor.
+     * @param k    Index (within active set) of the variable to remove.
+     * @param eps  Numerical tolerance to prevent zeros on the diagonal.
+     *
+     * @return     Updated (k-1 x k-1) upper-triangular Cholesky factor,
+     *             or an empty matrix if the last variable is removed.
+     */
+    static Eigen::MatrixXcd downdateR(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+                                      std::size_t k,
+                                      double eps);
+
+    // ==========================================================================
+    // Triangular Solvers (stateless)
+    // ==========================================================================
+
+    /**
+     * @brief Solve R x = b for x (upper-triangular, R n x n, complex).
+     *
+     * @param R Upper-triangular matrix (Cholesky factor).
+     * @param b Right-hand side vector.
+     *
+     * @return Solution vector x.
+     *
+     * @note Uses Eigen's triangular solve; throws if singular/ill-conditioned.
+     */
+    static Eigen::VectorXcd backsolve(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+                                      const Eigen::Ref<const Eigen::VectorXcd>& b);
+
+    /**
+     * @brief Solve R^H x = b for x (adjoint solve; R upper-triangular, n x n).
+     *
+     * @details Complex analogue of the real transpose solve: with G = R^H R,
+     * the two-solve sequence backsolve(R, backsolveAdjoint(R, b)) computes
+     * G^-1 b.
+     *
+     * @param R Upper-triangular matrix (Cholesky factor).
+     * @param b Right-hand side vector.
+     *
+     * @return Solution vector x.
+     */
+    static Eigen::VectorXcd backsolveAdjoint(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+                                             const Eigen::Ref<const Eigen::VectorXcd>& b);
+
+
+    // ==========================================================================
+    // Tie Handling
+    // ==========================================================================
+
+    /** @brief Random engine for tie-breaking dummy selection at T_stop boundary. */
+    std::mt19937 rng_{std::random_device{}()};
+
+    /**
+     * @brief Prune tied dummy candidates to respect T_stop budget.
+     *
+     * @details If new_vars contains more dummy entries than the remaining budget
+     * (T_stop - count_active_dummies_), a random subset of size `budget` is retained.
+     * Real predictor ties are never pruned.
+     * No-op if early_stop is false, T_stop is 0, or new_vars has <= 1 entry.
+     *
+     * @param new_vars
+     * @param T_stop
+     * @param early_stop
+     */
+    void pruneTiedDummies(std::vector<std::size_t>& new_vars,
+                          std::size_t T_stop,
+                          bool early_stop);
+
+    /** @brief Exchangeable-tie band width in pairwise-noise sd units
+     *  (0 = off; see setExchangeableTie()). Not serialized: the dispatch
+     *  factory re-applies it from SolverHyperparameters on construction. */
+    double exch_tie_alpha_{0.0};
+
+    /** @brief Minimum |correlation| for exchangeable-tie candidates. */
+    double exch_tie_floor_{0.5};
+
+    /**
+     * @brief Replace the step's additions with one random member of the
+     *        exchangeable tie set (greedy solvers; see setExchangeableTie()).
+     *
+     * @details No-op when exch_tie_alpha_ <= 0, when new_vars is empty, or
+     * when the top candidate is a dummy. Otherwise, if at least one
+     * inactive real predictor is exchangeable with the top candidate
+     * (|corr| >= exch_tie_floor_ and gap within the noise band), new_vars
+     * is replaced by a single uniformly drawn member of the tie set. Uses
+     * rng_, so user-seeded runs remain reproducible via setTieSeed().
+     *
+     * Call AFTER pruneTiedDummies() and BEFORE the active-set update.
+     *
+     * @param new_vars Step additions proposed by findTiedMaxCorrelations().
+     */
+    void applyExchangeableTieBreak(std::vector<std::size_t>& new_vars);
+
+    // ==========================================================================
+    // Logging utilities
+    // ==========================================================================
+
+    /**
+    * @brief Log a message.
+    *
+    * @param msg The message to log.
+    */
+    void logMsg(const std::string& msg) const;
+
+    /**
+    * @brief Log a warning message.
+    *
+    * @details Warnings are printed to the warning stream unconditionally
+    * (NOT gated by verbose_) and recorded in warnings_ for programmatic
+    * retrieval via getWarnings().
+    *
+    * @param msg The warning message to log.
+    */
+    void logWarning(const std::string& msg) const;
+
+    /** @brief Recorded warnings (mutable: recording happens in const contexts). */
+    mutable std::vector<std::string> warnings_{};
+
+    /**
+    *@brief Log an informational message.
+    *
+    * @param msg The informational message to log.
+    */
+    void logInfo(const std::string& msg) const;
+
+    /**
+     * @brief Concatenate multiple arguments into a single string message.
+     *
+     * @tparam Args The types of the arguments to concatenate.
+     *
+     * @param args The arguments to concatenate.
+     * @return A string containing the concatenated arguments.
+     */
+    template<typename... Args>
+    std::string concatMsg(Args&&... args) const {
+        std::ostringstream oss;
+        (oss << ... << args);
+        return oss.str();
+    }
+
+    // ==========================================================================
+    // Base Serialization
+    // ==========================================================================
+
+    friend class cereal::access;
+
+    /**
+     * @brief Shared implementation for the per-solver save() methods.
+     *
+     * @tparam Derived Concrete solver type. Cereal resolves the serialize
+     * template on the STATIC type at the archive call site, so the derived
+     * object must be passed explicitly (no virtual dispatch).
+     */
+    template <typename Derived>
+    void saveImpl(const Derived& self, const std::string& filename) const {
+        std::ofstream ofs(filename, std::ios::binary);
+        if (!ofs.is_open()) {
+            throw std::runtime_error(
+                concatMsg(solverTypeToString(), "::save: Cannot open '", filename, "'"));
+        }
+        cereal::PortableBinaryOutputArchive oarchive(ofs);
+        oarchive(self);
+        logInfo(concatMsg("[", solverTypeToString(), "] saved to '", filename, "'\n"));
+    }
+
+    /**
+     * @brief Shared implementation for the per-solver static load() methods:
+     * default-construct, deserialize, and reconnect to the given maps.
+     */
+    template <typename Derived>
+    static Derived loadImpl(const std::string& filename,
+                            Eigen::Map<Eigen::MatrixXcd>& X,
+                            Eigen::Map<Eigen::MatrixXcd>& D) {
+        Derived solver;
+        std::ifstream is(filename, std::ios::binary);
+        if (!is.is_open()) {
+            throw std::runtime_error(
+                solver.concatMsg(solver.solverTypeToString(),
+                                 "::load: Cannot open '", filename, "'"));
+        }
+        cereal::PortableBinaryInputArchive iarchive(is);
+        iarchive(solver);
+        solver.reconnect(X, D);
+        return solver;
+    }
+
+    /**
+     * @brief Serialize all necessary data members to reconstruct the solver's state.
+     *
+     * @tparam Archive Cereal archive type.
+     *
+     * @param archive Output/input archive object.
+     *
+     * @note X_ and D_ are not serialized and must be reconnected after deserialization.
+     */
+    template<class Archive>
+    void serialize(Archive& archive) {
+        // Enums pass through a local int (reinterpret_cast aliasing is UB);
+        // the assignments after archive() apply loaded values and are no-op
+        // round-trips on save.
+        int scaling_mode = static_cast<int>(scaling_mode_);
+
+        // std::mt19937 streams its full state as text; round-trip through a
+        // string so tie-breaking stays reproducible across save/resume.
+        std::ostringstream rng_out;
+        rng_out << rng_;
+        std::string rng_state = rng_out.str();
+
+        archive(
+            // Step tracking
+            CEREAL_NVP(currentStep_), CEREAL_NVP(maxSteps_),
+
+            // Solution path (sparse; beta_pos_ is rebuilt below)
+            CEREAL_NVP(betaPathSparse_),
+            CEREAL_NVP(beta_idx_), CEREAL_NVP(beta_val_),
+            CEREAL_NVP(actions_),
+            CEREAL_NVP(RSS_), CEREAL_NVP(R2_), CEREAL_NVP(DoF_),
+
+            // Active set
+            CEREAL_NVP(actives_), CEREAL_NVP(inactives_),
+            CEREAL_NVP(dropped_indices_), CEREAL_NVP(max_actives_),
+            CEREAL_NVP(num_additions_), CEREAL_NVP(any_dropped_),
+
+            // Cholesky Factor
+            CEREAL_NVP(R_), CEREAL_NVP(last_updateR_rank_),
+
+            // Residuals and correlations
+            CEREAL_NVP(y_), CEREAL_NVP(r_), CEREAL_NVP(correlations_),
+
+            // Preprocessing
+            CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
+            CEREAL_NVP(verbose_), cereal::make_nvp("scaling_mode", scaling_mode),
+            CEREAL_NVP(meansx_), CEREAL_NVP(normsx_),
+            CEREAL_NVP(meansd_), CEREAL_NVP(normsd_),
+            CEREAL_NVP(mu_y_), CEREAL_NVP(effective_n_),
+
+            // Numerics, tie-breaking, and diagnostics
+            CEREAL_NVP(eps_), cereal::make_nvp("rng_state", rng_state),
+            CEREAL_NVP(warnings_),
+
+            // T-Solver specific
+            CEREAL_NVP(num_dummies_), CEREAL_NVP(count_active_dummies_),
+            CEREAL_NVP(p_original_), CEREAL_NVP(dummy_start_idx_),
+            CEREAL_NVP(dummies_at_step_)
+        );
+
+        scaling_mode_ = static_cast<ScalingMode>(scaling_mode);
+        std::istringstream rng_in(rng_state);
+        rng_in >> rng_;
+
+        // Rebuild the support lookup from the (de)serialized beta_idx_
+        // (harmless no-op on save: rebuilding from unchanged beta_idx_).
+        beta_pos_.clear();
+        beta_pos_.reserve(beta_idx_.size());
+        for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
+            beta_pos_[beta_idx_[s]] = s;
+        }
+    }
+};
+
+// ============================================================================
+} // namespace ctrex::ctsolvers::ad
+
+#endif /* CTSOLVERS_CTSOLVER_BASE_HPP */

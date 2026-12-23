@@ -7,8 +7,8 @@ target_link_libraries(demo_ctrex
     PRIVATE
         ctrex::ctrex_selector_methods
         ctrex::ctsolvers
-        ctrex::ctrex_ml_methods
-        ctrex::ctrex_utils
+        ctrex::cml_methods
+        ctrex::cutils
 )
 target_compile_features(demo_ctrex PRIVATE cxx_std_20)
 ctrex_set_compile_options(demo_ctrex)
@@ -18,8 +18,8 @@ target_link_libraries(demo_ctrex_da
     PRIVATE
         ctrex::ctrex_selector_methods
         ctrex::ctsolvers
-        ctrex::ctrex_ml_methods
-        ctrex::ctrex_utils
+        ctrex::cml_methods
+        ctrex::cutils
 )
 target_compile_features(demo_ctrex_da PRIVATE cxx_std_20)
 ctrex_set_compile_options(demo_ctrex_da)

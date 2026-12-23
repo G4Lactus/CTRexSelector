@@ -16,7 +16,7 @@
  */
 // ===================================================================================
 
-#include <ctrex_utils/types/ctrex_types.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace ctrex::test::support {
 
@@ -24,7 +24,7 @@ namespace ctrex::test::support {
  * @brief Returns dist(gen) + i dist(gen); the real part is drawn first.
  */
 template <class Distribution, class Engine>
-ctrex::ctrex_utils::types::Scalar drawComplex(Distribution& dist, Engine& gen) {
+ctrex::cutils::types::Scalar drawComplex(Distribution& dist, Engine& gen) {
     const double re = dist(gen);
     const double im = dist(gen);
     return {re, im};
@@ -34,7 +34,7 @@ ctrex::ctrex_utils::types::Scalar drawComplex(Distribution& dist, Engine& gen) {
  * @brief Returns scale * dist(gen) + i scale * dist(gen); the real part is drawn first.
  */
 template <class Distribution, class Engine>
-ctrex::ctrex_utils::types::Scalar drawComplex(Distribution& dist, Engine& gen, double scale) {
+ctrex::cutils::types::Scalar drawComplex(Distribution& dist, Engine& gen, double scale) {
     const double re = scale * dist(gen);
     const double im = scale * dist(gen);
     return {re, im};

@@ -1,0 +1,273 @@
+// ============================================================================
+// ctienet_aug_solver.hpp
+// ============================================================================
+#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP
+#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP
+// ============================================================================
+/**
+ * @file ctienet_aug_solver.hpp
+ *
+ * @brief Complex Terminating Informed Elastic Net via group-informed row
+ * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LASSO (or
+ * CT-LARS) on the Theorem-1 augmented system.
+ *
+ * @details The Informed Elastic Net (Machkour et al., CAMSAP 2023)
+ * penalizes within-group coefficient sums:
+ *   (lambda2 / 2) * sum_m |1_m^H beta|^2 / p_m.
+ * Theorem 1 realizes it by appending M group rows to the design:
+ *   B(m, j) = sqrt(lambda2) / sqrt(p_m) on group-m columns,
+ *   X_aug = [X ; B]           ((n+M) x p, NO global 1/sqrt(1+lambda2)),
+ *   D_aug = [D ; B tiled per dummy layer]  (contract: L % p == 0),
+ *   y_aug = [y ; 0_M].
+ * The B rows are REAL constants embedded in the complex system and are
+ * never centered or normalized; the DATA blocks are centered/scaled FIRST
+ * (per the caller's flags), then augmented — the pre-augmentation
+ * convention that makes this wrapper exactly equivalent to the native
+ * pathwise CT-IENET (deliberate deviation from R lm_dummy.R, which
+ * rescales the augmented system and thereby solves a perturbed problem).
+ *
+ * lambda2 == 0 collapses to CT-LASSO / CT-LARS on the original data.
+ */
+// ============================================================================
+
+// std includes
+#include <memory>
+#include <string>
+#include <vector>
+
+// Cereal includes
+#include <cereal/cereal.hpp>
+#include <cereal/archives/portable_binary.hpp>
+#include <cereal/types/memory.hpp>
+#include <cereal/types/base_class.hpp>
+
+// ctsolvers includes
+#include <ctsolvers/ad/linear_model/lars_based/ctlasso_solver.hpp>
+
+// ============================================================================
+
+namespace ctrex::ctsolvers::ad::linear_model::lars_based {
+
+// ============================================================================
+
+/**
+ * @brief Complex T-Informed-ElasticNet solver via group-informed data
+ * augmentation (inner CT-LASSO on the Theorem-1 augmented system).
+ */
+class CTIENETAug_Solver : public CTSolver_Base {
+
+    // ========================================================================
+    // Owned augmented data
+    // ========================================================================
+    double lambda2_{0.0};      ///< Group-penalty parameter
+    Eigen::VectorXi groups_;   ///< 0-based contiguous group id per predictor
+    std::size_t M_{0};         ///< Number of groups
+
+    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented X  ((n+M) x p)
+    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented D  ((n+M) x L)
+    Eigen::VectorXcd y_aug_owned_;  ///< Augmented y  (n+M)
+
+    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> X_aug_map_;
+    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> D_aug_map_;
+    std::unique_ptr<Eigen::Map<Eigen::VectorXcd>> y_aug_map_;
+
+    // ========================================================================
+    // Inner forward-selection solver
+    // ========================================================================
+    /** @brief Inner solver on the augmented system (CTLASSO default,
+     *  CTLARS via use_lars_inner). */
+    std::unique_ptr<CTLARS_Solver> inner_;
+
+    /** @brief If true, the inner solver is a pure CTLARS_Solver. */
+    bool use_lars_inner_{false};
+
+    // ========================================================================
+    // Static helpers
+    // ========================================================================
+
+    /**
+     * @brief Build the group-ridge block B (M x p, real values):
+     * B(m, j) = sqrt(lambda2) / sqrt(p_m) for j in group m.
+     */
+    static Eigen::MatrixXcd buildGroupBlock(const Eigen::VectorXi& groups,
+                                            std::size_t M,
+                                            double lambda2);
+
+    /**
+     * @brief Center (complex column means) and/or scale (real norms;
+     * ZSCORE divides by ||x_c|| / sqrt(rows-1)) the columns of a complex
+     * data block in place. Degenerate columns keep scale 1.0.
+     */
+    static void centerAndScaleColumns(Eigen::MatrixXcd& A,
+                                      double eps,
+                                      ScalingMode scaling_mode,
+                                      bool center,
+                                      bool scale);
+
+    /** @brief Construct Eigen::Maps from the three owned buffers. */
+    void buildMaps();
+
+    /** @brief Copy the inner solver's diagnostic state into the inherited
+     *  CTSolver_Base members. */
+    void syncDiagnosticsFromInner();
+
+    /** @brief Create the inner solver, forwarding preprocessing flags. */
+    void buildInnerSolver(bool normalize, bool intercept, bool verbose,
+                          ScalingMode scaling_mode = ScalingMode::ZSCORE);
+
+public:
+    // ========================================================================
+    // Constructors / destructor
+    // ========================================================================
+
+    /**
+     * @brief Construct a CTIENETAug_Solver.
+     *
+     * @param X          Complex predictor matrix (n x p).
+     * @param D          Complex dummy matrix (n x L); when lambda2 > 0 the
+     *                   layer contract L % p == 0 must hold (dummy column
+     *                   li*p + j inherits variable j's group).
+     * @param y          Complex response vector (n).
+     * @param lambda2    Group-penalty parameter (>= 0).
+     * @param groups     0-based contiguous group ids, length p.
+     * @param normalize  Data-block scaling before augmentation (and the
+     *                   full preprocessing on the lambda2 == 0 path).
+     * @param intercept  Data-block centering before augmentation.
+     * @param verbose    Forwarded to the inner solver.
+     * @param scaling_mode Column-scaling convention. Default ZSCORE.
+     * @param use_lars_inner If true, pure CT-LARS inner (never drops).
+     */
+    CTIENETAug_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+                      Eigen::Map<Eigen::MatrixXcd>& D,
+                      Eigen::Map<Eigen::VectorXcd>& y,
+                      double lambda2,
+                      const Eigen::VectorXi& groups,
+                      bool normalize = true,
+                      bool intercept = false,
+                      bool verbose = false,
+                      ScalingMode scaling_mode = ScalingMode::ZSCORE,
+                      bool use_lars_inner = false);
+
+    /** @brief Default constructor for Cereal deserialization. */
+    CTIENETAug_Solver() = default;
+
+    /** @brief Deleted copy constructor. */
+    CTIENETAug_Solver(const CTIENETAug_Solver&) = delete;
+
+    /** @brief Deleted copy assignment. */
+    CTIENETAug_Solver& operator=(const CTIENETAug_Solver&) = delete;
+
+    /** @brief Default move constructor. */
+    CTIENETAug_Solver(CTIENETAug_Solver&&) = default;
+
+    /** @brief Deleted move assignment. */
+    CTIENETAug_Solver& operator=(CTIENETAug_Solver&&) = delete;
+
+    /** @brief Virtual destructor. */
+    ~CTIENETAug_Solver() override = default;
+
+    // ========================================================================
+    // Core solver interface
+    // ========================================================================
+
+    /** @brief Execute the inner path on the augmented system (warm-start
+     *  supported). */
+    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+
+    /** @brief Return the solver type as a string. */
+    std::string solverTypeToString() const override { return "CTIENETAug"; }
+
+    // ========================================================================
+    // Solution extraction overrides
+    // ========================================================================
+
+    /**
+     * @brief Sparse coefficient path on the normalized augmented-column
+     * scale (no global rescaling factor exists for the IEN — pass-through).
+     */
+    SparseBetaPath getBetaPathSparse() const override;
+
+    /** @brief Coefficients at a given step (pass-through). */
+    Eigen::VectorXcd getBeta(int step = -1) const override;
+
+    /** @brief Intercept at a given step (forwards to the inner solver). */
+    Scalar getIntercept(int step = -1) const override;
+
+    /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
+     *  positive and finite. */
+    void setTolerance(double tol) override;
+
+    /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
+     *  the ties). */
+    void setTieSeed(uint32_t seed) override;
+
+    /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
+     *  CT-LASSO / CT-LARS, which never read it). */
+    void setExchangeableTie(double alpha, double floor = 0.5) override;
+
+    /** @brief Get the group-penalty parameter. */
+    double getLambda2() const noexcept { return lambda2_; }
+
+    /** @brief Get the group assignment (0-based, length p). */
+    const Eigen::VectorXi& getGroups() const noexcept { return groups_; }
+
+    // ========================================================================
+    // Cereal serialization
+    // ========================================================================
+
+    friend class cereal::access;
+
+    /**
+     * @brief Serialize owned buffers, wrapper metadata, and inner solver
+     * state; on load, rebuild maps and reconnect the inner solver.
+     */
+    template<class Archive>
+    void serialize(Archive& archive) {
+        archive(CEREAL_NVP(lambda2_),
+                CEREAL_NVP(groups_),
+                CEREAL_NVP(M_),
+                CEREAL_NVP(eps_),
+                CEREAL_NVP(use_lars_inner_),
+                CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
+                CEREAL_NVP(dummy_start_idx_), CEREAL_NVP(effective_n_),
+                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
+                CEREAL_NVP(verbose_),
+                CEREAL_NVP(X_aug_owned_),
+                CEREAL_NVP(D_aug_owned_),
+                CEREAL_NVP(y_aug_owned_));
+        archive(CEREAL_NVP(inner_));
+
+        if constexpr (Archive::is_loading::value) {
+            if (X_aug_owned_.size() > 0) {
+                buildMaps();
+                if (inner_) {
+                    inner_->reconnect(*X_aug_map_, *D_aug_map_);
+                    syncDiagnosticsFromInner();
+                }
+            }
+        }
+    }
+
+    /** @brief Save the current solver state to file. */
+    void save(const std::string& filename) const;
+
+    /** @brief Load a solver state from file (dimension check only — the
+     *  wrapper owns its augmented buffers). */
+    static CTIENETAug_Solver load(const std::string& filename,
+                                  Eigen::Map<Eigen::MatrixXcd>& X,
+                                  Eigen::Map<Eigen::MatrixXcd>& D);
+};
+
+// ============================================================================
+} /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */
+
+// ============================================================================
+// Cereal polymorphic registration
+// ============================================================================
+#include <cereal/types/polymorphic.hpp>
+CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTIENETAug_Solver)
+CEREAL_REGISTER_POLYMORPHIC_RELATION(
+    ctrex::ctsolvers::ad::CTSolver_Base,
+    ctrex::ctsolvers::ad::linear_model::lars_based::CTIENETAug_Solver)
+
+#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP */

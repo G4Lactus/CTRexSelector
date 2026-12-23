@@ -1,0 +1,789 @@
+// ============================================================================
+// ctrex_da.cpp
+// ============================================================================
+/**
+ * @file ctrex_da.cpp
+ *
+ * @brief Implementation of the dependency-aware Complex T-Rex selector.
+ */
+// ============================================================================
+
+// std includes
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <limits>
+#include <locale>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+// trex includes
+#include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
+
+// ml_methods includes
+#include <cml_methods/stats/complex_moments.hpp>
+
+// utils includes
+#include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/logging/logger.hpp>
+
+// ============================================================================
+
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_da
+namespace ctrex::ctrex_selector_methods::ad::ctrex_da {
+
+// ============================================================================
+
+// Namespace aliases
+namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
+namespace fpc = ctrex::cutils::fp_classify;
+namespace hac = ctrex::cml_methods::clustering::hierarchical;
+namespace stats = ctrex::cml_methods::stats;
+namespace ct = ctrex::cutils::types;
+namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
+
+// ============================================================================
+// Local helpers
+// ============================================================================
+
+namespace {
+
+/** @brief Returns @p x as text in the classic locale (for error texts). */
+std::string numberText(double x) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << x;
+    return text.str();
+}
+
+/** @brief Evenly-spaced subsample of @p v to @p m points (endpoints kept). */
+std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
+    const std::size_t N = v.size();
+    if (m == 0 || m >= N) { return v; }
+    std::vector<double> out;
+    out.reserve(m);
+    if (m == 1) { out.push_back(v.back()); return out; }
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto idx = static_cast<std::size_t>(std::llround(
+            static_cast<double>(i) * static_cast<double>(N - 1) /
+            static_cast<double>(m - 1)));
+        out.push_back(v[idx]);
+    }
+    return out;
+}
+
+/**
+ * @brief Grid of the BT-style methods: one point per merge height h (ascending
+ * rho = 1 - h), closed by the rho = 1 anchor at height 0. Each point keeps its h,
+ * the height of its cut: 1 - rho is not h when 1 - h rounds, and a cut there can
+ * drop the merge that defines the point.
+ */
+struct MergeHeightGrid {
+    /** @brief The rho values, ascending. */
+    std::vector<double> rho;
+    /** @brief The merge height of each point (0 for the anchor). */
+    std::vector<double> height;
+};
+
+/** @brief Returns the grid of the ascending merge heights @p heights, subsampled
+ *  evenly to @p m points (rho and height at the same indices). */
+MergeHeightGrid mergeHeightGrid(const std::vector<double>& heights, std::size_t m) {
+    std::vector<double> rho_full;
+    std::vector<double> height_full;
+    rho_full.reserve(heights.size() + 1);
+    height_full.reserve(heights.size() + 1);
+    for (auto it = heights.rbegin(); it != heights.rend(); ++it) {
+        rho_full.push_back(1.0 - *it);
+        height_full.push_back(*it);
+    }
+    rho_full.push_back(1.0);
+    height_full.push_back(0.0);
+    return {subsampleEven(rho_full, m), subsampleEven(height_full, m)};
+}
+
+}  // namespace
+
+// ============================================================================
+// AR1 window
+// ============================================================================
+
+bool isCorrelationCoefficient(double cor_coef) noexcept {
+    return !fpc::isnan(cor_coef) && cor_coef >= -1.0 && cor_coef <= 1.0;
+}
+
+
+std::size_t ar1HalfWidth(double cor_coef, double rho_thr, std::size_t p) {
+    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr >= 1.0) {
+        throw std::invalid_argument(
+            "ar1HalfWidth: rho_thr must be in [0, 1). Got: " + numberText(rho_thr));
+    }
+    if (fpc::isnan(cor_coef)) {
+        throw std::invalid_argument("ar1HalfWidth: cor_coef must be a number. Got: NaN");
+    }
+    const double magnitude = std::abs(cor_coef);
+
+    // Every lag reaches the threshold: the full window.
+    if (rho_thr == 0.0 || magnitude >= 1.0) { return p; }
+
+    // The limit of the formula as the magnitude goes to 0: the minimal window.
+    if (magnitude == 0.0) { return std::min<std::size_t>(1, p); }
+
+    // Both logarithms are negative and finite here, so the ratio is positive;
+    // it is compared with p as a double before the conversion.
+    const double half_width = std::ceil(std::log(rho_thr) / std::log(magnitude));
+    return half_width < static_cast<double>(p) ? static_cast<std::size_t>(half_width) : p;
+}
+
+// ============================================================================
+// Constructor
+// ============================================================================
+
+CTRexDASelector::CTRexDASelector(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
+    CTRexDAControlParameter da_ctrl,
+    std::int64_t seed,
+    bool verbose)
+    : CTRexSelector(X, y, tFDR, da_ctrl.ctrex_ctrl, seed, verbose),
+      da_ctrl_(std::move(da_ctrl)) {
+
+    // A non-empty prior-group specification forces the PRIOR_GROUPS method.
+    if (!da_ctrl_.prior_groups.empty()) {
+        da_ctrl_.method = DAMethod::PRIOR_GROUPS;
+    }
+    validateDAParameters();
+    if (da_ctrl_.hc_grid_length == 0) {
+        da_ctrl_.hc_grid_length =
+            std::min<std::size_t>(20, static_cast<std::size_t>(p_));
+    }
+}
+
+
+void CTRexDASelector::validateDAParameters() const {
+    const auto p = static_cast<std::size_t>(p_);
+    // BT cuts a hierarchical clustering of the columns.
+    if (da_ctrl_.method == DAMethod::BT && p < 2) {
+        throw std::invalid_argument(
+            "CTRexDASelector: method BT clusters the columns and needs at least 2 of them. Got: p = " +
+            std::to_string(p));
+    }
+    // The full grid of BT and PRIOR_GROUPS has at most p thresholds (merge
+    // heights and rho = 1), so a longer grid repeats thresholds; NN shares
+    // the bound, which also bounds its memory.
+    const bool uses_grid = da_ctrl_.method == DAMethod::BT || da_ctrl_.method == DAMethod::NN ||
+                           da_ctrl_.method == DAMethod::PRIOR_GROUPS;
+    if (uses_grid && da_ctrl_.hc_grid_length > p) {
+        throw std::invalid_argument(
+            "CTRexDASelector: hc_grid_length must be in [1, p], or 0 for min(20, p). Got: hc_grid_length = " +
+            std::to_string(da_ctrl_.hc_grid_length) + ", p = " + std::to_string(p));
+    }
+
+    const double rho_thr = da_ctrl_.rho_thr_DA;
+    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr > 1.0) {
+        throw std::invalid_argument(
+            "CTRexDASelector: rho_thr_DA must be in [0, 1]. Got: " + numberText(rho_thr));
+    }
+    // AR1: a threshold of 1 gives a window that holds no neighbor.
+    if (da_ctrl_.method == DAMethod::AR1 && rho_thr >= 1.0) {
+        throw std::invalid_argument(
+            "CTRexDASelector: rho_thr_DA must be in [0, 1) for method AR1. Got: " +
+            numberText(rho_thr));
+    }
+    if (da_ctrl_.method == DAMethod::PRIOR_GROUPS) {
+        if (da_ctrl_.prior_groups.empty()) {
+            throw std::invalid_argument(
+                "CTRexDASelector: PRIOR_GROUPS requires prior_groups.");
+        }
+        for (const auto& level : da_ctrl_.prior_groups) {
+            if (static_cast<Eigen::Index>(level.size()) != p_) {
+                throw std::invalid_argument(
+                    "CTRexDASelector: each prior-group level must have p labels.");
+            }
+            for (const auto label : level) {
+                if (label < 0) {
+                    throw std::invalid_argument(
+                        "CTRexDASelector: prior_groups labels must be "
+                        "non-negative. Got: " + std::to_string(label));
+                }
+            }
+        }
+    }
+    // BT and PRIOR_GROUPS both run hierarchical clustering with this linkage.
+    // WardD2 is deliberately excluded here (unlike GVS, where it is
+    // R-faithful for the fixed-height cut): Ward-D2 merge heights are not
+    // correlation distances in [0, 1], so the DA rho grid rho = 1 - height
+    // would leave the correlation scale (negative rho levels).
+    switch (da_ctrl_.hc_linkage) {
+        case hac::LinkageMethod::Single:
+        case hac::LinkageMethod::Complete:
+        case hac::LinkageMethod::Average:
+            break;
+        default:
+            throw std::invalid_argument(
+                "CTRexDASelector: unsupported linkage method for "
+                "DA-BT / DA-PRIOR_GROUPS. Supported: Single, Complete, "
+                "Average.");
+    }
+}
+
+
+// ============================================================================
+// Correlation estimators
+// ============================================================================
+
+double CTRexDASelector::estimateAR1Correlation() const {
+    const Eigen::Index n = (*X_).rows();
+    const Eigen::Index p = (*X_).cols();
+    if (p < 2 || n < 1) { return 0.0; }
+
+    ct::Scalar sum_rho(0.0, 0.0);
+    Eigen::Index valid = 0;
+    for (Eigen::Index i = 0; i < n; ++i) {
+        // Row-wise complex Yule-Walker lag-1:
+        // rho_i = sum_t conj(x_{i,t}) x_{i,t+1} / sum_t |x_{i,t}|^2.
+        ct::Scalar num(0.0, 0.0);
+        double den = 0.0;
+        for (Eigen::Index t = 0; t + 1 < p; ++t) {
+            num += std::conj((*X_)(i, t)) * (*X_)(i, t + 1);
+            den += std::norm((*X_)(i, t));
+        }
+        den += std::norm((*X_)(i, p - 1));
+        if (den > 0.0) { sum_rho += num / den; ++valid; }
+    }
+    if (valid == 0) { return 0.0; }
+    return std::abs(sum_rho / static_cast<double>(valid));
+}
+
+
+double CTRexDASelector::estimateEquiCorrelation() const {
+    const Eigen::Index p = (*X_).cols();
+    if (p < 2) { return 0.0; }
+
+    // Unit-norm columns u_j; sum_all = ||sum_j u_j||^2 = sum_{j,k} u_j^H u_k
+    // (Hermitian, hence real). Subtracting the q diagonal ones and dividing by
+    // q(q-1) gives the mean off-diagonal (real-part) correlation.
+    ct::VectorXcd sum_u = ct::VectorXcd::Zero((*X_).rows());
+    Eigen::Index q = 0;
+    for (Eigen::Index j = 0; j < p; ++j) {
+        const double nrm = (*X_).col(j).norm();
+        if (nrm > 0.0) { sum_u += (*X_).col(j) / nrm; ++q; }
+    }
+    if (q < 2) { return 0.0; }
+    const double sum_all = sum_u.squaredNorm();
+    return (sum_all - static_cast<double>(q)) /
+           (static_cast<double>(q) * static_cast<double>(q - 1));
+}
+
+
+// ============================================================================
+// Dependency-structure setup
+// ============================================================================
+
+void CTRexDASelector::onSelectBegin() {
+    if (verbose_) { CTREX_INFO("[CTRex+DA] building dependency structure..."); }
+    setupDA();
+    if (verbose_) {
+        CTREX_INFO("[CTRex+DA] method set up; BT-style = "
+                   << (use_BT_style_ ? "yes" : "no")
+                   << ", rho_grid_len = " << rho_grid_len_);
+    }
+}
+
+
+void CTRexDASelector::setupDA() {
+    switch (da_ctrl_.method) {
+        case DAMethod::AR1:          setupDA_AR1();         break;
+        case DAMethod::EQUI:         setupDA_EQUI();        break;
+        case DAMethod::BT:           setupDA_BT();          break;
+        case DAMethod::NN:           setupDA_NN();          break;
+        case DAMethod::PRIOR_GROUPS: setupDA_PriorGroups(); break;
+    }
+
+    if (use_BT_style_) {
+        // 0-based 75% operating point into the rho grid.
+        const auto raw = std::llround(0.75 * static_cast<double>(rho_grid_len_)) - 1;
+        opt_point_BT_ = static_cast<std::size_t>(
+            std::clamp<long long>(raw, 0,
+                static_cast<long long>(rho_grid_len_) - 1));
+    }
+}
+
+
+bool CTRexDASelector::estimatesCorrelation() const {
+    const double supplied = da_ctrl_.cor_coef;
+    if (supplied == kAutoEstimateCorrelation) { return true; }
+    if (isCorrelationCoefficient(supplied)) { return false; }
+    CTREX_WARN("CTRexDASelector: cor_coef = " << numberText(supplied)
+               << " is not a correlation coefficient in [-1, 1], so the coefficient is "
+                  "estimated from the data. Set cor_coef = kAutoEstimateCorrelation (-2) "
+                  "to request the estimate.");
+    return true;
+}
+
+
+void CTRexDASelector::setupDA_AR1() {
+    use_BT_style_ = false;
+    // The coefficient keeps its sign as supplied; the window uses its magnitude.
+    cor_coef_ = estimatesCorrelation() ? estimateAR1Correlation() : da_ctrl_.cor_coef;
+    kap_ = ar1HalfWidth(cor_coef_, da_ctrl_.rho_thr_DA, static_cast<std::size_t>(p_));
+}
+
+
+void CTRexDASelector::setupDA_EQUI() {
+    use_BT_style_ = false;
+    cor_coef_ = estimatesCorrelation() ? estimateEquiCorrelation() : da_ctrl_.cor_coef;
+}
+
+
+void CTRexDASelector::setupDA_BT() {
+    use_BT_style_ = true;
+
+    // Coherence clustering runs on the RAW column directions (correlation is
+    // scaling-invariant but not centering-invariant; computed via the rank-2
+    // Gram correction, no raw-matrix copy).
+    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
+    const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_ctrl_.hc_linkage);
+
+    // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
+    // points. Each point is cut at its merge height, so it keeps its merge.
+    std::vector<double> heights;
+    heights.reserve(merges.size());
+    for (const auto& step : merges) { heights.push_back(step.distance); }
+    const MergeHeightGrid grid = mergeHeightGrid(heights, da_ctrl_.hc_grid_length);
+
+    rho_grid_ = grid.rho;
+    rho_grid_len_ = rho_grid_.size();
+
+    gr_j_list_.assign(static_cast<std::size_t>(p_),
+                      std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
+    for (std::size_t r = 0; r < rho_grid_len_; ++r) {
+        const std::vector<int> labels =
+            hac::cutreeByHeight(merges, p_, grid.height[r]);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            auto& group = gr_j_list_[static_cast<std::size_t>(j)][r];
+            for (Eigen::Index k = 0; k < p_; ++k) {
+                if (k != j && labels[static_cast<std::size_t>(k)] ==
+                              labels[static_cast<std::size_t>(j)]) {
+                    group.push_back(k);
+                }
+            }
+        }
+    }
+}
+
+
+void CTRexDASelector::setupDA_NN() {
+    use_BT_style_ = true;
+
+    const std::size_t grid_len = da_ctrl_.hc_grid_length;
+    rho_grid_.resize(grid_len);
+    for (std::size_t r = 0; r < grid_len; ++r) {
+        rho_grid_[r] = (grid_len == 1)
+            ? 0.0
+            : static_cast<double>(r) / static_cast<double>(grid_len - 1);
+    }
+    rho_grid_len_ = grid_len;
+
+    // Neighbors by the coherence of the RAW column directions, as BT and
+    // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on ctrl.center.
+    const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
+    gr_j_list_.assign(static_cast<std::size_t>(p_),
+                      std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
+
+    #pragma omp parallel for schedule(dynamic) if(p_ > 100)
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        for (Eigen::Index k = 0; k < p_; ++k) {
+            if (k == j) { continue; }
+            const double abs_cor = 1.0 - dist(j, k);
+            for (std::size_t r = 0; r < rho_grid_len_; ++r) {
+                if (rho_grid_[r] <= abs_cor) {
+                    gr_j_list_[static_cast<std::size_t>(j)][r].push_back(k);
+                } else {
+                    break;  // rho grid ascending
+                }
+            }
+        }
+    }
+}
+
+
+// The prior groups are merge CONSTRAINTS on the dependency structure, not
+// deflation neighborhoods. The nearest-partner penalty Psi (Definition 1 of
+// the T-Rex+DA paper) assumes tight neighborhoods in which the closest-Phi
+// member is a genuine shadow; inside a large user group nearly every variable
+// has SOME member with an almost identical Phi, so delta -> 2 uniformly and
+// the shadow/active ranking is left invariant. Sub-clustering within each
+// group restores the deflation's operating assumptions: HAC on the
+// correlation distance runs per group (merges across group boundaries are
+// structurally impossible), and the rho grid spans from whole-group
+// neighborhoods (coarsest cut) down to the conservative rho = 1 singleton
+// anchor, exactly like DA-BT. (Reference port: TRexSelector de982ee.)
+
+void CTRexDASelector::setupDA_PriorGroups() {
+    use_BT_style_ = true;
+    const auto p = p_;
+    const auto& levels = da_ctrl_.prior_groups;
+
+    // 1. Constraint partition: finest common refinement of all levels. Two
+    //    variables share a constraint group iff they share a label on EVERY
+    //    level; composite keys are mapped to consecutive ids.
+    std::vector<std::vector<Eigen::Index>> constraint_groups;
+    {
+        std::map<std::vector<Eigen::Index>, std::size_t> ids;
+        std::vector<Eigen::Index> key(levels.size());
+        for (Eigen::Index j = 0; j < p; ++j) {
+            for (std::size_t l = 0; l < levels.size(); ++l) {
+                key[l] = levels[l][static_cast<std::size_t>(j)];
+            }
+            const auto it = ids.try_emplace(key, ids.size()).first;
+            if (it->second == constraint_groups.size()) {
+                constraint_groups.emplace_back();
+            }
+            constraint_groups[it->second].push_back(j);
+        }
+    }
+    const std::size_t num_groups = constraint_groups.size();
+
+    // 2. Constrained HAC: one dendrogram per constraint group (>= 2 members);
+    //    pool the merge heights for the global rho grid.
+    std::vector<std::vector<hac::MergeStep>> merges(num_groups);
+    std::vector<double> pooled_heights;
+    pooled_heights.reserve(static_cast<std::size_t>(p));
+    for (std::size_t g = 0; g < num_groups; ++g) {
+        if (constraint_groups[g].size() < 2) { continue; }
+        merges[g] = clusterColumns(constraint_groups[g]);
+        for (const auto& m : merges[g]) {
+            pooled_heights.push_back(m.distance);
+        }
+    }
+    std::sort(pooled_heights.begin(), pooled_heights.end());
+
+    // 3. Global rho grid from the pooled heights: rho = 1 - height in
+    //    ascending-rho order, terminated by the rho = 1 singleton anchor
+    //    where all neighborhoods are empty and the paper's conservative
+    //    Psi = 1/2 penalty applies everywhere. Subsampled like DA-BT.
+    const MergeHeightGrid grid = mergeHeightGrid(pooled_heights, da_ctrl_.hc_grid_length);
+    rho_grid_ = grid.rho;
+    rho_grid_len_ = rho_grid_.size();
+
+    // 4. Per-rho neighborhoods: cut each group's dendrogram at the merge
+    //    height of the grid point and record the resulting tight clusters
+    //    (local -> global indices).
+    gr_j_list_.assign(static_cast<std::size_t>(p),
+                      std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
+    for (std::size_t r = 0; r < rho_grid_len_; ++r) {
+        const double cut_height = grid.height[r];
+        for (std::size_t g = 0; g < num_groups; ++g) {
+            const auto& members = constraint_groups[g];
+            const auto m = static_cast<Eigen::Index>(members.size());
+            if (m < 2) { continue; }
+            const std::vector<int> labels =
+                hac::cutreeByHeight(merges[g], m, cut_height);
+            const auto clusters = hac::clustersFromLabels(labels);
+            for (const auto& cluster : clusters) {
+                if (cluster.size() < 2) { continue; }
+                for (const auto local_j : cluster) {
+                    auto& mates = gr_j_list_[static_cast<std::size_t>(
+                        members[static_cast<std::size_t>(local_j)])][r];
+                    for (const auto local_k : cluster) {
+                        if (local_k != local_j) {
+                            mates.push_back(
+                                members[static_cast<std::size_t>(local_k)]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (verbose_) {
+        CTREX_INFO("[CTRex+DA] PRIOR_GROUPS constrained sub-clustering: "
+                   << num_groups << " constraint groups, grid length = "
+                   << rho_grid_len_ << ", rho_grid in ["
+                   << rho_grid_.front() << ", " << rho_grid_.back() << "]");
+    }
+}
+
+
+std::vector<hac::MergeStep> CTRexDASelector::clusterColumns(
+    const std::vector<Eigen::Index>& cols) const {
+    // Subset coherence on the RAW column directions (rank-2 Gram correction,
+    // no raw-matrix copy); the correlation distance depends only on the two
+    // columns of each pair, so clustering the subset is exact.
+    return hac::hclust(rawCoherenceDistanceMatrix(cols),
+                       da_ctrl_.hc_linkage);
+}
+
+
+// ============================================================================
+// Deflation + evaluation
+// ============================================================================
+
+void CTRexDASelector::daCorrect2D(ct::MatrixXd& phi_T_mat,
+                                  ct::VectorXd& Phi) const {
+    const Eigen::Index p = p_;
+    const double eps = ctrl_.eps;
+
+    // EQUI applies the correction only for a materially correlated design.
+    if (da_ctrl_.method == DAMethod::EQUI &&
+        std::abs(cor_coef_) <= da_ctrl_.rho_thr_DA) {
+        return;
+    }
+
+    // One penalty per variable, from the occurrences of the last step (Phi),
+    // computed before any division. It divides every step of the history, so
+    // the deflated increments keep the sign of the undeflated ones; a penalty
+    // per step makes the history non-monotone and the FDP estimate too small.
+    ct::VectorXd delta(p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        Eigen::Index lo = 0;
+        Eigen::Index hi = p - 1;
+        if (da_ctrl_.method == DAMethod::AR1) {
+            lo = std::max<Eigen::Index>(0, j - static_cast<Eigen::Index>(kap_));
+            hi = std::min<Eigen::Index>(p - 1, j + static_cast<Eigen::Index>(kap_));
+        }
+        double min_diff = std::numeric_limits<double>::max();
+        bool has = false;
+        for (Eigen::Index k = lo; k <= hi; ++k) {
+            if (k == j) { continue; }
+            const double d = std::abs(Phi(j) - Phi(k));
+            if (!has || d < min_diff) { min_diff = d; has = true; }
+        }
+        delta(j) = has ? (2.0 - min_diff) : 2.0;
+    }
+
+    for (Eigen::Index j = 0; j < p; ++j) {
+        if (delta(j) > eps) {
+            phi_T_mat.row(j) /= delta(j);
+            Phi(j) /= delta(j);
+        }
+    }
+}
+
+
+ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
+    const tu::ExperimentResults& rand_exp,
+    Eigen::Index T_stop,
+    Eigen::Index num_dummies,
+    const ct::VectorXd& V) {
+
+    const double eps = ctrl_.eps;
+    ctrex_core::StepEvaluation eval;
+
+    if (!use_BT_style_) {
+        ct::MatrixXd phi = rand_exp.phi_T_mat;
+        ct::VectorXd Phi = rand_exp.Phi;
+        daCorrect2D(phi, Phi);
+        eval.Phi = Phi;
+        eval.Phi_prime = fdp::phiPrime(p_, T_stop, num_dummies, phi, Phi, eps);
+        eval.FDP_hat = fdp::fdpHat(V, Phi, eval.Phi_prime);
+        return eval;
+    }
+
+    // ---- BT-style: build per-rho deflated arrays ---------------------------
+    const Eigen::Index R = static_cast<Eigen::Index>(rho_grid_len_);
+    const ct::MatrixXd& phiT = rand_exp.phi_T_mat;  // p x T_stop
+    const ct::VectorXd& Phi = rand_exp.Phi;         // p
+
+    ct::MatrixXd Phi_BT(p_, R);
+    std::vector<ct::MatrixXd> phiT_arr(static_cast<std::size_t>(R));
+    for (Eigen::Index r = 0; r < R; ++r) {
+        ct::MatrixXd deflated = phiT;  // p x T_stop
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            const auto& group =
+                gr_j_list_[static_cast<std::size_t>(j)][static_cast<std::size_t>(r)];
+            double min_diff = std::numeric_limits<double>::max();
+            bool has = false;
+            for (const Eigen::Index k : group) {
+                const double d = std::abs(Phi(j) - Phi(k));
+                if (!has || d < min_diff) { min_diff = d; has = true; }
+            }
+            const double delta = has ? (2.0 - min_diff) : 2.0;
+            if (delta > eps) {
+                Phi_BT(j, r) = Phi(j) / delta;
+                deflated.row(j) /= delta;
+            } else {
+                Phi_BT(j, r) = Phi(j);
+            }
+        }
+        phiT_arr[static_cast<std::size_t>(r)] = std::move(deflated);
+    }
+
+    // Per-rho Phi_prime and FDP_hat.
+    Phi_BT_last_ = Phi_BT;
+    Phi_prime_BT_last_.resize(p_, R);
+    FDP_hat_BT_last_.resize(V.size(), R);
+    for (Eigen::Index r = 0; r < R; ++r) {
+        const ct::VectorXd pp = fdp::phiPrime(
+            p_, T_stop, num_dummies,
+            phiT_arr[static_cast<std::size_t>(r)], Phi_BT.col(r), eps);
+        Phi_prime_BT_last_.col(r) = pp;
+        FDP_hat_BT_last_.col(r) = fdp::fdpHat(V, Phi_BT.col(r), pp);
+    }
+
+    // Canonical channel = the 75% rho operating point.
+    const Eigen::Index opt = static_cast<Eigen::Index>(opt_point_BT_);
+    eval.Phi = Phi_BT.col(opt);
+    eval.Phi_prime = Phi_prime_BT_last_.col(opt);
+    eval.FDP_hat = FDP_hat_BT_last_.col(opt);
+    return eval;
+}
+
+
+// ============================================================================
+// Accumulators
+// ============================================================================
+
+void CTRexDASelector::initAccumulators(const ctrex_core::StepEvaluation& eval) {
+    if (!use_BT_style_) { return; }
+    const Eigen::Index V_len = eval.FDP_hat.size();
+    const std::size_t R = rho_grid_len_;
+
+    phi_acc_bt_.assign(R, ct::MatrixXd(1, p_));
+    fdp_acc_bt_.assign(R, ct::MatrixXd(1, V_len));
+    for (std::size_t r = 0; r < R; ++r) {
+        phi_acc_bt_[r].row(0) =
+            Phi_BT_last_.col(static_cast<Eigen::Index>(r)).transpose();
+        fdp_acc_bt_[r].row(0) =
+            FDP_hat_BT_last_.col(static_cast<Eigen::Index>(r)).transpose();
+    }
+}
+
+
+void CTRexDASelector::appendAccumulators(const ctrex_core::StepEvaluation& /*eval*/) {
+    if (!use_BT_style_) { return; }
+    for (std::size_t r = 0; r < rho_grid_len_; ++r) {
+        auto& phi = phi_acc_bt_[r];
+        phi.conservativeResize(phi.rows() + 1, Eigen::NoChange);
+        phi.row(phi.rows() - 1) =
+            Phi_BT_last_.col(static_cast<Eigen::Index>(r)).transpose();
+
+        auto& fdp = fdp_acc_bt_[r];
+        fdp.conservativeResize(fdp.rows() + 1, Eigen::NoChange);
+        fdp.row(fdp.rows() - 1) =
+            FDP_hat_BT_last_.col(static_cast<Eigen::Index>(r)).transpose();
+    }
+}
+
+
+// ============================================================================
+// BT-style 3-D selection
+// ============================================================================
+
+CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
+    const ct::VectorXd& V, Eigen::Index T_stop) const {
+
+    const Eigen::Index V_len = V.size();
+    const Eigen::Index R = static_cast<Eigen::Index>(rho_grid_len_);
+    const Eigen::Index total_rows = phi_acc_bt_.empty()
+        ? 0 : phi_acc_bt_[0].rows();
+    const Eigen::Index T_rows = (T_stop > 1)
+        ? std::max<Eigen::Index>(total_rows - 1, 1)
+        : total_rows;
+
+    BTSelection out;
+    out.R_array.assign(static_cast<std::size_t>(R), ct::MatrixXd(T_rows, V_len));
+
+    // R_array[r](tt, vv) = number of variables with Phi > V at each cell.
+    for (Eigen::Index r = 0; r < R; ++r) {
+        const auto& phi = phi_acc_bt_[static_cast<std::size_t>(r)];
+        auto& Rmat = out.R_array[static_cast<std::size_t>(r)];
+        for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
+            for (Eigen::Index vv = 0; vv < V_len; ++vv) {
+                Rmat(tt, vv) = static_cast<double>(
+                    (phi.row(tt).array() > V(vv)).count());
+            }
+        }
+    }
+
+    // The largest count among the FEASIBLE cells (estimated FDP <= tFDR);
+    // `>=` in the order voting level, rho, T hands a tie to the last such
+    // cell: the highest voting level, then the highest rho, then the latest
+    // T. A finite sentinel and a flag instead of -infinity, as in
+    // fdp::selectVarFun (the library uses no infinities as sentinels).
+    double val_max = -1.0;
+    bool any_feasible = false;
+    Eigen::Index best_vv = 0, best_r = 0, best_tt = 0;
+    for (Eigen::Index vv = 0; vv < V_len; ++vv) {
+        for (Eigen::Index r = 0; r < R; ++r) {
+            const auto& fdp = fdp_acc_bt_[static_cast<std::size_t>(r)];
+            const auto& Rmat = out.R_array[static_cast<std::size_t>(r)];
+            for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
+                if (fdp(tt, vv) <= tFDR_ && Rmat(tt, vv) >= val_max) {
+                    val_max = Rmat(tt, vv);
+                    best_vv = vv; best_r = r; best_tt = tt;
+                    any_feasible = true;
+                }
+            }
+        }
+    }
+
+    out.selected_var = ct::VectorXi::Zero(p_);
+    if (!any_feasible) {
+        // No feasible cell: an empty selection at the voting threshold 1, as
+        // in the core selection.
+        out.v_thresh = 1.0;
+        out.rho_thresh = rho_grid_[static_cast<std::size_t>(opt_point_BT_)];
+        return out;
+    }
+
+    out.v_thresh = V(best_vv);
+    out.rho_thresh = rho_grid_[static_cast<std::size_t>(best_r)];
+    const auto& phi_win = phi_acc_bt_[static_cast<std::size_t>(best_r)];
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        if (phi_win(best_tt, j) > out.v_thresh) { out.selected_var(j) = 1; }
+    }
+    out.R_mat_index = best_r;
+    return out;
+}
+
+
+// ============================================================================
+// Finalization
+// ============================================================================
+
+void CTRexDASelector::finalizeSelectionResult(ctrex_core::SelectionResult& result) {
+    if (use_BT_style_) {
+        const BTSelection sel = selectVariablesBT(
+            result.voting_grid, static_cast<Eigen::Index>(result.T_stop));
+
+        result.selected_var = sel.selected_var;
+        result.v_thresh = sel.v_thresh;
+        const std::size_t win = (sel.R_mat_index >= 0)
+            ? static_cast<std::size_t>(sel.R_mat_index)
+            : opt_point_BT_;
+        result.R_mat = sel.R_array[win];
+
+        da_result_.rho_thresh = sel.rho_thresh;
+        da_result_.R_array_BT = sel.R_array;
+
+        // Snapshot the per-rho occurrence / FDP arrays used in the selection.
+        const Eigen::Index T_rows = sel.R_array.empty()
+            ? 0 : sel.R_array[0].rows();
+        da_result_.Phi_array_BT.assign(rho_grid_len_, ct::MatrixXd());
+        da_result_.FDP_hat_array_BT.assign(rho_grid_len_, ct::MatrixXd());
+        for (std::size_t r = 0; r < rho_grid_len_; ++r) {
+            da_result_.Phi_array_BT[r] = phi_acc_bt_[r].topRows(T_rows);
+            da_result_.FDP_hat_array_BT[r] = fdp_acc_bt_[r].topRows(T_rows);
+        }
+    } else {
+        da_result_.rho_thresh = cor_coef_;
+        da_result_.Phi_array_BT.clear();
+        da_result_.FDP_hat_array_BT.clear();
+        da_result_.R_array_BT.clear();
+    }
+
+    // Widen the (now finalized) base result into the DA result.
+    static_cast<ctrex_core::SelectionResult&>(da_result_) = result;
+    da_result_.rho_grid = rho_grid_;
+    da_result_.method = da_ctrl_.method;
+    da_result_.cor_coef = cor_coef_;
+}
+
+// ============================================================================
+
+} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_da */

@@ -24,7 +24,7 @@
 
 #include <Eigen/Dense>
 
-#include <ctrex_utils/types/ctrex_types.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace ctrex::test::support {
 

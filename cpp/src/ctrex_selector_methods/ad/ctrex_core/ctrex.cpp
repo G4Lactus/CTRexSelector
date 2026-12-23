@@ -1,0 +1,619 @@
+// ============================================================================
+// ctrex.cpp
+// ============================================================================
+/**
+ * @file ctrex.cpp
+ *
+ * @brief Implementation (.cpp) file for the Complex T-Rex selector.
+ */
+// ============================================================================
+
+// std includes
+#include <cmath>
+#include <exception>
+#include <locale>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+// trex includes
+#include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
+
+// ml_methods includes
+#include <cml_methods/stats/complex_moments.hpp>
+
+// utils includes
+#include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/logging/logger.hpp>
+
+// ============================================================================
+
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_core
+namespace ctrex::ctrex_selector_methods::ad::ctrex_core {
+
+// ============================================================================
+
+// Namespace aliases
+namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
+namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
+namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::cutils::types;
+namespace fpc = ctrex::cutils::fp_classify;
+
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Shared-buffer claim registry
+// ---------------------------------------------------------------------------
+// CTRexSelector normalizes X in place (via an Eigen::Map into caller memory)
+// at construction and restores it when select() finishes or on destruction.
+// Two selectors mapped onto the SAME buffer therefore corrupt each other: the
+// first to restore leaves the buffer raw, so the second silently runs on
+// unnormalized data. This registry enforces the contract that at most one
+// live selector may hold a given buffer in its normalized state, turning the
+// silent corruption into a clear, immediate error. Keyed on the buffer base
+// pointer; mutex-guarded so concurrent construction (e.g. under OpenMP) is
+// safe.
+namespace {
+
+std::mutex& bufferRegistryMutex() {
+    static std::mutex m;
+    return m;
+}
+
+std::set<const void*>& bufferRegistry() {
+    static std::set<const void*> reg;
+    return reg;
+}
+
+void claimBufferOrThrow(const void* ptr) {
+    if (ptr == nullptr) { return; }
+    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
+    if (!bufferRegistry().insert(ptr).second) {
+        throw std::runtime_error(
+            "CTRexSelector: the input matrix X is already held by another "
+            "live Complex T-Rex selector, which normalizes X in place. "
+            "Constructing a second selector on the same matrix would corrupt "
+            "both. Give each selector its own copy of X, or run them one at "
+            "a time (construct, select, and let each selector go out of "
+            "scope before creating the next).");
+    }
+}
+
+void releaseBuffer(const void* ptr) {
+    if (ptr == nullptr) { return; }
+    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
+    bufferRegistry().erase(ptr);
+}
+
+} // namespace
+
+// ============================================================================
+// Constructor
+// ============================================================================
+
+CTRexSelector::CTRexSelector(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
+    CTRexControlParameter ctrl,
+    std::int64_t seed,
+    bool verbose
+    )
+    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrl_(ctrl),
+      verbose_(verbose) {
+
+    // Input checks before anything is written: sizes, a finite y (the finite
+    // X and its dead columns are checked by normalizeX's first pass).
+    if (X.rows() == 0 || X.cols() == 0) {
+        throw std::invalid_argument(
+            "CTRexSelector: X must have at least one row and one column. Got: " +
+            std::to_string(X.rows()) + " x " + std::to_string(X.cols()) + ".");
+    }
+    if (X.rows() != y.size()) {
+        throw std::invalid_argument(
+            "CTRexSelector: y must have one entry per row of X. Got: " +
+            std::to_string(y.size()) + " entries and " + std::to_string(X.rows()) + " rows.");
+    }
+    for (Eigen::Index i = 0; i < y.size(); ++i) {
+        if (!fpc::isfinite(y(i))) {
+            throw std::invalid_argument(
+                "CTRexSelector: y(" + std::to_string(i) +
+                ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
+        }
+    }
+    if (fpc::isnan(tFDR_) || tFDR_ < 0.0 || tFDR_ > 1.0) {
+        std::ostringstream msg;
+        msg.imbue(std::locale::classic());
+        msg << "CTRexSelector: tFDR must be in [0, 1]. Got: " << tFDR_;
+        throw std::invalid_argument(msg.str());
+    }
+    if (ctrl_.K < 2) {
+        throw std::invalid_argument("CTRexSelector: K must be >= 2.");
+    }
+    if (ctrl_.max_dummy_multiplier < 1) {
+        throw std::invalid_argument(
+            "CTRexSelector: max_dummy_multiplier must be >= 1.");
+    }
+
+    // Resolve the AUTO stagnation default by solver family: greedy solvers
+    // need the noise-trap guard; equiangular LARS-path solvers terminate
+    // properly on their own.
+    if (!ctrl_.tloop_stagnation_stop.has_value()) {
+        ctrl_.tloop_stagnation_stop = isGreedySolver(ctrl_.solver_type);
+    } else if (!ctrl_.tloop_stagnation_stop.value() &&
+               isGreedySolver(ctrl_.solver_type) && verbose_) {
+        CTREX_WARN("[CTRex] stagnation stop explicitly disabled for a "
+                   "greedy solver — the T-loop may run to max_T "
+                   "(noise trap).");
+    }
+
+    // Claim X's buffer BEFORE mutating it: throws if another live selector
+    // already holds this matrix normalized. Released when X is denormalized
+    // (end of select() or destructor). No destructor runs for a constructor
+    // that throws, so the scope guard gives X back (when it was normalized)
+    // and releases the claim.
+    claimBufferOrThrow(X_->data());
+    struct ClaimGuard {
+        CTRexSelector& selector;
+        bool armed = true;
+        ~ClaimGuard() {
+            if (!armed) { return; }
+            if (selector.X_is_normalized_) {
+                selector.denormalizeAndReleaseX();
+            } else {
+                releaseBuffer(selector.X_->data());
+            }
+        }
+    } claim_guard{*this};
+
+    // Normalize X in place (invertible; see denormalizeAndReleaseX). The
+    // internal working copy of y and the columns of X are centered only when
+    // the model has an intercept to absorb (ctrl_.center — one statement,
+    // applied to both or neither).
+    // normalizeX validates the untouched X first (non-finite entry, dead
+    // column by a relative test): a refusal leaves X bit for bit as it was.
+    y_centered_ = y;
+    dn::centerY(y_centered_, norm_params_, ctrl_.center, "CTRexSelector");
+    dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.scaling_mode,
+                   "CTRexSelector");
+    X_is_normalized_ = true;
+
+    // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
+    // seeds >= 2^32 must not alias), or two packed hardware-entropy draws so
+    // unseeded runs get a full 64-bit base (a single random_device draw would
+    // confine block seeds to a 2^32 subspace).
+    user_seed_ = seed;
+    seed_base_ = (seed < 0)
+        ? ((static_cast<std::uint64_t>(std::random_device{}()) << 32)
+           | static_cast<std::uint64_t>(std::random_device{}()))
+        : static_cast<std::uint64_t>(seed);
+
+    runner_ = std::make_unique<tu::ExperimentRunner>(
+        ctrl_.K, p_, ctrl_.eps, ctrl_.parallel_rnd_experiments);
+    // User-seeded runs get deterministic per-experiment solver tie-break
+    // shuffles; unseeded runs keep the solvers' random_device default.
+    runner_->setTieSeedBase(static_cast<long long>(user_seed_));
+    // Route the configured solver type + hyperparameters to every fresh
+    // experiment solver (default CTLARS = pre-dispatch behavior).
+    runner_->setSolverSpec(ctrl_.solver_type, ctrl_.solver_params);
+
+    // Construction succeeded: keep the buffer claim (released on denormalize).
+    claim_guard.armed = false;
+}
+
+
+// ============================================================================
+// Destructor
+// ============================================================================
+
+CTRexSelector::~CTRexSelector() {
+    // Restore X to the original scale (necessary since we use a Map).
+    denormalizeAndReleaseX();
+}
+
+
+// ============================================================================
+// Denormalize + release the shared-buffer claim (single source of truth)
+// ============================================================================
+
+ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix() const {
+    namespace stats = ctrex::cml_methods::stats;
+    if (!X_is_normalized_) {
+        return stats::correlationDistanceMatrix(*X_);
+    }
+    return stats::coherenceDistanceFromMoment(
+        stats::hermitianSecondMomentDenormalized(
+            *X_, norm_params_.X_means, norm_params_.X_scales));
+}
+
+
+ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix(
+    const std::vector<Eigen::Index>& cols) const {
+    namespace stats = ctrex::cml_methods::stats;
+
+    const auto size = static_cast<Eigen::Index>(cols.size());
+    ct::MatrixXcd sub(n_, size);
+    ct::VectorXcd sub_means = ct::VectorXcd::Zero(size);
+    ct::VectorXd sub_scales = ct::VectorXd::Ones(size);
+    for (Eigen::Index c = 0; c < size; ++c) {
+        const Eigen::Index j = cols[static_cast<std::size_t>(c)];
+        sub.col(c) = X_->col(j);
+        if (X_is_normalized_) {
+            sub_means(c) = norm_params_.X_means(j);
+            sub_scales(c) = norm_params_.X_scales(j);
+        }
+    }
+    return stats::coherenceDistanceFromMoment(
+        stats::hermitianSecondMomentDenormalized(sub, sub_means, sub_scales));
+}
+
+
+void CTRexSelector::denormalizeAndReleaseX() {
+    if (X_is_normalized_) {
+        dn::denormalizeX(*X_, norm_params_);
+        X_is_normalized_ = false;
+        releaseBuffer(X_->data());
+    }
+}
+
+
+// ============================================================================
+// Shared helpers
+// ============================================================================
+
+ct::VectorXd CTRexSelector::makeVotingGrid() const {
+    // The grid of the T-Rex paper: 0.5, 0.5 + 1/K, ... up to the last point
+    // below 1. Each point is ONE correctly rounded division (K + 2i) / (2K) of
+    // exact integers, and Phi is the correctly rounded m / K (runner), so a
+    // tie m / K == 0.5 + i / K is the identical double and the strict
+    // Phi > v excludes it. A running sum of 1/K drifts off this lattice.
+    const auto K = static_cast<double>(ctrl_.K);
+    std::vector<double> grid;
+    grid.reserve(static_cast<std::size_t>(ctrl_.K) / 2 + 1);
+    for (std::size_t i = 0;; ++i) {
+        const double v = (K + 2.0 * static_cast<double>(i)) / (2.0 * K);
+        if (v >= 1.0) { break; }
+        grid.push_back(v);
+    }
+    ct::VectorXd V(static_cast<Eigen::Index>(grid.size()));
+    for (std::size_t i = 0; i < grid.size(); ++i) {
+        V(static_cast<Eigen::Index>(i)) = grid[i];
+    }
+    return V;
+}
+
+
+Eigen::Index CTRexSelector::optimizationPointIndex(const ct::VectorXd& V) const {
+    // The last grid point <= opt_threshold (index 0 when the threshold lies
+    // below the grid or is NaN). The grid points are exact, so a threshold on
+    // the 1/K lattice is matched without a tolerance.
+    Eigen::Index opt_point = 0;
+    for (Eigen::Index i = 0; i < V.size(); ++i) {
+        if (V(i) <= ctrl_.opt_threshold) { opt_point = i; } else { break; }
+    }
+    return opt_point;
+}
+
+
+std::uint64_t CTRexSelector::deriveBlockSeed64(std::size_t experiment_k,
+                                               std::size_t l_tag) const {
+    const std::uint64_t packed =
+        (static_cast<std::uint64_t>(l_tag) << 32)
+        | (static_cast<std::uint64_t>(experiment_k) & 0xFFFFFFFFULL);
+    return dg::mix_seed64(seed_base_, packed);
+}
+
+
+// ============================================================================
+// Design construction (default: plain CTRex dummies)
+// ============================================================================
+
+void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
+    std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrl_.K));
+
+    // White dummy blocks are synthetic nulls and follow the reference
+    // convention (Fabian, 2026-08-17): ALWAYS centered and scaled — exact
+    // zero mean and exact working-scale norms by construction, independent
+    // of ctrl.center, which remains purely the X/y intercept statement
+    // (dummies are random draws, never constant atoms). Under
+    // ScalingMode::NONE (user-managed design) they follow the unit-L2
+    // standard, so a unit-L2-commensurate design behaves identically to
+    // ScalingMode::L2; L2/ZSCORE keep the design's own convention. GVS
+    // overrides buildDesign with center-only cluster-MVN dummies (realized
+    // norms kept).
+    const dn::ScalingMode dummy_mode =
+        (ctrl_.scaling_mode == dn::ScalingMode::NONE)
+            ? dn::ScalingMode::L2
+            : ctrl_.scaling_mode;
+
+    if (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT &&
+        !retained_dummies_.empty()) {
+        // Expand the retained standardized dummy blocks by the new columns.
+        // Same per-experiment base as the initial block (l_tag = 0); fresh
+        // columns are distinguished by their global column offset, so the
+        // grown block lives in one injective seed domain (no duplicate
+        // columns across expansions, prefix-stable vs a one-shot build).
+        const Eigen::Index old_cols = retained_dummies_.front().cols();
+        const Eigen::Index new_cols = num_dummies - old_cols;
+        if (new_cols <= 0) {
+            throw std::logic_error(
+                "CTRexSelector::buildDesign: HCONCAT requires growing dummies.");
+        }
+        for (int k = 0; k < ctrl_.K; ++k) {
+            ct::MatrixXcd fresh(n_, new_cols);
+            dg::generate_dummies(fresh, static_cast<std::size_t>(n_),
+                                 static_cast<std::size_t>(new_cols),
+                                 deriveBlockSeed64(static_cast<std::size_t>(k),
+                                                   /*l_tag=*/0),
+                                 ctrl_.dummy_distribution,
+                                 /*col_offset=*/
+                                 static_cast<std::size_t>(old_cols));
+            dn::normalizeMatrix(fresh, /*center=*/true, ctrl_.eps, verbose_,
+                                dummy_mode);
+
+            ct::MatrixXcd block(n_, num_dummies);
+            block << retained_dummies_[static_cast<std::size_t>(k)], fresh;
+            blocks[static_cast<std::size_t>(k)] = std::move(block);
+        }
+    } else {
+        // Fresh standardized dummy blocks (STANDARD / SKIPL / first HCONCAT).
+        // HCONCAT blocks live in the prefix-stable l_tag = 0 seed domain so
+        // later expansions continue it; the other strategies tag each
+        // L-iteration (disjoint bit field in the block seed).
+        const std::size_t l_tag =
+            (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT)
+                ? 0
+                : static_cast<std::size_t>(lloop_iteration);
+        for (int k = 0; k < ctrl_.K; ++k) {
+            ct::MatrixXcd block(n_, num_dummies);
+            dg::generate_dummies(block, static_cast<std::size_t>(n_),
+                                 static_cast<std::size_t>(num_dummies),
+                                 deriveBlockSeed64(static_cast<std::size_t>(k),
+                                                   l_tag),
+                                 ctrl_.dummy_distribution);
+            dn::normalizeMatrix(block, /*center=*/true, ctrl_.eps, verbose_,
+                                dummy_mode);
+            blocks[static_cast<std::size_t>(k)] = std::move(block);
+        }
+    }
+
+    if (ctrl_.lloop_strategy == LLoopStrategy::HCONCAT) {
+        retained_dummies_ = blocks;  // keep standardized draws for expansion
+    }
+
+    runner_->setDesign(
+        Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(), X_->cols()),
+        Eigen::Map<const Eigen::VectorXcd>(y_centered_.data(),
+                                           y_centered_.size()),
+        std::move(blocks));
+}
+
+
+// ============================================================================
+// Experiment evaluation (default: plain Phi_prime / FDP_hat, no deflation)
+// ============================================================================
+
+StepEvaluation CTRexSelector::evaluateExperiment(
+    const tu::ExperimentResults& rand_exp,
+    Eigen::Index T_stop,
+    Eigen::Index num_dummies,
+    const ct::VectorXd& V) {
+
+    StepEvaluation eval;
+    eval.Phi = rand_exp.Phi;
+    eval.Phi_prime = fdp::phiPrime(p_, T_stop, num_dummies,
+                                   rand_exp.phi_T_mat, rand_exp.Phi, ctrl_.eps);
+    eval.FDP_hat = fdp::fdpHat(V, rand_exp.Phi, eval.Phi_prime);
+    return eval;
+}
+
+
+// ============================================================================
+// Main selection algorithm
+// ============================================================================
+
+SelectionResult CTRexSelector::select() {
+    // X is normalized at construction and restored at the end of select();
+    // a second run would silently operate on raw data.
+    if (!X_is_normalized_) {
+        throw std::logic_error(
+            "CTRexSelector::select: X has already been restored (select() "
+            "may only be called once per selector; a select() that ended with "
+            "an error gave X back as well). Construct a new selector to run "
+            "again.");
+    }
+
+    // An exception that leaves select() gives X back at once (original
+    // values, claim released) and so retires the selector: a later select()
+    // meets the check above. The destructor stays the last line of defense.
+    struct GiveXBackOnError {
+        CTRexSelector& selector;
+        int pending = std::uncaught_exceptions();
+        ~GiveXBackOnError() {
+            if (std::uncaught_exceptions() <= pending) { return; }
+            try {
+                selector.denormalizeAndReleaseX();
+            } catch (...) {
+                // the destructor gives X back
+            }
+        }
+    };
+    const GiveXBackOnError give_x_back{*this};
+
+    onSelectBegin();
+
+    // Voting grid and optimization point
+    const ct::VectorXd V = makeVotingGrid();
+    const Eigen::Index V_len = V.size();
+
+    const Eigen::Index opt_point = optimizationPointIndex(V);
+
+    // ========================================================
+    // L-loop: calibrate num_dummies at T_stop = 1
+    // ========================================================
+    int LL = (ctrl_.lloop_strategy == LLoopStrategy::SKIPL)
+        ? ctrl_.max_dummy_multiplier : 1;
+    Eigen::Index num_dummies = 0;
+    tu::ExperimentResults rand_exp;
+    StepEvaluation eval;
+
+    while (true) {
+        num_dummies = static_cast<Eigen::Index>(LL) * p_;
+        buildDesign(num_dummies, LL);
+        rand_exp = runner_->run(/*T_stop=*/1);
+
+        eval = evaluateExperiment(rand_exp, 1, num_dummies, V);
+
+        if (verbose_) {
+            CTREX_INFO("[CTRex] L-loop: " << num_dummies << " dummies, FDP_hat(opt) = "
+                       << eval.FDP_hat(opt_point));
+        }
+
+        ++LL;
+        if (ctrl_.lloop_strategy == LLoopStrategy::SKIPL) { break; }
+        if (!(LL <= ctrl_.max_dummy_multiplier &&
+              eval.FDP_hat(opt_point) > tFDR_)) { break; }
+    }
+    const int dummy_factor_L = static_cast<int>(num_dummies / p_);
+
+    // ========================================================
+    // T-loop: calibrate T_stop with warm-started solvers
+    // ========================================================
+    ct::MatrixXd FDP_hat_mat(1, V_len);
+    FDP_hat_mat.row(0) = eval.FDP_hat.transpose();
+    ct::MatrixXd Phi_mat(1, p_);
+    Phi_mat.row(0) = eval.Phi.transpose();
+    initAccumulators(eval);
+
+    const std::size_t max_T = ctrl_.use_max_T_stop
+        ? static_cast<std::size_t>(std::min<Eigen::Index>(
+              num_dummies,
+              static_cast<Eigen::Index>(std::ceil(
+                  static_cast<double>(n_) / 2.0))))
+        : static_cast<std::size_t>(num_dummies);
+
+    // Stagnation baseline from the seed row (v* = LARGEST feasible voting
+    // level; the count below is the most conservative selection count — a
+    // diagnostic for the greedy-solver noise trap, never used for the
+    // final selection).
+    std::size_t prev_num_selected = 0;
+    std::size_t stagnant_iterations = 0;
+    {
+        Eigen::Index v_star_idx = 0;
+        for (Eigen::Index i = 0; i < V_len; ++i) {
+            if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
+        }
+        const double v_star = V(v_star_idx);
+        if (v_star > ctrl_.eps) {
+            prev_num_selected =
+                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
+        }
+    }
+
+    std::size_t T_stop = 1;
+    while (eval.FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T) {
+        ++T_stop;
+        rand_exp = runner_->run(T_stop);
+
+        eval = evaluateExperiment(rand_exp, static_cast<Eigen::Index>(T_stop),
+                                  num_dummies, V);
+
+        // Stagnation metric at the largest feasible voting level (fallback
+        // index 0 when nothing is feasible; the count is then only used
+        // for the comparison).
+        Eigen::Index v_star_idx = 0;
+        for (Eigen::Index i = 0; i < V_len; ++i) {
+            if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
+        }
+        const double v_star = V(v_star_idx);
+        std::size_t num_selected = 0;
+        if (v_star > ctrl_.eps) {
+            num_selected =
+                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
+        }
+
+        // Accumulate the row BEFORE the stagnation check so Phi_mat rows
+        // stay aligned with T_stop even when the early stop fires.
+        Phi_mat.conservativeResize(Phi_mat.rows() + 1, Eigen::NoChange);
+        Phi_mat.row(Phi_mat.rows() - 1) = eval.Phi.transpose();
+
+        FDP_hat_mat.conservativeResize(FDP_hat_mat.rows() + 1, Eigen::NoChange);
+        FDP_hat_mat.row(FDP_hat_mat.rows() - 1) = eval.FDP_hat.transpose();
+
+        appendAccumulators(eval);
+
+        // Stagnation check (AUTO already resolved by solver family in the
+        // constructor)
+        bool stagnation_break = false;
+        if (ctrl_.tloop_stagnation_stop.value_or(false) && T_stop > 1) {
+            if (num_selected <= prev_num_selected) {
+                ++stagnant_iterations;
+                if (stagnant_iterations >= ctrl_.tloop_max_stagnant_steps) {
+                    if (verbose_) {
+                        CTREX_INFO("[CTRex] T-loop EARLY STOP: stagnation "
+                                   "detected");
+                    }
+                    stagnation_break = true;
+                }
+            } else {
+                stagnant_iterations = 0;
+            }
+        }
+        prev_num_selected = num_selected;
+
+        if (verbose_) {
+            CTREX_INFO("[CTRex] T-loop: T_stop = " << T_stop
+                       << ", FDP_hat(max V) = " << eval.FDP_hat(V_len - 1)
+                       << (stagnant_iterations > 0
+                               ? " (stagnant: " +
+                                     std::to_string(stagnant_iterations) + ")"
+                               : ""));
+        }
+
+        if (stagnation_break) { break; }
+    }
+
+    // ========================================================
+    // Final FDP-controlled variable selection
+    // ========================================================
+    const auto sel = fdp::selectVarFun(
+        p_, tFDR_, static_cast<Eigen::Index>(T_stop),
+        FDP_hat_mat, Phi_mat, V);
+
+    SelectionResult result;
+    result.selected_var = sel.selected_var;
+    result.v_thresh = sel.v_thresh;
+    result.R_mat = sel.R_mat;
+    result.T_stop = T_stop;
+    result.num_dummies = num_dummies;
+    result.dummy_factor_L = dummy_factor_L;
+    result.FDP_hat_mat = FDP_hat_mat;
+    result.Phi_mat = Phi_mat;
+    result.Phi_prime = eval.Phi_prime;
+    result.voting_grid = V;
+
+    // Variant-specific result widening (fires while X is still normalized,
+    // so subclasses can rely on (*X_) reflecting the operating data).
+    finalizeSelectionResult(result);
+
+    if (verbose_) {
+        CTREX_INFO("[CTRex] selected " << result.selected_var.sum()
+                   << " variables (T_stop = " << T_stop
+                   << ", num_dummies = " << num_dummies
+                   << ", v_thresh = " << result.v_thresh << ")");
+    }
+
+    // Restore X to the original scale (necessary since we use a Map).
+    denormalizeAndReleaseX();
+
+    return result;
+}
+
+// ============================================================================
+
+} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_core */

@@ -14,8 +14,8 @@ function(add_ctrex_test TEST_NAME)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
-            ctrex::ctrex_utils
-            ctrex::ctrex_ml_methods
+            ctrex::cutils
+            ctrex::cml_methods
             ctrex::ctsolvers
             ctrex::ctrex_selector_methods
     )
@@ -34,41 +34,41 @@ endfunction()
 add_ctrex_test(test_sanity test_sanity.cpp)
 
 # 2. Add tests for utils
-add_ctrex_test(test_ctrex_utils_dummygen test_ctrex_utils/test_ctrex_utils_dummygen.cpp)
-add_ctrex_test(test_ctrex_utils_datagen test_ctrex_utils/test_ctrex_utils_datagen.cpp)
-add_ctrex_test(test_ctrex_utils_fp_classify test_ctrex_utils/test_ctrex_utils_fp_classify.cpp)
-add_ctrex_test(test_ctrex_utils_serialization test_ctrex_utils/test_ctrex_utils_serialization.cpp)
-add_ctrex_test(test_ctrex_utils_eval_metrics test_ctrex_utils/test_ctrex_utils_eval_metrics.cpp)
-add_ctrex_test(test_ctrex_utils_openmp test_ctrex_utils/test_ctrex_utils_openmp.cpp)
-add_ctrex_test(test_ctrex_utils_logging test_ctrex_utils/test_ctrex_utils_logging.cpp)
+add_ctrex_test(test_ctrex_utils_dummygen test_cutils/test_ctrex_utils_dummygen.cpp)
+add_ctrex_test(test_ctrex_utils_datagen test_cutils/test_ctrex_utils_datagen.cpp)
+add_ctrex_test(test_ctrex_utils_fp_classify test_cutils/test_ctrex_utils_fp_classify.cpp)
+add_ctrex_test(test_ctrex_utils_serialization test_cutils/test_ctrex_utils_serialization.cpp)
+add_ctrex_test(test_ctrex_utils_eval_metrics test_cutils/test_ctrex_utils_eval_metrics.cpp)
+add_ctrex_test(test_ctrex_utils_openmp test_cutils/test_ctrex_utils_openmp.cpp)
+add_ctrex_test(test_ctrex_utils_logging test_cutils/test_ctrex_utils_logging.cpp)
 
 # 3. Add tests for ML Methods
-add_ctrex_test(test_ctrex_ml_methods_scaler test_ctrex_ml_methods/test_ctrex_ml_methods_scaler.cpp)
-add_ctrex_test(test_ctrex_ml_methods_moments test_ctrex_ml_methods/test_ctrex_ml_methods_moments.cpp)
-add_ctrex_test(test_ctrex_ml_methods_ridge test_ctrex_ml_methods/test_ctrex_ml_methods_ridge.cpp)
-add_ctrex_test(test_ctrex_ml_methods_ienet_cv test_ctrex_ml_methods/test_ctrex_ml_methods_ienet_cv.cpp)
-add_ctrex_test(test_ctrex_ml_methods_svd_pca test_ctrex_ml_methods/test_ctrex_ml_methods_svd_pca.cpp)
-add_ctrex_test(test_ctrex_ml_methods_hclust test_ctrex_ml_methods/test_ctrex_ml_methods_hclust.cpp)
-add_ctrex_test(test_ctrex_ml_methods_enet test_ctrex_ml_methods/test_ctrex_ml_methods_enet.cpp)
+add_ctrex_test(test_ctrex_ml_methods_scaler test_cml_methods/test_ctrex_ml_methods_scaler.cpp)
+add_ctrex_test(test_ctrex_ml_methods_moments test_cml_methods/test_ctrex_ml_methods_moments.cpp)
+add_ctrex_test(test_ctrex_ml_methods_ridge test_cml_methods/test_ctrex_ml_methods_ridge.cpp)
+add_ctrex_test(test_ctrex_ml_methods_ienet_cv test_cml_methods/test_ctrex_ml_methods_ienet_cv.cpp)
+add_ctrex_test(test_ctrex_ml_methods_svd_pca test_cml_methods/test_ctrex_ml_methods_svd_pca.cpp)
+add_ctrex_test(test_ctrex_ml_methods_hclust test_cml_methods/test_ctrex_ml_methods_hclust.cpp)
+add_ctrex_test(test_ctrex_ml_methods_enet test_cml_methods/test_ctrex_ml_methods_enet.cpp)
 
 # 4. Add tests for CTSolvers
-add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/test_ctsolvers_ctlars.cpp)
-add_ctrex_test(test_ctsolvers_drop_machinery test_ctsolvers/test_ctsolvers_drop_machinery.cpp)
-add_ctrex_test(test_ctsolvers_real_degeneration test_ctsolvers/test_ctsolvers_real_degeneration.cpp)
-add_ctrex_test(test_ctsolvers_ctenet test_ctsolvers/test_ctsolvers_ctenet.cpp)
-add_ctrex_test(test_ctsolvers_aug_wrappers test_ctsolvers/test_ctsolvers_aug_wrappers.cpp)
-add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/test_ctsolvers_ctienet.cpp)
-add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/test_ctsolvers_ctomp.cpp)
+add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/ad/test_ctsolvers_ctlars.cpp)
+add_ctrex_test(test_ctsolvers_drop_machinery test_ctsolvers/ad/test_ctsolvers_drop_machinery.cpp)
+add_ctrex_test(test_ctsolvers_real_degeneration test_ctsolvers/ad/test_ctsolvers_real_degeneration.cpp)
+add_ctrex_test(test_ctsolvers_ctenet test_ctsolvers/ad/test_ctsolvers_ctenet.cpp)
+add_ctrex_test(test_ctsolvers_aug_wrappers test_ctsolvers/ad/test_ctsolvers_aug_wrappers.cpp)
+add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.cpp)
+add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/ad/test_ctsolvers_ctomp.cpp)
 
 # 5. R-reference fixture tests
-add_ctrex_test(test_ctrex_ml_methods_r_fixtures test_ctrex_ml_methods/test_ctrex_ml_methods_r_fixtures.cpp)
-add_ctrex_test(test_ctsolvers_ctlars_r_fixtures test_ctsolvers/test_ctsolvers_ctlars_r_fixtures.cpp)
+add_ctrex_test(test_ctrex_ml_methods_r_fixtures test_cml_methods/test_ctrex_ml_methods_r_fixtures.cpp)
+add_ctrex_test(test_ctsolvers_ctlars_r_fixtures test_ctsolvers/ad/test_ctsolvers_ctlars_r_fixtures.cpp)
 
 # 6. Add tests for CTRex Selector Methods
-add_ctrex_test(test_ctrex_fdp_r_fixtures test_ctrex_selector_methods/test_ctrex_fdp_r_fixtures.cpp)
-add_ctrex_test(test_ctrex_core test_ctrex_selector_methods/test_ctrex_core.cpp)
-add_ctrex_test(test_ctrex_experiment_runner test_ctrex_selector_methods/test_ctrex_experiment_runner.cpp)
-add_ctrex_test(test_ctrex_solver_dispatch test_ctrex_selector_methods/test_ctrex_solver_dispatch.cpp)
-add_ctrex_test(test_ctrex_stagnation test_ctrex_selector_methods/test_ctrex_stagnation.cpp)
-add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/test_ctrex_gvs.cpp)
-add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/test_ctrex_da.cpp)
+add_ctrex_test(test_ctrex_fdp_r_fixtures test_ctrex_selector_methods/ad/test_ctrex_fdp_r_fixtures.cpp)
+add_ctrex_test(test_ctrex_core test_ctrex_selector_methods/ad/test_ctrex_core.cpp)
+add_ctrex_test(test_ctrex_experiment_runner test_ctrex_selector_methods/ad/test_ctrex_experiment_runner.cpp)
+add_ctrex_test(test_ctrex_solver_dispatch test_ctrex_selector_methods/ad/test_ctrex_solver_dispatch.cpp)
+add_ctrex_test(test_ctrex_stagnation test_ctrex_selector_methods/ad/test_ctrex_stagnation.cpp)
+add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/ad/test_ctrex_gvs.cpp)
+add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/ad/test_ctrex_da.cpp)

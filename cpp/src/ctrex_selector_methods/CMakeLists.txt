@@ -16,10 +16,10 @@
 # 1. Library Target
 # ==================================================================================
 add_library(ctrex_selector_methods STATIC
-    "ctrex_core/ctrex.cpp"
-    "ctrex_gvs/ctrex_gvs.cpp"
-    "ctrex_da/ctrex_da.cpp"
-    "ctrex_utils/ctrex_data_normalizer.cpp"
+    "ad/ctrex_core/ctrex.cpp"
+    "ad/ctrex_gvs/ctrex_gvs.cpp"
+    "ad/ctrex_da/ctrex_da.cpp"
+    "ad/ctrex_utils/ctrex_data_normalizer.cpp"
 )
 
 # Add alias for consistent naming (mirrors C++ namespace)
@@ -47,8 +47,8 @@ target_include_directories(ctrex_selector_methods PUBLIC
 # The CTRex framework sits at the top of the stack and relies on all lower modules.
 target_link_libraries(ctrex_selector_methods PUBLIC
     ctrex::ctsolvers     # Required for the underlying CT-LARS algorithm
-    ctrex::ctrex_ml_methods   # Required for standardizing and clustering data
-    ctrex::ctrex_utils        # Inherits Eigen, OpenMP, and Cereal
+    ctrex::cml_methods   # Required for standardizing and clustering data
+    ctrex::cutils        # Inherits Eigen, OpenMP, and Cereal
 )
 # ==================================================================================
 
@@ -77,13 +77,13 @@ target_sources(ctrex_selector_methods PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
         $<INSTALL_INTERFACE:include>
     FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_core/ctrex.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_gvs/ctrex_gvs.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_da/ctrex_da.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_utils/ctrex_data_normalizer.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_utils/ctrex_experiment_runner.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_utils/ctrex_solver_dispatch.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctrex_utils/ctrex_fdp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_core/ctrex.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_gvs/ctrex_gvs.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_da/ctrex_da.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_data_normalizer.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_experiment_runner.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_solver_dispatch.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_fdp.hpp
 )
 # ==================================================================================
 

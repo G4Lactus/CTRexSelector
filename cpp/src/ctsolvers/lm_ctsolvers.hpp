@@ -11,8 +11,8 @@
  */
 // ===================================================================================
 
-#include <ctsolvers/linear_model/lars_based.hpp>  // IWYU pragma: export
-#include <ctsolvers/linear_model/omp_based.hpp>   // IWYU pragma: export
+#include <ctsolvers/ad/linear_model/lars_based.hpp>  // IWYU pragma: export
+#include <ctsolvers/ad/linear_model/omp_based.hpp>   // IWYU pragma: export
 
 // ===================================================================================
 #endif /* CTSOLVERS_LM_CTSOLVERS_HPP */

@@ -1,0 +1,412 @@
+// ===================================================================================
+// ctrex_experiment_runner.hpp
+// ===================================================================================
+#ifndef CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_EXPERIMENT_RUNNER_HPP
+#define CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_EXPERIMENT_RUNNER_HPP
+// ===================================================================================
+/**
+ * @file ctrex_experiment_runner.hpp
+ *
+ * @brief K random experiments driver for the Complex T-Rex selector.
+ *
+ * @details Owns the per-experiment dummy blocks and warm-startable CT-LARS
+ * solvers, runs the K experiments (optionally OpenMP-parallel), and
+ * aggregates the relative-occurrence statistics of
+ * CTrex complex_random_experiments.R:
+ *
+ * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
+ *   FIRST path point with >= t active dummies votes for the variables with
+ *   |beta_{1..p}| > eps; the votes are counted exactly over the K experiments
+ *   and divided by K once (entries are the correctly rounded m / K). Each
+ *   path is reduced to an ExperimentSummary as soon as its solver finishes
+ *   (streaming aggregation — no dense path is ever materialized).
+ * - Phi (p): the last column of phi_T_mat.
+ *
+ * Two deliberate deviations from the R reference (harmonized with the
+ * real-valued TRexSelector): dummy counts match with >= t instead of == t
+ * (robust when several dummies join in one step), and a path that terminates
+ * before reaching t dummies contributes NOTHING for that t (R falls back to
+ * the last path column, inflating Phi with whatever was active at
+ * termination; skipping is the conservative choice).
+ *
+ * Design-matrix convention: setDesign() receives the ALREADY STANDARDIZED
+ * shared X block, the centered (possibly row-extended) response, and the
+ * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run with
+ * normalize = false. Standardizing once outside is numerically equivalent to
+ * the R reference (which lets each ctlars learner re-standardize its own
+ * cbind(X, dummies) copy — a no-op on already standardized columns) and lets
+ * all experiments share one X block. In-memory warm starts across the T-loop
+ * come from retaining the solvers (and their dummy buffers) between run()
+ * calls, exactly like R's ctlars_learner_lst.
+ */
+// ===================================================================================
+
+// std includes
+#include <atomic>
+#include <complex>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+// Eigen includes
+#include <Eigen/Dense>
+
+// ctsolvers includes
+#include <ctsolvers/ctsolvers.hpp>
+
+// selector methods includes
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_solver_dispatch.hpp>
+
+// utils includes
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+// ===================================================================================
+
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_utils
+namespace ctrex::ctrex_selector_methods::ad::ctrex_utils {
+
+// ===================================================================================
+
+/**
+ * @brief Streaming reduction of one experiment's beta path: everything the
+ * aggregation consumes, extracted as soon as the solver finishes so no dense
+ * path is ever materialized.
+ */
+struct ExperimentSummary {
+    /** @brief selected[t-1] = original-variable indices (< p) active at the
+     *  first step with >= t dummies; empty when the path terminated before
+     *  reaching t dummies (zero contribution — the conservative choice). */
+    std::vector<std::vector<std::size_t>> selected;
+};
+
+
+/**
+ * @brief Aggregated statistics of the K random experiments.
+ */
+struct ExperimentResults {
+    /** @brief Cumulative relative occurrences (p x T_stop): vote counts over
+     *  the K experiments divided by K once (the correctly rounded m / K). */
+    ctrex::cutils::types::MatrixXd phi_T_mat;
+
+    /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
+    ctrex::cutils::types::VectorXd Phi;
+};
+
+
+/**
+ * @brief Driver for the K warm-startable random experiments.
+ */
+class ExperimentRunner {
+public:
+    /**
+     * @brief Construct a runner.
+     *
+     * @param K Number of random experiments.
+     * @param p_original Number of original variables (occurrences are
+     * computed over the FIRST p_original solver coefficients).
+     * @param eps Numerical zero threshold for |beta| > eps occurrence tests.
+     * @param parallel If true, run the K experiments OpenMP-parallel.
+     */
+    ExperimentRunner(int K, Eigen::Index p_original, double eps,
+                     bool parallel = true)
+        : K_(K), p_original_(p_original), eps_(eps), parallel_(parallel) {
+        if (K_ < 1) { throw std::invalid_argument("ExperimentRunner: K must be >= 1."); }
+    }
+
+    /** @brief Deleted copy (owns solver state). */
+    ExperimentRunner(const ExperimentRunner&) = delete;
+    ExperimentRunner& operator=(const ExperimentRunner&) = delete;
+
+    /** @brief Virtual destructor (makeSolver is an injection seam). */
+    virtual ~ExperimentRunner() = default;
+
+    /**
+     * @brief Set the base for deterministic per-experiment tie-break seeds.
+     *
+     * @details Pass the user's selector seed: when >= 0, every freshly
+     * constructed solver of experiment k gets the tie-break seed
+     * mix_seed64(base, k), so reproducible runs get reproducible tie-break
+     * shuffles in pruneTiedDummies. When < 0 (default), solvers keep their
+     * nondeterministic random_device tie-break seeding.
+     */
+    void setTieSeedBase(long long base) { tie_seed_base_ = base; }
+
+    /**
+     * @brief Select the solver type (and its hyperparameters) used for
+     * every fresh experiment solver.
+     *
+     * @details Default: CTLARS with default hyperparameters — bit-identical
+     * to the pre-dispatch behavior. Existing warm-started solvers are NOT
+     * rebuilt; call before setDesign() (which clears them) so the choice
+     * applies to the whole run.
+     */
+    void setSolverSpec(solver_dispatch::SolverTypeForCTRex type,
+                       solver_dispatch::SolverHyperparameters params = {}) {
+        solver_type_ = type;
+        solver_params_ = std::move(params);
+    }
+
+    /**
+     * @brief (Re)set the experiment design; discards all existing solvers.
+     *
+     * @param X_block Standardized shared design block (n_aug x p_block),
+     * viewed ZERO-COPY: the caller's buffer must stay alive AND unchanged
+     * until the next setDesign() call or the runner's destruction (solvers
+     * keep non-owning maps into it; they never write through the view).
+     * @param y Centered (and possibly row-extended) response (n_aug),
+     * likewise viewed zero-copy.
+     * @param D_blocks K standardized per-experiment dummy blocks
+     * (n_aug x num_dummies each); moved in and owned.
+     */
+    void setDesign(Eigen::Map<const Eigen::MatrixXcd> X_block,
+                   Eigen::Map<const Eigen::VectorXcd> y,
+                   std::vector<ctrex::cutils::types::MatrixXcd> D_blocks) {
+        if (static_cast<int>(D_blocks.size()) != K_) {
+            throw std::invalid_argument(
+                "ExperimentRunner::setDesign: need one dummy block per experiment.");
+        }
+        if (X_block.rows() != y.size()) {
+            throw std::invalid_argument(
+                "ExperimentRunner::setDesign: X rows and y length must match.");
+        }
+        for (const auto& D : D_blocks) {
+            if (D.rows() != X_block.rows()) {
+                throw std::invalid_argument(
+                    "ExperimentRunner::setDesign: dummy block rows must match X.");
+            }
+        }
+
+        // Reseat the non-owning views (Eigen::Map has no assignment that
+        // rebinds, so use the canonical placement-new idiom).
+        new (&X_block_) Eigen::Map<const Eigen::MatrixXcd>(
+            X_block.data(), X_block.rows(), X_block.cols());
+        new (&y_) Eigen::Map<const Eigen::VectorXcd>(y.data(), y.size());
+        D_blocks_ = std::move(D_blocks);
+        solvers_.clear();
+        solvers_.resize(static_cast<std::size_t>(K_));
+    }
+
+    /** @brief Read-only view of the per-experiment dummy blocks (diagnostic;
+     *  used by tests to pin the dummy standardization convention). */
+    const std::vector<ctrex::cutils::types::MatrixXcd>&
+    getDummyBlocks() const noexcept { return D_blocks_; }
+
+    /**
+     * @brief Run (or warm-continue) all K experiments up to T_stop dummies
+     * and aggregate the occurrence statistics.
+     *
+     * @param T_stop Number of dummies terminating each solution path.
+     *
+     * @return Aggregated ExperimentResults.
+     */
+    ExperimentResults run(std::size_t T_stop) {
+        if (D_blocks_.empty()) {
+            throw std::runtime_error("ExperimentRunner::run: setDesign() first.");
+        }
+
+        // An exception may not leave an OpenMP structured block — not even
+        // when the region is inactive (if(false) still creates a region on a
+        // single thread), so an escaping throw would std::terminate() the
+        // whole process. Capture the first exception, drain the remaining
+        // iterations, and rethrow after the region.
+        std::exception_ptr first_error = nullptr;
+        std::atomic<bool> has_error{false};
+        std::vector<ExperimentSummary> summaries(static_cast<std::size_t>(K_));
+
+        #pragma omp parallel for schedule(dynamic) if(parallel_)
+        for (int k = 0; k < K_; ++k) {
+            if (has_error.load(std::memory_order_relaxed)) { continue; }
+            try {
+                auto& solver = solvers_[static_cast<std::size_t>(k)];
+                if (!solver) { solver = makeSolver(k); }
+                solver->executeStep(T_stop, /*early_stop=*/true);
+                // Streaming reduction: summarize this experiment's path right
+                // here (the sparse path itself stays inside the solver for
+                // warm starts; only the summary leaves the loop).
+                summaries[static_cast<std::size_t>(k)] =
+                    summarizePath(solver->getBetaPathSparse(), T_stop);
+            } catch (...) {
+                #pragma omp critical(ctrex_runner_error)
+                {
+                    if (!first_error) {
+                        first_error = std::current_exception();
+                        has_error.store(true, std::memory_order_relaxed);
+                    }
+                }
+            }
+        }
+        if (first_error) { std::rethrow_exception(first_error); }
+
+        return aggregateResults(summaries, T_stop);
+    }
+
+protected:
+    /**
+     * @brief Construct and seed the solver of experiment k (fresh starts
+     * only; warm-started solvers are reused by run() directly).
+     *
+     * @details Connects to the shared X block and this experiment's dummy
+     * block (both standardized already). The solver API takes mutable maps,
+     * but with normalize = false it never writes through X/y (const_cast is
+     * safe; the dummy block is owned and mutable anyway). Virtual as an
+     * injection seam (tests, future solver variants); called inside the
+     * parallel region, so overrides must be thread-safe.
+     */
+    virtual std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base>
+    makeSolver(int k) {
+        namespace sd = solver_dispatch;
+
+        Eigen::Map<Eigen::MatrixXcd> Xm(
+            const_cast<ctrex::cutils::types::Scalar*>(X_block_.data()),
+            X_block_.rows(), X_block_.cols());
+        auto& D = D_blocks_[static_cast<std::size_t>(k)];
+        Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(
+            const_cast<ctrex::cutils::types::Scalar*>(y_.data()),
+            y_.size());
+
+        // Per-experiment deterministic tie-break seed (user-seeded runs);
+        // tie_seed_base_ < 0 keeps the solver's random_device default. Only
+        // on fresh construction — warm-started solvers must keep their
+        // tie-break stream across the T-loop. The dispatch factory applies
+        // the seed (the AUG wrappers forward it to their inner solver).
+        long long tie_seed = -1;
+        if (tie_seed_base_ >= 0) {
+            tie_seed = static_cast<long long>(
+                ctrex::cutils::datageneration::dummygen::mix_seed64(
+                    static_cast<std::uint64_t>(tie_seed_base_),
+                    static_cast<std::uint64_t>(k))
+                & 0x7FFFFFFFULL);
+        }
+
+        sd::SolverConfig cfg{
+            Xm, Dm, ym,
+            /*normalize=*/false, /*intercept=*/false, /*verbose=*/false,
+            ctrex::ctsolvers::ad::ScalingMode::L2,
+            solver_params_,
+            tie_seed};
+        return sd::makeSolverByType(solver_type_, cfg);
+    }
+
+private:
+    /**
+     * @brief Streaming reduction of one experiment's sparse beta path.
+     *
+     * @details For each t = 1..T_stop, records the original predictors with
+     * |beta| > eps at the FIRST step with >= t active dummies. When no step
+     * reaches t dummies (solver terminated early), the experiment contributes
+     * nothing for that t — see the file doc for the deliberate deviations
+     * from the R reference.
+     *
+     * @param bp Sparse beta path from the solver (consumed by value).
+     * @param T_stop Number of dummies terminating each solution path.
+     */
+    ExperimentSummary summarizePath(ctrex::ctsolvers::ad::SparseBetaPath bp,
+                                    std::size_t T_stop) const {
+        const auto p = static_cast<std::size_t>(p_original_);
+
+        ExperimentSummary summary;
+        summary.selected.resize(T_stop);
+
+        const std::size_t num_steps = bp.steps.size();
+        if (num_steps == 0) { return summary; }
+
+        // Count dummies included at each step (support scan; the eps filter
+        // matches the former dense |coefficient| threshold).
+        std::vector<int> dummy_count(num_steps, 0);
+        for (std::size_t step = 0; step < num_steps; ++step) {
+            const auto& st = bp.steps[step];
+            for (std::size_t e = 0; e < st.idx.size(); ++e) {
+                if (st.idx[e] >= p && std::abs(st.val[e]) > eps_) {
+                    ++dummy_count[step];
+                }
+            }
+        }
+
+        for (std::size_t t = 1; t <= T_stop; ++t) {
+            std::size_t step_idx = 0;
+            bool found = false;
+            for (std::size_t s = 0; s < num_steps; ++s) {
+                if (static_cast<std::size_t>(dummy_count[s]) >= t) {
+                    step_idx = s;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) { continue; }
+
+            const auto& st = bp.steps[step_idx];
+            for (std::size_t e = 0; e < st.idx.size(); ++e) {
+                if (st.idx[e] < p && std::abs(st.val[e]) > eps_) {
+                    summary.selected[t - 1].push_back(st.idx[e]);
+                }
+            }
+        }
+        return summary;
+    }
+
+
+    /**
+     * @brief Merge the K experiment summaries into the final results.
+     *
+     * @details Counts the votes exactly (+1.0 per vote) and divides by K
+     * once, so every entry of phi_T_mat is the correctly rounded m / K. A
+     * share on the voting grid is then the identical double of its grid point
+     * (one division each), and the strict Phi > v excludes the tie.
+     */
+    ExperimentResults aggregateResults(
+        const std::vector<ExperimentSummary>& summaries,
+        std::size_t T_stop) const {
+        using ctrex::cutils::types::MatrixXd;
+
+        ExperimentResults results;
+        results.phi_T_mat = MatrixXd::Zero(
+            p_original_, static_cast<Eigen::Index>(T_stop));
+
+        for (const ExperimentSummary& summary : summaries) {
+            for (std::size_t t = 0; t < summary.selected.size(); ++t) {
+                for (std::size_t j : summary.selected[t]) {
+                    results.phi_T_mat(static_cast<Eigen::Index>(j),
+                                      static_cast<Eigen::Index>(t)) += 1.0;
+                }
+            }
+        }
+        results.phi_T_mat /= static_cast<double>(K_);
+        results.Phi = results.phi_T_mat.col(
+            static_cast<Eigen::Index>(T_stop - 1));
+        return results;
+    }
+
+    int K_;
+    Eigen::Index p_original_;
+    double eps_;
+    bool parallel_;
+
+    /** @brief Base for per-experiment tie-break seeds (< 0 = nondeterministic). */
+    long long tie_seed_base_ = -1;
+
+    /** @brief Non-owning views of the shared design block and response
+     *  (rebound by setDesign via placement new). */
+    Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
+    Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
+    std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};
+    std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base>> solvers_{};
+
+    /** @brief Solver type for fresh experiment solvers (default CTLARS =
+     *  pre-dispatch behavior). */
+    solver_dispatch::SolverTypeForCTRex solver_type_ =
+        solver_dispatch::SolverTypeForCTRex::CTLARS;
+
+    /** @brief Hyperparameters forwarded to the dispatch factory. */
+    solver_dispatch::SolverHyperparameters solver_params_{};
+};
+
+// ===================================================================================
+
+} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils */
+
+#endif /* CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_EXPERIMENT_RUNNER_HPP */

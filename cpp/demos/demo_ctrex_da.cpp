@@ -80,21 +80,21 @@
 #include <Eigen/Dense>
 
 // trex includes
-#include <ctrex_selector_methods/ctrex_core/ctrex.hpp>
-#include <ctrex_selector_methods/ctrex_da/ctrex_da.hpp>
+#include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
+#include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 
 // utils includes
-#include <ctrex_utils/datageneration/utils_dummygen.hpp>
-#include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
-#include <ctrex_utils/random/portable_distributions.hpp>
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cmetrics/utils_eval_rates.hpp>
+#include <cutils/random/portable_distributions.hpp>
 
-namespace core = ctrex::ctrex_selector_methods::ctrex_core;
-namespace da = ctrex::ctrex_selector_methods::ctrex_da;
-namespace sd = ctrex::ctrex_selector_methods::ctrex_utils::solver_dispatch;
-namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
-namespace rates = ctrex::ctrex_utils::eval::rates;
-namespace rnd = ctrex::ctrex_utils::random;
-namespace ct = ctrex::ctrex_utils::types;
+namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
+namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace rates = ctrex::cmetrics;
+namespace rnd = ctrex::cutils::random;
+namespace ct = ctrex::cutils::types;
 
 namespace {
 
