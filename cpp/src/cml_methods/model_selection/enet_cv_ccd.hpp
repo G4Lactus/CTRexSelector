@@ -98,7 +98,7 @@ public:
              bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
-        validateInputs(X, y, alpha);
+        validate_inputs(X, y, alpha);
         preprocess(X, y, standardize, intercept);
 
         const double alpha_eff = (alpha > 1e-3) ? alpha : 1e-3;
@@ -121,7 +121,7 @@ public:
                                ? lambda_min_ratio
                                : (n_ < p_ ? 1e-2 : 1e-4);
 
-        lambdas_ = makeLogGrid(lambda_max, lambda_max * lmr, n_lambda);
+        lambdas_ = make_log_grid(lambda_max, lambda_max * lmr, n_lambda);
         solve(alpha, use_strong_rule, max_iter, tol, /*allow_early_stop=*/true);
     }
 
@@ -140,7 +140,7 @@ public:
              bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
-        validateInputs(X, y, alpha);
+        validate_inputs(X, y, alpha);
         if (lambda_grid.size() == 0) {
             throw std::invalid_argument(
                 "ElasticNet::fit: lambda_grid is empty");
@@ -156,22 +156,22 @@ public:
     // --- accessors ----------------------------------------------------------
 
     /** @brief Lambda grid actually used (descending). */
-    const VectorXd& lambdas() const noexcept { return lambdas_; }
+    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Complex coefficient path in ORIGINAL predictor scale (p x n_lambda). */
-    const MatrixXcd& coef() const noexcept { return beta_; }
+    const MatrixXcd& get_coef() const noexcept { return beta_; }
 
     /** @brief Complex intercepts per lambda (zero if intercept=false). */
-    const VectorXcd& intercepts() const noexcept { return a0_; }
+    const VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief Fraction of null deviance explained at each fitted lambda. */
-    const VectorXd& dev_ratio() const noexcept { return dev_ratio_; }
+    const VectorXd& get_dev_ratio() const noexcept { return dev_ratio_; }
 
     /** @brief True if every lambda reached the convergence tolerance. */
-    bool converged() const noexcept { return n_nonconverged_ == 0; }
+    bool get_converged() const noexcept { return n_nonconverged_ == 0; }
 
     /** @brief Number of lambda points that hit max_iter without converging. */
-    int n_nonconverged() const noexcept { return n_nonconverged_; }
+    int get_num_nonconverged() const noexcept { return n_nonconverged_; }
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
@@ -186,7 +186,7 @@ private:
      * |z| <= gamma (which covers z == 0, since gamma >= 0), so no division by
      * zero can occur.
      */
-    static inline Scalar complexSoftThreshold(Scalar z, double gamma) noexcept {
+    static inline Scalar complex_soft_threshold(Scalar z, double gamma) noexcept {
         const double m = std::abs(z);
         return (m > gamma) ? (z / m) * (m - gamma) : Scalar(0.0, 0.0);
     }
@@ -261,7 +261,7 @@ private:
                             Xs_.col(j).dot(r) * invN + d(j) * old_b;
                         const Scalar new_b = is_ridge
                             ? z_j / (d(j) + l2)
-                            : complexSoftThreshold(z_j, l1) / (d(j) + l2);
+                            : complex_soft_threshold(z_j, l1) / (d(j) + l2);
                         const Scalar diff = new_b - old_b;
                         if (diff != Scalar(0.0, 0.0)) {
                             r.noalias() -= Xs_.col(j) * diff;
@@ -353,7 +353,7 @@ private:
         }
     }
 
-    static void validateInputs(Eigen::Ref<const MatrixXcd> X,
+    static void validate_inputs(Eigen::Ref<const MatrixXcd> X,
                                Eigen::Ref<const VectorXcd> y,
                                double alpha) {
         if (X.rows() != y.size()) {
@@ -374,7 +374,7 @@ private:
         }
     }
 
-    static VectorXd makeLogGrid(double hi, double lo, Eigen::Index n_lambda) {
+    static VectorXd make_log_grid(double hi, double lo, Eigen::Index n_lambda) {
         if (n_lambda <= 0) {
             throw std::invalid_argument(
                 "ElasticNet: n_lambda must be positive");
@@ -448,8 +448,8 @@ public:
      * @param tol CD tolerance (default 1e-7).
      *
      * @details A refit that the argument checks refuse leaves the earlier fit
-     * as it was; a refit that throws after them leaves no fit (cv_min() and
-     * cv_1se() throw, the vectors are empty, the indices 0).
+     * as it was; a refit that throws after them leaves no fit (get_cv_min() and
+     * get_cv_1se() throw, the vectors are empty, the indices 0).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -488,14 +488,14 @@ public:
                 std::to_string(n_train_min) + ".");
         }
 
-        resetFit();  // a fit that throws from here on leaves no result of an earlier fit
+        reset_fit();  // a fit that throws from here on leaves no result of an earlier fit
 
         // ---- full-data grid (descending), reused across folds --------------
         {
             ElasticNet full;
             full.fit(X, y, alpha, n_lambda, lambda_min_ratio, standardize,
                      intercept, /*use_strong_rule=*/false, max_iter, tol);
-            lambdas_ = full.lambdas();
+            lambdas_ = full.get_lambdas();
         }
         const Eigen::Index K = lambdas_.size();
 
@@ -584,25 +584,25 @@ public:
     }
 
     // --- accessors ----------------------------------------------------------
-    const VectorXd& lambdas() const noexcept { return lambdas_; }
-    const VectorXd& cv_mse() const noexcept { return cv_mse_; }
-    const VectorXd& cv_sem() const noexcept { return cv_sem_; }
+    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
+    const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
+    const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
-    double cv_min() const { checkFitted(); return lambdas_(idx_min_); }
-    double cv_1se() const { checkFitted(); return lambdas_(idx_1se_); }
+    double get_cv_min() const { check_fitted(); return lambdas_(idx_min_); }
+    double get_cv_1se() const { check_fitted(); return lambdas_(idx_1se_); }
 
-    Eigen::Index index_min() const noexcept { return idx_min_; }
-    Eigen::Index index_1se() const noexcept { return idx_1se_; }
+    Eigen::Index get_index_min() const noexcept { return idx_min_; }
+    Eigen::Index get_index_1se() const noexcept { return idx_1se_; }
 
 private:
-    void checkFitted() const {
+    void check_fitted() const {
         if (!fitted_) {
             throw std::runtime_error("ElasticNetCV: call fit() first");
         }
     }
 
     /** @brief Drops every fitted quantity, so the object reads as before a first fit. */
-    void resetFit() {
+    void reset_fit() {
         fitted_ = false;
         lambdas_.resize(0);
         cv_mse_.resize(0);

@@ -69,7 +69,7 @@
  *      the IEN geometry (reference measurement: 98% of the CD sweeps of a
  *      cold path at lambda2 = c_max fall past the cap frontier, in the flat
  *      within-group contrast space that is rank-deficient once
- *      nnz > n_train). `n_profile_at_edge()` reports any lambda2 whose
+ *      nnz > n_train). `get_num_profile_at_edge()` reports any lambda2 whose
  *      profiled optimum landed on a truncation edge.
  *
  *   Held-out MSE (mean squared modulus of the complex residual) is scored at
@@ -87,8 +87,8 @@
  *   **Caveat.** Prediction-CV — even in the correct penalty geometry — is
  *   biased toward smaller lambda2 than the selection-optimal value for
  *   terminating selectors: it validates shrinkage, not support recovery.
- *   Empirically `cv_min()` can pin to the LOWER grid edge; prefer the 1SE
- *   rule (`cv_1se()`), which counteracts the bias.
+ *   Empirically `get_cv_min()` can pin to the LOWER grid edge; prefer the 1SE
+ *   rule (`get_cv_1se()`), which counteracts the bias.
  */
 // ===================================================================================
 
@@ -158,7 +158,7 @@ public:
      *                     of null deviance explained exceeds `devmax`
      *                     (1 = disabled, the default; glmnet uses 0.999).
      *                     Truncated path columns are constant-extended with
-     *                     the last computed solution; `n_computed()` reports
+     *                     the last computed solution; `get_num_computed()` reports
      *                     the number of genuinely fitted points.
      * @param dfmax        glmnet-style SUPPORT cap: stop once the number of
      *                     nonzero coefficients exceeds `dfmax` (negative =
@@ -177,7 +177,7 @@ public:
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
         validate(X, y, lambda2, lambda1_grid);
-        setupGroupPenalty(groups, X.cols());
+        setup_group_penalty(groups, X.cols());
         preprocess(X, y);
         solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax);
     }
@@ -198,7 +198,7 @@ public:
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
         validate(X, y, lambda2, lambda1_grid);
-        setupSparsePenalty(K, X.cols());
+        setup_sparse_penalty(K, X.cols());
         preprocess(X, y);
         solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax);
     }
@@ -208,49 +208,49 @@ public:
      * once, then cleared).
      *
      * @details `warm` must be on the STANDARDIZED/solver scale (a previous
-     * fit's `coef_std()` on the same data, e.g. at a neighboring lambda2)
+     * fit's `get_coef_std()` on the same data, e.g. at a neighboring lambda2)
      * with p rows; path point l is initialized from column min(l, cols-1),
      * so a shorter (truncated) warm path extends with its last column.
      * The matrix must stay alive through the fit() call. The CD fixed point
      * is unchanged — warm starts only shorten the iteration.
      */
-    void setWarmStart(const MatrixXcd* warm) noexcept { warm_ = warm; }
+    void set_warm_start(const MatrixXcd* warm) noexcept { warm_ = warm; }
 
     // --- accessors ----------------------------------------------------------
 
     /** @brief lambda1 grid actually used (descending, solver scale). */
-    const VectorXd& lambda1s() const noexcept { return lambda1s_; }
+    const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Coefficient path in ORIGINAL predictor scale (p x n_lambda1). */
-    const MatrixXcd& coef() const noexcept { return beta_; }
+    const MatrixXcd& get_coef() const noexcept { return beta_; }
 
     /** @brief Coefficient path on the STANDARDIZED (solver) scale
      *  (p x n_lambda1) — the scale on which K acts. */
-    const MatrixXcd& coef_std() const noexcept { return beta_std_; }
+    const MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
 
     /** @brief Intercepts per lambda1 (n_lambda1). */
-    const VectorXcd& intercepts() const noexcept { return a0_; }
+    const VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief True if every lambda1 reached the convergence tolerance. */
-    bool converged() const noexcept { return n_nonconverged_ == 0; }
+    bool get_converged() const noexcept { return n_nonconverged_ == 0; }
 
     /** @brief Number of lambda1 points that hit `max_iter`. */
-    int n_nonconverged() const noexcept { return n_nonconverged_; }
+    int get_num_nonconverged() const noexcept { return n_nonconverged_; }
 
     /** @brief Fraction of null deviance explained per lambda1 point (full
      *  grid length; constant past a truncation). */
-    const VectorXd& dev_ratios() const noexcept { return dev_ratio_; }
+    const VectorXd& get_dev_ratios() const noexcept { return dev_ratio_; }
 
     /** @brief Total CD sweeps of the last fit (diagnostic). */
-    long n_sweeps() const noexcept { return n_sweeps_total_; }
+    long get_num_sweeps() const noexcept { return n_sweeps_total_; }
 
     /** @brief Number of lambda1 points genuinely fitted (== grid size unless
      *  the fdev/devmax/dfmax rules truncated the path). */
-    Eigen::Index n_computed() const noexcept { return n_computed_; }
+    Eigen::Index get_num_computed() const noexcept { return n_computed_; }
 
     /** @brief True if the fitted prefix ended on the `dfmax` support cap
      *  rather than on a deviance rule or the end of the grid. */
-    bool stopped_on_dfmax() const noexcept { return stopped_on_dfmax_; }
+    bool is_stopped_on_dfmax() const noexcept { return stopped_on_dfmax_; }
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
@@ -260,7 +260,7 @@ public:
 private:
     // ---- penalty configuration ---------------------------------------------
 
-    void setupGroupPenalty(const Eigen::VectorXi& groups, Eigen::Index p) {
+    void setup_group_penalty(const Eigen::VectorXi& groups, Eigen::Index p) {
         if (groups.size() != p) {
             throw std::invalid_argument(
                 "InformedElasticNet: groups.size() != X.cols()");
@@ -298,7 +298,7 @@ private:
         }
     }
 
-    void setupSparsePenalty(const SparseK& K, Eigen::Index p) {
+    void setup_sparse_penalty(const SparseK& K, Eigen::Index p) {
         if (K.rows() != p || K.cols() != p) {
             throw std::invalid_argument(
                 "InformedElasticNet: K must be p x p with p = X.cols()");
@@ -428,7 +428,7 @@ private:
             const Scalar z =
                 Xs_.col(j).dot(r) + d(j) * old_b - pen_grad_excl(j);
             const Scalar new_b =
-                complexSoftThreshold(z, l1) / (d(j) + pen_diag(j));
+                complex_soft_threshold(z, l1) / (d(j) + pen_diag(j));
             const Scalar diff = new_b - old_b;
             if (diff != Scalar(0.0, 0.0)) {
                 r.noalias() -= Xs_.col(j) * diff;
@@ -578,7 +578,7 @@ private:
 
     /** @brief Complex soft-threshold: phase-preserving magnitude shrinkage.
      *  S(z, gamma) = (z / |z|) max(|z| - gamma, 0); 0 for |z| <= gamma. */
-    static inline Scalar complexSoftThreshold(Scalar z, double gamma) noexcept {
+    static inline Scalar complex_soft_threshold(Scalar z, double gamma) noexcept {
         const double m = std::abs(z);
         return (m > gamma) ? (z / m) * (m - gamma) : Scalar(0.0, 0.0);
     }
@@ -610,7 +610,7 @@ private:
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
-    /// non-owning, consumed once. See setWarmStart().
+    /// non-owning, consumed once. See set_warm_start().
     const MatrixXcd* warm_ = nullptr;
 };
 
@@ -672,7 +672,7 @@ public:
      *                          mechanism of the tuner.
      *
      * @details Every fit drops the earlier fit first: a fit that throws leaves
-     * no fit (cv_min() and the profiled getters throw, the vectors are empty).
+     * no fit (get_cv_min() and the profiled getters throw, the vectors are empty).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -686,10 +686,10 @@ public:
              int max_iter = 100000,
              double tol = 1e-7,
              double dfmax_ratio = 0.8) {
-        resetFit();
+        reset_fit();
         groups_ = groups;
         use_group_ = true;
-        runCV(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
+        run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
               lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
     }
 
@@ -710,65 +710,65 @@ public:
              int max_iter = 100000,
              double tol = 1e-7,
              double dfmax_ratio = 0.8) {
-        resetFit();
+        reset_fit();
         K_ = K;
         use_group_ = false;
-        runCV(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
+        run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
               lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
     }
 
     // --- accessors ----------------------------------------------------------
 
     /** @brief lambda2 grid that was searched (ascending, solver scale). */
-    const VectorXd& lambdas() const noexcept { return lambdas_; }
+    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Profiled mean CV-MSE per lambda2 (min over the lambda1 path). */
-    const VectorXd& cv_mse() const noexcept { return cv_mse_; }
+    const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
 
     /** @brief SEM of the CV-MSE mean at the profiled lambda1, per lambda2. */
-    const VectorXd& cv_sem() const noexcept { return cv_sem_; }
+    const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
     /** @brief lambda2 minimising the profiled CV-MSE (`lambda.min`),
      *  directly consumable by CTSolverIENET / CTSolverIENETAug. */
-    double cv_min() const { checkFitted(); return lambdas_(idx_min_); }
+    double get_cv_min() const { check_fitted(); return lambdas_(idx_min_); }
 
     /** @brief Largest lambda2 within one SE of the CV-min (`lambda.1se`). */
-    double cv_1se() const { checkFitted(); return lambdas_(idx_1se_); }
+    double get_cv_1se() const { check_fitted(); return lambdas_(idx_1se_); }
 
     /** @brief Index of the lambda2 minimising the profiled CV-MSE. */
-    Eigen::Index index_min() const noexcept { return idx_min_; }
+    Eigen::Index get_index_min() const noexcept { return idx_min_; }
 
     /** @brief Index of the largest lambda2 within one SE of the minimum. */
-    Eigen::Index index_1se() const noexcept { return idx_1se_; }
+    Eigen::Index get_index_1se() const noexcept { return idx_1se_; }
 
     /** @brief Shared lambda1 path (descending, solver scale). */
-    const VectorXd& lambda1s() const noexcept { return lambda1s_; }
+    const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Profiled lambda1 (argmin of the path CV-MSE) per lambda2. */
-    const VectorXd& lambda1_profile() const noexcept {
+    const VectorXd& get_lambda1_profile() const noexcept {
         return lambda1_profile_;
     }
 
     /** @brief Profiled lambda1 at `lambda.min` / `lambda.1se`. */
-    double lambda1_at_min() const {
-        checkFitted();
+    double get_lambda1_at_min() const {
+        check_fitted();
         return lambda1_profile_(idx_min_);
     }
-    double lambda1_at_1se() const {
-        checkFitted();
+    double get_lambda1_at_1se() const {
+        check_fitted();
         return lambda1_profile_(idx_1se_);
     }
 
     /** @brief Full mean CV-MSE surface (n_lambda2 x n_lambda1). */
-    const Eigen::MatrixXd& cv_mse_full() const noexcept {
+    const Eigen::MatrixXd& get_cv_mse_full() const noexcept {
         return cv_mse_full_;
     }
 
     /** @brief Genuinely fitted lambda1 prefix length per lambda2, as decided
      *  once by the full-data reference scan (fdev/devmax/dfmax). Entries
-     *  below `lambda1s().size()` mark a truncated path whose MSE row is
+     *  below `get_lambda1s().size()` mark a truncated path whose MSE row is
      *  constant-extended. */
-    const Eigen::VectorXi& path_lengths() const noexcept {
+    const Eigen::VectorXi& get_path_lengths() const noexcept {
         return path_lengths_;
     }
 
@@ -780,7 +780,7 @@ public:
 
     /** @brief The support cap actually applied (glmnet dfmax), or -1 when
      *  disabled. */
-    Eigen::Index support_cap() const noexcept { return support_cap_; }
+    Eigen::Index get_support_cap() const noexcept { return support_cap_; }
 
     /** @brief Number of lambda2 values whose profiled lambda1 optimum landed
      *  on the last computed path point.
@@ -790,13 +790,13 @@ public:
      *  would not have selected anyway. Nonzero means the truncation was
      *  binding — the tuner's answer there is a boundary solution. Raise
      *  `dfmax_ratio` or lower `lambda1_min_ratio` if it is not zero. */
-    Eigen::Index n_profile_at_edge() const noexcept {
+    Eigen::Index get_num_profile_at_edge() const noexcept {
         return n_profile_at_edge_;
     }
 
     /** @brief The structural half of the tuner health record; `seconds` is
      *  the caller's to fill (this class does not time itself). */
-    Lambda2CVDiagnostics diagnostics() const {
+    Lambda2CVDiagnostics get_diagnostics() const {
         Lambda2CVDiagnostics d;
         d.ran = true;
         d.n_profile_at_edge = n_profile_at_edge_;
@@ -806,7 +806,7 @@ public:
     }
 
 private:
-    void runCV(Eigen::Ref<const MatrixXcd> X,
+    void run_cv(Eigen::Ref<const MatrixXcd> X,
                Eigen::Ref<const VectorXcd> y,
                int n_folds, Eigen::Index n_lambda2, double lambda2_ratio,
                Eigen::Index n_lambda1, double lambda1_min_ratio,
@@ -958,7 +958,7 @@ private:
             MatrixXcd warm_ref;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 InformedElasticNet ref;
-                if (k2 > 0) { ref.setWarmStart(&warm_ref); }
+                if (k2 > 0) { ref.set_warm_start(&warm_ref); }
                 if (use_group_) {
                     ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
                             tol, kPathFdev, kPathDevMax, dfmax);
@@ -966,9 +966,9 @@ private:
                     ref.fit(X, y, lambdas_(k2), K_, lambda1s_, max_iter,
                             tol, kPathFdev, kPathDevMax, dfmax);
                 }
-                k1_len[static_cast<std::size_t>(k2)] = ref.n_computed();
-                path_lengths_(k2) = static_cast<int>(ref.n_computed());
-                warm_ref = ref.coef_std();
+                k1_len[static_cast<std::size_t>(k2)] = ref.get_num_computed();
+                path_lengths_(k2) = static_cast<int>(ref.get_num_computed());
+                warm_ref = ref.get_coef_std();
             }
         }
 
@@ -1006,7 +1006,7 @@ private:
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
                 InformedElasticNet en;
-                if (k2 > 0) { en.setWarmStart(&warm_fold); }
+                if (k2 > 0) { en.set_warm_start(&warm_fold); }
                 if (use_group_) {
                     en.fit(X_tr, y_tr, lambdas_(k2), groups_,
                            lambda1s_.head(len), max_iter, tol);
@@ -1014,7 +1014,7 @@ private:
                     en.fit(X_tr, y_tr, lambdas_(k2), K_,
                            lambda1s_.head(len), max_iter, tol);
                 }
-                warm_fold = en.coef_std();
+                warm_fold = en.get_coef_std();
                 const MatrixXcd preds = en.predict(X_te);  // n_test x len
                 const Eigen::RowVectorXd row =
                     (preds.colwise() - y_te).colwise().squaredNorm()
@@ -1057,7 +1057,7 @@ private:
         // the row is constant, so the argmin can only land on the last
         // COMPUTED point (index len - 1) — never deeper. A profiled optimum
         // sitting exactly there means the truncation was binding for that
-        // lambda2; n_profile_at_edge() surfaces that instead of hiding it.
+        // lambda2; get_num_profile_at_edge() surfaces that instead of hiding it.
         cv_mse_.resize(K2);
         cv_sem_.resize(K2);
         lambda1_profile_.resize(K2);
@@ -1098,7 +1098,7 @@ private:
         fitted_ = true;
     }
 
-    void checkFitted() const {
+    void check_fitted() const {
         if (!fitted_) {
             throw std::runtime_error(
                 "InformedElasticNetCV: call fit() before using this method");
@@ -1106,7 +1106,7 @@ private:
     }
 
     /** @brief Drops every fitted quantity, so the object reads as before a first fit. */
-    void resetFit() {
+    void reset_fit() {
         fitted_ = false;
         lambdas_.resize(0);
         lambda1s_.resize(0);

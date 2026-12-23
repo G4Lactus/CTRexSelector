@@ -86,7 +86,7 @@ TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
     A.diagonal().array() += ct::Scalar(lambda, 0.0);
     const ct::VectorXcd expected = A.ldlt().solve(X.adjoint() * y / n);
 
-    EXPECT_TRUE(en.coef().col(0).isApprox(expected, 1e-7))
+    EXPECT_TRUE(en.get_coef().col(0).isApprox(expected, 1e-7))
         << "CCD ridge deviates from the standardized closed form.";
 }
 
@@ -114,7 +114,7 @@ TEST(ElasticNetTest, LassoKKTStationarity) {
     en.fit(X, y, grid, /*alpha=*/1.0, /*standardize=*/false,
            /*intercept=*/false, /*use_strong_rule=*/false);
 
-    const ct::VectorXcd beta = en.coef().col(0);
+    const ct::VectorXcd beta = en.get_coef().col(0);
     const ct::VectorXcd r = y - X * beta;
 
     int num_active = 0;
@@ -148,14 +148,14 @@ TEST(ElasticNetTest, LassoPathEmptyThenGrows) {
     en.fit(X, y, /*alpha=*/1.0);  // auto grid, standardize + intercept
 
     // First lambda (largest): essentially the empty model.
-    EXPECT_LT(en.coef().col(0).cwiseAbs().maxCoeff(), 1e-6);
+    EXPECT_LT(en.get_coef().col(0).cwiseAbs().maxCoeff(), 1e-6);
 
     // Last fitted lambda: the true signal coordinates are active.
-    const Eigen::Index last = en.coef().cols() - 1;
-    EXPECT_GT(std::abs(en.coef()(2, last)), 1e-3);
-    EXPECT_GT(std::abs(en.coef()(9, last)), 1e-3);
+    const Eigen::Index last = en.get_coef().cols() - 1;
+    EXPECT_GT(std::abs(en.get_coef()(2, last)), 1e-3);
+    EXPECT_GT(std::abs(en.get_coef()(9, last)), 1e-3);
 
-    const ct::VectorXd dr = en.dev_ratio();
+    const ct::VectorXd dr = en.get_dev_ratio();
     for (Eigen::Index l = 0; l < dr.size(); ++l) {
         EXPECT_GE(dr(l), -1e-9);
         EXPECT_LE(dr(l), 1.0 + 1e-9);
@@ -198,13 +198,13 @@ TEST(ElasticNetCVTest, DeterministicAndSelectsLambda) {
              /*lambda_min_ratio=*/-1.0, /*seed=*/7);
     cv_b.fit(X, y, 0.0, 5, 40, -1.0, /*seed=*/7);
 
-    EXPECT_TRUE(cv_a.cv_mse().isApprox(cv_b.cv_mse(), 1e-12));
-    EXPECT_EQ(cv_a.index_min(), cv_b.index_min());
-    EXPECT_EQ(cv_a.index_1se(), cv_b.index_1se());
+    EXPECT_TRUE(cv_a.get_cv_mse().isApprox(cv_b.get_cv_mse(), 1e-12));
+    EXPECT_EQ(cv_a.get_index_min(), cv_b.get_index_min());
+    EXPECT_EQ(cv_a.get_index_1se(), cv_b.get_index_1se());
 
     // Descending grid: 1SE index <= min index, so its lambda is >= lambda.min.
-    EXPECT_LE(cv_a.index_1se(), cv_a.index_min());
-    EXPECT_GE(cv_a.cv_1se(), cv_a.cv_min() - 1e-12);
+    EXPECT_LE(cv_a.get_index_1se(), cv_a.get_index_min());
+    EXPECT_GE(cv_a.get_cv_1se(), cv_a.get_cv_min() - 1e-12);
 }
 
 TEST(ElasticNetCVTest, ValidationThrows) {
@@ -216,7 +216,7 @@ TEST(ElasticNetCVTest, ValidationThrows) {
     EXPECT_THROW(cv.fit(X, y_bad), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/25), std::invalid_argument);
-    EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+    EXPECT_THROW(cv.get_cv_min(), std::runtime_error);  // not fitted
 }
 
 // ---------------------------------------------------------------------------
@@ -249,7 +249,7 @@ TEST(ElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
 }
 
 // ---------------------------------------------------------------------------
-// A refit that throws after its checks leaves no fit behind: cv_min() refuses
+// A refit that throws after its checks leaves no fit behind: get_cv_min() refuses
 // as before a first fit and no index of the earlier fit reads the new grid.
 // A refit that its checks refuse changes nothing. A training fold below two
 // rows is refused before the fold fits, with the text of ElasticNetCV.
@@ -268,8 +268,8 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 
     ms::ElasticNetCV enet;
     enet.fit(X, y, 0.5, 5, 40);
-    const double kept = enet.cv_min();
-    const Eigen::Index kept_index = enet.index_min();
+    const double kept = enet.get_cv_min();
+    const Eigen::Index kept_index = enet.get_index_min();
     try {
         enet.fit(X.topRows(3), y.head(3), 0.5, 2);
         FAIL() << "expected std::invalid_argument";
@@ -277,20 +277,20 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
         EXPECT_EQ(std::string(e.what()), "ElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
                                          "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
     }
-    EXPECT_EQ(enet.cv_min(), kept);  // refused by the checks: the earlier fit stands
-    EXPECT_EQ(enet.index_min(), kept_index);
+    EXPECT_EQ(enet.get_cv_min(), kept);  // refused by the checks: the earlier fit stands
+    EXPECT_EQ(enet.get_index_min(), kept_index);
 
     EXPECT_THROW(enet.fit(X_orth, y_orth, 0.5, 2, 3), std::runtime_error);
-    EXPECT_THROW(enet.cv_min(), std::runtime_error);
-    EXPECT_THROW(enet.cv_1se(), std::runtime_error);
-    EXPECT_EQ(enet.lambdas().size(), 0);
-    EXPECT_EQ(enet.cv_mse().size(), 0);
-    EXPECT_EQ(enet.cv_sem().size(), 0);
-    EXPECT_EQ(enet.index_min(), 0);
-    EXPECT_EQ(enet.index_1se(), 0);
+    EXPECT_THROW(enet.get_cv_min(), std::runtime_error);
+    EXPECT_THROW(enet.get_cv_1se(), std::runtime_error);
+    EXPECT_EQ(enet.get_lambdas().size(), 0);
+    EXPECT_EQ(enet.get_cv_mse().size(), 0);
+    EXPECT_EQ(enet.get_cv_sem().size(), 0);
+    EXPECT_EQ(enet.get_index_min(), 0);
+    EXPECT_EQ(enet.get_index_1se(), 0);
 
     enet.fit(X, y, 0.5, 5, 40);  // a later fit stands on its own
-    EXPECT_EQ(enet.cv_min(), kept);
+    EXPECT_EQ(enet.get_cv_min(), kept);
 }
 
 // ---------------------------------------------------------------------------

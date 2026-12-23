@@ -134,7 +134,7 @@ TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     ms::InformedElasticNet en;
     en.fit(d.X, d.y, lambda2, d.groups, grid, /*max_iter=*/200000,
            /*tol=*/1e-10);
-    ASSERT_TRUE(en.converged());
+    ASSERT_TRUE(en.get_converged());
 
     const int M = d.groups.maxCoeff() + 1;
     Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
@@ -143,8 +143,8 @@ TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     }
 
     for (Eigen::Index l = 0; l < grid.size(); ++l) {
-        const double l1 = en.lambda1s()(l);
-        const ct::VectorXcd beta = en.coef_std().col(l);
+        const double l1 = en.get_lambda1s()(l);
+        const ct::VectorXcd beta = en.get_coef_std().col(l);
         const ct::VectorXcd r = yc - Xs * beta;
 
         ct::VectorXcd sigma = ct::VectorXcd::Zero(M);
@@ -189,8 +189,8 @@ TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
 
     ms::InformedElasticNet en;
     en.fit(d.X, d.y, 0.5, d.groups, grid);
-    EXPECT_LT(en.coef_std().imag().cwiseAbs().maxCoeff(), 1e-12);
-    EXPECT_GT(en.coef_std().real().cwiseAbs().maxCoeff(), 0.0)
+    EXPECT_LT(en.get_coef_std().imag().cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_GT(en.get_coef_std().real().cwiseAbs().maxCoeff(), 0.0)
         << "path must be nontrivial for the realness check to mean much";
 }
 
@@ -211,8 +211,8 @@ TEST(InformedElasticNetTest, GroupModeMatchesGeneralSparseK) {
     grp.fit(d.X, d.y, 1.3, d.groups, grid);
     gen.fit(d.X, d.y, 1.3, groupMeanK(d.groups), grid);
 
-    ASSERT_EQ(grp.coef_std().cols(), gen.coef_std().cols());
-    EXPECT_LT((grp.coef_std() - gen.coef_std()).cwiseAbs().maxCoeff(), 1e-8);
+    ASSERT_EQ(grp.get_coef_std().cols(), gen.get_coef_std().cols());
+    EXPECT_LT((grp.get_coef_std() - gen.get_coef_std()).cwiseAbs().maxCoeff(), 1e-8);
 }
 
 TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
@@ -229,16 +229,16 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
 
     ms::InformedElasticNet a;
     a.fit(d.X, d.y, 0.4, d.groups, grid);
-    const ct::MatrixXcd warm = a.coef_std();
+    const ct::MatrixXcd warm = a.get_coef_std();
 
     ms::InformedElasticNet cold, warmed;
     cold.fit(d.X, d.y, 0.9, d.groups, grid);
-    warmed.setWarmStart(&warm);
+    warmed.set_warm_start(&warm);
     warmed.fit(d.X, d.y, 0.9, d.groups, grid);
 
-    EXPECT_LT((cold.coef_std() - warmed.coef_std()).cwiseAbs().maxCoeff(),
+    EXPECT_LT((cold.get_coef_std() - warmed.get_coef_std()).cwiseAbs().maxCoeff(),
               1e-5);
-    EXPECT_LE(warmed.n_sweeps(), cold.n_sweeps())
+    EXPECT_LE(warmed.get_num_sweeps(), cold.get_num_sweeps())
         << "warm start must not increase the sweep count";
 }
 
@@ -255,12 +255,12 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     ms::InformedElasticNet en;
     en.fit(d.X, d.y, 0.3, d.groups, grid, 100000, 1e-7,
            /*fdev=*/0.0, /*devmax=*/1.0, /*dfmax=*/1);
-    EXPECT_LT(en.n_computed(), grid.size());
-    EXPECT_TRUE(en.stopped_on_dfmax());
-    const Eigen::Index nc = en.n_computed();
+    EXPECT_LT(en.get_num_computed(), grid.size());
+    EXPECT_TRUE(en.is_stopped_on_dfmax());
+    const Eigen::Index nc = en.get_num_computed();
     for (Eigen::Index l = nc; l < grid.size(); ++l) {
         EXPECT_TRUE(
-            en.coef_std().col(l).isApprox(en.coef_std().col(nc - 1), 0.0))
+            en.get_coef_std().col(l).isApprox(en.get_coef_std().col(nc - 1), 0.0))
             << "truncated column " << l << " must constant-extend";
     }
 
@@ -300,25 +300,25 @@ TEST(InformedElasticNetCVTest, DeterministicProfiledSelection) {
 
     // Same seed => identical curves and picks (the level-1 warm-start
     // residual rebuild keeps the scan run-to-run deterministic).
-    EXPECT_TRUE(cv_a.cv_mse().isApprox(cv_b.cv_mse(), 0.0));
-    EXPECT_DOUBLE_EQ(cv_a.cv_min(), cv_b.cv_min());
-    EXPECT_DOUBLE_EQ(cv_a.cv_1se(), cv_b.cv_1se());
+    EXPECT_TRUE(cv_a.get_cv_mse().isApprox(cv_b.get_cv_mse(), 0.0));
+    EXPECT_DOUBLE_EQ(cv_a.get_cv_min(), cv_b.get_cv_min());
+    EXPECT_DOUBLE_EQ(cv_a.get_cv_1se(), cv_b.get_cv_1se());
 
     // Structural contracts: ascending lambda2 grid, 1SE at or above min,
     // profiled lambda1 on the shared path, ragged path lengths within K1.
-    EXPECT_GE(cv_a.cv_1se(), cv_a.cv_min());
-    EXPECT_GE(cv_a.index_1se(), cv_a.index_min());
-    for (Eigen::Index k = 1; k < cv_a.lambdas().size(); ++k) {
-        EXPECT_GT(cv_a.lambdas()(k), cv_a.lambdas()(k - 1));
+    EXPECT_GE(cv_a.get_cv_1se(), cv_a.get_cv_min());
+    EXPECT_GE(cv_a.get_index_1se(), cv_a.get_index_min());
+    for (Eigen::Index k = 1; k < cv_a.get_lambdas().size(); ++k) {
+        EXPECT_GT(cv_a.get_lambdas()(k), cv_a.get_lambdas()(k - 1));
     }
-    for (Eigen::Index k = 0; k < cv_a.path_lengths().size(); ++k) {
-        EXPECT_GE(cv_a.path_lengths()(k), 1);
-        EXPECT_LE(cv_a.path_lengths()(k), cv_a.lambda1s().size());
+    for (Eigen::Index k = 0; k < cv_a.get_path_lengths().size(); ++k) {
+        EXPECT_GE(cv_a.get_path_lengths()(k), 1);
+        EXPECT_LE(cv_a.get_path_lengths()(k), cv_a.get_lambda1s().size());
     }
 
     // Diagnostics surface: n=60, 5 folds -> n_train_min=48, cap 38 > p=16,
     // so the run is LOW-DIMENSIONAL with the cap inert.
-    const auto diag = cv_a.diagnostics();
+    const auto diag = cv_a.get_diagnostics();
     EXPECT_TRUE(diag.ran);
     EXPECT_TRUE(diag.low_dimensional);
     EXPECT_EQ(diag.support_cap, 38);
@@ -331,9 +331,9 @@ TEST(InformedElasticNetCVTest, GroupAndSparseKAgreeOnPicks) {
     grp.fit(d.X, d.y, d.groups, 5, 15, 1e3, 12, -1.0, 3);
     gen.fit(d.X, d.y, groupMeanK(d.groups), 5, 15, 1e3, 12, -1.0, 3);
 
-    EXPECT_DOUBLE_EQ(grp.cv_min(), gen.cv_min());
-    EXPECT_DOUBLE_EQ(grp.cv_1se(), gen.cv_1se());
-    EXPECT_LT((grp.cv_mse() - gen.cv_mse()).cwiseAbs().maxCoeff(), 1e-8);
+    EXPECT_DOUBLE_EQ(grp.get_cv_min(), gen.get_cv_min());
+    EXPECT_DOUBLE_EQ(grp.get_cv_1se(), gen.get_cv_1se());
+    EXPECT_LT((grp.get_cv_mse() - gen.get_cv_mse()).cwiseAbs().maxCoeff(), 1e-8);
 }
 
 TEST(InformedElasticNetCVTest, ValidationThrows) {
@@ -345,7 +345,7 @@ TEST(InformedElasticNetCVTest, ValidationThrows) {
                  std::invalid_argument);
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, /*lambda2_ratio=*/-1.0),
                  std::invalid_argument);
-    EXPECT_THROW(cv.cv_min(), std::runtime_error);  // not fitted
+    EXPECT_THROW(cv.get_cv_min(), std::runtime_error);  // not fitted
 }
 
 // A fit drops the earlier fit first: a refit that throws, before or after its
@@ -366,21 +366,21 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 
     ms::InformedElasticNetCV ien;
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
-    const double kept = ien.cv_min();
+    const double kept = ien.get_cv_min();
     EXPECT_THROW(ien.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
-    EXPECT_THROW(ien.cv_min(), std::runtime_error);
-    EXPECT_EQ(ien.lambdas().size(), 0);
+    EXPECT_THROW(ien.get_cv_min(), std::runtime_error);
+    EXPECT_EQ(ien.get_lambdas().size(), 0);
 
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
-    EXPECT_EQ(ien.cv_min(), kept);
+    EXPECT_EQ(ien.get_cv_min(), kept);
     EXPECT_THROW(ien.fit(X_orth, y_orth, groups_orth, 2, 3), std::runtime_error);
-    EXPECT_THROW(ien.cv_min(), std::runtime_error);
-    EXPECT_THROW(ien.lambda1_at_1se(), std::runtime_error);
-    EXPECT_EQ(ien.lambdas().size(), 0);
-    EXPECT_EQ(ien.lambda1s().size(), 0);
-    EXPECT_EQ(ien.cv_mse_full().size(), 0);
-    EXPECT_EQ(ien.path_lengths().size(), 0);
-    EXPECT_EQ(ien.index_min(), 0);
+    EXPECT_THROW(ien.get_cv_min(), std::runtime_error);
+    EXPECT_THROW(ien.get_lambda1_at_1se(), std::runtime_error);
+    EXPECT_EQ(ien.get_lambdas().size(), 0);
+    EXPECT_EQ(ien.get_lambda1s().size(), 0);
+    EXPECT_EQ(ien.get_cv_mse_full().size(), 0);
+    EXPECT_EQ(ien.get_path_lengths().size(), 0);
+    EXPECT_EQ(ien.get_index_min(), 0);
 
     try {
         ien.fit(d.X.topRows(3), d.y.head(3), d.groups, 2);

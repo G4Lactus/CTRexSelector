@@ -339,10 +339,10 @@ void CTRexGVSSelector::on_select_begin() {
                gvs_ctrl_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_ctrl_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_);
-        lambda2_cv_diag_ = cv.diagnostics();
+        lambda2_cv_diag_ = cv.get_diagnostics();
         const double l2 = (method == GVSLambda2Method::CV_MIN_IEN_CCD)
-            ? cv.cv_min()
-            : cv.cv_1se();
+            ? cv.get_cv_min()
+            : cv.get_cv_1se();
         gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
     } else if (method == GVSLambda2Method::RIDGE_CV_1SE) {
         // lambda_cv has no internal standardization, so calibrate it on the R
@@ -378,8 +378,8 @@ void CTRexGVSSelector::on_select_begin() {
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
         const double lam = (method == GVSLambda2Method::CV_1SE_CCD)
-            ? cv.cv_1se()
-            : cv.cv_min();
+            ? cv.get_cv_1se()
+            : cv.get_cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
         gvs_info_.lambda2_used =
             lam * static_cast<double>(p_) / 2.0 * scale_adjust;
