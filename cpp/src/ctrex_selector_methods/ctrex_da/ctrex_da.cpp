@@ -146,7 +146,7 @@ CTRexDASelector::CTRexDASelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexDAControlParameter da_ctrl,
-    long seed,
+    std::int64_t seed,
     bool verbose)
     : CTRexSelector(X, y, tFDR, da_ctrl.ctrex_ctrl, seed, verbose),
       da_ctrl_(std::move(da_ctrl)) {

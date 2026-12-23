@@ -74,7 +74,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexGVSControlParameter gvs_ctrl,
-    long seed,
+    std::int64_t seed,
     bool verbose
     )
     : CTRexSelector(X, y, tFDR, gvs_ctrl.ctrex_ctrl, seed, verbose),

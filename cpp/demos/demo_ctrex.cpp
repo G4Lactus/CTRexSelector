@@ -14,6 +14,7 @@
 // ============================================================================
 
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 
@@ -32,7 +33,7 @@ int main(int argc, char** argv) {
         ? static_cast<std::size_t>(std::atoll(argv[3])) : 10;
     const double snr = (argc > 4) ? std::atof(argv[4]) : 2.0;
     const double tFDR = (argc > 5) ? std::atof(argv[5]) : 0.1;
-    const long seed = (argc > 6) ? std::atol(argv[6]) : 42;
+    const std::int64_t seed = (argc > 6) ? std::atoll(argv[6]) : 42;
 
     std::cout << "Complex T-Rex demo: n = " << n << ", p = " << p
               << ", actives = " << num_actives << ", SNR = " << snr

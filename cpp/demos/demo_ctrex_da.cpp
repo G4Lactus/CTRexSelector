@@ -147,7 +147,7 @@ std::vector<std::size_t> selectedColumns(const ct::VectorXi& indicator) {
 }
 
 /** @brief Returns the run of the plain selector with CT-LARS on its own copy of X and y. */
-SelectorRun runPlain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, long seed) {
+SelectorRun runPlain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
     core::CTRexControlParameter ctrl;
     ctrl.K = numExperiments;
@@ -165,7 +165,7 @@ SelectorRun runPlain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, long seed) {
  * CT-LARS, or with CT-OMP and the exchangeable tie band (stagnation stop at its
  * default).
  */
-SelectorRun runDA(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, long seed, bool omp) {
+SelectorRun runDA(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed, bool omp) {
     const auto start = std::chrono::steady_clock::now();
     da::CTRexDAControlParameter ctrl;
     ctrl.ctrex_ctrl.K = numExperiments;
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
         }
 
         // 3. Three selectors on the same data, each on its own copy of X and y.
-        const long selector_seed = static_cast<long>(seed);
+        const std::int64_t selector_seed = seed;
         const std::vector<SelectorRun> runs = {
             runPlain(X, y, tFDR, selector_seed),
             runDA(X, y, tFDR, selector_seed, /*omp=*/false),

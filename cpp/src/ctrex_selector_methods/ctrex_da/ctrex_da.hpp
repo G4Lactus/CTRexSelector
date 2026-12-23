@@ -50,6 +50,7 @@
 
 // std includes
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 // Eigen includes
@@ -202,7 +203,7 @@ public:
                     const Eigen::Map<Eigen::VectorXcd>& y,
                     double tFDR = 0.1,
                     CTRexDAControlParameter da_ctrl = CTRexDAControlParameter(),
-                    long seed = -1,
+                    std::int64_t seed = -1,
                     bool verbose = true);
 
     /** @brief Dependency-aware diagnostics (valid after select()). */

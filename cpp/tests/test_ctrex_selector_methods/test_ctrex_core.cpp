@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <sstream>
@@ -39,7 +40,7 @@ protected:
 
     tc::SelectionResult runSelector(tc::LLoopStrategy strategy,
                                     double tFDR = 0.2,
-                                    long seed = 7) {
+                                    std::int64_t seed = 7) {
         tc::CTRexControlParameter ctrl;
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 5;
@@ -132,10 +133,11 @@ TEST_F(CTRexCoreTest, SeedsBeyond32BitsDoNotAlias) {
     // Regression: the seed used to be truncated with
     // static_cast<unsigned int>, so seeds differing by 2^32 aliased to
     // identical runs. The occurrence statistics of two such seeds must now
-    // differ (the selection itself may coincide on easy data).
+    // differ (the selection itself may coincide on easy data). The seed is
+    // a std::int64_t, because long holds 32 bits on Windows.
     const auto a = runSelector(tc::LLoopStrategy::SKIPL, 0.2, 99);
     const auto b = runSelector(tc::LLoopStrategy::SKIPL, 0.2,
-                               99L + (1L << 32));
+                               std::int64_t{99} + (std::int64_t{1} << 32));
     const bool identical_runs = (a.Phi_mat.rows() == b.Phi_mat.rows()) &&
                                 a.Phi_mat.isApprox(b.Phi_mat);
     EXPECT_FALSE(identical_runs);

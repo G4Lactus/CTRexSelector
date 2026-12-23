@@ -275,14 +275,15 @@ public:
      * centered only under ctrl.center (the caller's y is never modified).
      * @param tFDR Target FDR level in [0, 1] (NaN is refused).
      * @param ctrl Control parameters.
-     * @param seed Seed for the dummy generation (< 0: random).
+     * @param seed Seed for the dummy generation, 64 bits wide on every
+     * platform (< 0: random).
      * @param verbose Verbose progress output.
      */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
                   double tFDR = 0.1,
                   CTRexControlParameter ctrl = CTRexControlParameter(),
-                  long seed = -1,
+                  std::int64_t seed = -1,
                   bool verbose = true);
 
     /** @brief Virtual destructor; restores X if still normalized. */
@@ -458,7 +459,7 @@ protected:
     /** @brief User-supplied seed as given (-1 = unseeded). Kept for
      *  components that must stay hardware-random on unseeded runs (solver
      *  tie-breaking). */
-    long user_seed_{-1};
+    std::int64_t user_seed_{-1};
 
     /** @brief Verbose flag. */
     bool verbose_{};

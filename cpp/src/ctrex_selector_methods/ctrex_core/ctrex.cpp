@@ -101,7 +101,7 @@ CTRexSelector::CTRexSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
     CTRexControlParameter ctrl,
-    long seed,
+    std::int64_t seed,
     bool verbose
     )
     : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrl_(ctrl),

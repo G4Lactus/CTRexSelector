@@ -58,6 +58,7 @@
 // ===================================================================================
 
 // std includes
+#include <cstdint>
 #include <random>
 #include <vector>
 
@@ -213,7 +214,7 @@ struct CTRexGVSControlParameter {
      *  selector seed (deterministic when the selector seed is >= 0, hardware
      *  entropy otherwise). Lives in its own derivation domain, separate from
      *  the 64-bit dummy block seeds. */
-    long cv_seed = -1;
+    std::int64_t cv_seed = -1;
 };
 
 
@@ -262,7 +263,7 @@ public:
                      const Eigen::Map<Eigen::VectorXcd>& y,
                      double tFDR = 0.1,
                      CTRexGVSControlParameter gvs_ctrl = CTRexGVSControlParameter(),
-                     long seed = -1,
+                     std::int64_t seed = -1,
                      bool verbose = true);
 
     /** @brief GVS diagnostics (valid after select()). */
