@@ -61,12 +61,14 @@ public:
      *
      * @param X Complex data matrix (n x p), n >= 2.
      * @param n_components Number of components to keep (-1 = all).
+     * @param method Algorithm of the SVD (default: JACOBI).
      *
      * @return PCAResult with scores, loadings, and explained variances.
      */
     static PCAResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        Eigen::Index n_components = -1
+        Eigen::Index n_components = -1,
+        ctrex::cml_methods::svd::SVDMethod method = ctrex::cml_methods::svd::SVDMethod::JACOBI
     ) {
         using ctrex::cutils::types::MatrixXcd;
 
@@ -81,7 +83,7 @@ public:
             Xc.col(j).array() -= Xc.col(j).mean();
         }
 
-        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc);
+        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc, method);
 
         Eigen::Index r = svd_result.S.size();
         if (n_components > 0 && n_components < r) {

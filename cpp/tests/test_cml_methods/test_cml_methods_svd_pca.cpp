@@ -1,5 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <string>
+#include <utility>
+
+#include <Eigen/Eigenvalues>
+
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/pca/pca.hpp>
 #include <cml_methods/svd/svd.hpp>
@@ -43,10 +49,51 @@ TEST_F(ComplexSVDTest, ReconstructionAndUnitarity) {
     EXPECT_GE(result.S(result.S.size() - 1), 0.0);
 }
 
-TEST_F(ComplexSVDTest, JacobiAndBDCAgreeOnSingularValues) {
-    const auto small = svd::SVD::compute(X_, /*jacobi_thresh=*/100);
-    const auto large = svd::SVD::compute(X_, /*jacobi_thresh=*/1);
-    EXPECT_TRUE(small.S.isApprox(large.S, 1e-9));
+TEST_F(ComplexSVDTest, BothMethodsReconstructTallAndWideMatrices) {
+    for (const auto method : {svd::SVDMethod::JACOBI, svd::SVDMethod::DIVIDE_AND_CONQUER}) {
+        for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{60, 40}, {25, 45}}) {
+            ct::MatrixXcd X(n, p);
+            dg::generate_dummies(X, n, p, 5);
+            const auto result = svd::SVD::compute(X, method);
+            const std::string what = std::to_string(n) + " x " + std::to_string(p) + ", method " +
+                                     std::to_string(static_cast<int>(method));
+
+            const Eigen::Index r = std::min(n, p);
+            ASSERT_EQ(result.S.size(), r) << what;
+            ASSERT_EQ(result.U.cols(), r) << what;
+            ASSERT_EQ(result.V.cols(), r) << what;
+            const ct::MatrixXcd reconstruction = result.U * result.S.asDiagonal() * result.V.adjoint();
+            EXPECT_LE((X - reconstruction).norm(), 1e-12 * X.norm()) << what;
+
+            // The squared singular values are the leading eigenvalues of the Gram matrix.
+            const Eigen::SelfAdjointEigenSolver<ct::MatrixXcd> gram(X.adjoint() * X);
+            const ct::VectorXd leading = gram.eigenvalues().reverse().head(r);
+            EXPECT_TRUE(result.S.array().square().matrix().isApprox(leading, 1e-10)) << what;
+        }
+    }
+}
+
+TEST_F(ComplexSVDTest, JacobiIsTheDefaultMethod) {
+    ct::MatrixXcd X(60, 40);
+    dg::generate_dummies(X, 60, 40, 5);
+    const auto by_default = svd::SVD::compute(X);
+    const auto jacobi = svd::SVD::compute(X, svd::SVDMethod::JACOBI);
+    const auto divide = svd::SVD::compute(X, svd::SVDMethod::DIVIDE_AND_CONQUER);
+
+    // The default is the Jacobi SVD bit for bit. The two algorithms agree to working precision.
+    EXPECT_TRUE((by_default.S.array() == jacobi.S.array()).all());
+    EXPECT_TRUE((by_default.U.array() == jacobi.U.array()).all());
+    EXPECT_TRUE((by_default.V.array() == jacobi.V.array()).all());
+    EXPECT_TRUE(jacobi.S.isApprox(divide.S, 1e-12));
+}
+
+TEST_F(ComplexSVDTest, PCAPassesTheMethodToTheSVD) {
+    const auto by_default = pca::PCA::compute(X_);
+    const auto jacobi = pca::PCA::compute(X_, -1, svd::SVDMethod::JACOBI);
+    const auto divide = pca::PCA::compute(X_, -1, svd::SVDMethod::DIVIDE_AND_CONQUER);
+
+    EXPECT_TRUE((by_default.Z.array() == jacobi.Z.array()).all());
+    EXPECT_TRUE(jacobi.explained_variance.isApprox(divide.explained_variance, 1e-12));
 }
 
 TEST_F(ComplexSVDTest, PCADecorrelatesAndExplainsVariance) {

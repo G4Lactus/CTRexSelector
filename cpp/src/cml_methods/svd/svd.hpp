@@ -9,10 +9,11 @@
  *
  * @brief Complex singular value decomposition wrapper.
  *
- * @details Thin SVD X = U diag(S) V^H for complex matrices. Dispatches by
- * problem size (mirroring the real-valued reference SVD): exact Jacobi
- * SVD for small problems (high accuracy), divide-and-conquer BDCSVD for
- * larger ones (both are complex-native in Eigen).
+ * @details Thin SVD X = U diag(S) V^H for complex matrices by one of two
+ * algorithms of Eigen (SVDMethod). The default is the Jacobi SVD, as
+ * compute_direct_svd of the real-valued reference: it keeps its accuracy when
+ * a consumer compiles this header with fast-math. The divide-and-conquer
+ * BDCSVD is faster on large matrices and loses about six digits there.
  */
 // ===================================================================================
 
@@ -49,7 +50,19 @@ struct SVDResult {
 
 
 /**
- * @brief Dimension-aware complex SVD solver.
+ * @brief Algorithm of the SVD.
+ */
+enum class SVDMethod {
+    /** @brief Jacobi SVD. Accurate also under a consumer's fast-math, slow on large matrices. */
+    JACOBI,
+
+    /** @brief Eigen's BDCSVD. About 30 times faster on large matrices, about six digits lost under fast-math. */
+    DIVIDE_AND_CONQUER
+};
+
+
+/**
+ * @brief Complex SVD solver.
  */
 class SVD {
 public:
@@ -57,14 +70,13 @@ public:
      * @brief Compute the thin SVD of a complex matrix.
      *
      * @param X Complex matrix (n x p).
-     * @param jacobi_thresh Use exact Jacobi SVD when min(n, p) is at or
-     * below this size; BDCSVD (divide-and-conquer) above it.
+     * @param method Algorithm of the SVD (default: JACOBI).
      *
      * @return SVDResult with thin U, S, V.
      */
     static SVDResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        Eigen::Index jacobi_thresh = 16
+        SVDMethod method = SVDMethod::JACOBI
     ) {
         using ctrex::cutils::types::MatrixXcd;
 
@@ -72,20 +84,26 @@ public:
             throw std::invalid_argument("SVD input must be non-empty.");
         }
 
-        SVDResult result;
-        if (std::min(X.rows(), X.cols()) <= jacobi_thresh) {
-            Eigen::JacobiSVD<MatrixXcd> svd(
-                X, Eigen::ComputeThinU | Eigen::ComputeThinV);
-            result.U = svd.matrixU();
-            result.S = svd.singularValues();
-            result.V = svd.matrixV();
-        } else {
-            Eigen::BDCSVD<MatrixXcd> svd(
-                X, Eigen::ComputeThinU | Eigen::ComputeThinV);
-            result.U = svd.matrixU();
-            result.S = svd.singularValues();
-            result.V = svd.matrixV();
+        switch (method) {
+            case SVDMethod::JACOBI:
+                return factors(Eigen::JacobiSVD<MatrixXcd, thin_factors>(X));
+            case SVDMethod::DIVIDE_AND_CONQUER:
+                return factors(Eigen::BDCSVD<MatrixXcd, thin_factors>(X));
         }
+        throw std::invalid_argument("SVD: unsupported method.");
+    }
+
+private:
+    /** @brief Options of Eigen's solvers for the thin factors U and V. */
+    static constexpr int thin_factors = Eigen::ComputeThinU | Eigen::ComputeThinV;
+
+    /** @brief Thin factors of a computed Eigen SVD. */
+    template <typename Solver>
+    static SVDResult factors(const Solver& svd) {
+        SVDResult result;
+        result.U = svd.matrixU();
+        result.S = svd.singularValues();
+        result.V = svd.matrixV();
         return result;
     }
 };
