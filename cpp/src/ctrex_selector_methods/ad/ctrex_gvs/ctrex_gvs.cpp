@@ -303,7 +303,7 @@ void CTRexGVSSelector::on_select_begin() {
     // glmnet oracle; IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner) and gate
     // the IEN-geometry oracles: with EN-shaped calibration better groups
     // make IEN worse (reference demo-08 finding), and conversely the
-    // IenetCCD_* oracles consume the group structure, which the EN track
+    // CV_*_IEN_CCD oracles consume the group structure, which the EN track
     // does not have in its penalty.
     const GVSLambda2Method method = resolved_lambda2_method();
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
@@ -311,7 +311,7 @@ void CTRexGVSSelector::on_select_begin() {
     if (ien_method && gvs_control_.gvs_type != GVSType::IEN) {
         throw std::invalid_argument(
             "CTRexGVSSelector: the IEN-geometry lambda2 oracles "
-            "(IenetCCD_*) require gvs_type = IEN (they consume the group "
+            "(CV_1SE_IEN_CCD, CV_MIN_IEN_CCD) require gvs_type = IEN (they consume the group "
             "structure).");
     }
 
@@ -386,7 +386,7 @@ void CTRexGVSSelector::on_select_begin() {
     }
 
     // Tuner health record: ran + wall-clock for every auto oracle (the
-    // IenetCCD_* branch already filled the structural fields).
+    // CV_*_IEN_CCD branch already filled the structural fields).
     if (gvs_control_.lambda2 < 0.0) {
         lambda2_cv_diagnostics_.ran = true;
         lambda2_cv_diagnostics_.seconds = std::chrono::duration<double>(

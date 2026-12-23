@@ -22,10 +22,10 @@
  *
  * Complex-valued distributions (following the CTrex R reference,
  * complex_random_experiments.R):
- * - ComplexGaussian: circularly-symmetric complex normal CN(0, 1),
+ * - COMPLEX_GAUSSIAN: circularly-symmetric complex normal CN(0, 1),
  *   generated as (N(0,1) + i N(0,1)) / sqrt(2) so the total complex
  *   variance E[|z|^2] = 1 (variance 1/2 per real/imaginary component).
- * - ComplexCircularUniform: unit-modulus phase noise exp(i U(0, 2*pi)),
+ * - COMPLEX_CIRCULAR_UNIFORM: unit-modulus phase noise exp(i U(0, 2*pi)),
  *   uniformly distributed on the complex unit circle.
  *
  * Note: In the Complex T-Rex, dummy variables are centered and standardized
@@ -181,7 +181,7 @@ struct DummyDistribution {
     // ============================================
     // Core member: distribution type
     // ============================================
-    /** @brief Distribution type (Default: ComplexGaussian). */
+    /** @brief Distribution type (Default: COMPLEX_GAUSSIAN). */
     Type type = Type::COMPLEX_GAUSSIAN;
 
 
@@ -189,7 +189,7 @@ struct DummyDistribution {
     // Constructors
     // ============================================
 
-    /** @brief Default constructor (ComplexGaussian distribution). */
+    /** @brief Default constructor (COMPLEX_GAUSSIAN distribution). */
     DummyDistribution() : type(Type::COMPLEX_GAUSSIAN) {};
 
     /** @brief Construct with specific type, using default parameters. */

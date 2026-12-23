@@ -677,7 +677,7 @@ Scalar CTSolverBase::get_intercept(int step) const {
     if (!intercept_) return Scalar(0.0, 0.0);
     Eigen::VectorXcd beta_orig = get_beta(step);
 
-    // Intercept = mu_y - sum_j mean_j * beta_j (plain product, no conjugate:
+    // Intercept = y_mean - sum_j mean_j * beta_j (plain product, no conjugate:
     // the prediction model is y_hat = X beta + intercept)
     Scalar intercept = y_mean_;
     if (X_means_.size() > 0) {

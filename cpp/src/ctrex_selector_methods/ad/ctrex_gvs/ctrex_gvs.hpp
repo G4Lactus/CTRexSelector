@@ -111,11 +111,11 @@ enum class IENSolverType {
 /**
  * @brief Oracle for the auto-selected L2 penalty lambda2.
  *
- * @details EN-shaped oracles (RIDGE_CV_1SE, EnetCCD_*) calibrate lambda2 in
+ * @details EN-shaped oracles (RIDGE_CV_1SE, CV_*_CCD) calibrate lambda2 in
  * the identity-ridge geometry; for the IEN track that geometry is WRONG
  * (the CTIENET penalty is the group-mean K, and with EN-shaped calibration
  * better groups make IEN worse — the reference's demo-08 finding). The
- * IenetCCD_* oracles run the 2D (lambda2 x lambda_1) CV in the exact IEN
+ * CV_*_IEN_CCD oracles run the 2D (lambda2 x lambda_1) CV in the exact IEN
  * solver objective with lambda_1 profiled out and return SOLVER-SCALE
  * lambda2 (no p/2 conversion; only the ZSCORE working-scale factor).
  * Prediction-CV is biased toward small lambda2 for terminating selectors
@@ -186,26 +186,26 @@ struct CTRexGVSControl {
 
     /** @brief Oracle used when lambda2 < 0. Default AUTO resolves by track:
      *  EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (the IEN-geometry tuner;
-     *  see the GVSLambda2Method doc). IenetCCD_* with gvs_type == EN
+     *  see the GVSLambda2Method doc). CV_*_IEN_CCD with gvs_type == EN
      *  throws (they consume the group structure). */
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
-    /** @brief Grid ratio of RIDGE_CV_1SE and EnetCCD_* (the lambda_min_ratio
-     *  of EnetCCD_*; R call site: 1e-3). */
+    /** @brief Grid ratio of RIDGE_CV_1SE and CV_*_CCD (the lambda_min_ratio
+     *  of CV_*_CCD; R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Grid size of RIDGE_CV_1SE and EnetCCD_* (R call site: 100). */
+    /** @brief Grid size of RIDGE_CV_1SE and CV_*_CCD (R call site: 100). */
     int cv_n_lambda = 100;
 
     /** @brief Folds of every lambda2 rule, in [2, n] (R call site: 10). */
     int cv_n_folds = 10;
 
-    /** @brief IenetCCD_* only: lambda2 grid size of the 2D scan (NOT cv_n_lambda —
+    /** @brief CV_*_IEN_CCD only: lambda2 grid size of the 2D scan (NOT cv_n_lambda —
      *  the scan is a 2D surface; warm-started across lambda2, so cost grows
      *  sublinearly; reference default 100). */
     Eigen::Index cv_n_lambda2 = 100;
 
-    /** @brief IenetCCD_* only: nuisance lambda_1 path length (profiled out;
+    /** @brief CV_*_IEN_CCD only: nuisance lambda_1 path length (profiled out;
      *  the reference measured 40 as the smallest value reproducing the
      *  100-point picks — cost is U-shaped in this parameter). */
     Eigen::Index cv_n_lambda1 = 40;
@@ -231,7 +231,7 @@ struct GVSInfo {
     /** @brief Cluster sizes (cluster order). */
     std::vector<Eigen::Index> cluster_sizes;
 
-    /** @brief Per-variable cluster labels in [1, max_clusters]. */
+    /** @brief Per-variable cluster labels in [1, num_groups]. */
     std::vector<int> cluster_labels;
 };
 
@@ -271,7 +271,7 @@ public:
 
     /** @brief Health record of the lambda2 CV tuner run (valid after
      *  select(); `ran == false` when lambda2 was user-supplied). The
-     *  structural fields are filled by the IenetCCD_* oracles only. */
+     *  structural fields are filled by the CV_*_IEN_CCD oracles only. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
     get_lambda2_cv_diagnostics() const noexcept { return lambda2_cv_diagnostics_; }
 

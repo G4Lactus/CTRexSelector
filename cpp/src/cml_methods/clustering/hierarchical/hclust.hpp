@@ -14,9 +14,9 @@
  * Lance-Williams updates — O(p^2) time and memory on a stored distance
  * matrix. Supported linkages (all reducible, hence NN-chain-safe):
  *
- * - Single:   d(ij, k) = min(d_ik, d_jk)
- * - Complete: d(ij, k) = max(d_ik, d_jk)
- * - Average:  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j)   (UPGMA)
+ * - SINGLE:   d(ij, k) = min(d_ik, d_jk)
+ * - COMPLETE: d(ij, k) = max(d_ik, d_jk)
+ * - AVERAGE:  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j)   (UPGMA)
  * - WARD_D2:   Lance-Williams on SQUARED distances,
  *             d(ij, k)^2 = ((s_i+s_k) d_ik^2 + (s_j+s_k) d_jk^2
  *                           - s_k d_ij^2) / (s_i+s_j+s_k),

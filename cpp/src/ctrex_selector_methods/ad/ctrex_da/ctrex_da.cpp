@@ -121,7 +121,7 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
             "ar1_half_width: rho_thresh must be in [0, 1). Got: " + number_text(rho_thresh));
     }
     if (fpc::isnan(corr_coef)) {
-        throw std::invalid_argument("ar1_half_width: cor_coef must be a number. Got: NaN");
+        throw std::invalid_argument("ar1_half_width: corr_coef must be a number. Got: NaN");
     }
     const double magnitude = std::abs(corr_coef);
 
@@ -225,8 +225,8 @@ void CTRexDASelector::validate_da_parameters() const {
         default:
             throw std::invalid_argument(
                 "CTRexDASelector: unsupported linkage method for "
-                "DA-BT / DA-PRIOR_GROUPS. Supported: Single, Complete, "
-                "Average.");
+                "DA-BT / DA-PRIOR_GROUPS. Supported: SINGLE, COMPLETE, "
+                "AVERAGE.");
     }
 }
 
@@ -317,9 +317,9 @@ bool CTRexDASelector::estimates_corr() const {
     const double supplied = da_control_.corr_coef;
     if (supplied == AUTO_ESTIMATE_CORRELATION) { return true; }
     if (is_corr_coef(supplied)) { return false; }
-    CTREX_WARN("CTRexDASelector: cor_coef = " << number_text(supplied)
+    CTREX_WARN("CTRexDASelector: corr_coef = " << number_text(supplied)
                << " is not a correlation coefficient in [-1, 1], so the coefficient is "
-                  "estimated from the data. Set cor_coef = AUTO_ESTIMATE_CORRELATION (-2) "
+                  "estimated from the data. Set corr_coef = AUTO_ESTIMATE_CORRELATION (-2) "
                   "to request the estimate.");
     return true;
 }

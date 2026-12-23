@@ -20,7 +20,7 @@
  *   exactly `x_j^H r`.
  * - The grid anchor uses `X_s^H y_c`; residual sums of squares, column norms,
  *   deviance ratio, CV-MSE and the mixing/penalty scalars all stay REAL.
- * - The intercept back-transform uses the NON-conjugated `x_mean^T beta`
+ * - The intercept back-transform uses the NON-conjugated `X_means^T beta`
  *   (a plain column-mean · coefficient sum), NOT Eigen's conjugating `.dot()`.
  *
  * @note In both the R CTrex reference and the real-valued C++ reference the CCD

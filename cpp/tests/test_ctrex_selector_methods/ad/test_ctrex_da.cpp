@@ -816,7 +816,7 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
 
         for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
             EXPECT_DOUBLE_EQ(coefficient(method, unusable, warning), estimated) << name << ", " << unusable;
-            EXPECT_NE(warning.find("cor_coef"), std::string::npos) << name << ", " << unusable;
+            EXPECT_NE(warning.find("corr_coef"), std::string::npos) << name << ", " << unusable;
             EXPECT_EQ(std::count(warning.begin(), warning.end(), '\n'), 1)
                 << name << ", " << unusable << ": one warning";
         }
