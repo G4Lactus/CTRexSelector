@@ -52,9 +52,9 @@ protected:
         dg::generate_dummies(D_, n_, num_dummies_, 4711);
 
         // Pre-standardize: complex scale_x on X and D, center y
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     lars::CTSolverLARS makeSolver() {

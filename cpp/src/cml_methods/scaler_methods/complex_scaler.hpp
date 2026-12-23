@@ -53,7 +53,7 @@ namespace ctrex::cml_methods::scaler_methods {
  * applied (entries of near-constant columns hold the unscaled std).
  */
 template <typename Derived>
-inline ctrex::cutils::types::VectorXd scaleXInPlace(
+inline ctrex::cutils::types::VectorXd scale_X_in_place(
     Eigen::MatrixBase<Derived>& x,
     double eps = ctrex::cutils::types::kEps
 ) {
@@ -63,7 +63,7 @@ inline ctrex::cutils::types::VectorXd scaleXInPlace(
     const Eigen::Index n = x.rows();
     const Eigen::Index p = x.cols();
     if (n < 1) {
-        throw std::invalid_argument("scaleXInPlace requires at least one row.");
+        throw std::invalid_argument("scale_X_in_place requires at least one row.");
     }
 
     const double denum = (n < 2) ? static_cast<double>(n)
@@ -101,7 +101,7 @@ inline ctrex::cutils::types::VectorXd scaleXInPlace(
  * @return The complex mean that was subtracted.
  */
 template <typename Derived>
-inline ctrex::cutils::types::Scalar centerYInPlace(Eigen::MatrixBase<Derived>& y) {
+inline ctrex::cutils::types::Scalar center_y_in_place(Eigen::MatrixBase<Derived>& y) {
     const ctrex::cutils::types::Scalar mean = y.mean();
     y.array() -= mean;
     return mean;

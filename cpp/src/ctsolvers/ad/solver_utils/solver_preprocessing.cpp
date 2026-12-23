@@ -25,7 +25,7 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
 
 // Implementation of preprocessing functions
 
-void preprocessMatStatistics(
+void preprocess_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool center,
     bool normalize,
@@ -141,7 +141,7 @@ void preprocessMatStatistics(
 }
 
 
-void restoreMatStatistics(
+void restore_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool centered,
     const ctrex::cutils::types::VectorXcd& meansx,
@@ -168,14 +168,14 @@ void restoreMatStatistics(
 }
 
 
-void centerResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
                     ctrex::cutils::types::Scalar& mu_y) {
     mu_y = y.mean();
     y.array() -= mu_y;
 }
 
 
-void restoreResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
                      ctrex::cutils::types::Scalar mu_y) {
     y.array() += mu_y;
 }

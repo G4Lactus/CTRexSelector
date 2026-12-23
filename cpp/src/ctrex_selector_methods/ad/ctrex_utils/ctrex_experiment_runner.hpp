@@ -289,7 +289,7 @@ protected:
             ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
             solver_params_,
             tie_seed};
-        return sd::makeSolverByType(solver_type_, cfg);
+        return sd::make_solver_by_type(solver_type_, cfg);
     }
 
 private:

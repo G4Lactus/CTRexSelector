@@ -21,11 +21,11 @@
  * - uniform01(): 53-bit uniform in [0, 1) — two 32-bit engine outputs
  *   combined as in MT19937's genrand_res53 (27 + 26 bits), or the top 53
  *   bits of one 64-bit output. Exact in double arithmetic.
- * - uniformReal(): a + (b - a) * uniform01().
- * - uniformIndex(): unbiased rejection sampling on one 64-bit word.
- * - normalPair(): Marsaglia polar method (one std::log per accepted pair;
+ * - uniform_real(): a + (b - a) * uniform01().
+ * - uniform_index(): unbiased rejection sampling on one 64-bit word.
+ * - normal_pair(): Marsaglia polar method (one std::log per accepted pair;
  *   std::sqrt is IEEE-exact).
- * - shuffle(): Fisher-Yates over uniformIndex().
+ * - shuffle(): Fisher-Yates over uniform_index().
  *
  * The integer paths are bit-exact everywhere. The real-valued paths agree
  * across platforms up to the last-ulp behavior of the platform's std::log
@@ -63,7 +63,7 @@ namespace detail {
 
 /** @brief Returns true for engines with the full 32-bit output range. */
 template <class Engine>
-constexpr bool is32BitEngine() {
+constexpr bool is_32bit_engine() {
     return Engine::min() == 0 &&
            static_cast<std::uint64_t>(Engine::max()) == 0xFFFFFFFFull;
 }
@@ -71,7 +71,7 @@ constexpr bool is32BitEngine() {
 
 /** @brief Returns true for engines with the full 64-bit output range. */
 template <class Engine>
-constexpr bool is64BitEngine() {
+constexpr bool is_64bit_engine() {
     return Engine::min() == 0 &&
            static_cast<std::uint64_t>(Engine::max()) == 0xFFFFFFFFFFFFFFFFull;
 }
@@ -79,8 +79,8 @@ constexpr bool is64BitEngine() {
 
 /** @brief Rejects engines whose output range is neither 2^32 nor 2^64. */
 template <class Engine>
-constexpr void checkEngine() {
-    static_assert(is32BitEngine<Engine>() || is64BitEngine<Engine>(),
+constexpr void check_engine() {
+    static_assert(is_32bit_engine<Engine>() || is_64bit_engine<Engine>(),
                   "portable_distributions: the engine must produce a full "
                   "32-bit or 64-bit output range (std::mt19937 / "
                   "std::mt19937_64)");
@@ -95,8 +95,8 @@ constexpr void checkEngine() {
  */
 template <class Engine>
 inline std::uint64_t draw64(Engine& g) {
-    checkEngine<Engine>();
-    if constexpr (is64BitEngine<Engine>()) {
+    check_engine<Engine>();
+    if constexpr (is_64bit_engine<Engine>()) {
         return static_cast<std::uint64_t>(g());
     } else {
         const std::uint64_t hi = static_cast<std::uint32_t>(g());
@@ -133,8 +133,8 @@ inline constexpr double twoPow26 = 67108864.0;
  */
 template <class Engine>
 inline double uniform01(Engine& g) {
-    detail::checkEngine<Engine>();
-    if constexpr (detail::is64BitEngine<Engine>()) {
+    detail::check_engine<Engine>();
+    if constexpr (detail::is_64bit_engine<Engine>()) {
         const std::uint64_t top53 = static_cast<std::uint64_t>(g()) >> 11;
         return static_cast<double>(top53) * twoPowMinus53;
     } else {
@@ -158,7 +158,7 @@ inline double uniform01(Engine& g) {
  * @return double Uniform value in [a, b).
  */
 template <class Engine>
-inline double uniformReal(Engine& g, double a, double b) {
+inline double uniform_real(Engine& g, double a, double b) {
     const double span = (b - a) * uniform01(g);
     return a + span;
 }
@@ -179,9 +179,9 @@ inline double uniformReal(Engine& g, double a, double b) {
  * @throws std::invalid_argument if n == 0.
  */
 template <class Engine>
-inline std::size_t uniformIndex(Engine& g, std::size_t n) {
+inline std::size_t uniform_index(Engine& g, std::size_t n) {
     if (n == 0) {
-        throw std::invalid_argument("uniformIndex: n must be >= 1.");
+        throw std::invalid_argument("uniform_index: n must be >= 1.");
     }
     if (n == 1) { return 0; }
     const std::uint64_t bound = static_cast<std::uint64_t>(n);
@@ -196,7 +196,7 @@ inline std::size_t uniformIndex(Engine& g, std::size_t n) {
 
 
 /**
- * @brief Fisher-Yates shuffle driven by uniformIndex().
+ * @brief Fisher-Yates shuffle driven by uniform_index().
  *
  * @details Replacement for std::shuffle, whose draws are implementation-
  * defined. Iterates i = n - 1 .. 1 and swaps position i with a uniform
@@ -213,7 +213,7 @@ inline void shuffle(RandomIt first, RandomIt last, Engine& g) {
     const difference_type n = last - first;
     for (difference_type i = n - 1; i > 0; --i) {
         const auto j = static_cast<difference_type>(
-            uniformIndex(g, static_cast<std::size_t>(i) + 1));
+            uniform_index(g, static_cast<std::size_t>(i) + 1));
         using std::swap;
         swap(first[i], first[j]);
     }
@@ -240,7 +240,7 @@ public:
 
     /** @brief Returns one uniform value in [a, b). */
     template <class Engine>
-    double operator()(Engine& g) const { return uniformReal(g, a_, b_); }
+    double operator()(Engine& g) const { return uniform_real(g, a_, b_); }
 
 private:
     double a_;
@@ -265,7 +265,7 @@ private:
  * @return std::pair<double, double> Two independent standard normals.
  */
 template <class Engine>
-inline std::pair<double, double> normalPair(Engine& g) {
+inline std::pair<double, double> normal_pair(Engine& g) {
     for (;;) {
         const double v1 = 2.0 * uniform01(g) - 1.0;
         const double v2 = 2.0 * uniform01(g) - 1.0;
@@ -282,7 +282,7 @@ inline std::pair<double, double> normalPair(Engine& g) {
 /**
  * @brief Scalar N(0, 1) functor with the call syntax of a std distribution.
  *
- * @details Each normalPair() serves two calls: the first returns z1 and
+ * @details Each normal_pair() serves two calls: the first returns z1 and
  * caches z2, the second returns the cached z2. The draw order is therefore
  * fully determined by the call sequence.
  */
@@ -295,7 +295,7 @@ public:
             has_cached_ = false;
             return cached_;
         }
-        const auto [z1, z2] = normalPair(g);
+        const auto [z1, z2] = normal_pair(g);
         cached_ = z2;
         has_cached_ = true;
         return z1;

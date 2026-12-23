@@ -52,7 +52,7 @@ namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
 namespace {
 
 /** @brief Returns @p x as text in the classic locale (for error texts). */
-std::string numberText(double x) {
+std::string number_text(double x) {
     std::ostringstream text;
     text.imbue(std::locale::classic());
     text << x;
@@ -60,7 +60,7 @@ std::string numberText(double x) {
 }
 
 /** @brief Evenly-spaced subsample of @p v to @p m points (endpoints kept). */
-std::vector<double> subsampleEven(const std::vector<double>& v, std::size_t m) {
+std::vector<double> subsample_even(const std::vector<double>& v, std::size_t m) {
     const std::size_t N = v.size();
     if (m == 0 || m >= N) { return v; }
     std::vector<double> out;
@@ -90,7 +90,7 @@ struct MergeHeightGrid {
 
 /** @brief Returns the grid of the ascending merge heights @p heights, subsampled
  *  evenly to @p m points (rho and height at the same indices). */
-MergeHeightGrid mergeHeightGrid(const std::vector<double>& heights, std::size_t m) {
+MergeHeightGrid merge_height_grid(const std::vector<double>& heights, std::size_t m) {
     std::vector<double> rho_full;
     std::vector<double> height_full;
     rho_full.reserve(heights.size() + 1);
@@ -101,7 +101,7 @@ MergeHeightGrid mergeHeightGrid(const std::vector<double>& heights, std::size_t 
     }
     rho_full.push_back(1.0);
     height_full.push_back(0.0);
-    return {subsampleEven(rho_full, m), subsampleEven(height_full, m)};
+    return {subsample_even(rho_full, m), subsample_even(height_full, m)};
 }
 
 }  // namespace
@@ -110,18 +110,18 @@ MergeHeightGrid mergeHeightGrid(const std::vector<double>& heights, std::size_t 
 // AR1 window
 // ============================================================================
 
-bool isCorrelationCoefficient(double cor_coef) noexcept {
+bool is_corr_coef(double cor_coef) noexcept {
     return !fpc::isnan(cor_coef) && cor_coef >= -1.0 && cor_coef <= 1.0;
 }
 
 
-std::size_t ar1HalfWidth(double cor_coef, double rho_thr, std::size_t p) {
+std::size_t ar1_half_width(double cor_coef, double rho_thr, std::size_t p) {
     if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr >= 1.0) {
         throw std::invalid_argument(
-            "ar1HalfWidth: rho_thr must be in [0, 1). Got: " + numberText(rho_thr));
+            "ar1_half_width: rho_thr must be in [0, 1). Got: " + number_text(rho_thr));
     }
     if (fpc::isnan(cor_coef)) {
-        throw std::invalid_argument("ar1HalfWidth: cor_coef must be a number. Got: NaN");
+        throw std::invalid_argument("ar1_half_width: cor_coef must be a number. Got: NaN");
     }
     const double magnitude = std::abs(cor_coef);
 
@@ -185,13 +185,13 @@ void CTRexDASelector::validateDAParameters() const {
     const double rho_thr = da_ctrl_.rho_thr_DA;
     if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr > 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thr_DA must be in [0, 1]. Got: " + numberText(rho_thr));
+            "CTRexDASelector: rho_thr_DA must be in [0, 1]. Got: " + number_text(rho_thr));
     }
     // AR1: a threshold of 1 gives a window that holds no neighbor.
     if (da_ctrl_.method == DAMethod::AR1 && rho_thr >= 1.0) {
         throw std::invalid_argument(
             "CTRexDASelector: rho_thr_DA must be in [0, 1) for method AR1. Got: " +
-            numberText(rho_thr));
+            number_text(rho_thr));
     }
     if (da_ctrl_.method == DAMethod::PRIOR_GROUPS) {
         if (da_ctrl_.prior_groups.empty()) {
@@ -316,8 +316,8 @@ void CTRexDASelector::setupDA() {
 bool CTRexDASelector::estimatesCorrelation() const {
     const double supplied = da_ctrl_.cor_coef;
     if (supplied == kAutoEstimateCorrelation) { return true; }
-    if (isCorrelationCoefficient(supplied)) { return false; }
-    CTREX_WARN("CTRexDASelector: cor_coef = " << numberText(supplied)
+    if (is_corr_coef(supplied)) { return false; }
+    CTREX_WARN("CTRexDASelector: cor_coef = " << number_text(supplied)
                << " is not a correlation coefficient in [-1, 1], so the coefficient is "
                   "estimated from the data. Set cor_coef = kAutoEstimateCorrelation (-2) "
                   "to request the estimate.");
@@ -329,7 +329,7 @@ void CTRexDASelector::setupDA_AR1() {
     use_BT_style_ = false;
     // The coefficient keeps its sign as supplied; the window uses its magnitude.
     cor_coef_ = estimatesCorrelation() ? estimateAR1Correlation() : da_ctrl_.cor_coef;
-    kap_ = ar1HalfWidth(cor_coef_, da_ctrl_.rho_thr_DA, static_cast<std::size_t>(p_));
+    kap_ = ar1_half_width(cor_coef_, da_ctrl_.rho_thr_DA, static_cast<std::size_t>(p_));
 }
 
 
@@ -353,7 +353,7 @@ void CTRexDASelector::setupDA_BT() {
     std::vector<double> heights;
     heights.reserve(merges.size());
     for (const auto& step : merges) { heights.push_back(step.distance); }
-    const MergeHeightGrid grid = mergeHeightGrid(heights, da_ctrl_.hc_grid_length);
+    const MergeHeightGrid grid = merge_height_grid(heights, da_ctrl_.hc_grid_length);
 
     rho_grid_ = grid.rho;
     rho_grid_len_ = rho_grid_.size();
@@ -362,7 +362,7 @@ void CTRexDASelector::setupDA_BT() {
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
         const std::vector<int> labels =
-            hac::cutreeByHeight(merges, p_, grid.height[r]);
+            hac::cut_tree_by_height(merges, p_, grid.height[r]);
         for (Eigen::Index j = 0; j < p_; ++j) {
             auto& group = gr_j_list_[static_cast<std::size_t>(j)][r];
             for (Eigen::Index k = 0; k < p_; ++k) {
@@ -466,7 +466,7 @@ void CTRexDASelector::setupDA_PriorGroups() {
     //    ascending-rho order, terminated by the rho = 1 singleton anchor
     //    where all neighborhoods are empty and the paper's conservative
     //    Psi = 1/2 penalty applies everywhere. Subsampled like DA-BT.
-    const MergeHeightGrid grid = mergeHeightGrid(pooled_heights, da_ctrl_.hc_grid_length);
+    const MergeHeightGrid grid = merge_height_grid(pooled_heights, da_ctrl_.hc_grid_length);
     rho_grid_ = grid.rho;
     rho_grid_len_ = rho_grid_.size();
 
@@ -482,8 +482,8 @@ void CTRexDASelector::setupDA_PriorGroups() {
             const auto m = static_cast<Eigen::Index>(members.size());
             if (m < 2) { continue; }
             const std::vector<int> labels =
-                hac::cutreeByHeight(merges[g], m, cut_height);
-            const auto clusters = hac::clustersFromLabels(labels);
+                hac::cut_tree_by_height(merges[g], m, cut_height);
+            const auto clusters = hac::clusters_from_labels(labels);
             for (const auto& cluster : clusters) {
                 if (cluster.size() < 2) { continue; }
                 for (const auto local_j : cluster) {
@@ -579,8 +579,8 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
         ct::VectorXd Phi = rand_exp.Phi;
         daCorrect2D(phi, Phi);
         eval.Phi = Phi;
-        eval.Phi_prime = fdp::phiPrime(p_, T_stop, num_dummies, phi, Phi, eps);
-        eval.FDP_hat = fdp::fdpHat(V, Phi, eval.Phi_prime);
+        eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, phi, Phi, eps);
+        eval.FDP_hat = fdp::compute_FDP_hat(V, Phi, eval.Phi_prime);
         return eval;
     }
 
@@ -618,11 +618,11 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluateExperiment(
     Phi_prime_BT_last_.resize(p_, R);
     FDP_hat_BT_last_.resize(V.size(), R);
     for (Eigen::Index r = 0; r < R; ++r) {
-        const ct::VectorXd pp = fdp::phiPrime(
+        const ct::VectorXd pp = fdp::compute_Phi_prime(
             p_, T_stop, num_dummies,
             phiT_arr[static_cast<std::size_t>(r)], Phi_BT.col(r), eps);
         Phi_prime_BT_last_.col(r) = pp;
-        FDP_hat_BT_last_.col(r) = fdp::fdpHat(V, Phi_BT.col(r), pp);
+        FDP_hat_BT_last_.col(r) = fdp::compute_FDP_hat(V, Phi_BT.col(r), pp);
     }
 
     // Canonical channel = the 75% rho operating point.
@@ -704,7 +704,7 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
     // `>=` in the order voting level, rho, T hands a tie to the last such
     // cell: the highest voting level, then the highest rho, then the latest
     // T. A finite sentinel and a flag instead of -infinity, as in
-    // fdp::selectVarFun (the library uses no infinities as sentinels).
+    // fdp::select_var_fun (the library uses no infinities as sentinels).
     double val_max = -1.0;
     bool any_feasible = false;
     Eigen::Index best_vv = 0, best_r = 0, best_tt = 0;

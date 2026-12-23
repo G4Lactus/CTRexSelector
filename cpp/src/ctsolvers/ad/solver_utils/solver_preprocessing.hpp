@@ -75,7 +75,7 @@ enum class CTSolverScalingMode {
  * @param[in,out] dropped_indices Appended with indices of zero-variance columns.
  * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
  */
-void preprocessMatStatistics(
+void preprocess_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool center,
     bool normalize,
@@ -96,7 +96,7 @@ void preprocessMatStatistics(
  * @param normalized If true, multiplies back real column norms.
  * @param normsx Vector of real column norms to multiply back.
  */
-void restoreMatStatistics(
+void restore_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool centered,
     const ctrex::cutils::types::VectorXcd& meansx,
@@ -111,7 +111,7 @@ void restoreMatStatistics(
  * @param y Complex response vector to center (in-place).
  * @param mu_y Complex mean of the response vector that was subtracted.
  */
-void centerResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
                     ctrex::cutils::types::Scalar& mu_y);
 
 
@@ -121,7 +121,7 @@ void centerResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
  * @param y Complex response vector to restore (in-place).
  * @param mu_y Complex mean of the response vector to add back.
  */
-void restoreResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
                      ctrex::cutils::types::Scalar mu_y);
 
 // ============================================================================

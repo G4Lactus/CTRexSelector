@@ -712,7 +712,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         const ct::MatrixXd history = lastStep(sets);
         expectLastStep(history, sets, what);
         const ct::VectorXd Phi = history.col(T - 1);
-        const ct::VectorXd Phi_prime = fdp::phiPrime(p, T, num_dummies, history, Phi);
+        const ct::VectorXd Phi_prime = fdp::compute_Phi_prime(p, T, num_dummies, history, Phi);
         ASSERT_EQ(eval.Phi.size(), p) << what;
         ASSERT_EQ(eval.Phi_prime.size(), p) << what;
         for (Eigen::Index j = 0; j < p; ++j) {
@@ -729,31 +729,31 @@ TEST(CTRexDAWindow, AR1HalfWidthFormulaLimitsAndRejections) {
     const std::size_t p = 40;
 
     // ceil(log(0.02) / log(0.5)) = 6, ceil(log(0.5) / log(0.7)) = 2
-    EXPECT_EQ(da::ar1HalfWidth(0.5, 0.02, p), 6U);
-    EXPECT_EQ(da::ar1HalfWidth(-0.5, 0.02, p), 6U);
-    EXPECT_EQ(da::ar1HalfWidth(0.7, 0.5, p), 2U);
+    EXPECT_EQ(da::ar1_half_width(0.5, 0.02, p), 6U);
+    EXPECT_EQ(da::ar1_half_width(-0.5, 0.02, p), 6U);
+    EXPECT_EQ(da::ar1_half_width(0.7, 0.5, p), 2U);
 
     // Limits: at least 1, at most p
-    EXPECT_EQ(da::ar1HalfWidth(0.0, 0.02, p), 1U);
-    EXPECT_EQ(da::ar1HalfWidth(1e-300, 0.999, p), 1U);
-    EXPECT_EQ(da::ar1HalfWidth(0.5, 0.0, p), p);
-    EXPECT_EQ(da::ar1HalfWidth(1.0, 0.02, p), p);
-    EXPECT_EQ(da::ar1HalfWidth(-3.0, 0.02, p), p);
-    EXPECT_EQ(da::ar1HalfWidth(0.999999, 0.02, p), p);
+    EXPECT_EQ(da::ar1_half_width(0.0, 0.02, p), 1U);
+    EXPECT_EQ(da::ar1_half_width(1e-300, 0.999, p), 1U);
+    EXPECT_EQ(da::ar1_half_width(0.5, 0.0, p), p);
+    EXPECT_EQ(da::ar1_half_width(1.0, 0.02, p), p);
+    EXPECT_EQ(da::ar1_half_width(-3.0, 0.02, p), p);
+    EXPECT_EQ(da::ar1_half_width(0.999999, 0.02, p), p);
 
     // Rejected: a threshold outside [0, 1) and inputs that are not numbers
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(da::ar1HalfWidth(0.5, 1.0, p), std::invalid_argument);
-    EXPECT_THROW(da::ar1HalfWidth(0.5, -0.1, p), std::invalid_argument);
-    EXPECT_THROW(da::ar1HalfWidth(0.5, nan, p), std::invalid_argument);
-    EXPECT_THROW(da::ar1HalfWidth(nan, 0.02, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1_half_width(0.5, 1.0, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1_half_width(0.5, -0.1, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1_half_width(0.5, nan, p), std::invalid_argument);
+    EXPECT_THROW(da::ar1_half_width(nan, 0.02, p), std::invalid_argument);
 
     // A correlation coefficient lies in [-1, 1]; the sentinel is none.
     for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
-        EXPECT_TRUE(da::isCorrelationCoefficient(usable)) << usable;
+        EXPECT_TRUE(da::is_corr_coef(usable)) << usable;
     }
     for (const double unusable : {-1.5, 1.0000001, da::kAutoEstimateCorrelation, nan}) {
-        EXPECT_FALSE(da::isCorrelationCoefficient(unusable)) << unusable;
+        EXPECT_FALSE(da::is_corr_coef(unusable)) << unusable;
     }
 }
 

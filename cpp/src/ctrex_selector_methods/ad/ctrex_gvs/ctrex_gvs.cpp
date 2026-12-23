@@ -56,7 +56,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 namespace {
 
 /** @brief Returns x as text in the classic locale (for error messages). */
-std::string numberText(double x) {
+std::string number_text(double x) {
     std::ostringstream text;
     text.imbue(std::locale::classic());
     text << x;
@@ -109,7 +109,7 @@ void CTRexGVSSelector::validateControl() const {
     if (fpc::isnan(gvs_ctrl_.corr_max) || gvs_ctrl_.corr_max <= 0.0 ||
         gvs_ctrl_.corr_max >= 1.0) {
         throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
-                                    numberText(gvs_ctrl_.corr_max));
+                                    number_text(gvs_ctrl_.corr_max));
     }
 
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
@@ -117,7 +117,7 @@ void CTRexGVSSelector::validateControl() const {
         throw std::invalid_argument(
             who + "lambda_2 must be finite. A value >= 0 is used as it is, a "
             "negative value lets lambda_method choose it. Got: " +
-            numberText(gvs_ctrl_.lambda_2));
+            number_text(gvs_ctrl_.lambda_2));
     }
 
     // The sizes of the cross-validation that will choose lambda_2, so that
@@ -233,9 +233,9 @@ void CTRexGVSSelector::onSelectBegin() {
         const ct::MatrixXd dist = rawCoherenceDistanceMatrix();
         const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
         gvs_info_.cluster_labels =
-            hc::cutreeByHeight(merges, p_, 1.0 - gvs_ctrl_.corr_max);
+            hc::cut_tree_by_height(merges, p_, 1.0 - gvs_ctrl_.corr_max);
     }
-    clusters_ = hc::clustersFromLabels(gvs_info_.cluster_labels);
+    clusters_ = hc::clusters_from_labels(gvs_info_.cluster_labels);
 
     gvs_info_.max_clusters = static_cast<int>(clusters_.size());
     gvs_info_.cluster_sizes.clear();
@@ -253,7 +253,7 @@ void CTRexGVSSelector::onSelectBegin() {
         for (Eigen::Index c = 0; c < size; ++c) {
             X_sub.col(c) = X_->col(cluster[static_cast<std::size_t>(c)]);
         }
-        ct::MatrixXcd sigma = stats::hermitianSecondMoment(X_sub);
+        ct::MatrixXcd sigma = stats::hermitian_second_moment(X_sub);
 
         // Robust complex Cholesky (ridge the diagonal on failure). The ridge
         // needs a positive floor: a cluster of all-zero columns (e.g. a
@@ -345,22 +345,22 @@ void CTRexGVSSelector::onSelectBegin() {
             : cv.cv_1se();
         gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
     } else if (method == GVSLambda2Method::RIDGE_CV_1SE) {
-        // lambdaCV has no internal standardization, so calibrate it on the R
+        // lambda_cv has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
         // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
         // under L2 (and NONE via the unit-L2 contract) the columns differ
         // only by the uniform factor sqrt(n - 1), and the resulting lambda
         // converts back by 1/(n - 1).
-        const auto folds = ms::makeFoldAssignment(
+        const auto folds = ms::make_fold_assignment(
             n_, gvs_ctrl_.cv_nfolds, resolved_cv_seed_);
         double lambda_zscore = 0.0;
         if (working_unit_l2) {
             const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
-            lambda_zscore = ms::lambdaCV(X_zscore, y_centered_, folds,
+            lambda_zscore = ms::lambda_cv(X_zscore, y_centered_, folds,
                                          gvs_ctrl_.cv_epsilon,
                                          gvs_ctrl_.cv_L).lambda_1se;
         } else {
-            lambda_zscore = ms::lambdaCV(*X_, y_centered_, folds,
+            lambda_zscore = ms::lambda_cv(*X_, y_centered_, folds,
                                          gvs_ctrl_.cv_epsilon,
                                          gvs_ctrl_.cv_L).lambda_1se;
         }
@@ -421,7 +421,7 @@ ct::MatrixXcd CTRexGVSSelector::drawClusterDummyBlock(std::mt19937& rng) const {
         for (Eigen::Index j = 0; j < size; ++j) {
             for (Eigen::Index i = 0; i < n_; ++i) {
                 const auto [re, im] =
-                    ctrex::cutils::random::normalPair(rng);
+                    ctrex::cutils::random::normal_pair(rng);
                 W(i, j) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
             }
         }

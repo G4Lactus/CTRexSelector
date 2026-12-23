@@ -137,7 +137,7 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
 
     VectorXcd z(n);
     for (Eigen::Index i = 0; i < n; ++i) {
-        const auto [re, im] = ctrex::cutils::random::normalPair(gen);
+        const auto [re, im] = ctrex::cutils::random::normal_pair(gen);
         z(i) = Scalar(component_sd * re, component_sd * im);
     }
     return z;

@@ -897,7 +897,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             X_m.col(c) = X_work.col(m + c * num_groups_);
         }
         const ct::MatrixXcd& chol = probe.cluster_chol_[static_cast<std::size_t>(m)];
-        EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitianSecondMoment(X_m), 1e-12))
+        EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitian_second_moment(X_m), 1e-12))
             << "group " << m;
     }
 
@@ -912,7 +912,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                 ct::MatrixXcd W(n_, grp_size_);
                 for (Eigen::Index c = 0; c < grp_size_; ++c) {
                     for (Eigen::Index i = 0; i < n_; ++i) {
-                        const auto [re, im] = rnd::normalPair(rng);
+                        const auto [re, im] = rnd::normal_pair(rng);
                         W(i, c) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
                     }
                 }

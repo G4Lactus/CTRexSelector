@@ -53,7 +53,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above
  * (deviation from Phi_prime_fun.R); negative values are kept.
  */
-inline ctrex::cutils::types::VectorXd phiPrime(
+inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     Eigen::Index p,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
@@ -65,7 +65,7 @@ inline ctrex::cutils::types::VectorXd phiPrime(
     using ctrex::cutils::types::VectorXd;
 
     if (phi_T_mat.rows() != p || phi_T_mat.cols() != T_stop || Phi.size() != p) {
-        throw std::invalid_argument("phiPrime: dimension mismatch.");
+        throw std::invalid_argument("compute_Phi_prime: dimension mismatch.");
     }
 
     // Cumulative expected number of selections per T (computed BEFORE differencing)
@@ -113,7 +113,7 @@ inline ctrex::cutils::types::VectorXd phiPrime(
  * @brief Estimated FDP over the voting grid (port of fdp_hat.R).
  *
  * @details The estimate is clamped to [0, 1]. R clamps only from above; the
- * lower bound guards a caller whose Phi_prime exceeds 1 (phiPrime() caps it,
+ * lower bound guards a caller whose Phi_prime exceeds 1 (compute_Phi_prime() caps it,
  * so there the lower bound is inert).
  *
  * @param V Voting grid.
@@ -123,7 +123,7 @@ inline ctrex::cutils::types::VectorXd phiPrime(
  * @return FDP_hat(v) = max(0, min(1, sum((1 - Phi_prime)[Phi > v]) / #sel)),
  * or 0 when nothing is selected at level v.
  */
-inline ctrex::cutils::types::VectorXd fdpHat(
+inline ctrex::cutils::types::VectorXd compute_FDP_hat(
     const Eigen::Ref<const ctrex::cutils::types::VectorXd>& V,
     const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi,
     const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi_prime
@@ -131,7 +131,7 @@ inline ctrex::cutils::types::VectorXd fdpHat(
     using ctrex::cutils::types::VectorXd;
 
     if (Phi.size() != Phi_prime.size()) {
-        throw std::invalid_argument("fdpHat: Phi/Phi_prime size mismatch.");
+        throw std::invalid_argument("compute_FDP_hat: Phi/Phi_prime size mismatch.");
     }
 
     VectorXd fdp_h(V.size());
@@ -186,7 +186,7 @@ struct SelectVarResult {
  *
  * @return SelectVarResult with the selection indicator, threshold, and R_mat.
  */
-inline SelectVarResult selectVarFun(
+inline SelectVarResult select_var_fun(
     Eigen::Index p,
     double tFDR,
     Eigen::Index T_stop,
@@ -199,7 +199,7 @@ inline SelectVarResult selectVarFun(
 
     if (FDP_hat_mat.rows() != T_stop || Phi_mat.rows() != T_stop ||
         FDP_hat_mat.cols() != V.size() || Phi_mat.cols() != p) {
-        throw std::invalid_argument("selectVarFun: dimension mismatch.");
+        throw std::invalid_argument("select_var_fun: dimension mismatch.");
     }
 
     // Remove the last T row when T_stop > 1 (its FDP exceeded the target)

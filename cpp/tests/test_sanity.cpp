@@ -21,13 +21,13 @@ TEST(SanityCheck, ComplexTypes) {
     const ct::Scalar z(3.0, 4.0);
     EXPECT_DOUBLE_EQ(std::abs(z), 5.0);
 
-    const ct::Scalar s = ct::complexSignum(z);
+    const ct::Scalar s = ct::complex_signum(z);
     EXPECT_NEAR(std::abs(s), 1.0, 10 * ct::kEps);
     EXPECT_NEAR(s.real(), 0.6, 10 * ct::kEps);
     EXPECT_NEAR(s.imag(), 0.8, 10 * ct::kEps);
 
     // Zero maps to zero (not NaN)
-    const ct::Scalar s0 = ct::complexSignum(ct::Scalar(0.0, 0.0));
+    const ct::Scalar s0 = ct::complex_signum(ct::Scalar(0.0, 0.0));
     EXPECT_EQ(s0, ct::Scalar(0.0, 0.0));
 
     // Hermitian inner product convention: <p, q> = p^H q

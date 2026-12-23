@@ -63,7 +63,7 @@ enum class CTSolverType : int {
 };
 
 /** @brief Human-readable solver-type name. */
-inline const char* solverTypeName(CTSolverType t) {
+inline const char* solver_type_name(CTSolverType t) {
     switch (t) {
         case CTSolverType::CTLARS:     return "CTLARS";
         case CTSolverType::CTLASSO:    return "CTLASSO";
@@ -139,7 +139,7 @@ namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
 /** @brief Construct a solver of concrete type TSolver from the config. */
 template <typename TSolver>
-std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
+std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
     std::unique_ptr<TSolver> solver;
 
     if constexpr (std::is_same_v<TSolver, lars::CTSolverLARS> ||
@@ -173,7 +173,7 @@ std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
             omp::SolverTypeOMPBased::CTOMP, cfg.scaling_mode);
     } else {
         static_assert(!sizeof(TSolver*),
-                      "makeSolverForConfig: unsupported solver type");
+                      "make_solver_for_config: unsupported solver type");
     }
 
     // Post-construction knobs (virtual setters: the AUG wrappers apply
@@ -197,7 +197,7 @@ std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
  * @throws std::invalid_argument for CTIENET / CTIENET_AUG without a group
  * assignment (GVS-only solvers).
  */
-inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolverByType(
+inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
     CTSolverType type, const SolverConfig& cfg) {
 
     namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
@@ -205,31 +205,31 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolverByType(
 
     switch (type) {
         case CTSolverType::CTLARS:
-            return detail::makeSolverForConfig<lars::CTSolverLARS>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverLARS>(cfg);
         case CTSolverType::CTLASSO:
-            return detail::makeSolverForConfig<lars::CTSolverLASSO>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverLASSO>(cfg);
         case CTSolverType::CTENET:
-            return detail::makeSolverForConfig<lars::CTSolverENET>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverENET>(cfg);
         case CTSolverType::CTENET_AUG:
-            return detail::makeSolverForConfig<lars::CTSolverENETAug>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverENETAug>(cfg);
         case CTSolverType::CTIENET:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
-                    "makeSolverByType: CTIENET is GVS-only — it needs a "
+                    "make_solver_by_type: CTIENET is GVS-only — it needs a "
                     "group assignment (hyperparams.groups).");
             }
-            return detail::makeSolverForConfig<lars::CTSolverIENET>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverIENET>(cfg);
         case CTSolverType::CTIENET_AUG:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
-                    "makeSolverByType: CTIENET_AUG is GVS-only — it needs "
+                    "make_solver_by_type: CTIENET_AUG is GVS-only — it needs "
                     "a group assignment (hyperparams.groups).");
             }
-            return detail::makeSolverForConfig<lars::CTSolverIENETAug>(cfg);
+            return detail::make_solver_for_config<lars::CTSolverIENETAug>(cfg);
         case CTSolverType::CTOMP:
-            return detail::makeSolverForConfig<omp::CTSolverOMP>(cfg);
+            return detail::make_solver_for_config<omp::CTSolverOMP>(cfg);
     }
-    throw std::invalid_argument("makeSolverByType: unknown solver type.");
+    throw std::invalid_argument("make_solver_by_type: unknown solver type.");
 }
 
 // ===================================================================================

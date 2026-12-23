@@ -76,8 +76,8 @@ int main(int argc, char** argv) {
     for (auto idx : selected) { std::cout << idx << " "; }
     std::cout << "\nTrue support      : ";
     for (auto idx : data.support) { std::cout << idx << " "; }
-    std::cout << "\nFDP = " << rates::compute_fdp(selected, data.support)
-              << ", TPP = " << rates::compute_tpp(selected, data.support)
+    std::cout << "\nFDP = " << rates::fdp(selected, data.support)
+              << ", TPP = " << rates::tpp(selected, data.support)
               << "\n";
     return 0;
 }

@@ -70,9 +70,9 @@ protected:
             y_ = y_.real().cast<ct::Scalar>();
         }
 
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     DropProbe makeProbe() {

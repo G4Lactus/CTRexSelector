@@ -145,7 +145,7 @@ inline SyntheticCCGData generate_ccg_data(
     data.X.resize(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            const auto [zr, zi] = ctrex::cutils::random::normalPair(gen);
+            const auto [zr, zi] = ctrex::cutils::random::normal_pair(gen);
             data.X(i, j) = Scalar(config.sd_xr * zr, config.sd_xi * zi);
         }
     }

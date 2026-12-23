@@ -94,7 +94,7 @@ struct MergeStep {
 namespace detail {
 
 /** @brief Lance-Williams update of d(new = i U j, k). Ward operates on squared distances. */
-inline double lanceWilliamsUpdate(
+inline double lance_williams_update(
     LinkageMethod method,
     double d_ik, double d_jk, double d_ij,
     double s_i, double s_j, double s_k
@@ -138,7 +138,7 @@ private:
  * an id consumed by an earlier merge, a recorded size other than the sum of the two clusters (catches a
  * wrong p), a non-finite height or one below the previous merge. Ids and merges count from 0.
  */
-inline void validateMerges(const std::string& owner, const std::vector<MergeStep>& merges, Eigen::Index p) {
+inline void validate_merges(const std::string& owner, const std::vector<MergeStep>& merges, Eigen::Index p) {
     namespace fpc = ctrex::cutils::fp_classify;
     if (p < 1) {
         throw std::invalid_argument(owner + ": p, the number of objects, must be >= 1. Got: " + std::to_string(p));
@@ -336,7 +336,7 @@ inline std::vector<MergeStep> hclust(
                 for (Eigen::Index k = 0; k < p; ++k) {
                     if (k == a || k == prev ||
                         !active[static_cast<std::size_t>(k)]) { continue; }
-                    const double updated = detail::lanceWilliamsUpdate(
+                    const double updated = detail::lance_williams_update(
                         method, D(a, k), D(prev, k), d_ab,
                         s_a, s_b, sizes[static_cast<std::size_t>(k)]);
                     D(a, k) = updated;
@@ -405,14 +405,14 @@ inline std::vector<MergeStep> hclust(
  * @return Vector of p cluster labels in [1, num_clusters].
  *
  * @throws std::invalid_argument if p < 1 or the merges do not form a sorted
- * tree over p objects (see detail::validateMerges).
+ * tree over p objects (see detail::validate_merges).
  */
-inline std::vector<int> cutreeByHeight(
+inline std::vector<int> cut_tree_by_height(
     const std::vector<MergeStep>& merges,
     Eigen::Index p,
     double h
 ) {
-    detail::validateMerges("cutreeByHeight", merges, p);
+    detail::validate_merges("cut_tree_by_height", merges, p);
     detail::UnionFind uf(static_cast<std::size_t>(p));
 
     // Track one member observation per cluster id (>= p ids are merge results)
@@ -448,20 +448,20 @@ inline std::vector<int> cutreeByHeight(
 /**
  * @brief Group observation indices by cluster label.
  *
- * @param labels Cluster labels in [1, num_clusters] (from cutreeByHeight).
+ * @param labels Cluster labels in [1, num_clusters] (from cut_tree_by_height).
  *
  * @return Vector of clusters; cluster z holds the 0-based observation
  * indices with label z + 1.
  *
  * @throws std::invalid_argument if a label is below 1.
  */
-inline std::vector<std::vector<Eigen::Index>> clustersFromLabels(
+inline std::vector<std::vector<Eigen::Index>> clusters_from_labels(
     const std::vector<int>& labels
 ) {
     int num_clusters = 0;
     for (std::size_t i = 0; i < labels.size(); ++i) {
         if (labels[i] < 1) {
-            throw std::invalid_argument("clustersFromLabels: every label must be >= 1. Got: " +
+            throw std::invalid_argument("clusters_from_labels: every label must be >= 1. Got: " +
                                         std::to_string(labels[i]) + " at index " + std::to_string(i));
         }
         num_clusters = std::max(num_clusters, labels[i]);

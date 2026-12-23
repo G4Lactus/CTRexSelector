@@ -80,7 +80,7 @@ inline constexpr double kAutoEstimateCorrelation = -2.0;
  * @brief Returns whether a supplied value can serve as a correlation
  * coefficient: true for a value in [-1, 1], false for NaN and every other value.
  */
-bool isCorrelationCoefficient(double cor_coef) noexcept;
+bool is_corr_coef(double cor_coef) noexcept;
 
 
 /**
@@ -93,7 +93,7 @@ bool isCorrelationCoefficient(double cor_coef) noexcept;
  * @return The half-width, in [1, p] for p >= 1.
  * @throws std::invalid_argument if rho_thr is NaN or outside [0, 1), or cor_coef is NaN.
  */
-std::size_t ar1HalfWidth(double cor_coef, double rho_thr, std::size_t p);
+std::size_t ar1_half_width(double cor_coef, double rho_thr, std::size_t p);
 
 
 /**

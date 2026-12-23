@@ -82,7 +82,7 @@ namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
  * exchangeable tie-break. Equiangular LARS-path solvers terminate
  * properly on their own.
  */
-inline constexpr bool isGreedySolver(sd::CTSolverType st) noexcept {
+inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
     switch (st) {
         case sd::CTSolverType::CTLARS:
         case sd::CTSolverType::CTLASSO:
@@ -160,10 +160,10 @@ struct CTRexControl {
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Numerical zero of the selector: the threshold of the
-     *  high-occurrence increment in the FDP estimate (phiPrime), the activity
+     *  high-occurrence increment in the FDP estimate (compute_Phi_prime), the activity
      *  test |beta| > eps of the random experiments, and the near-zero scale
      *  of the dummy normalization. The dead-column test of X does not read
-     *  it: that test is relative (see dn::validateX). */
+     *  it: that test is relative (see dn::validate_X). */
     double eps = ctrex::cutils::types::kEps;
 
     /** @brief Solver used for the K random experiments (default CTLARS —
@@ -177,7 +177,7 @@ struct CTRexControl {
     /**
      * @brief T-loop stagnation stop. AUTO (nullopt, default): resolved by
      * solver family in the constructor — ON for greedy solvers
-     * (isGreedySolver), OFF for LARS-path solvers. Greedy solvers run
+     * (is_greedy_solver), OFF for LARS-path solvers. Greedy solvers run
      * into a noise trap in the T-loop (they keep admitting variables
      * until the maximum number of dummies is selected instead of
      * terminating); the stagnation guard breaks the loop after
@@ -343,7 +343,7 @@ protected:
      * FDP_hat) triple used by the L-loop / T-loop.
      *
      * @details Default (plain CTRex): no deflation — Phi = rand_exp.Phi,
-     * Phi_prime via phiPrime(), FDP_hat via fdpHat(). The ctrex_da variant
+     * Phi_prime via compute_Phi_prime(), FDP_hat via compute_FDP_hat(). The ctrex_da variant
      * overrides this to apply dependency-aware deflation (and, for BT-style
      * methods, to build and stash its per-rho arrays for the 3-D selection).
      *

@@ -253,7 +253,7 @@ void CTSolverLARS::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A,
 Eigen::VectorXcd CTSolverLARS::phaseVector() const {
     Eigen::VectorXcd phase_vec(static_cast<Eigen::Index>(actives_.size()));
     for (std::size_t i = 0; i < actives_.size(); ++i) {
-        phase_vec(static_cast<Eigen::Index>(i)) = ct::complexSignum(
+        phase_vec(static_cast<Eigen::Index>(i)) = ct::complex_signum(
             correlations_(static_cast<Eigen::Index>(actives_[i])));
     }
     return phase_vec;

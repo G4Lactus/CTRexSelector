@@ -129,7 +129,7 @@ namespace detail {
 // =================================================================================
 
 /** @brief True if every element of @p v is finite. Safe under -ffast-math. */
-[[nodiscard]] inline bool allFinite(const Eigen::VectorXd& v) noexcept {
+[[nodiscard]] inline bool all_finite(const Eigen::VectorXd& v) noexcept {
     for (Eigen::Index i = 0; i < v.size(); ++i) {
         if (!isfinite(v(i))) return false;
     }
@@ -137,7 +137,7 @@ namespace detail {
 }
 
 /** @brief True if every element of @p v is finite (both components). */
-[[nodiscard]] inline bool allFinite(const Eigen::VectorXcd& v) noexcept {
+[[nodiscard]] inline bool all_finite(const Eigen::VectorXcd& v) noexcept {
     for (Eigen::Index i = 0; i < v.size(); ++i) {
         if (!isfinite(v(i))) return false;
     }

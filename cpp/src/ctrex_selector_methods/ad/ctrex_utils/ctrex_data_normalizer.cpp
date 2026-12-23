@@ -37,7 +37,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 
 /** @brief z-score divides by sample SD = ||x_c|| / sqrt(n-1); L2 divides by
  *  the norm itself (factor 1). Falls back to L2 if n < 2. */
-double sdFactor(Eigen::Index n, ScalingMode mode) {
+double sd_divisor(Eigen::Index n, ScalingMode mode) {
     return (mode == ScalingMode::ZSCORE && n > 1)
         ? std::sqrt(static_cast<double>(n - 1))
         : 1.0;
@@ -46,7 +46,7 @@ double sdFactor(Eigen::Index n, ScalingMode mode) {
 /** @brief Returns the first row whose real or imaginary part is not finite,
  *  or -1 when every entry is finite (bit-based test, safe under fast-math). */
 template <typename Column>
-Eigen::Index firstNonFinite(const Column& col) {
+Eigen::Index first_non_finite(const Column& col) {
     for (Eigen::Index i = 0; i < col.size(); ++i) {
         if (!fpc::isfinite(col(i))) { return i; }
     }
@@ -71,7 +71,7 @@ struct ColumnCheck {
  *  centering the centered norm must exceed constantColumnRatio times the raw
  *  norm (else constant). Scale invariant: no absolute tolerance. */
 template <typename Column>
-ColumnCheck checkColumn(const Column& col, bool center) {
+ColumnCheck check_column(const Column& col, bool center) {
     using ctrex::cutils::types::Scalar;
     ColumnCheck check;
     const double raw_squared = col.squaredNorm();
@@ -102,7 +102,7 @@ static_assert(constantColumnRatio * constantColumnRatio == std::numeric_limits<d
               "constantColumnRatio is sqrt(machine epsilon)");
 
 
-Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
                        bool center,
                        ScalingMode mode,
                        const char* owner) {
@@ -120,7 +120,7 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& 
     #pragma omp parallel for if (p > 100) reduction(+ : stray_columns)
     for (Eigen::Index j = 0; j < p; ++j) {
         const auto col = X.col(j);
-        const Eigen::Index row = firstNonFinite(col);
+        const Eigen::Index row = first_non_finite(col);
         if (row >= 0) {
             #pragma omp critical(ctrex_validate_x)
             {
@@ -129,7 +129,7 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& 
             continue;
         }
 
-        const ColumnCheck check = checkColumn(col, center);
+        const ColumnCheck check = check_column(col, center);
         if (check.defect != ColumnDefect::NONE) {
             #pragma omp critical(ctrex_validate_x)
             {
@@ -180,18 +180,18 @@ Eigen::Index validateX(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& 
 }
 
 
-void normalizeX(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
                 NormalizationParams& params,
                 bool center,
                 ScalingMode mode,
                 const char* owner) {
     // Pass 1: validation on the untouched matrix, so X keeps its bits when
     // it throws (non-finite entry or dead column).
-    const Eigen::Index stray_columns = validateX(X, center, mode, owner);
+    const Eigen::Index stray_columns = validate_X(X, center, mode, owner);
 
     const Eigen::Index p = X.cols();
     const Eigen::Index n = X.rows();
-    const double sd_factor = sdFactor(n, mode);
+    const double sd_factor = sd_divisor(n, mode);
 
     params.X_means.resize(p);
     params.X_scales.resize(p);
@@ -201,7 +201,7 @@ void normalizeX(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     #pragma omp parallel for if (p > 100)
     for (Eigen::Index j = 0; j < p; ++j) {
         // Optional centering (intercept absorption); zero mean stored
-        // otherwise so denormalizeX inverts both variants uniformly.
+        // otherwise so denormalize_X inverts both variants uniformly.
         if (center) {
             const ctrex::cutils::types::Scalar mean_j = X.col(j).mean();
             params.X_means(j) = mean_j;
@@ -235,14 +235,14 @@ void normalizeX(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 }
 
 
-void normalizeMatrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
+void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
                      bool center,
                      double eps,
                      bool verbose,
                      ScalingMode mode) {
     const Eigen::Index p = M.cols();
     const Eigen::Index n = M.rows();
-    const double sd_factor = sdFactor(n, mode);
+    const double sd_factor = sd_divisor(n, mode);
 
     #pragma omp parallel for if (p > 100)
     for (Eigen::Index j = 0; j < p; ++j) {
@@ -268,7 +268,7 @@ void normalizeMatrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
 }
 
 
-void denormalizeX(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
                   const NormalizationParams& params) {
     const Eigen::Index p = X.cols();
 
@@ -280,9 +280,9 @@ void denormalizeX(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 }
 
 
-void centerY(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
+void center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
              bool center, const char* owner) {
-    const Eigen::Index row = firstNonFinite(y);
+    const Eigen::Index row = first_non_finite(y);
     if (row >= 0) {
         throw std::invalid_argument(
             std::string(owner) + ": y(" + std::to_string(row) +
@@ -298,7 +298,7 @@ void centerY(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
 }
 
 
-void decenterY(ctrex::cutils::types::VectorXcd& y,
+void decenter_y(ctrex::cutils::types::VectorXcd& y,
                const NormalizationParams& params) {
     y.array() += params.y_mean;
 }

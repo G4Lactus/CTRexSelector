@@ -42,15 +42,15 @@ protected:
 
 TEST_F(FdpRFixtureTest, PhiPrimeMatchesR) {
     const ct::VectorXd phi_prime =
-        fdp::phiPrime(p_, T_stop_, num_dummies_, phi_T_mat_, Phi_);
+        fdp::compute_Phi_prime(p_, T_stop_, num_dummies_, phi_T_mat_, Phi_);
     ASSERT_EQ(phi_prime.size(), Phi_prime_r_.size());
     EXPECT_LT((phi_prime - Phi_prime_r_).cwiseAbs().maxCoeff(), 1e-12);
 }
 
 TEST_F(FdpRFixtureTest, FdpHatMatchesR) {
     const ct::VectorXd phi_prime =
-        fdp::phiPrime(p_, T_stop_, num_dummies_, phi_T_mat_, Phi_);
-    const ct::VectorXd fdp_hat = fdp::fdpHat(V_, Phi_, phi_prime);
+        fdp::compute_Phi_prime(p_, T_stop_, num_dummies_, phi_T_mat_, Phi_);
+    const ct::VectorXd fdp_hat = fdp::compute_FDP_hat(V_, Phi_, phi_prime);
     ASSERT_EQ(fdp_hat.size(), FDP_hat_r_.size());
     EXPECT_LT((fdp_hat - FDP_hat_r_).cwiseAbs().maxCoeff(), 1e-12);
 }
@@ -59,7 +59,7 @@ TEST_F(FdpRFixtureTest, SelectVarFunMatchesR) {
     // Phi_mat rows are the per-T occurrence columns of phi_T_mat
     const Eigen::MatrixXd Phi_mat = phi_T_mat_.transpose();
 
-    const auto sel = fdp::selectVarFun(p_, tFDR_, T_stop_,
+    const auto sel = fdp::select_var_fun(p_, tFDR_, T_stop_,
                                        FDP_hat_mat_, Phi_mat, V_);
 
     EXPECT_NEAR(sel.v_thresh, v_thresh_r_, 1e-15);

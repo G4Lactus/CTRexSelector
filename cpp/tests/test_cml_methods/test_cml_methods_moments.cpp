@@ -25,7 +25,7 @@ protected:
 };
 
 TEST_F(ComplexMomentsTest, HermitianSecondMomentMatchesDefinition) {
-    const ct::MatrixXcd M = stats::hermitianSecondMoment(X_);
+    const ct::MatrixXcd M = stats::hermitian_second_moment(X_);
 
     // Hermitian symmetry and definition X^H X / (n - 1) on UNCENTERED data
     EXPECT_TRUE(M.isApprox(M.adjoint()));
@@ -40,14 +40,14 @@ TEST_F(ComplexMomentsTest, HermitianSecondMomentMatchesDefinition) {
 }
 
 TEST_F(ComplexMomentsTest, CenteredCovarianceDiffersWithNonZeroMeans) {
-    const ct::MatrixXcd M = stats::hermitianSecondMoment(X_);
-    const ct::MatrixXcd C = stats::complexCovariance(X_);
+    const ct::MatrixXcd M = stats::hermitian_second_moment(X_);
+    const ct::MatrixXcd C = stats::complex_covariance(X_);
     EXPECT_TRUE(C.isApprox(C.adjoint()));
     EXPECT_FALSE(M.isApprox(C, 1e-6));
 }
 
 TEST_F(ComplexMomentsTest, CorrelationHasUnitDiagonalAndBoundedModulus) {
-    const auto corr = stats::complexCorrelation(stats::hermitianSecondMoment(X_));
+    const auto corr = stats::complex_corr(stats::hermitian_second_moment(X_));
 
     for (Eigen::Index j = 0; j < p_; ++j) {
         EXPECT_NEAR(corr(j, j).real(), 1.0, 1e-12);
@@ -58,7 +58,7 @@ TEST_F(ComplexMomentsTest, CorrelationHasUnitDiagonalAndBoundedModulus) {
 }
 
 TEST_F(ComplexMomentsTest, DistanceMatrixProperties) {
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(X_);
+    const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
 
     EXPECT_TRUE(dist.isApprox(dist.transpose()));
     for (Eigen::Index j = 0; j < p_; ++j) {
@@ -70,7 +70,7 @@ TEST_F(ComplexMomentsTest, DistanceMatrixProperties) {
     // A perfectly correlated pair (phase rotation only) has distance ~0
     ct::MatrixXcd X2 = X_;
     X2.col(1) = X2.col(0) * ct::Scalar(0.0, 2.0);  // scaled + 90 deg rotation
-    const ct::MatrixXd dist2 = stats::correlationDistanceMatrix(X2);
+    const ct::MatrixXd dist2 = stats::corr_distance_matrix(X2);
     EXPECT_NEAR(dist2(0, 1), 0.0, 1e-10);
 }
 
@@ -89,16 +89,16 @@ TEST_F(ComplexMomentsTest, DenormalizedMomentMatchesRawMoment) {
     }
 
     const ct::MatrixXcd from_working =
-        stats::hermitianSecondMomentDenormalized(X_work, means, scales);
-    const ct::MatrixXcd from_raw = stats::hermitianSecondMoment(X_);
+        stats::hermitian_second_moment_denormalized(X_work, means, scales);
+    const ct::MatrixXcd from_raw = stats::hermitian_second_moment(X_);
     EXPECT_TRUE(from_working.isApprox(from_raw, 1e-12));
 
     // Zero means (no centering): pure diagonal rescaling of the working
     // moment.
-    const ct::MatrixXcd no_center = stats::hermitianSecondMomentDenormalized(
+    const ct::MatrixXcd no_center = stats::hermitian_second_moment_denormalized(
         X_work, ct::VectorXcd::Zero(p_), scales);
     const ct::MatrixXcd expected =
-        scales.asDiagonal() * stats::hermitianSecondMoment(X_work) *
+        scales.asDiagonal() * stats::hermitian_second_moment(X_work) *
         scales.asDiagonal();
     EXPECT_TRUE(no_center.isApprox(expected, 1e-12));
 }
@@ -110,9 +110,9 @@ TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
     ct::MatrixXcd X_dead = X_;
     X_dead.col(2).setZero();
     EXPECT_THROW(
-        stats::complexCorrelation(stats::hermitianSecondMoment(X_dead)),
+        stats::complex_corr(stats::hermitian_second_moment(X_dead)),
         std::invalid_argument);
-    EXPECT_THROW(stats::correlationDistanceMatrix(X_dead),
+    EXPECT_THROW(stats::corr_distance_matrix(X_dead),
                  std::invalid_argument);
 
     // A centered CONSTANT column is the canonical way to produce the zero
@@ -120,7 +120,7 @@ TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
     ct::MatrixXcd X_const = X_;
     X_const.col(4).setConstant(ct::Scalar(0.25, 0.0));
     X_const.col(4).array() -= X_const.col(4).mean();
-    EXPECT_THROW(stats::correlationDistanceMatrix(X_const),
+    EXPECT_THROW(stats::corr_distance_matrix(X_const),
                  std::invalid_argument);
 }
 

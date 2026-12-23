@@ -324,7 +324,7 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
 
         const ct::MatrixXd fdp_zero = ct::MatrixXd::Zero(1, levels);
         const ct::MatrixXd phi_row = results.Phi.transpose();
-        const auto sel = fdp::selectVarFun(levels, /*tFDR=*/0.1, /*T_stop=*/1, fdp_zero, phi_row, grid);
+        const auto sel = fdp::select_var_fun(levels, /*tFDR=*/0.1, /*T_stop=*/1, fdp_zero, phi_row, grid);
         for (Eigen::Index i = 0; i < levels; ++i) {
             EXPECT_EQ(sel.R_mat(0, i), static_cast<double>(levels - 1 - i))
                 << "K = " << K << ", level " << i;

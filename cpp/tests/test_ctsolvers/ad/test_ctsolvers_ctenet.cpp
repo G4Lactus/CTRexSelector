@@ -88,9 +88,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     lars::CTSolverENET makeEnet(double lambda2) {

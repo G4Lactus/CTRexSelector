@@ -81,7 +81,7 @@ inline constexpr Real kEps = std::numeric_limits<Real>::epsilon();
  *
  * @return `z / |z|` on the unit circle, or 0 if `|z| == 0`.
  */
-inline Scalar complexSignum(const Scalar& z) {
+inline Scalar complex_signum(const Scalar& z) {
     const Real mod = std::abs(z);
     if (mod == Real(0)) { return Scalar(0, 0); }
     return z / mod;

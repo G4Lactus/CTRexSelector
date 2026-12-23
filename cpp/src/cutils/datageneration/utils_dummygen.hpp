@@ -299,7 +299,7 @@ inline void generate_dummies(
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
                 for (std::size_t i = 0; i < n; ++i) {
                     const auto [re, im] =
-                        ctrex::cutils::random::normalPair(gen);
+                        ctrex::cutils::random::normal_pair(gen);
                     D(i, j) = Scalar(re * inv_sqrt2, im * inv_sqrt2);
                 }
             }
@@ -313,7 +313,7 @@ inline void generate_dummies(
             for (std::size_t j = 0; j < p; ++j) {
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
                 for (std::size_t i = 0; i < n; ++i) {
-                    const double phase = ctrex::cutils::random::uniformReal(
+                    const double phase = ctrex::cutils::random::uniform_real(
                         gen, 0.0, 2.0 * std::numbers::pi);
                     D(i, j) = Scalar(std::cos(phase), std::sin(phase));
                 }

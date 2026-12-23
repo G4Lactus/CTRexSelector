@@ -36,7 +36,7 @@ namespace ctrex::cmetrics {
  *
  * @return Number of true positives.
  */
-inline std::size_t true_positives_count(
+inline std::size_t true_positives(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -70,7 +70,7 @@ inline std::size_t true_positives_count(
  *
  * @return Number of false positives.
  */
-inline std::size_t false_positives_count(
+inline std::size_t false_positives(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -103,7 +103,7 @@ inline std::size_t false_positives_count(
  *
  * @return Number of false negatives.
  */
-inline std::size_t false_negatives_count(
+inline std::size_t false_negatives(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -146,7 +146,7 @@ inline std::size_t false_negatives_count(
  *
  * @return FDP = |false positives| / max(|selected variables|, 1)
  */
-inline double compute_fdp(
+inline double fdp(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -156,7 +156,7 @@ inline double compute_fdp(
 
     // Count false positives: selected but not in true support
     // (empty true support means every selection is a false positive)
-    std::size_t num_false_positives = false_positives_count(
+    std::size_t num_false_positives = false_positives(
         selected_indices, true_support
     );
 
@@ -174,7 +174,7 @@ inline double compute_fdp(
  *
  * @return TPP = |true positives| / max(|active variables|, 1)
  */
-inline double compute_tpp(
+inline double tpp(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -183,7 +183,7 @@ inline double compute_tpp(
     }
 
     // Count true positives: in true_support AND selected
-    std::size_t num_true_positives = true_positives_count(
+    std::size_t num_true_positives = true_positives(
         selected_indices, true_support
     );
 
@@ -209,7 +209,7 @@ inline double compute_tpp(
  * @return False discovery proportion (FDP)
  */
 template <typename Derived1, typename Derived2>
-inline double compute_fdp(const Eigen::MatrixBase<Derived1>& beta_hat,
+inline double fdp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
                    const Eigen::MatrixBase<Derived2>& beta,
                    double eps = std::numeric_limits<double>::epsilon()) {
 
@@ -249,7 +249,7 @@ inline double compute_fdp(const Eigen::MatrixBase<Derived1>& beta_hat,
  * @return True positive proportion (TPP)
  */
 template <typename Derived1, typename Derived2>
-inline double compute_tpp(const Eigen::MatrixBase<Derived1>& beta_hat,
+inline double tpp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
                    const Eigen::MatrixBase<Derived2>& beta,
                    double eps = std::numeric_limits<double>::epsilon()) {
 
@@ -285,7 +285,7 @@ inline double compute_tpp(const Eigen::MatrixBase<Derived1>& beta_hat,
  *
  * @return Precision
  */
-inline double compute_precision(
+inline double precision(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -294,7 +294,7 @@ inline double compute_precision(
     }
 
     // Count true positives
-    std::size_t num_true_positives = true_positives_count(
+    std::size_t num_true_positives = true_positives(
         selected_indices, true_support
     );
 
@@ -311,7 +311,7 @@ inline double compute_precision(
  *
  * @return Recall
  */
-inline double compute_recall(
+inline double recall(
     const std::vector<std::size_t>& selected_indices,
     const std::vector<std::size_t>& true_support
 ) {
@@ -320,7 +320,7 @@ inline double compute_recall(
     }
 
     // Count true positives
-    std::size_t num_true_positives = true_positives_count(
+    std::size_t num_true_positives = true_positives(
         selected_indices, true_support
     );
 

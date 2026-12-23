@@ -419,7 +419,7 @@ private:
  * lambda.1se.
  *
  * @note The 1-SE spread is computed ACROSS FOLDS (glmnet-correct SEM), which
- * deliberately differs from the existing complex-ridge lambdaCV (whose 1-SE
+ * deliberately differs from the existing complex-ridge lambda_cv (whose 1-SE
  * spread is across the grid — an R CTrex quirk kept there for parity).
  * For ridge (alpha = 0) the T-Rex conversion is lambda_2_lars = lambda.1se * p/2.
  */

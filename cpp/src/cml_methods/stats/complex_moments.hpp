@@ -13,12 +13,12 @@
  * @details All second-moment matrices use the Hermitian product X^H X and
  * Bessel's correction (n - 1). Two variants exist:
  *
- * - hermitianSecondMoment: UNCENTERED X^H X / (n - 1). This deliberately
+ * - hermitian_second_moment: UNCENTERED X^H X / (n - 1). This deliberately
  *   replicates the R reference (complex_cov.R computes a centered copy but
  *   multiplies the uncentered X; complex_corr_dist.R explicitly comments that
  *   centering "causes trouble with clustering a steering matrix"). This is
  *   the moment matrix used for GVS clustering and GVS dummy covariances.
- * - complexCovariance: properly CENTERED covariance, provided for general use.
+ * - complex_covariance: properly CENTERED covariance, provided for general use.
  *
  * The clustering distance is d_ij = 1 - |rho_ij| (coherence magnitude; the
  * complex correlation phase is deliberately discarded).
@@ -54,12 +54,12 @@ namespace ctrex::cml_methods::stats {
  *
  * @return Hermitian (p x p) complex matrix.
  */
-inline ctrex::cutils::types::MatrixXcd hermitianSecondMoment(
+inline ctrex::cutils::types::MatrixXcd hermitian_second_moment(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
 ) {
     const Eigen::Index n = X.rows();
     if (n < 2) {
-        throw std::invalid_argument("hermitianSecondMoment requires n >= 2.");
+        throw std::invalid_argument("hermitian_second_moment requires n >= 2.");
     }
     return (X.adjoint() * X) / static_cast<double>(n - 1);
 }
@@ -72,13 +72,13 @@ inline ctrex::cutils::types::MatrixXcd hermitianSecondMoment(
  *
  * @return Hermitian (p x p) complex covariance matrix.
  */
-inline ctrex::cutils::types::MatrixXcd complexCovariance(
+inline ctrex::cutils::types::MatrixXcd complex_covariance(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
 ) {
     using ctrex::cutils::types::MatrixXcd;
     const Eigen::Index n = X.rows();
     if (n < 2) {
-        throw std::invalid_argument("complexCovariance requires n >= 2.");
+        throw std::invalid_argument("complex_covariance requires n >= 2.");
     }
     MatrixXcd Xc = X;
     for (Eigen::Index j = 0; j < Xc.cols(); ++j) {
@@ -105,7 +105,7 @@ inline ctrex::cutils::types::MatrixXcd complexCovariance(
  * @throws std::invalid_argument for non-square input or a column with
  * non-finite or (near-)zero variance.
  */
-inline ctrex::cutils::types::MatrixXcd complexCorrelation(
+inline ctrex::cutils::types::MatrixXcd complex_corr(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov
 ) {
     using ctrex::cutils::types::MatrixXcd;
@@ -130,7 +130,7 @@ inline ctrex::cutils::types::MatrixXcd complexCorrelation(
     for (Eigen::Index j = 0; j < p; ++j) {
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
             throw std::invalid_argument(
-                "complexCorrelation: column " + std::to_string(j) +
+                "complex_corr: column " + std::to_string(j) +
                 " has non-finite or (near-)zero variance — the correlation "
                 "is undefined (0/0). A constant column becomes zero under "
                 "centering; disable centering (ctrl.center) or drop the "
@@ -163,7 +163,7 @@ inline ctrex::cutils::types::MatrixXcd complexCorrelation(
  * length-p vectors — the raw n x p matrix is never formed, so coherence
  * clustering on the raw column directions stays feasible for huge designs.
  * When the means are all zero (no centering) the correction vanishes and
- * this reduces to a diagonal rescaling of hermitianSecondMoment(X), which
+ * this reduces to a diagonal rescaling of hermitian_second_moment(X), which
  * the correlation normalization cancels entirely.
  *
  * @param X Normalized working matrix (n x p), n >= 2.
@@ -173,7 +173,7 @@ inline ctrex::cutils::types::MatrixXcd complexCorrelation(
  *
  * @return Hermitian (p x p) raw second moment X_raw^H X_raw / (n - 1).
  */
-inline ctrex::cutils::types::MatrixXcd hermitianSecondMomentDenormalized(
+inline ctrex::cutils::types::MatrixXcd hermitian_second_moment_denormalized(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& means,
     const Eigen::Ref<const ctrex::cutils::types::VectorXd>& scales
@@ -185,11 +185,11 @@ inline ctrex::cutils::types::MatrixXcd hermitianSecondMomentDenormalized(
     const Eigen::Index p = X.cols();
     if (n < 2) {
         throw std::invalid_argument(
-            "hermitianSecondMomentDenormalized requires n >= 2.");
+            "hermitian_second_moment_denormalized requires n >= 2.");
     }
     if (means.size() != p || scales.size() != p) {
         throw std::invalid_argument(
-            "hermitianSecondMomentDenormalized: means/scales length must "
+            "hermitian_second_moment_denormalized: means/scales length must "
             "equal the column count.");
     }
 
@@ -216,18 +216,18 @@ inline ctrex::cutils::types::MatrixXcd hermitianSecondMomentDenormalized(
  *
  * @details The result is a symmetric real (p x p) matrix with zero diagonal,
  * suitable for hierarchical clustering. Degenerate (zero-variance) columns
- * are rejected loudly by the complexCorrelation guard.
+ * are rejected loudly by the complex_corr guard.
  *
  * @param cov Hermitian (p x p) moment or covariance matrix.
  *
  * @return Symmetric real distance matrix (p x p).
  */
-inline ctrex::cutils::types::MatrixXd coherenceDistanceFromMoment(
+inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov
 ) {
     using ctrex::cutils::types::MatrixXd;
 
-    const auto corr = complexCorrelation(cov);
+    const auto corr = complex_corr(cov);
     const Eigen::Index p = corr.rows();
 
     MatrixXd dist(p, p);
@@ -254,10 +254,10 @@ inline ctrex::cutils::types::MatrixXd coherenceDistanceFromMoment(
  *
  * @return Symmetric real distance matrix (p x p).
  */
-inline ctrex::cutils::types::MatrixXd correlationDistanceMatrix(
+inline ctrex::cutils::types::MatrixXd corr_distance_matrix(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
 ) {
-    return coherenceDistanceFromMoment(hermitianSecondMoment(X));
+    return coherence_distance_from_moment(hermitian_second_moment(X));
 }
 
 // ===================================================================================

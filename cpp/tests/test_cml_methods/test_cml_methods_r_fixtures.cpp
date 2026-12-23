@@ -34,20 +34,20 @@ protected:
 TEST_F(MlMethodsRFixtureTest, ScaleXMatchesR) {
     const auto expected = fx::readComplexMatrix("scale_x_out");
     ct::MatrixXcd scaled = X_;
-    scaler::scaleXInPlace(scaled);
+    scaler::scale_X_in_place(scaled);
     EXPECT_LT((scaled - expected).norm(), 1e-10 * expected.norm());
 }
 
 TEST_F(MlMethodsRFixtureTest, ComplexCovMatchesR) {
     // R's complex_cov is the UNCENTERED Hermitian second moment (R quirk)
     const auto expected = fx::readComplexMatrix("complex_cov_out");
-    const auto moment = stats::hermitianSecondMoment(X_);
+    const auto moment = stats::hermitian_second_moment(X_);
     EXPECT_LT((moment - expected).norm(), 1e-10 * expected.norm());
 }
 
 TEST_F(MlMethodsRFixtureTest, CorrDistMatchesR) {
     const Eigen::MatrixXd expected = fx::readRealMatrix("corr_dist_out");
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(X_);
+    const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
     EXPECT_LT((dist - expected).norm(), 1e-10);
 }
 
@@ -62,7 +62,7 @@ TEST_F(MlMethodsRFixtureTest, LambdaGridMatchesR) {
     const Eigen::VectorXd params = fx::readRealVector("lambda_grid_params");
     const Eigen::VectorXd expected = fx::readRealVector("lambda_grid_out");
     const ct::VectorXd grid =
-        ms::lambdaGrid(X_, y_, params(0), static_cast<int>(params(1)));
+        ms::lambda_grid(X_, y_, params(0), static_cast<int>(params(1)));
     ASSERT_EQ(grid.size(), expected.size());
     EXPECT_LT((grid - expected).norm(), 1e-10 * expected.norm());
 }
@@ -79,7 +79,7 @@ TEST_F(MlMethodsRFixtureTest, LambdaCVMatchesRWithSameFolds) {
     }
 
     const auto result =
-        ms::lambdaCV(X_, y_, folds, params(0), static_cast<int>(params(1)));
+        ms::lambda_cv(X_, y_, folds, params(0), static_cast<int>(params(1)));
 
     ASSERT_EQ(result.cv_errors.size(), expected_errors.size());
     EXPECT_LT((result.cv_errors - expected_errors).norm(),
@@ -91,7 +91,7 @@ TEST_F(MlMethodsRFixtureTest, LambdaCVMatchesRWithSameFolds) {
 }
 
 TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
-    const ct::MatrixXd dist = stats::correlationDistanceMatrix(X_);
+    const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
 
     struct Case { const char* tag; hc::LinkageMethod method; };
     const Case cases[] = {
@@ -116,7 +116,7 @@ TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
                 << c.tag << " height " << t;
         }
 
-        const auto labels = hc::cutreeByHeight(merges, dist.rows(), 0.5);
+        const auto labels = hc::cut_tree_by_height(merges, dist.rows(), 0.5);
         ASSERT_EQ(labels.size(),
                   static_cast<std::size_t>(expected_labels.size())) << c.tag;
         for (std::size_t i = 0; i < labels.size(); ++i) {

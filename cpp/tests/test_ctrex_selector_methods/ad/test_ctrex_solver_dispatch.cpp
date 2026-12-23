@@ -58,9 +58,9 @@ protected:
             }
         }
 
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     sd::SolverConfig makeConfig(sd::CTSolverParams hp = {},
@@ -83,25 +83,25 @@ protected:
 
 TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
     {
-        auto s = sd::makeSolverByType(sd::CTSolverType::CTLARS,
+        auto s = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
                                       makeConfig());
         EXPECT_NE(dynamic_cast<lars::CTSolverLARS*>(s.get()), nullptr);
         EXPECT_EQ(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
     }
     {
-        auto s = sd::makeSolverByType(sd::CTSolverType::CTLASSO,
+        auto s = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
                                       makeConfig());
         EXPECT_NE(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
     }
     {
         sd::CTSolverParams hp; hp.lambda2 = 0.5;
-        auto s = sd::makeSolverByType(sd::CTSolverType::CTENET,
+        auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET,
                                       makeConfig(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENET*>(s.get()), nullptr);
     }
     {
         sd::CTSolverParams hp; hp.lambda2 = 0.5;
-        auto s = sd::makeSolverByType(sd::CTSolverType::CTENET_AUG,
+        auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET_AUG,
                                       makeConfig(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENETAug*>(s.get()), nullptr);
     }
@@ -112,31 +112,31 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
         for (Eigen::Index j = 0; j < p_; ++j) {
             hp.groups(j) = static_cast<int>(j / 5);
         }
-        auto s1 = sd::makeSolverByType(sd::CTSolverType::CTIENET,
+        auto s1 = sd::make_solver_by_type(sd::CTSolverType::CTIENET,
                                        makeConfig(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverIENET*>(s1.get()), nullptr);
-        auto s2 = sd::makeSolverByType(sd::CTSolverType::CTIENET_AUG,
+        auto s2 = sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
                                        makeConfig(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverIENETAug*>(s2.get()), nullptr);
     }
     {
-        auto s = sd::makeSolverByType(sd::CTSolverType::CTOMP,
+        auto s = sd::make_solver_by_type(sd::CTSolverType::CTOMP,
                                       makeConfig());
         EXPECT_NE(dynamic_cast<omp_ns::CTSolverOMP*>(s.get()), nullptr);
     }
 }
 
 TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
-    EXPECT_THROW(sd::makeSolverByType(sd::CTSolverType::CTIENET,
+    EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET,
                                       makeConfig()),
                  std::invalid_argument);
-    EXPECT_THROW(sd::makeSolverByType(sd::CTSolverType::CTIENET_AUG,
+    EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
                                       makeConfig()),
                  std::invalid_argument);
 }
 
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
-    auto dispatched = sd::makeSolverByType(sd::CTSolverType::CTLASSO,
+    auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
                                            makeConfig());
     dispatched->executeStep(/*T_stop=*/3, /*early_stop=*/true);
 

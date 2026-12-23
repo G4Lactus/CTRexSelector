@@ -28,7 +28,7 @@ protected:
 };
 
 TEST_F(ComplexScalerTest, CentersAndScalesToUnitStd) {
-    scaler::scaleXInPlace(X_);
+    scaler::scale_X_in_place(X_);
 
     for (Eigen::Index j = 0; j < p_; ++j) {
         // Zero complex mean
@@ -40,7 +40,7 @@ TEST_F(ComplexScalerTest, CentersAndScalesToUnitStd) {
 
 TEST_F(ComplexScalerTest, NearConstantColumnIsProtected) {
     X_.col(2).setConstant(ct::Scalar(5.0, -5.0));
-    scaler::scaleXInPlace(X_);
+    scaler::scale_X_in_place(X_);
 
     // R behavior: the near-constant column becomes the constant eps * sqrt(n)
     const double expected = ct::kEps * std::sqrt(double(n_));
@@ -55,7 +55,7 @@ TEST_F(ComplexScalerTest, CenterY) {
     y << ct::Scalar(1.0, 1.0), ct::Scalar(3.0, -1.0),
          ct::Scalar(-2.0, 2.0), ct::Scalar(2.0, 2.0);
 
-    const ct::Scalar mean = scaler::centerYInPlace(y);
+    const ct::Scalar mean = scaler::center_y_in_place(y);
     EXPECT_NEAR(std::abs(mean - ct::Scalar(1.0, 1.0)), 0.0, 1e-15);
     EXPECT_NEAR(std::abs(y.mean()), 0.0, 1e-15);
 }

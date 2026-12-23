@@ -69,8 +69,8 @@ TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
     const auto selected = selectedIndices(result);
 
     // At SNR 5 the true support should be essentially fully recovered
-    const double tpp = rates::compute_tpp(selected, data_.support);
-    const double fdp = rates::compute_fdp(selected, data_.support);
+    const double tpp = rates::tpp(selected, data_.support);
+    const double fdp = rates::fdp(selected, data_.support);
     EXPECT_GE(tpp, 0.8) << "true positive proportion too low";
     EXPECT_LE(fdp, 0.4) << "false discovery proportion implausibly high";
 
@@ -109,7 +109,7 @@ TEST_F(CTRexCoreTest, AllStrategiesRecoverTheSupport) {
                           tc::LLoopStrategy::HCONCAT}) {
         const auto result = runSelector(strategy);
         const auto selected = selectedIndices(result);
-        EXPECT_GE(rates::compute_tpp(selected, data_.support), 0.8)
+        EXPECT_GE(rates::tpp(selected, data_.support), 0.8)
             << "strategy " << static_cast<int>(strategy);
     }
 }
@@ -538,7 +538,7 @@ TEST(CTRexFdpTest, PhiPrimeKeepsNegativeValues) {
     const ct::VectorXd Phi = phi_T.col(1);
 
     const ct::VectorXd phi_prime =
-        fdp::phiPrime(/*p=*/10, /*T_stop=*/2, /*num_dummies=*/10, phi_T, Phi);
+        fdp::compute_Phi_prime(/*p=*/10, /*T_stop=*/2, /*num_dummies=*/10, phi_T, Phi);
 
     // scale_t = 1 - ((p - sum Phi_t) / (num_dummies - (t - 1))) / delta_t
     const double scale1 = 1.0 - ((10.0 - 3.0) / 10.0) / 3.0;
@@ -551,7 +551,7 @@ TEST(CTRexFdpTest, PhiPrimeKeepsNegativeValues) {
     ct::VectorXd grid(1);
     grid << 0.5;
     const double expected = (3.0 * (1.0 - scale1) + (1.0 - 0.6 * scale2)) / 4.0;
-    EXPECT_NEAR(fdp::fdpHat(grid, Phi, phi_prime)(0), expected, 1e-12);
+    EXPECT_NEAR(fdp::compute_FDP_hat(grid, Phi, phi_prime)(0), expected, 1e-12);
 }
 
 TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
@@ -568,7 +568,7 @@ TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
     const ct::VectorXd Phi = phi_T.col(1);
 
     const ct::VectorXd phi_prime =
-        fdp::phiPrime(/*p=*/4, /*T_stop=*/2, /*num_dummies=*/4, phi_T, Phi);
+        fdp::compute_Phi_prime(/*p=*/4, /*T_stop=*/2, /*num_dummies=*/4, phi_T, Phi);
 
     const double scale1 = 1.0 - ((4.0 - 2.0) / 4.0) / 2.0;
     const double scale2 = 1.0 - ((4.0 - 2.15) / 3.0) / 0.15;
@@ -585,14 +585,14 @@ TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
     ct::VectorXd grid(3);
     grid << 0.5, 0.575, 0.8;
     ASSERT_LT((1.0 - uncapped0) + (1.0 - scale1), 0.0);
-    const ct::VectorXd fdp_hat = fdp::fdpHat(grid, Phi, phi_prime);
+    const ct::VectorXd fdp_hat = fdp::compute_FDP_hat(grid, Phi, phi_prime);
     EXPECT_NEAR(fdp_hat(1), (1.0 - scale1) / 2.0, 1e-12);
     EXPECT_GE(fdp_hat.minCoeff(), 0.0);
     EXPECT_LE(fdp_hat.maxCoeff(), 1.0);
 }
 
 TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
-    // fdpHat() is public: a Phi' that a caller supplies above 1 (or far below
+    // compute_FDP_hat() is public: a Phi' that a caller supplies above 1 (or far below
     // 0) yields an estimate in [0, 1].
     ct::VectorXd grid(1);
     grid << 0.5;
@@ -600,10 +600,10 @@ TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
     Phi << 0.9, 0.8;
     ct::VectorXd above(2);
     above << 1.5, 1.2;
-    EXPECT_EQ(fdp::fdpHat(grid, Phi, above)(0), 0.0);
+    EXPECT_EQ(fdp::compute_FDP_hat(grid, Phi, above)(0), 0.0);
     ct::VectorXd below(2);
     below << -3.0, -2.0;
-    EXPECT_EQ(fdp::fdpHat(grid, Phi, below)(0), 1.0);
+    EXPECT_EQ(fdp::compute_FDP_hat(grid, Phi, below)(0), 1.0);
 }
 
 TEST(CTRexFdpTest, FdpHatCountsOnlySharesStrictlyAboveTheLevel) {
@@ -617,7 +617,7 @@ TEST(CTRexFdpTest, FdpHatCountsOnlySharesStrictlyAboveTheLevel) {
     ct::VectorXd phi_prime(3);
     phi_prime << 0.25, 0.5, 1.0;
 
-    const ct::VectorXd fdp_hat = fdp::fdpHat(grid, Phi, phi_prime);
+    const ct::VectorXd fdp_hat = fdp::compute_FDP_hat(grid, Phi, phi_prime);
     EXPECT_EQ(fdp_hat(0), 0.375) << "level 0.5 counts variables 0 and 2";
     EXPECT_EQ(fdp_hat(1), 0.0) << "level 0.75 counts variable 2 only";
 }
@@ -650,7 +650,7 @@ TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
     ct::MatrixXd FDP(3, 1);
     FDP << 0.05, 0.30, 0.00;
 
-    const auto sel = fdp::selectVarFun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(sel.R_mat(0, 0), 2.0);
     EXPECT_EQ(sel.R_mat(1, 0), 2.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
@@ -666,7 +666,7 @@ TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
            1.0, 1.0, 1.0, 1.0;
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 3, 0.5);
 
-    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE(supportOf(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
     EXPECT_EQ(sel.R_mat.rows(), 2);
@@ -689,7 +689,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
            0.30, 0.20, 0.05,
            0.00, 0.00, 0.00;
 
-    const auto sel = fdp::selectVarFun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
     EXPECT_EQ(sel.v_thresh, 0.9);
     EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 
@@ -707,7 +707,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
                0.20, 0.00, 0.00,
                0.30, 0.20, 0.20,
                0.00, 0.00, 0.00;
-    const auto by_time = fdp::selectVarFun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
+    const auto by_time = fdp::select_var_fun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
     EXPECT_EQ(by_time.R_mat(2, 2), 3.0) << "T = 3 ties at the highest level";
     EXPECT_EQ(by_time.v_thresh, 0.9);
     EXPECT_EQ(supportOf(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
@@ -728,7 +728,7 @@ TEST(CTRexSelectionRuleTest, ANaNCellIsInfeasible) {
            std::numeric_limits<double>::quiet_NaN(), 0.50,
            0.00, 0.00;
 
-    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(sel.R_mat(1, 0), 4.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
     EXPECT_EQ(supportOf(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
@@ -740,7 +740,7 @@ TEST(CTRexSelectionRuleTest, AnAllNaNEstimateSelectsNothingAtLevelOne) {
     const ct::MatrixXd Phi = ct::MatrixXd::Ones(3, 4);
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 2, std::numeric_limits<double>::quiet_NaN());
 
-    const auto sel = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE(supportOf(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
 }
@@ -759,7 +759,7 @@ TEST(CTRexSelectionRuleTest, FeasibleCellsWithCountZeroSelectNothingAtTheLastLev
            1.0, 1.0, 1.0;
     const ct::MatrixXd FDP = ct::MatrixXd::Zero(3, 2);
 
-    const auto sel = fdp::selectVarFun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::select_var_fun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE((sel.R_mat.array() == 0.0).all());
     EXPECT_TRUE(supportOf(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 0.75);
@@ -781,11 +781,11 @@ TEST(CTRexSelectionRuleTest, TargetZeroAndOneAreTheEdgesOfTheRule) {
            1.0, 0.3,
            0.0, 0.0;
 
-    const auto at_one = fdp::selectVarFun(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
+    const auto at_one = fdp::select_var_fun(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_one.v_thresh, 0.5);
     EXPECT_EQ(supportOf(at_one.selected_var), (std::vector<Eigen::Index>{0, 1, 2, 3}));
 
-    const auto at_zero = fdp::selectVarFun(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
+    const auto at_zero = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_zero.v_thresh, 0.5);
     EXPECT_EQ(supportOf(at_zero.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 }
@@ -1139,13 +1139,13 @@ TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPi
     X(4, 2) = ct::Scalar(0.0, std::numeric_limits<double>::quiet_NaN());
     const ct::MatrixXcd X_before = X;
     tc::dn::NormalizationParams params;
-    EXPECT_THROW(tc::dn::normalizeX(X, params, /*center=*/false), std::invalid_argument);
+    EXPECT_THROW(tc::dn::normalize_X(X, params, /*center=*/false), std::invalid_argument);
     EXPECT_TRUE(sameBits(X, X_before));
 
     // The dummy helper keeps warn-and-pin: an all-zero column stays zero.
     ct::MatrixXcd D = ct::MatrixXcd::Zero(6, 2);
     D.col(0) = X_before.col(1);
-    EXPECT_NO_THROW(tc::dn::normalizeMatrix(D, /*center=*/true));
+    EXPECT_NO_THROW(tc::dn::normalize_matrix(D, /*center=*/true));
     EXPECT_TRUE(D.col(1).isZero(0.0));
     EXPECT_NEAR(D.col(0).norm(), 1.0, 1e-12);
 }

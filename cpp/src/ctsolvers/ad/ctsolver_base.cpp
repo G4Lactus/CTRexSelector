@@ -154,13 +154,13 @@ void CTSolverBase::preprocess() {
     const bool center = normalize_;
 
     // 1. Preprocess original predictors X
-    su_preproc::preprocessMatStatistics(*X_, center, normalize_,
+    su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
         eps_, meansx_, normsx_, dropped_indices_, scaling_mode_);
 
     // 2. Preprocess dummy predictors D (Offset dropped indices)
     if (D_.has_value() && num_dummies_ > 0) {
         std::vector<std::size_t> d_dropped;
-        su_preproc::preprocessMatStatistics(*D_, center, normalize_,
+        su_preproc::preprocess_mat_statistics(*D_, center, normalize_,
             eps_, meansd_, normsd_, d_dropped, scaling_mode_);
 
         // Map D drops into the unified index space
@@ -170,7 +170,7 @@ void CTSolverBase::preprocess() {
     }
 
     // 3. Center Response (mean-centered only, never scaled — R reference)
-    if (center) { su_preproc::centerResponse(y_, mu_y_); }
+    if (center) { su_preproc::center_response(y_, mu_y_); }
 
     // 4. From here on this object's preprocessing is in effect on the
     //    caller's X and D: restore() writes back, once.
@@ -225,11 +225,11 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
     }
 
     const bool centered = normalize_;
-    su_preproc::restoreMatStatistics(
+    su_preproc::restore_mat_statistics(
         X, centered, meansx_, normalize_, normsx_);
 
     if (num_dummies_ > 0) {
-        su_preproc::restoreMatStatistics(
+        su_preproc::restore_mat_statistics(
             D, centered, meansd_, normalize_, normsd_);
     }
     holds_preprocessed_.value = false;
@@ -634,7 +634,7 @@ void CTSolverBase::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars)
     // Portable unbiased pick (std::uniform_int_distribution is
     // implementation-defined: libstdc++ and libc++ read different bits).
     const std::size_t pick =
-        ctrex::cutils::random::uniformIndex(rng_, tie_set.size());
+        ctrex::cutils::random::uniform_index(rng_, tie_set.size());
     new_vars.assign(1, tie_set[pick]);
 }
 

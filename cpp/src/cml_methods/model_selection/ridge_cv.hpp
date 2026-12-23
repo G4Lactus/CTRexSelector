@@ -68,7 +68,7 @@ namespace ctrex::cml_methods::model_selection {
  * @throws std::invalid_argument if X has no column, epsilon is not in (0, 1)
  * (NaN included), or L < 1.
  */
-inline ctrex::cutils::types::VectorXd lambdaGrid(
+inline ctrex::cutils::types::VectorXd lambda_grid(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
     double epsilon,
@@ -78,13 +78,13 @@ inline ctrex::cutils::types::VectorXd lambdaGrid(
 
     // the grid is anchored at the largest correlation, which a design without columns lacks
     if (X.cols() < 1) {
-        throw std::invalid_argument("lambdaGrid: the number of columns of X must be >= 1. Got: 0");
+        throw std::invalid_argument("lambda_grid: the number of columns of X must be >= 1. Got: 0");
     }
     if (ctrex::cutils::fp_classify::isnan(epsilon) || epsilon <= 0.0 || epsilon >= 1.0) {
-        throw std::invalid_argument("lambdaGrid: epsilon must be in (0, 1). Got: " + std::to_string(epsilon));
+        throw std::invalid_argument("lambda_grid: epsilon must be in (0, 1). Got: " + std::to_string(epsilon));
     }
     if (L < 1) {
-        throw std::invalid_argument("lambdaGrid: L must be >= 1.");
+        throw std::invalid_argument("lambda_grid: L must be >= 1.");
     }
 
     const auto n = static_cast<double>(y.size());
@@ -129,7 +129,7 @@ namespace detail {
  * @param n Number of samples (rows).
  * @param nfolds Number of folds.
  */
-inline void checkFoldCount(const std::string& owner, Eigen::Index n, int nfolds) {
+inline void check_fold_count(const std::string& owner, Eigen::Index n, int nfolds) {
     if (nfolds < 2) {
         throw std::invalid_argument(owner + ": nfolds must be >= 2. Got: " + std::to_string(nfolds));
     }
@@ -146,26 +146,26 @@ inline void checkFoldCount(const std::string& owner, Eigen::Index n, int nfolds)
  * folds, and an id of [1, nfolds] that no row carries (an empty validation fold).
  * @return The number of folds, i.e. the largest fold id.
  */
-inline int checkFoldVector(const std::vector<int>& folds, Eigen::Index n) {
+inline int check_fold_vector(const std::vector<int>& folds, Eigen::Index n) {
     if (folds.empty()) {
-        throw std::invalid_argument("lambdaCV: folds must not be empty.");
+        throw std::invalid_argument("lambda_cv: folds must not be empty.");
     }
     if (static_cast<Eigen::Index>(folds.size()) != n) {
-        throw std::invalid_argument("lambdaCV: folds must have one id per row of X. Got: " +
+        throw std::invalid_argument("lambda_cv: folds must have one id per row of X. Got: " +
                                     std::to_string(folds.size()) + " ids for " + std::to_string(n) + " rows.");
     }
     const auto [min_it, max_it] = std::minmax_element(folds.begin(), folds.end());
     if (*min_it < 1) {
-        throw std::invalid_argument("lambdaCV: every fold id must be >= 1. Got: " + std::to_string(*min_it) +
+        throw std::invalid_argument("lambda_cv: every fold id must be >= 1. Got: " + std::to_string(*min_it) +
                                     " at row " + std::to_string(std::distance(folds.begin(), min_it)));
     }
     const int nfolds = *max_it;
     if (nfolds < 2) {
-        throw std::invalid_argument("lambdaCV: the number of folds (the largest fold id) must be >= 2. Got: " +
+        throw std::invalid_argument("lambda_cv: the number of folds (the largest fold id) must be >= 2. Got: " +
                                     std::to_string(nfolds));
     }
     if (static_cast<Eigen::Index>(nfolds) > n) {
-        throw std::invalid_argument("lambdaCV: the number of folds (the largest fold id) must be <= n, the "
+        throw std::invalid_argument("lambda_cv: the number of folds (the largest fold id) must be <= n, the "
                                     "number of rows. Got: " + std::to_string(nfolds) + ", n = " +
                                     std::to_string(n));
     }
@@ -175,7 +175,7 @@ inline int checkFoldVector(const std::vector<int>& folds, Eigen::Index n) {
     }
     const auto unused = std::find(used.begin(), used.end(), 0);
     if (unused != used.end()) {
-        throw std::invalid_argument("lambdaCV: every fold id in [1, " + std::to_string(nfolds) +
+        throw std::invalid_argument("lambda_cv: every fold id in [1, " + std::to_string(nfolds) +
                                     "] must occur at least once. Got: no row in fold " +
                                     std::to_string(std::distance(used.begin(), unused) + 1));
     }
@@ -196,9 +196,9 @@ inline int checkFoldVector(const std::vector<int>& folds, Eigen::Index n) {
  *
  * @throws std::invalid_argument if nfolds < 2 or nfolds > n.
  */
-inline std::vector<int> makeFoldAssignment(Eigen::Index n, int nfolds,
+inline std::vector<int> make_fold_assignment(Eigen::Index n, int nfolds,
                                            unsigned int seed) {
-    detail::checkFoldCount("makeFoldAssignment", n, nfolds);
+    detail::check_fold_count("make_fold_assignment", n, nfolds);
     std::vector<int> folds(static_cast<std::size_t>(n));
     for (Eigen::Index i = 0; i < n; ++i) {
         folds[static_cast<std::size_t>(i)] = static_cast<int>(i % nfolds) + 1;
@@ -217,16 +217,16 @@ inline std::vector<int> makeFoldAssignment(Eigen::Index n, int nfolds,
  * @param X Complex predictor matrix (n x p).
  * @param y Complex response vector (n).
  * @param folds Fold id per sample in [1, nfolds] (injectable for fixture
- * parity; use makeFoldAssignment for the R-equivalent random assignment).
+ * parity; use make_fold_assignment for the R-equivalent random assignment).
  * Every id of [1, nfolds] must occur, and 2 <= nfolds <= n.
  * @param epsilon Grid ratio (default 1e-3, matching the CTrex call site).
  * @param L Grid density (default 100).
  *
  * @return RidgeCVResult with best_lambda, lambda_1se, cv_errors, lambdas.
  *
- * @throws std::invalid_argument if the fold vector is unusable (see detail::checkFoldVector).
+ * @throws std::invalid_argument if the fold vector is unusable (see detail::check_fold_vector).
  */
-inline RidgeCVResult lambdaCV(
+inline RidgeCVResult lambda_cv(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
     const std::vector<int>& folds,
@@ -239,10 +239,10 @@ inline RidgeCVResult lambdaCV(
     namespace ridge = ctrex::cml_methods::ridge_regression;
 
     const Eigen::Index n = X.rows();
-    const int nfolds = detail::checkFoldVector(folds, n);
+    const int nfolds = detail::check_fold_vector(folds, n);
 
     RidgeCVResult result;
-    result.lambdas = lambdaGrid(X, y, epsilon, L);
+    result.lambdas = lambda_grid(X, y, epsilon, L);
     const auto num_lambdas = result.lambdas.size();
     result.cv_errors = VectorXd::Zero(num_lambdas);
 
@@ -317,7 +317,7 @@ inline RidgeCVResult lambdaCV(
  *
  * @throws std::invalid_argument if nfolds < 2 or nfolds > X.rows().
  */
-inline RidgeCVResult lambdaCV(
+inline RidgeCVResult lambda_cv(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
     double epsilon = 1e-3,
@@ -325,8 +325,8 @@ inline RidgeCVResult lambdaCV(
     int nfolds = 10,
     unsigned int seed = 0
 ) {
-    detail::checkFoldCount("lambdaCV", X.rows(), nfolds);
-    return lambdaCV(X, y, makeFoldAssignment(X.rows(), nfolds, seed),
+    detail::check_fold_count("lambda_cv", X.rows(), nfolds);
+    return lambda_cv(X, y, make_fold_assignment(X.rows(), nfolds, seed),
                     epsilon, L);
 }
 

@@ -54,9 +54,9 @@ protected:
 
         // Pre-standardize exactly like R's ctlars (scale_x on X and D
         // separately equals scale_x on cbind(X, D); y mean-centered)
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     lars::CTSolverLARS makeSolver() {
@@ -127,8 +127,8 @@ TEST_F(CTLARSFixtureTest, InternalStandardizationMatchesExternal) {
 
     // Column stds of the raw data (scale_x definition)
     ct::MatrixXcd X_tmp = X_raw, D_tmp = D_raw;
-    const ct::VectorXd stds_x = scaler::scaleXInPlace(X_tmp);
-    const ct::VectorXd stds_d = scaler::scaleXInPlace(D_tmp);
+    const ct::VectorXd stds_x = scaler::scale_X_in_place(X_tmp);
+    const ct::VectorXd stds_d = scaler::scale_X_in_place(D_tmp);
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_raw.data(), X_raw.rows(), X_raw.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_raw.data(), D_raw.rows(), D_raw.cols());

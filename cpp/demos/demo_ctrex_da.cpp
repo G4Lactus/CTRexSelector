@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
         std::mt19937 gen(static_cast<std::uint32_t>(seed) + 2u);
         ct::MatrixXcd X(n, p);
         for (Eigen::Index j = 0; j < p; ++j) {
-            const double theta = rnd::uniformReal(gen, 0.0, 2.0 * std::numbers::pi);
+            const double theta = rnd::uniform_real(gen, 0.0, 2.0 * std::numbers::pi);
             const double noise_fraction = (j % group_size == 0) ? cleanNoise : shadowNoise;
             X.col(j) = base.col(j / group_size) * ct::Scalar(std::cos(theta), std::sin(theta)) +
                        noise_fraction * noise.col(j);
@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
         const double noise_sd = std::sqrt(noise_power / 2.0);
         ct::VectorXcd y(n);
         for (Eigen::Index i = 0; i < n; ++i) {
-            const auto [re, im] = rnd::normalPair(gen);
+            const auto [re, im] = rnd::normal_pair(gen);
             y(i) = y_true(i) + ct::Scalar(noise_sd * re, noise_sd * im);
         }
 
@@ -273,8 +273,8 @@ int main(int argc, char** argv) {
             std::cout << std::left << std::setw(22) << run.name << std::right
                       << std::setw(9) << run.selected.size() << std::fixed
                       << std::setprecision(3) << std::setw(7)
-                      << rates::compute_fdp(run.selected, support) << std::setw(7)
-                      << rates::compute_tpp(run.selected, support) << std::setw(10)
+                      << rates::fdp(run.selected, support) << std::setw(7)
+                      << rates::tpp(run.selected, support) << std::setw(10)
                       << run.seconds << std::setw(13) << shadows << std::setw(13) << inactive
                       << "\n";
         }

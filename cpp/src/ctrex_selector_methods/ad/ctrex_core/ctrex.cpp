@@ -60,20 +60,20 @@ namespace fpc = ctrex::cutils::fp_classify;
 // safe.
 namespace {
 
-std::mutex& bufferRegistryMutex() {
+std::mutex& buffer_registry_mutex() {
     static std::mutex m;
     return m;
 }
 
-std::set<const void*>& bufferRegistry() {
+std::set<const void*>& buffer_registry() {
     static std::set<const void*> reg;
     return reg;
 }
 
-void claimBufferOrThrow(const void* ptr) {
+void claim_buffer_or_throw(const void* ptr) {
     if (ptr == nullptr) { return; }
-    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
-    if (!bufferRegistry().insert(ptr).second) {
+    std::lock_guard<std::mutex> lock(buffer_registry_mutex());
+    if (!buffer_registry().insert(ptr).second) {
         throw std::runtime_error(
             "CTRexSelector: the input matrix X is already held by another "
             "live Complex T-Rex selector, which normalizes X in place. "
@@ -84,10 +84,10 @@ void claimBufferOrThrow(const void* ptr) {
     }
 }
 
-void releaseBuffer(const void* ptr) {
+void release_buffer(const void* ptr) {
     if (ptr == nullptr) { return; }
-    std::lock_guard<std::mutex> lock(bufferRegistryMutex());
-    bufferRegistry().erase(ptr);
+    std::lock_guard<std::mutex> lock(buffer_registry_mutex());
+    buffer_registry().erase(ptr);
 }
 
 } // namespace
@@ -108,7 +108,7 @@ CTRexSelector::CTRexSelector(
       verbose_(verbose) {
 
     // Input checks before anything is written: sizes, a finite y (the finite
-    // X and its dead columns are checked by normalizeX's first pass).
+    // X and its dead columns are checked by normalize_X's first pass).
     if (X.rows() == 0 || X.cols() == 0) {
         throw std::invalid_argument(
             "CTRexSelector: X must have at least one row and one column. Got: " +
@@ -144,9 +144,9 @@ CTRexSelector::CTRexSelector(
     // need the noise-trap guard; equiangular LARS-path solvers terminate
     // properly on their own.
     if (!ctrl_.tloop_stagnation_stop.has_value()) {
-        ctrl_.tloop_stagnation_stop = isGreedySolver(ctrl_.solver_type);
+        ctrl_.tloop_stagnation_stop = is_greedy_solver(ctrl_.solver_type);
     } else if (!ctrl_.tloop_stagnation_stop.value() &&
-               isGreedySolver(ctrl_.solver_type) && verbose_) {
+               is_greedy_solver(ctrl_.solver_type) && verbose_) {
         CTREX_WARN("[CTRex] stagnation stop explicitly disabled for a "
                    "greedy solver — the T-loop may run to max_T "
                    "(noise trap).");
@@ -157,7 +157,7 @@ CTRexSelector::CTRexSelector(
     // (end of select() or destructor). No destructor runs for a constructor
     // that throws, so the scope guard gives X back (when it was normalized)
     // and releases the claim.
-    claimBufferOrThrow(X_->data());
+    claim_buffer_or_throw(X_->data());
     struct ClaimGuard {
         CTRexSelector& selector;
         bool armed = true;
@@ -166,7 +166,7 @@ CTRexSelector::CTRexSelector(
             if (selector.X_is_normalized_) {
                 selector.denormalizeAndReleaseX();
             } else {
-                releaseBuffer(selector.X_->data());
+                release_buffer(selector.X_->data());
             }
         }
     } claim_guard{*this};
@@ -175,11 +175,11 @@ CTRexSelector::CTRexSelector(
     // internal working copy of y and the columns of X are centered only when
     // the model has an intercept to absorb (ctrl_.center — one statement,
     // applied to both or neither).
-    // normalizeX validates the untouched X first (non-finite entry, dead
+    // normalize_X validates the untouched X first (non-finite entry, dead
     // column by a relative test): a refusal leaves X bit for bit as it was.
     y_centered_ = y;
-    dn::centerY(y_centered_, norm_params_, ctrl_.center, "CTRexSelector");
-    dn::normalizeX(*X_, norm_params_, ctrl_.center, ctrl_.scaling_mode,
+    dn::center_y(y_centered_, norm_params_, ctrl_.center, "CTRexSelector");
+    dn::normalize_X(*X_, norm_params_, ctrl_.center, ctrl_.scaling_mode,
                    "CTRexSelector");
     X_is_normalized_ = true;
 
@@ -224,10 +224,10 @@ CTRexSelector::~CTRexSelector() {
 ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix() const {
     namespace stats = ctrex::cml_methods::stats;
     if (!X_is_normalized_) {
-        return stats::correlationDistanceMatrix(*X_);
+        return stats::corr_distance_matrix(*X_);
     }
-    return stats::coherenceDistanceFromMoment(
-        stats::hermitianSecondMomentDenormalized(
+    return stats::coherence_distance_from_moment(
+        stats::hermitian_second_moment_denormalized(
             *X_, norm_params_.X_means, norm_params_.X_scales));
 }
 
@@ -248,16 +248,16 @@ ct::MatrixXd CTRexSelector::rawCoherenceDistanceMatrix(
             sub_scales(c) = norm_params_.X_scales(j);
         }
     }
-    return stats::coherenceDistanceFromMoment(
-        stats::hermitianSecondMomentDenormalized(sub, sub_means, sub_scales));
+    return stats::coherence_distance_from_moment(
+        stats::hermitian_second_moment_denormalized(sub, sub_means, sub_scales));
 }
 
 
 void CTRexSelector::denormalizeAndReleaseX() {
     if (X_is_normalized_) {
-        dn::denormalizeX(*X_, norm_params_);
+        dn::denormalize_X(*X_, norm_params_);
         X_is_normalized_ = false;
-        releaseBuffer(X_->data());
+        release_buffer(X_->data());
     }
 }
 
@@ -353,7 +353,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  ctrl_.dummy_distribution,
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols));
-            dn::normalizeMatrix(fresh, /*center=*/true, ctrl_.eps, verbose_,
+            dn::normalize_matrix(fresh, /*center=*/true, ctrl_.eps, verbose_,
                                 dummy_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
@@ -376,7 +376,7 @@ void CTRexSelector::buildDesign(Eigen::Index num_dummies, int lloop_iteration) {
                                  deriveBlockSeed64(static_cast<std::size_t>(k),
                                                    l_tag),
                                  ctrl_.dummy_distribution);
-            dn::normalizeMatrix(block, /*center=*/true, ctrl_.eps, verbose_,
+            dn::normalize_matrix(block, /*center=*/true, ctrl_.eps, verbose_,
                                 dummy_mode);
             blocks[static_cast<std::size_t>(k)] = std::move(block);
         }
@@ -406,9 +406,9 @@ StepEvaluation CTRexSelector::evaluateExperiment(
 
     StepEvaluation eval;
     eval.Phi = rand_exp.Phi;
-    eval.Phi_prime = fdp::phiPrime(p_, T_stop, num_dummies,
+    eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies,
                                    rand_exp.phi_T_mat, rand_exp.Phi, ctrl_.eps);
-    eval.FDP_hat = fdp::fdpHat(V, rand_exp.Phi, eval.Phi_prime);
+    eval.FDP_hat = fdp::compute_FDP_hat(V, rand_exp.Phi, eval.Phi_prime);
     return eval;
 }
 
@@ -581,7 +581,7 @@ CTRexResult CTRexSelector::select() {
     // ========================================================
     // Final FDP-controlled variable selection
     // ========================================================
-    const auto sel = fdp::selectVarFun(
+    const auto sel = fdp::select_var_fun(
         p_, tFDR_, static_cast<Eigen::Index>(T_stop),
         FDP_hat_mat, Phi_mat, V);
 

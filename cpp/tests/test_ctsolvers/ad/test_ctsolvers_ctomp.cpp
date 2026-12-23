@@ -74,9 +74,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
     }
 
     omp_ns::CTSolverOMP makeSolver() {
@@ -217,8 +217,8 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     }
     // y aligned with the pair so it is the top pick
     y_ = X_.col(0);
-    scaler::scaleXInPlace(X_);
-    scaler::centerYInPlace(y_);
+    scaler::scale_X_in_place(X_);
+    scaler::center_y_in_place(y_);
 
     std::vector<int> first_pick;
     for (uint32_t seed = 1; seed <= 12; ++seed) {
@@ -260,8 +260,8 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
             X_(i, 0) = fx::drawComplex(gauss, rng) / std::sqrt(2.0);
         }
         y_ = X_.col(0);
-        scaler::scaleXInPlace(X_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::center_y_in_place(y_);
 
         std::vector<int> picks;
         for (uint32_t seed = 1; seed <= 8; ++seed) {
@@ -281,9 +281,9 @@ TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
     {
         buildData(/*real_valued=*/false, /*seed=*/777u);
         y_ = D_.col(3);  // align response with a dummy
-        scaler::scaleXInPlace(X_);
-        scaler::scaleXInPlace(D_);
-        scaler::centerYInPlace(y_);
+        scaler::scale_X_in_place(X_);
+        scaler::scale_X_in_place(D_);
+        scaler::center_y_in_place(y_);
 
         std::vector<int> picks;
         for (uint32_t seed = 1; seed <= 6; ++seed) {
