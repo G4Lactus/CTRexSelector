@@ -29,7 +29,7 @@
  * carry no lambda2 off-diagonal contribution, and the diagonal gains
  * +lambda2.
  *
- * @note getResiduals() returns the AUGMENTED residual vector of length
+ * @note get_residuals() returns the AUGMENTED residual vector of length
  * n + p_total (observation part first, penalty part after), not the
  * n-vector returned by the sibling solvers.
  *
@@ -136,12 +136,12 @@ public:
      *                   (0 = full path).
      * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /**
      * @brief Convert solver type to human-readable string.
      */
-    std::string solverTypeToString() const override { return "CTENET"; }
+    std::string solver_type_to_string() const override { return "CTENET"; }
 
     // ============================================================================
     // Output & Accessors
@@ -152,10 +152,10 @@ public:
      * (R enet convention: residual variance from the final RSS with the
      * full p_total in the denominator; NaN when undefined).
      */
-    std::vector<double> getCp() const override;
+    std::vector<double> get_cp() const override;
 
-    // The override above would hide getCp(double sigma_hat_sq) of the base class
-    using CTSolverBase::getCp;
+    // The override above would hide get_cp(double sigma_hat_sq) of the base class
+    using CTSolverBase::get_cp;
 
     /**
      * @brief Get EN-corrected coefficient vector at a given path step
@@ -165,13 +165,13 @@ public:
      *
      * @throws std::invalid_argument for a step outside [0, steps] other than -1.
      */
-    Eigen::VectorXcd getBeta(int step = -1) const override;
+    Eigen::VectorXcd get_beta(int step = -1) const override;
 
     /**
      * @brief Get the sparse EN-corrected coefficient path (division by d2
      * applied BEFORE de-normalization via the pre_divisor seam).
      */
-    SparseBetaPath getBetaPathSparse() const override;
+    SparseBetaPath get_beta_path() const override;
 
     /**
      * @brief Get elastic net mixing parameter
@@ -179,11 +179,11 @@ public:
      *
      * @return Mixing parameter in [0, 1], or 1.0 if no regularization.
      */
-    double getAlpha() const;
+    double get_alpha() const;
 
     /** @brief Get the running L1 norm (sum of moduli) of the active
      *  coefficients on the original scale (already divided by d2). */
-    double getL1Norm() const noexcept { return l1norm_; }
+    double get_l1_norm() const noexcept { return l1norm_; }
 
     // ============================================================================
     // Serialization & State Management
@@ -237,14 +237,14 @@ protected:
      * the penalty basis is real). Kahan compensations of the refreshed
      * entries are zeroed.
      */
-    void updateCorrelationsENET();
+    void update_correlations_enet();
 
     /**
      * @brief Hermitian Cholesky rank-1 update with the EN Gram
      * modification: diagonal (|x_new|^2 + lambda2)/(1 + lambda2), cross
      * terms x_k^H x_new / (1 + lambda2) (no lambda2 off-diagonal).
      */
-    Eigen::MatrixXcd updateR(const Eigen::Ref<const Eigen::VectorXcd>& xnew,
+    Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew,
                              double eps) override;
 
     /**
@@ -252,7 +252,7 @@ protected:
      * EN-specific augmented-residual formula (overrides the plain-residual
      * default used by CT-LASSO).
      */
-    void refreshDroppedCorrelation(std::size_t dropped_var) override;
+    void refresh_dropped_correlation(std::size_t dropped_var) override;
 
 private:
     // ============================================================================
@@ -264,20 +264,20 @@ private:
      * base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
      * @throws std::invalid_argument if lambda2 is negative or NaN.
      */
-    static Eigen::Map<Eigen::MatrixXcd>& checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X, double lambda2);
+    static Eigen::Map<Eigen::MatrixXcd>& checked_design(Eigen::Map<Eigen::MatrixXcd>& X, double lambda2);
 
     /**
      * @brief Observation-space equiangular vector for EN:
      * u1 = d2 * sum_k w_A(k) x_{a_k} (size n, complex).
      */
-    Eigen::VectorXcd equiangularVectorU1(
+    Eigen::VectorXcd equiangular_vector_u1(
         const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
 
     /**
      * @brief Penalty-space equiangular vector for EN:
      * u2(a_k) += w_A(k) * d1 * d2 (size p_total, complex).
      */
-    Eigen::VectorXcd equiangularVectorU2(
+    Eigen::VectorXcd equiangular_vector_u2(
         const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
 
     /**
@@ -288,7 +288,7 @@ private:
      * @return Minimum positive step size (Cmax / A_A when saturated or no
      *         root qualifies).
      */
-    double computeStepSizeEN(double Cmax,
+    double compute_step_size_enet(double Cmax,
                              const Eigen::Ref<const Eigen::VectorXcd>& u1,
                              const Eigen::Ref<const Eigen::VectorXcd>& u2) const;
 

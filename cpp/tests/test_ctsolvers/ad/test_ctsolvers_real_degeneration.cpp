@@ -126,15 +126,15 @@ protected:
 TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
     buildData(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     // The fixture must genuinely exercise the drop machinery
-    ASSERT_GE(solver.getNumRemovals(), 1u)
+    ASSERT_GE(solver.get_num_removals(), 1u)
         << "fixture produced no drops; the KKT sign check would not "
            "discriminate LASSO from LARS";
 
     const ct::MatrixXcd Z = fullDesign();
-    const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
+    const Eigen::MatrixXcd path = solver.get_beta_path().dense();
     ASSERT_GE(path.cols(), 3);
 
     const double corr_tol = 1e-8;
@@ -173,13 +173,13 @@ TEST_F(RealDegenerationTest, RealPathSatisfiesLassoKKT) {
 TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
     buildData(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
-    ASSERT_GE(solver.getNumRemovals(), 1u);
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    ASSERT_GE(solver.get_num_removals(), 1u);
 
     // Walk the actions; at every step with a drop action, the recorded
     // snapshot must have the dropped coefficient exactly at zero.
-    const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
-    const auto& actions = solver.getActions();
+    const Eigen::MatrixXcd path = solver.get_beta_path().dense();
+    const auto& actions = solver.get_actions();
     ASSERT_EQ(static_cast<Eigen::Index>(actions.size()) + 1, path.cols());
 
     std::size_t drops_seen = 0;
@@ -193,22 +193,22 @@ TEST_F(RealDegenerationTest, RealDropStepZeroesTheCoefficientExactly) {
             ++drops_seen;
         }
     }
-    EXPECT_EQ(drops_seen, solver.getNumRemovals());
+    EXPECT_EQ(drops_seen, solver.get_num_removals());
 }
 
 TEST_F(RealDegenerationTest, ComplexPathInvariantsWithDrops) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
-    ASSERT_GE(solver.getNumRemovals(), 1u)
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    ASSERT_GE(solver.get_num_removals(), 1u)
         << "complex fixture produced no drops";
 
     // Action-stream consistency: reconstructing the active set from the
-    // signed actions reproduces getActives(); the negative-action count
-    // equals getNumRemovals().
+    // signed actions reproduces get_actives(); the negative-action count
+    // equals get_num_removals().
     std::vector<std::size_t> active;
     std::size_t neg = 0;
-    for (const auto& step : solver.getActions()) {
+    for (const auto& step : solver.get_actions()) {
         for (int a : step) {
             if (a > 0) {
                 active.push_back(static_cast<std::size_t>(a - 1));
@@ -224,18 +224,18 @@ TEST_F(RealDegenerationTest, ComplexPathInvariantsWithDrops) {
             }
         }
     }
-    EXPECT_EQ(neg, solver.getNumRemovals());
-    EXPECT_EQ(active, solver.getActives());
+    EXPECT_EQ(neg, solver.get_num_removals());
+    EXPECT_EQ(active, solver.get_actives());
 
     // RSS is weakly decreasing along the path
-    const auto& rss = solver.getRSS();
+    const auto& rss = solver.get_rss();
     for (std::size_t k = 1; k < rss.size(); ++k) {
         EXPECT_LE(rss[k], rss[k - 1] + 1e-10) << "step " << k;
     }
 
     // Cycling ratio reported and finite
-    EXPECT_GT(solver.getCyclingRatio(), 0.0);
-    EXPECT_LT(solver.getCyclingRatio(), 1.0);
+    EXPECT_GT(solver.get_cycling_ratio(), 0.0);
+    EXPECT_LT(solver.get_cycling_ratio(), 1.0);
 }
 
 TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
@@ -243,11 +243,11 @@ TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
 
     // Cold full run
     auto cold = makeSolver();
-    cold.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     // Warm: stop at 1 dummy, checkpoint, reload, continue to 3
     auto warm = makeSolver();
-    warm.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =
         ::testing::TempDir() + "ctlasso_checkpoint.bin";
@@ -256,13 +256,13 @@ TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverLASSO::load(path, Xm, Dm);
-    loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
-    EXPECT_EQ(loaded.getActives(), cold.getActives());
-    EXPECT_EQ(loaded.getNumRemovals(), cold.getNumRemovals());
-    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
-        cold.getBetaPathSparse().dense(), 1e-12));
+    EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps());
+    EXPECT_EQ(loaded.get_actives(), cold.get_actives());
+    EXPECT_EQ(loaded.get_num_removals(), cold.get_num_removals());
+    EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
+        cold.get_beta_path().dense(), 1e-12));
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

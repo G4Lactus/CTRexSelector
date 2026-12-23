@@ -39,7 +39,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // Static helpers
 // ============================================================================
 
-Eigen::MatrixXcd CTSolverIENETAug::buildGroupBlock(
+Eigen::MatrixXcd CTSolverIENETAug::build_group_block(
     const Eigen::VectorXi& groups,
     std::size_t M,
     double lambda2)
@@ -66,7 +66,7 @@ Eigen::MatrixXcd CTSolverIENETAug::buildGroupBlock(
 
 // ----------------------------------------------------------------------------
 
-void CTSolverIENETAug::centerAndScaleColumns(Eigen::MatrixXcd& A,
+void CTSolverIENETAug::center_and_scale_columns(Eigen::MatrixXcd& A,
                                               double eps,
                                               CTSolverScalingMode scaling_mode,
                                               bool center,
@@ -96,7 +96,7 @@ void CTSolverIENETAug::centerAndScaleColumns(Eigen::MatrixXcd& A,
 
 // ----------------------------------------------------------------------------
 
-void CTSolverIENETAug::buildMaps() {
+void CTSolverIENETAug::build_maps() {
     X_aug_map_ = std::make_unique<MapMatXcd>(
         X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
     D_aug_map_ = std::make_unique<MapMatXcd>(
@@ -106,7 +106,7 @@ void CTSolverIENETAug::buildMaps() {
 }
 
 
-void CTSolverIENETAug::buildInnerSolver(bool normalize, bool intercept,
+void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept,
                                          bool verbose,
                                          CTSolverScalingMode scaling_mode) {
     if (use_lars_inner_) {
@@ -136,10 +136,10 @@ CTSolverIENETAug::CTSolverIENETAug(
     CTSolverScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    validateDesign(X, D, y, intercept, "CTSolverIENETAug");
+    validate_design(X, D, y, intercept, "CTSolverIENETAug");
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concatMsg("CTSolverIENETAug: lambda2 must be non-negative. Got: ", lambda2));
+            concat_msg("CTSolverIENETAug: lambda2 must be non-negative. Got: ", lambda2));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
@@ -216,7 +216,7 @@ CTSolverIENETAug::CTSolverIENETAug(
         const auto L_idx = static_cast<Eigen::Index>(L);
         const auto M_idx = static_cast<Eigen::Index>(M);
 
-        const Eigen::MatrixXcd B = buildGroupBlock(groups_, M_, lambda2_);
+        const Eigen::MatrixXcd B = build_group_block(groups_, M_, lambda2_);
 
         // Standardize the DATA blocks FIRST (honoring the caller's
         // normalize/intercept flags and ScalingMode), THEN append the
@@ -230,8 +230,8 @@ CTSolverIENETAug::CTSolverIENETAug(
         Eigen::MatrixXcd X_data = X;
         Eigen::MatrixXcd D_data = D;
         Eigen::VectorXcd y_data = y;
-        centerAndScaleColumns(X_data, eps_, scaling_mode, intercept, normalize);
-        centerAndScaleColumns(D_data, eps_, scaling_mode, intercept, normalize);
+        center_and_scale_columns(X_data, eps_, scaling_mode, intercept, normalize);
+        center_and_scale_columns(D_data, eps_, scaling_mode, intercept, normalize);
         if (intercept) { y_data.array() -= y_data.mean(); }
 
         // X_aug = [ X ; B ]  ((n + M) x p). No global 1/sqrt(1+lambda2)
@@ -257,74 +257,74 @@ CTSolverIENETAug::CTSolverIENETAug(
         inner_intercept = false;
     }
 
-    buildMaps();
-    buildInnerSolver(inner_normalize, inner_intercept, verbose, scaling_mode);
-    syncDiagnosticsFromInner();
+    build_maps();
+    build_inner_solver(inner_normalize, inner_intercept, verbose, scaling_mode);
+    sync_diagnostics_from_inner();
 }
 
 // ============================================================================
 // Core interface delegation
 // ============================================================================
 
-void CTSolverIENETAug::executeStep(std::size_t T_stop, bool early_stop) {
-    inner_->executeStep(T_stop, early_stop);
-    syncDiagnosticsFromInner();
+void CTSolverIENETAug::execute_step(std::size_t T_stop, bool early_stop) {
+    inner_->execute_step(T_stop, early_stop);
+    sync_diagnostics_from_inner();
 }
 
 
-void CTSolverIENETAug::syncDiagnosticsFromInner() {
+void CTSolverIENETAug::sync_diagnostics_from_inner() {
     if (!inner_) { return; }
 
-    RSS_             = inner_->getRSS();
-    R2_              = inner_->getR2();
-    DoF_             = inner_->getDoF();
-    actions_         = inner_->getActions();
-    actives_         = inner_->getActives();
-    inactives_       = inner_->getInactives();
-    dropped_indices_ = inner_->getDroppedIndices();
-    r_               = inner_->getResiduals();
-    currentStep_     = inner_->getNumSteps();
-    count_active_dummies_ = inner_->getActiveDummyIndices().size();
-    is_connected_    = inner_->isConnected();
-    warnings_        = inner_->getWarnings();
+    RSS_             = inner_->get_rss();
+    R2_              = inner_->get_r2();
+    DoF_             = inner_->get_dof();
+    actions_         = inner_->get_actions();
+    actives_         = inner_->get_actives();
+    inactives_       = inner_->get_inactives();
+    dropped_indices_ = inner_->get_dropped_indices();
+    r_               = inner_->get_residuals();
+    currentStep_     = inner_->get_num_steps();
+    count_active_dummies_ = inner_->get_active_dummy_indices().size();
+    is_connected_    = inner_->is_connected();
+    warnings_        = inner_->get_warnings();
 }
 
 
-Scalar CTSolverIENETAug::getIntercept(int step) const {
-    return inner_->getIntercept(step);
+Scalar CTSolverIENETAug::get_intercept(int step) const {
+    return inner_->get_intercept(step);
 }
 
 // ============================================================================
 // Setters forwarded to the inner solver
 // ============================================================================
 
-void CTSolverIENETAug::setTolerance(double tol) {
-    CTSolverBase::setTolerance(tol);  // checks first: a refusal changes nothing
-    if (inner_) { inner_->setTolerance(tol); }
+void CTSolverIENETAug::set_tolerance(double tol) {
+    CTSolverBase::set_tolerance(tol);  // checks first: a refusal changes nothing
+    if (inner_) { inner_->set_tolerance(tol); }
 }
 
 
-void CTSolverIENETAug::setTieSeed(uint32_t seed) {
-    CTSolverBase::setTieSeed(seed);
-    if (inner_) { inner_->setTieSeed(seed); }
+void CTSolverIENETAug::set_tie_seed(uint32_t seed) {
+    CTSolverBase::set_tie_seed(seed);
+    if (inner_) { inner_->set_tie_seed(seed); }
 }
 
 
-void CTSolverIENETAug::setExchangeableTie(double alpha, double floor) {
-    CTSolverBase::setExchangeableTie(alpha, floor);
-    if (inner_) { inner_->setExchangeableTie(alpha, floor); }
+void CTSolverIENETAug::set_exchangeable_tie(double alpha, double floor) {
+    CTSolverBase::set_exchangeable_tie(alpha, floor);
+    if (inner_) { inner_->set_exchangeable_tie(alpha, floor); }
 }
 
 
-SparseBetaPath CTSolverIENETAug::getBetaPathSparse() const {
+SparseBetaPath CTSolverIENETAug::get_beta_path() const {
     // Coefficients on the normalized augmented-column scale (no global
     // rescaling factor exists for the IEN; see the class documentation).
-    return inner_->getBetaPathSparse();
+    return inner_->get_beta_path();
 }
 
 
-Eigen::VectorXcd CTSolverIENETAug::getBeta(int step) const {
-    return inner_->getBeta(step);
+Eigen::VectorXcd CTSolverIENETAug::get_beta(int step) const {
+    return inner_->get_beta(step);
 }
 
 // ============================================================================
@@ -332,7 +332,7 @@ Eigen::VectorXcd CTSolverIENETAug::getBeta(int step) const {
 // ============================================================================
 
 void CTSolverIENETAug::save(const std::string& filename) const {
-    saveImpl(*this, filename);
+    save_impl(*this, filename);
 }
 
 
@@ -345,7 +345,7 @@ CTSolverIENETAug CTSolverIENETAug::load(
     std::ifstream is(filename, std::ios::binary);
     if (!is.is_open()) {
         throw std::runtime_error(
-            solver.concatMsg(solver.solverTypeToString(),
+            solver.concat_msg(solver.solver_type_to_string(),
                              "::load: Cannot open '", filename, "'")
         );
     }
@@ -355,7 +355,7 @@ CTSolverIENETAug CTSolverIENETAug::load(
     if (static_cast<std::size_t>(X.cols()) != solver.p_original_ ||
         static_cast<std::size_t>(D.cols()) != solver.num_dummies_) {
         throw std::runtime_error(
-            solver.concatMsg(solver.solverTypeToString(),
+            solver.concat_msg(solver.solver_type_to_string(),
                              "::load: X/D dimensions do not match serialized state.")
         );
     }

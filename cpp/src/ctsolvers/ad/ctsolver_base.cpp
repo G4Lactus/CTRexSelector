@@ -74,7 +74,7 @@ CTSolverBase::CTSolverBase(
     dummy_start_idx_ = p_original_;
 
     // Validation
-    validateDesign(X, D, y, intercept_, "CTSolverBase");
+    validate_design(X, D, y, intercept_, "CTSolverBase");
 
     // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
     effective_n_ = X.rows() - (intercept_ ? 1 : 0);
@@ -85,51 +85,51 @@ CTSolverBase::CTSolverBase(
 // Argument checks
 // ============================================================================
 
-void CTSolverBase::validateDesign(const Eigen::Map<Eigen::MatrixXcd>& X,
+void CTSolverBase::validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
                                    const Eigen::Map<Eigen::MatrixXcd>& D,
                                    const Eigen::Map<Eigen::VectorXcd>& y,
                                    bool intercept,
                                    const std::string& owner) const {
     if (X.rows() == 0 || X.cols() == 0) {
         throw std::invalid_argument(
-            concatMsg(owner, ": X must have at least one row and one column. Got: ", X.rows(), " x ",
+            concat_msg(owner, ": X must have at least one row and one column. Got: ", X.rows(), " x ",
                       X.cols())
         );
     }
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
-            concatMsg(owner, ": X rows (", X.rows(), ") do not match y entries (", y.size(), ")")
+            concat_msg(owner, ": X rows (", X.rows(), ") do not match y entries (", y.size(), ")")
         );
     }
     if (D.rows() != X.rows()) {
         throw std::invalid_argument(
-            concatMsg(owner, ": D rows (", D.rows(), ") do not match X rows (", X.rows(), ")")
+            concat_msg(owner, ": D rows (", D.rows(), ") do not match X rows (", X.rows(), ")")
         );
     }
     if (X.rows() == 1 && intercept) {
         throw std::invalid_argument(
-            concatMsg(owner, ": cannot fit intercept with only one sample.")
+            concat_msg(owner, ": cannot fit intercept with only one sample.")
         );
     }
 }
 
 
-double CTSolverBase::validTolerance(double tol, const std::string& owner) const {
+double CTSolverBase::valid_tolerance(double tol, const std::string& owner) const {
     if (!fpc::isfinite(tol) || tol <= 0.0) {
         throw std::invalid_argument(
-            concatMsg(owner, ": tol must be positive and finite. Got: ", tol)
+            concat_msg(owner, ": tol must be positive and finite. Got: ", tol)
         );
     }
     return tol;
 }
 
 
-void CTSolverBase::refuseNonFinite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const {
+void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const {
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
             if (!fpc::isfinite(M(i, j))) {
-                throw std::invalid_argument(concatMsg(
-                    solverTypeToString(), ": ", which, " must be finite (real and imaginary parts) to be "
+                throw std::invalid_argument(concat_msg(
+                    solver_type_to_string(), ": ", which, " must be finite (real and imaginary parts) to be "
                     "standardized in place (normalize = true). Got: ", which, "(", i, ", ", j, ") = ", M(i, j),
                     " (0-based indices). Clean column ", j, " or construct the solver with normalize = false."));
             }
@@ -145,8 +145,8 @@ void CTSolverBase::refuseNonFinite(const char* which, const Eigen::Ref<const Eig
 void CTSolverBase::preprocess() {
     // A non-finite entry would turn its whole column into NaN under the
     // in-place standardization below, so it is refused before any write.
-    refuseNonFinite("X", *X_);
-    if (D_.has_value() && num_dummies_ > 0) { refuseNonFinite("D", *D_); }
+    refuse_non_finite("X", *X_);
+    if (D_.has_value() && num_dummies_ > 0) { refuse_non_finite("D", *D_); }
 
     // NOTE (R ctlars semantics): the standardize flag (normalize_) controls
     // centering AND scaling of X, D, and y. The intercept flag only shapes
@@ -180,7 +180,7 @@ void CTSolverBase::preprocess() {
     if (normalize_ && !dropped_indices_.empty()) {
         std::sort(dropped_indices_.begin(), dropped_indices_.end());
         for (std::size_t j : dropped_indices_) {
-            logWarning(concatMsg("Column ", j, " has variance < eps_; dropped"));
+            log_warning(concat_msg("Column ", j, " has variance < eps_; dropped"));
         }
     }
 }
@@ -197,17 +197,17 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
     // Safety assertions
     if (static_cast<std::size_t>(X.cols()) != p_original_) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::restore: X columns mismatch.")
+            concat_msg(solver_type_to_string(), "::restore: X columns mismatch.")
         );
     }
     if (static_cast<std::size_t>(D.cols()) != num_dummies_) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::restore: D columns mismatch.")
+            concat_msg(solver_type_to_string(), "::restore: D columns mismatch.")
         );
     }
     if (y.size() != X.rows()) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::restore: y length mismatch with X rows.")
+            concat_msg(solver_type_to_string(), "::restore: y length mismatch with X rows.")
         );
     }
 
@@ -215,12 +215,12 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
     // matrix would be shifted and scaled by them while those stay standardized.
     if (!X_.has_value() || X.data() != X_->data()) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::restore: X is not the matrix this solver was constructed on.")
+            concat_msg(solver_type_to_string(), "::restore: X is not the matrix this solver was constructed on.")
         );
     }
     if (num_dummies_ > 0 && (!D_.has_value() || D.data() != D_->data())) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::restore: D is not the matrix this solver was constructed on.")
+            concat_msg(solver_type_to_string(), "::restore: D is not the matrix this solver was constructed on.")
         );
     }
 
@@ -240,12 +240,12 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
 }
 
 
-void CTSolverBase::updateDummyTracking() {
+void CTSolverBase::update_dummy_tracking() {
     dummies_at_step_.push_back(count_active_dummies_);
 }
 
 
-void CTSolverBase::initializeInactives() {
+void CTSolverBase::initialize_inactives() {
     inactives_.clear();
     std::size_t p_tot = p_original_ + num_dummies_;
     inactives_.reserve(p_tot - dropped_indices_.size());
@@ -267,7 +267,7 @@ void CTSolverBase::initializeInactives() {
 }
 
 
-void CTSolverBase::updateInactiveSet() {
+void CTSolverBase::update_inactive_set() {
     if (!any_dropped_) return;
 
     inactives_.clear();
@@ -289,20 +289,20 @@ void CTSolverBase::updateInactiveSet() {
 // Beta Path Storage (sparse)
 // ============================================================================
 
-void CTSolverBase::initBetaPathStorage() {
-    clearRunningBeta();
+void CTSolverBase::init_beta_path_storage() {
+    clear_running_beta();
     betaPathSparse_.clear();
     betaPathSparse_.emplace_back();  // all-zero step 0
 }
 
 
-Scalar CTSolverBase::runningBeta(std::size_t j) const {
+Scalar CTSolverBase::running_beta(std::size_t j) const {
     auto it = beta_pos_.find(j);
     return (it == beta_pos_.end()) ? Scalar(0.0, 0.0) : beta_val_[it->second];
 }
 
 
-Scalar& CTSolverBase::runningBetaRef(std::size_t j) {
+Scalar& CTSolverBase::running_beta_ref(std::size_t j) {
     auto it = beta_pos_.find(j);
     if (it != beta_pos_.end()) { return beta_val_[it->second]; }
 
@@ -313,7 +313,7 @@ Scalar& CTSolverBase::runningBetaRef(std::size_t j) {
 }
 
 
-void CTSolverBase::removeRunningBeta(std::size_t j) {
+void CTSolverBase::remove_running_beta(std::size_t j) {
     auto it = beta_pos_.find(j);
     if (it == beta_pos_.end()) { return; }
 
@@ -331,16 +331,16 @@ void CTSolverBase::removeRunningBeta(std::size_t j) {
 }
 
 
-void CTSolverBase::clearRunningBeta() {
+void CTSolverBase::clear_running_beta() {
     beta_idx_.clear();
     beta_val_.clear();
     beta_pos_.clear();
 }
 
 
-void CTSolverBase::setRunningBeta(const std::vector<std::size_t>& idx,
+void CTSolverBase::set_running_beta(const std::vector<std::size_t>& idx,
                                    const Eigen::Ref<const Eigen::VectorXcd>& values) {
-    clearRunningBeta();
+    clear_running_beta();
     beta_idx_ = idx;
     beta_val_.assign(values.data(), values.data() + values.size());
     beta_pos_.reserve(idx.size());
@@ -350,7 +350,7 @@ void CTSolverBase::setRunningBeta(const std::vector<std::size_t>& idx,
 }
 
 
-void CTSolverBase::recordBetaStep() {
+void CTSolverBase::record_beta_step() {
     SparseBetaStep step;
     step.idx = beta_idx_;
     step.val = beta_val_;
@@ -358,7 +358,7 @@ void CTSolverBase::recordBetaStep() {
 }
 
 
-SparseBetaPath CTSolverBase::makeScaledSparsePath(double pre_divisor) const {
+SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
     SparseBetaPath out;
     out.p_total = p_original_ + num_dummies_;
     out.steps = betaPathSparse_;
@@ -390,7 +390,7 @@ SparseBetaPath CTSolverBase::makeScaledSparsePath(double pre_divisor) const {
 // Correlation Utilities
 // ============================================================================
 
-void CTSolverBase::initializeCorrelations() {
+void CTSolverBase::initialize_correlations() {
     // setZero (not resize): entries of dropped columns are never written but
     // are serialized — leaving them uninitialized makes checkpoints
     // nondeterministic.
@@ -399,13 +399,13 @@ void CTSolverBase::initializeCorrelations() {
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
         std::size_t j = inactives_[i];
         // Eigen's dot() conjugates the left factor: x_j^H y
-        correlations_(static_cast<Eigen::Index>(j)) = getColumn(j).dot(y_);
+        correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(y_);
     }
 }
 
 
 std::pair<double, std::vector<std::size_t>>
-CTSolverBase::findTiedMaxCorrelations() const {
+CTSolverBase::find_tied_max_correlations() const {
     double Cmax = 0.0;
     std::vector<std::size_t> tied;
     tied.reserve(10);
@@ -424,11 +424,11 @@ CTSolverBase::findTiedMaxCorrelations() const {
 }
 
 
-void CTSolverBase::refreshInactiveCorrelations() {
+void CTSolverBase::refresh_inactive_correlations() {
     #pragma omp parallel for schedule(static)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
         std::size_t j = inactives_[i];
-        correlations_(static_cast<Eigen::Index>(j)) = getColumn(j).dot(r_);
+        correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(r_);
     }
 }
 
@@ -436,7 +436,7 @@ void CTSolverBase::refreshInactiveCorrelations() {
 // Hermitian Cholesky update/downdate
 // ============================================================================
 
-Eigen::MatrixXcd CTSolverBase::updateR(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
+Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
     std::size_t m = actives_.size();
     double xtx = xnew.squaredNorm();  // |x_new|^2, real
 
@@ -450,11 +450,11 @@ Eigen::MatrixXcd CTSolverBase::updateR(const Eigen::Ref<const Eigen::VectorXcd>&
     // New Gram column: g_k = x_k^H x_new (Eigen dot conjugates the left factor)
     Eigen::VectorXcd cross_prod(m);
     for (std::size_t k = 0; k < m; ++k) {
-        cross_prod(static_cast<Eigen::Index>(k)) = getColumn(actives_[k]).dot(xnew);
+        cross_prod(static_cast<Eigen::Index>(k)) = get_column(actives_[k]).dot(xnew);
     }
 
     // Solve R^H r = g; the new pivot is real: rpp^2 = |x_new|^2 - r^H r
-    Eigen::VectorXcd r = backsolveAdjoint(R_, cross_prod);
+    Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
     double rpp{};
     int new_rank = static_cast<int>(R_.rows());
@@ -480,7 +480,7 @@ Eigen::MatrixXcd CTSolverBase::updateR(const Eigen::Ref<const Eigen::VectorXcd>&
 }
 
 
-Eigen::MatrixXcd CTSolverBase::downdateR(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+Eigen::MatrixXcd CTSolverBase::downdate_R(const Eigen::Ref<const Eigen::MatrixXcd>& R,
                                          std::size_t k,
                                          double eps
 ) {
@@ -549,7 +549,7 @@ Eigen::VectorXcd CTSolverBase::backsolve(
 }
 
 
-Eigen::VectorXcd CTSolverBase::backsolveAdjoint(
+Eigen::VectorXcd CTSolverBase::backsolve_adjoint(
     const Eigen::Ref<const Eigen::MatrixXcd>& R,
     const Eigen::Ref<const Eigen::VectorXcd>& b
 ) {
@@ -561,7 +561,7 @@ Eigen::VectorXcd CTSolverBase::backsolveAdjoint(
 // Tie Handling
 // ============================================================================
 
-void CTSolverBase::pruneTiedDummies(std::vector<std::size_t>& new_vars,
+void CTSolverBase::prune_tied_dummies(std::vector<std::size_t>& new_vars,
                                     std::size_t T_stop,
                                     bool early_stop
 ) {
@@ -571,7 +571,7 @@ void CTSolverBase::pruneTiedDummies(std::vector<std::size_t>& new_vars,
     // budget were already exhausted, silently disabling the pruning below.
     if (count_active_dummies_ >= T_stop) {
         throw std::logic_error(
-            "CTSolverBase::pruneTiedDummies: dummy budget already exhausted "
+            "CTSolverBase::prune_tied_dummies: dummy budget already exhausted "
             "(count_active_dummies_ >= T_stop)");
     }
     std::size_t budget = T_stop - count_active_dummies_;
@@ -592,7 +592,7 @@ void CTSolverBase::pruneTiedDummies(std::vector<std::size_t>& new_vars,
 }
 
 
-void CTSolverBase::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars) {
+void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_vars) {
     if (exch_tie_alpha_ <= 0.0 || new_vars.empty()) { return; }
 
     // Top candidate among the step's proposed additions.
@@ -609,7 +609,7 @@ void CTSolverBase::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars)
     // phase-matched distance nj2 + nk2 - 2|x_j^H x_k| covers arbitrarily
     // phase-rotated pairs (the |c| ranking is phase-blind — the complex
     // generalization of the reference's sign-blind |dot|).
-    const Eigen::VectorXcd xj = getColumn(jstar);
+    const Eigen::VectorXcd xj = get_column(jstar);
     const double nj2 = xj.squaredNorm();
     const double sig = r_.norm() /
         std::sqrt(static_cast<double>(std::max<Eigen::Index>(r_.size(), 1)));
@@ -617,7 +617,7 @@ void CTSolverBase::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars)
     std::vector<std::size_t> tie_set{jstar};
     for (std::size_t k : inactives_) {
         if (k == jstar || k >= dummy_start_idx_) { continue; }
-        const auto xk = getColumn(k);
+        const auto xk = get_column(k);
         const double nk2   = xk.squaredNorm();
         const double dot   = std::abs(xj.dot(xk));  // |x_j^H x_k|, modulus
         const double denom = std::sqrt(nj2 * nk2);
@@ -643,10 +643,10 @@ void CTSolverBase::applyExchangeableTieBreak(std::vector<std::size_t>& new_vars)
 // Getters and Diagnostics
 // ============================================================================
 
-Eigen::VectorXcd CTSolverBase::getBeta(int step) const {
+Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
     if (betaPathSparse_.empty()) {
         throw std::runtime_error(
-            concatMsg(solverTypeToString(), "::getBeta: No path available.")
+            concat_msg(solver_type_to_string(), "::get_beta: No path available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
@@ -654,7 +654,7 @@ Eigen::VectorXcd CTSolverBase::getBeta(int step) const {
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= betaPathSparse_.size()) {
         throw std::invalid_argument(
-            concatMsg(solverTypeToString(), "::getBeta: step ", step,
+            concat_msg(solver_type_to_string(), "::get_beta: step ", step,
                       " out of range [0, ", betaPathSparse_.size() - 1, "] (-1 reads the last step).")
         );
     }
@@ -673,9 +673,9 @@ Eigen::VectorXcd CTSolverBase::getBeta(int step) const {
 }
 
 
-Scalar CTSolverBase::getIntercept(int step) const {
+Scalar CTSolverBase::get_intercept(int step) const {
     if (!intercept_) return Scalar(0.0, 0.0);
-    Eigen::VectorXcd beta_orig = getBeta(step);
+    Eigen::VectorXcd beta_orig = get_beta(step);
 
     // Intercept = mu_y - sum_j mean_j * beta_j (plain product, no conjugate:
     // the prediction model is y_hat = X beta + intercept)
@@ -690,12 +690,12 @@ Scalar CTSolverBase::getIntercept(int step) const {
 }
 
 
-SparseBetaPath CTSolverBase::getBetaPathSparse() const {
-    return makeScaledSparsePath(1.0);
+SparseBetaPath CTSolverBase::get_beta_path() const {
+    return make_scaled_sparse_path(1.0);
 }
 
 
-std::vector<double> CTSolverBase::getCp() const {
+std::vector<double> CTSolverBase::get_cp() const {
     std::vector<double> cp_out;
     if (RSS_.empty() || DoF_.empty()) return cp_out;
 
@@ -722,7 +722,7 @@ std::vector<double> CTSolverBase::getCp() const {
 }
 
 
-std::vector<double> CTSolverBase::getCp(double sigma_hat_sq) const {
+std::vector<double> CTSolverBase::get_cp(double sigma_hat_sq) const {
     std::vector<double> cp_out;
     cp_out.reserve(RSS_.size());
 
@@ -738,7 +738,7 @@ std::vector<double> CTSolverBase::getCp(double sigma_hat_sq) const {
 }
 
 
-std::vector<std::size_t> CTSolverBase::getActivePredictorIndices() const {
+std::vector<std::size_t> CTSolverBase::get_active_predictor_indices() const {
     std::vector<std::size_t> res;
     res.reserve(actives_.size() - count_active_dummies_);
     for (std::size_t j : actives_) if (j < dummy_start_idx_) res.push_back(j);
@@ -746,7 +746,7 @@ std::vector<std::size_t> CTSolverBase::getActivePredictorIndices() const {
 }
 
 
-std::vector<std::size_t> CTSolverBase::getActiveDummyIndices() const {
+std::vector<std::size_t> CTSolverBase::get_active_dummy_indices() const {
     std::vector<std::size_t> res;
     res.reserve(count_active_dummies_);
     for (std::size_t j : actives_) if (j >= dummy_start_idx_) res.push_back(j);
@@ -758,32 +758,32 @@ std::vector<std::size_t> CTSolverBase::getActiveDummyIndices() const {
 // ============================================================================
 
 
-void CTSolverBase::logMsg(const std::string& msg) const { if (verbose_) CTREX_INFO(msg); }
+void CTSolverBase::log_msg(const std::string& msg) const { if (verbose_) CTREX_INFO(msg); }
 
-void CTSolverBase::logWarning(const std::string& msg) const {
+void CTSolverBase::log_warning(const std::string& msg) const {
     // Warnings are user-relevant (dropped columns, collinear rejections):
     // record for programmatic retrieval and print unconditionally.
     warnings_.push_back(msg);
-    CTREX_WARN("[" + solverTypeToString() + "] [WARNING] " + msg);
+    CTREX_WARN("[" + solver_type_to_string() + "] [WARNING] " + msg);
 }
 
-void CTSolverBase::logInfo(const std::string& msg) const { logMsg("[Info] " + msg); }
+void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + msg); }
 
 
 // ============================================================================
 // Serialization
 // ============================================================================
 
-void CTSolverBase::validateConnected() const {
+void CTSolverBase::validate_connected() const {
     if (!is_connected_ || !X_.has_value()) {
         throw std::runtime_error(
-            concatMsg(solverTypeToString(), " is not connected to design matrix. Call reconnect().")
+            concat_msg(solver_type_to_string(), " is not connected to design matrix. Call reconnect().")
         );
     }
 
     if (num_dummies_ > 0 && !D_.has_value()) {
         throw std::runtime_error(
-            concatMsg(solverTypeToString(), " is not connected to dummy matrix. Call reconnect().")
+            concat_msg(solver_type_to_string(), " is not connected to dummy matrix. Call reconnect().")
         );
     }
 
@@ -795,23 +795,23 @@ void CTSolverBase::validateConnected() const {
 void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
     if (static_cast<std::size_t>(X.cols()) != p_original_ || X.rows() == 0) {
         throw std::runtime_error(
-            concatMsg(
-                solverTypeToString(), "::reconnect: X dimensions do not match serialized state."
+            concat_msg(
+                solver_type_to_string(), "::reconnect: X dimensions do not match serialized state."
             )
         );
     }
     if (static_cast<std::size_t>(D.cols()) != num_dummies_ || D.rows() != X.rows()) {
         throw std::runtime_error(
-            concatMsg(
-                solverTypeToString(), "::reconnect: D dimensions do not match serialized state."
+            concat_msg(
+                solver_type_to_string(), "::reconnect: D dimensions do not match serialized state."
             )
         );
     }
     // The response of the state fixes n; a solver without one (a wrapper) takes any n
     if (y_.size() > 0 && y_.size() != X.rows()) {
         throw std::runtime_error(
-            concatMsg(
-                solverTypeToString(), "::reconnect: X must have one row per entry of the saved response. Got: ",
+            concat_msg(
+                solver_type_to_string(), "::reconnect: X must have one row per entry of the saved response. Got: ",
                 X.rows(), " rows and ", y_.size(), " entries."
             )
         );
@@ -821,8 +821,8 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     X_.emplace(X);
     D_.emplace(D);
     is_connected_ = true;
-    logInfo(
-        concatMsg("[", solverTypeToString(), "] reconnect successful: Unified space ready.")
+    log_info(
+        concat_msg("[", solver_type_to_string(), "] reconnect successful: Unified space ready.")
     );
 }
 

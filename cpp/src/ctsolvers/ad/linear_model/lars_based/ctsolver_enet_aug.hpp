@@ -27,8 +27,8 @@
  * augmentation rows — the augmented system would inflate effective_n_
  * from n to n+p+L and corrupt the active-set caps).
  *
- * Public interface: pass X, D, y, lambda2 and call executeStep() /
- * getBetaPathSparse(). In-memory warm-starting is supported via the inner
+ * Public interface: pass X, D, y, lambda2 and call execute_step() /
+ * get_beta_path(). In-memory warm-starting is supported via the inner
  * solver.
  */
 // ============================================================================
@@ -93,34 +93,34 @@ class CTSolverENETAug : public CTSolverBase {
     // ========================================================================
 
     /** @brief Build the raw augmented X: d2 * [X ; d1*I_p ; 0_L]. */
-    static Eigen::MatrixXcd buildXAug(
+    static Eigen::MatrixXcd build_X_aug(
         const Eigen::Map<Eigen::MatrixXcd>& X,
         std::size_t p, std::size_t L, double d1, double d2);
 
     /** @brief Build the raw augmented D: d2 * [D ; 0_p ; d1*I_L]. */
-    static Eigen::MatrixXcd buildDAug(
+    static Eigen::MatrixXcd build_D_aug(
         const Eigen::Map<Eigen::MatrixXcd>& D,
         std::size_t p, std::size_t L, double d1, double d2);
 
     /** @brief Build the augmented response: y_aug = [y ; 0_{pL}]. */
-    static Eigen::VectorXcd buildYAug(
+    static Eigen::VectorXcd build_y_aug(
         const Eigen::Map<Eigen::VectorXcd>& y, std::size_t pL);
 
     /** @brief Construct Eigen::Maps from the three owned buffers. */
-    void buildMaps();
+    void build_maps();
 
     /**
      * @brief Copy the inner solver's diagnostic state into the inherited
-     * CTSolverBase members so all base getters (getRSS, getActives,
-     * getNumSteps, ...) report the inner solver's progress.
+     * CTSolverBase members so all base getters (get_rss, get_actives,
+     * get_num_steps, ...) report the inner solver's progress.
      *
-     * Called after construction, after every executeStep(), and after
+     * Called after construction, after every execute_step(), and after
      * deserialization.
      */
-    void syncDiagnosticsFromInner();
+    void sync_diagnostics_from_inner();
 
     /** @brief Create the inner solver, forwarding preprocessing flags. */
-    void buildInnerSolver(bool normalize, bool intercept, bool verbose,
+    void build_inner_solver(bool normalize, bool intercept, bool verbose,
                           CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
@@ -191,10 +191,10 @@ public:
      * Delegates to the inner solver; warm-starting is supported (calling
      * again with a larger T_stop continues the path).
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /** @brief Return the solver type as a string. */
-    std::string solverTypeToString() const override { return "CTENETAug"; }
+    std::string solver_type_to_string() const override { return "CTENETAug"; }
 
     // ========================================================================
     // Solution extraction overrides
@@ -205,33 +205,33 @@ public:
      * units (inner betas live in the augmented space scaled by d2;
      * dividing by d2 recovers the naive-EN coefficients).
      */
-    SparseBetaPath getBetaPathSparse() const override;
+    SparseBetaPath get_beta_path() const override;
 
     /**
      * @brief Return coefficients at a given step in original units.
      */
-    Eigen::VectorXcd getBeta(int step = -1) const override;
+    Eigen::VectorXcd get_beta(int step = -1) const override;
 
     /**
      * @brief Return the intercept at a given step (forwards to the inner
      * solver).
      */
-    Scalar getIntercept(int step = -1) const override;
+    Scalar get_intercept(int step = -1) const override;
 
     /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
      *  positive and finite. */
-    void setTolerance(double tol) override;
+    void set_tolerance(double tol) override;
 
     /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
      *  the ties). */
-    void setTieSeed(uint32_t seed) override;
+    void set_tie_seed(uint32_t seed) override;
 
     /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
      *  CT-LASSO / CT-LARS, which never read it). */
-    void setExchangeableTie(double alpha, double floor = 0.5) override;
+    void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
     /** @brief Get the ridge parameter. */
-    double getLambda2() const noexcept { return lambda2_; }
+    double get_lambda2() const noexcept { return lambda2_; }
 
     // ========================================================================
     // Cereal serialization
@@ -270,10 +270,10 @@ public:
         // freshly deserialized inner solver is always disconnected.
         if constexpr (Archive::is_loading::value) {
             if (X_aug_owned_.size() > 0) {
-                buildMaps();
+                build_maps();
                 if (inner_) {
                     inner_->reconnect(*X_aug_map_, *D_aug_map_);
-                    syncDiagnosticsFromInner();
+                    sync_diagnostics_from_inner();
                 }
             }
         }

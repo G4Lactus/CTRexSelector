@@ -25,11 +25,11 @@
 namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
 // ============================================================================
-// Core executeStep()
+// Core execute_step()
 // ============================================================================
 
-void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
-    validateConnected();
+void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
+    validate_connected();
 
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
@@ -55,10 +55,10 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
             double Cmax_active = 0.0;
             for (std::size_t a_idx : actives_) {
                 Cmax_active = std::max(
-                    Cmax_active, std::abs(getColumn(a_idx).dot(r_)));
+                    Cmax_active, std::abs(get_column(a_idx).dot(r_)));
             }
             if (Cmax_active < 100 * eps_) {
-                logInfo("Active |corr| approx. 0 after drop; terminating.");
+                log_info("Active |corr| approx. 0 after drop; terminating.");
                 break;
             }
 
@@ -78,47 +78,47 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
                 }
             }
 
-            Eigen::VectorXcd phase_vec = phaseVector();
-            Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
-            Eigen::VectorXcd u = equiangularVector(w_A);
+            Eigen::VectorXcd phase_vec = phase_vector();
+            Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
+            Eigen::VectorXcd u = equiangular_vector(w_A);
 
-            auto [gamma_entry, a] = computeStepSize(Cmax_active, u);
+            auto [gamma_entry, a] = compute_step_size(Cmax_active, u);
 
             // The excluded variables cannot be ADDED this step, but they
             // still BOUND it (genuine mid-step catch-up on near-tie data)
             std::vector<std::pair<Scalar, Scalar>> excluded_ac;
             for (std::size_t v : excluded) {
                 excluded_ac.emplace_back(
-                    getColumn(v).dot(u),
+                    get_column(v).dot(u),
                     correlations_(static_cast<Eigen::Index>(v)));
             }
-            gamma_entry = capGammaByExcluded(gamma_entry, Cmax_active,
+            gamma_entry = cap_gamma_by_excluded(gamma_entry, Cmax_active,
                                              excluded_ac);
 
             std::vector<bool> drops(actives_.size(), false);
-            double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+            double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
 
-            updateBetaPath(w_A, gamma);
+            update_beta_path(w_A, gamma);
             r_ -= gamma * u;
-            updateCorrelations(gamma, a);
+            update_correlations(gamma, a);
 
             // Re-admit the excluded variables with EXACT correlations
             for (std::size_t v : excluded) {
                 inactives_.push_back(v);
-                refreshDroppedCorrelation(v);
+                refresh_dropped_correlation(v);
             }
 
             const std::size_t removals_before = num_removals_;
-            processLassoDrops(drops);
-            recordBetaStep();
+            process_lasso_drops(drops);
+            record_beta_step();
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             double rss_rec = r_.squaredNorm();
             RSS_.push_back(rss_rec);
             R2_.push_back(1.0 - rss_rec / RSS_[0]);
-            updateDummyTracking();
+            update_dummy_tracking();
             DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
-            updateInactiveSet();
+            update_inactive_set();
             continue;
         }
         drop_recovery_pending_ = false;  // actives emptied: fall through
@@ -126,12 +126,12 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
-        auto [Cmax, new_vars] = findTiedMaxCorrelations();
+        auto [Cmax, new_vars] = find_tied_max_correlations();
         if (new_vars.empty() || Cmax < 100 * eps_) {
-            logInfo("Max |corr| approx. 0 or no variables to add; terminating.");
+            log_info("Max |corr| approx. 0 or no variables to add; terminating.");
             break;
         }
-        pruneTiedDummies(new_vars, T_stop, early_stop);
+        prune_tied_dummies(new_vars, T_stop, early_stop);
 
         // Match the ctlars R reference: exactly ONE variable joins per step
         // (deliberate deviation from the real-valued TLASSO tie-add; the
@@ -147,9 +147,9 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 3: Active set update (Hermitian Cholesky rank-1)
         // ========================================================
-        actions_.emplace_back(updateActiveSet(new_vars));
+        actions_.emplace_back(update_active_set(new_vars));
         if (actives_.empty() || R_.size() == 0) {
-            logWarning("Active set or Cholesky is empty; aborting.");
+            log_warning("Active set or Cholesky is empty; aborting.");
             // Roll back the aborted step so actions_/lambda_ stay aligned
             // with the diagnostics arrays (rejections remain recorded in
             // dropped_indices_) and rebuild inactives_ so dropped columns
@@ -157,32 +157,32 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
             actions_.pop_back();
             lambda_.pop_back();
             currentStep_--;
-            updateInactiveSet();
+            update_inactive_set();
             break;
         }
 
         // ========================================================
         // STEP 4: Equi-angular computations (phase-aligned)
         // ========================================================
-        Eigen::VectorXcd phase_vec = phaseVector();
-        Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
-        Eigen::VectorXcd u = equiangularVector(w_A);
+        Eigen::VectorXcd phase_vec = phase_vector();
+        Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
+        Eigen::VectorXcd u = equiangular_vector(w_A);
 
         // ========================================================
         // STEP 5: Compute LARS step size and projection
         // ========================================================
-        auto [gamma_entry, a] = computeStepSize(Cmax, u);
+        auto [gamma_entry, a] = compute_step_size(Cmax, u);
 
         // ========================================================
         // STEP 6: CT-LASSO modification - modulus-minimum drop check
         // ========================================================
         std::vector<bool> drops(actives_.size(), false);
-        double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+        double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
 
         // ========================================================
         // STEP 7: Update beta coefficients and residuals
         // ========================================================
-        updateBetaPath(w_A, gamma);
+        update_beta_path(w_A, gamma);
         r_ -= gamma * u;
 
         // ========================================================
@@ -190,16 +190,16 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
         // pre-drop inactive set; the drop refresh below overwrites the
         // entries of any dropped variables)
         // ========================================================
-        updateCorrelations(gamma, a);
+        update_correlations(gamma, a);
 
         // ========================================================
         // STEP 9: CT-LASSO drops, then snapshot
         // ========================================================
         const std::size_t removals_before = num_removals_;
-        processLassoDrops(drops);
+        process_lasso_drops(drops);
         // Record after the drops so this step's snapshot has the dropped
         // coefficients at exactly zero (absent from the support).
-        recordBetaStep();
+        record_beta_step();
         // A drop ends the breakpoint: the NEXT iteration is a recovery
         // step along the reduced active set (no addition; see STEP 0).
         drop_recovery_pending_ = (num_removals_ > removals_before);
@@ -211,13 +211,13 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
         RSS_.push_back(rss);
         R2_.push_back(1.0 - rss / RSS_[0]);
 
-        updateDummyTracking();
+        update_dummy_tracking();
         DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 11: Update inactive set for next iteration (collinearity)
         // ========================================================
-        updateInactiveSet();
+        update_inactive_set();
     }
 }
 
@@ -226,13 +226,13 @@ void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
 // Serialization
 // ============================================================================
 
-void CTSolverLASSO::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverLASSO::save(const std::string& filename) const { save_impl(*this, filename); }
 
 
 CTSolverLASSO CTSolverLASSO::load(const std::string& filename,
                                     Eigen::Map<Eigen::MatrixXcd>& X,
                                     Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTSolverLASSO>(filename, X, D);
+    return load_impl<CTSolverLASSO>(filename, X, D);
 }
 
 // ============================================================================

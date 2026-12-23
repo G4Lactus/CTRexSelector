@@ -370,7 +370,7 @@ public:
      *
      * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
      */
-    virtual void setTolerance(double tol) { eps_ = validTolerance(tol, solverTypeToString()); }
+    virtual void set_tolerance(double tol) { eps_ = valid_tolerance(tol, solver_type_to_string()); }
 
     /**
      * @brief Set the random seed for reproducible tie-breaking. Virtual: the augmented wrappers forward
@@ -378,10 +378,10 @@ public:
      *
      * @param seed The seed value to initialize the random engine.
      */
-    virtual void setTieSeed(uint32_t seed) { rng_.seed(seed); }
+    virtual void set_tie_seed(uint32_t seed) { rng_.seed(seed); }
 
     /** @brief Get the current random engine state (for serialization and reporting). */
-    const std::mt19937& getRNG() const noexcept { return rng_; }
+    const std::mt19937& get_rng() const noexcept { return rng_; }
 
     /**
      * @brief Configure the exchangeability-calibrated random tie-break for
@@ -415,7 +415,7 @@ public:
      * @param floor Minimum |correlation| for exchangeability candidates,
      *              clamped to [0, 1) (default 0.5).
      */
-    virtual void setExchangeableTie(double alpha, double floor = 0.5) {
+    virtual void set_exchangeable_tie(double alpha, double floor = 0.5) {
         exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
         exch_tie_floor_ = std::min(std::max(floor, 0.0),
                                    1.0 - std::numeric_limits<double>::epsilon());
@@ -430,10 +430,10 @@ public:
      * @param T_stop The maximum number of dummy variables to include into the active set.
      * @param early_stop If true, the solver may stop early. Otherwise, the full path is computed.
      */
-    virtual void executeStep(std::size_t T_stop = 0, bool early_stop = true) = 0;
+    virtual void execute_step(std::size_t T_stop = 0, bool early_stop = true) = 0;
 
     /** @brief Return the type of the solver as a string. */
-    virtual std::string solverTypeToString() const = 0;
+    virtual std::string solver_type_to_string() const = 0;
 
     // ==========================================================================
     // Unified Public API
@@ -445,22 +445,22 @@ public:
      *
      * @throws std::invalid_argument for any other step (another negative value included).
      */
-    virtual Eigen::VectorXcd getBeta(int step = -1) const;
+    virtual Eigen::VectorXcd get_beta(int step = -1) const;
 
     /** @brief Return the estimated complex intercept at a given step. */
-    virtual Scalar getIntercept(int step = -1) const;
+    virtual Scalar get_intercept(int step = -1) const;
 
     /** @brief Return the sparse coefficient path on the original scale (the
      *  ONLY path accessor). Consumers that genuinely need a matrix call
      *  .dense() at the call site, making the O(p_total x steps) allocation
      *  visible where it is paid. */
-    virtual SparseBetaPath getBetaPathSparse() const;
+    virtual SparseBetaPath get_beta_path() const;
 
     /** @brief Return the estimated Mallow's Cp values at each step. */
-    virtual std::vector<double> getCp() const;
+    virtual std::vector<double> get_cp() const;
 
     /** @brief Return the estimated Mallow's Cp values at each step with provided sigma squared. */
-    std::vector<double> getCp(double sigma_hat_sq) const;
+    std::vector<double> get_cp(double sigma_hat_sq) const;
 
     /**
      * @brief Reverse the in-place preprocessing (centering/scaling) applied to
@@ -498,16 +498,16 @@ public:
 
     // --- Inline Getters (no explicit inline attribute necessary) ---
     /** @brief Return the residual sum of squares at each step. */
-    const std::vector<double>& getRSS() const noexcept { return RSS_; }
+    const std::vector<double>& get_rss() const noexcept { return RSS_; }
 
     /** @brief Return the R-squared values at each step. */
-    const std::vector<double>& getR2() const noexcept { return R2_; }
+    const std::vector<double>& get_r2() const noexcept { return R2_; }
 
     /** @brief Return the degrees of freedom at each step. */
-    const std::vector<std::size_t>& getDoF() const noexcept { return DoF_; }
+    const std::vector<std::size_t>& get_dof() const noexcept { return DoF_; }
 
     /** @brief Return the complex residuals at the current step. */
-    Eigen::VectorXcd getResiduals() const { return r_; }
+    Eigen::VectorXcd get_residuals() const { return r_; }
 
     /**
      * @brief Return the actions taken at each step.
@@ -518,47 +518,47 @@ public:
      * future R interface pass the values through unchanged; 0-based consumers
      * decode with |a| - 1.
      */
-    const std::vector<std::vector<int>>& getActions() const noexcept { return actions_; }
+    const std::vector<std::vector<int>>& get_actions() const noexcept { return actions_; }
 
     /** @brief Return the indices of active variables at each step. */
-    const std::vector<std::size_t>& getActives() const noexcept { return actives_; }
+    const std::vector<std::size_t>& get_actives() const noexcept { return actives_; }
 
     /** @brief Return the indices of inactive variables at each step. */
-    const std::vector<std::size_t>& getInactives() const noexcept { return inactives_; }
+    const std::vector<std::size_t>& get_inactives() const noexcept { return inactives_; }
 
     /** @brief Return the indices of dropped variables at each step. */
-    const std::vector<std::size_t>& getDroppedIndices() const noexcept { return dropped_indices_; }
+    const std::vector<std::size_t>& get_dropped_indices() const noexcept { return dropped_indices_; }
 
     /** @brief Return the number of active variables at the current step. */
-    std::size_t getNumActives() const noexcept { return actives_.size(); }
+    std::size_t get_num_actives() const noexcept { return actives_.size(); }
 
     /** @brief Return the starting index of dummy variables. */
-    std::size_t getDummyStartIndex() const noexcept { return dummy_start_idx_; }
+    std::size_t get_dummy_start_index() const noexcept { return dummy_start_idx_; }
 
     /** @brief Return the number of active dummy variables at the current step. */
-    std::size_t getCountActiveDummies() const noexcept { return count_active_dummies_; }
+    std::size_t get_num_active_dummies() const noexcept { return count_active_dummies_; }
 
     /** @brief Return the number of steps taken so far. */
-    std::size_t getNumSteps() const noexcept { return currentStep_; }
+    std::size_t get_num_steps() const noexcept { return currentStep_; }
 
     /** @brief Return whether the solver is currently connected to data. */
-    bool isConnected() const noexcept { return is_connected_; }
+    bool is_connected() const noexcept { return is_connected_; }
 
     /** @brief Return the indices of active predictor variables at the current step. */
-    std::vector<std::size_t> getActivePredictorIndices() const;
+    std::vector<std::size_t> get_active_predictor_indices() const;
 
     /** @brief Return the indices of active dummy variables at the current step. */
-    std::vector<std::size_t> getActiveDummyIndices() const;
+    std::vector<std::size_t> get_active_dummy_indices() const;
 
     /**
      * @brief Return all warnings recorded so far (dropped columns, collinear
      * rejections, numerical issues). Warnings are always recorded and printed
      * to the warning stream regardless of the verbose flag.
      */
-    const std::vector<std::string>& getWarnings() const noexcept { return warnings_; }
+    const std::vector<std::string>& get_warnings() const noexcept { return warnings_; }
 
     /** @brief Clear the recorded warnings. */
-    void clearWarnings() noexcept { warnings_.clear(); }
+    void clear_warnings() noexcept { warnings_.clear(); }
 
 protected:
     // ==========================================================================
@@ -566,14 +566,14 @@ protected:
     // ==========================================================================
 
     /** @brief Encode the addition of 0-based variable @p j for actions_
-     *  (1-based signed, R lars convention; see getActions()). */
-    static constexpr int actionAdd(std::size_t j) noexcept {
+     *  (1-based signed, R lars convention; see get_actions()). */
+    static constexpr int action_add(std::size_t j) noexcept {
         return static_cast<int>(j) + 1;
     }
 
     /** @brief Encode the removal of 0-based variable @p j for actions_
-     *  (1-based signed, R lars convention; see getActions()). */
-    static constexpr int actionDrop(std::size_t j) noexcept {
+     *  (1-based signed, R lars convention; see get_actions()). */
+    static constexpr int action_drop(std::size_t j) noexcept {
         return -(static_cast<int>(j) + 1);
     }
 
@@ -585,7 +585,7 @@ protected:
      *
      * @return A reference to the j-th column of X_ if j < p_original.
      */
-    inline Eigen::Ref<const Eigen::VectorXcd> getColumn(std::size_t j) const {
+    inline Eigen::Ref<const Eigen::VectorXcd> get_column(std::size_t j) const {
         if (j < p_original_) {
             return X_->col(static_cast<Eigen::Index>(j));
         } else {
@@ -602,7 +602,7 @@ protected:
      *
      * @throws std::invalid_argument naming @p owner when a check fails.
      */
-    void validateDesign(const Eigen::Map<Eigen::MatrixXcd>& X,
+    void validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
                         const Eigen::Map<Eigen::MatrixXcd>& D,
                         const Eigen::Map<Eigen::VectorXcd>& y,
                         bool intercept,
@@ -613,7 +613,7 @@ protected:
      *
      * @throws std::invalid_argument naming @p owner otherwise.
      */
-    double validTolerance(double tol, const std::string& owner) const;
+    double valid_tolerance(double tol, const std::string& owner) const;
 
     /**
      * @brief Refuses a matrix with a non-finite entry (real or imaginary part) before an in-place
@@ -621,22 +621,22 @@ protected:
      *
      * @throws std::invalid_argument naming the first such entry (0-based indices).
      */
-    void refuseNonFinite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
+    void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
 
     /** @brief Validate that the solver is connected to data. */
-    void validateConnected() const;
+    void validate_connected() const;
 
     /** @brief Update the tracking of dummy variables. */
-    void updateDummyTracking();
+    void update_dummy_tracking();
 
     /** @brief Initialize inactives_ to all predictor indices not in dropped_indices_. */
-    void initializeInactives();
+    void initialize_inactives();
 
     /** @brief Rebuild inactives_ after drop event, exluding actives_ and dropped_indices_.
      * In no-dropping solvers this a no-op. Derived classes that perform active-set cycling
      * should call this after every removal.
      */
-    void updateInactiveSet();
+    void update_inactive_set();
 
     // ============================================================================
     // Beta Path Storage (sparse)
@@ -646,26 +646,26 @@ protected:
      * @brief Reset the sparse path storage and record the all-zero step 0.
      * Call once at the end of construction.
      */
-    void initBetaPathStorage();
+    void init_beta_path_storage();
 
     /** @brief Current coefficient of global variable @p j (0 if not in support). */
-    Scalar runningBeta(std::size_t j) const;
+    Scalar running_beta(std::size_t j) const;
 
     /**
      * @brief Mutable reference to the coefficient of global variable @p j,
      * inserting a zero entry if @p j is not yet in the support.
      */
-    Scalar& runningBetaRef(std::size_t j);
+    Scalar& running_beta_ref(std::size_t j);
 
     /**
      * @brief Remove @p j from the running support (coefficient becomes exactly
      * zero). LASSO-style drop machinery; a re-entering variable gets a fresh
-     * zero entry via runningBetaRef().
+     * zero entry via running_beta_ref().
      */
-    void removeRunningBeta(std::size_t j);
+    void remove_running_beta(std::size_t j);
 
     /** @brief Clear the running support (all coefficients exactly zero). */
-    void clearRunningBeta();
+    void clear_running_beta();
 
     /**
      * @brief Replace the running coefficients with values over the given
@@ -674,14 +674,14 @@ protected:
      * @param idx Global variable indices (typically actives_).
      * @param values Coefficients aligned with idx.
      */
-    void setRunningBeta(const std::vector<std::size_t>& idx,
+    void set_running_beta(const std::vector<std::size_t>& idx,
                         const Eigen::Ref<const Eigen::VectorXcd>& values);
 
     /**
      * @brief Snapshot the running coefficients as the next recorded path step.
      * Call exactly once per recorded step, AFTER all same-step mutations.
      */
-    void recordBetaStep();
+    void record_beta_step();
 
     /**
      * @brief Build the consumer-facing sparse path: values are divided by
@@ -689,7 +689,7 @@ protected:
      * same order as the former dense accessors) and then de-normalized by
      * the column norms when normalize_ is set.
      */
-    SparseBetaPath makeScaledSparsePath(double pre_divisor) const;
+    SparseBetaPath make_scaled_sparse_path(double pre_divisor) const;
 
     // ============================================================================
     // Correlation Utilities
@@ -699,7 +699,7 @@ protected:
     * @brief Initialize correlations_ as X^H y over all inactive columns.
     * Called once in the constructor after preprocessing.
     */
-    void initializeCorrelations();
+    void initialize_correlations();
 
     /**
     * @brief Find all inactive columns tied at maximum correlation MODULUS.
@@ -710,13 +710,13 @@ protected:
     * @return {Cmax, tied_indices}
     */
     virtual std::pair<double, std::vector<std::size_t>>
-        findTiedMaxCorrelations() const;
+        find_tied_max_correlations() const;
 
     /**
      * @brief Refresh correlations_ as X^H r over all inactive columns.
      * Shared full-recompute helper.
      */
-    void refreshInactiveCorrelations();
+    void refresh_inactive_correlations();
 
     // ============================================================================
     // Hermitian Cholesky update/downdate
@@ -734,12 +734,12 @@ protected:
      * Override in penalized variants to incorporate an L2 penalty term into
      * the pivot computation.
      *
-     * @param xnew  New column to incorporate (from getColumn(j)).
+     * @param xnew  New column to incorporate (from get_column(j)).
      * @param eps   Numerical tolerance for collinearity detection.
      *
      * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor.
      */
-    virtual Eigen::MatrixXcd updateR(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
+    virtual Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
 
     /**
      * @brief Cholesky rank-1 downdate removing the k-th variable from R.
@@ -756,7 +756,7 @@ protected:
      * @return     Updated (k-1 x k-1) upper-triangular Cholesky factor,
      *             or an empty matrix if the last variable is removed.
      */
-    static Eigen::MatrixXcd downdateR(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+    static Eigen::MatrixXcd downdate_R(const Eigen::Ref<const Eigen::MatrixXcd>& R,
                                       std::size_t k,
                                       double eps);
 
@@ -781,7 +781,7 @@ protected:
      * @brief Solve R^H x = b for x (adjoint solve; R upper-triangular, n x n).
      *
      * @details Complex analogue of the real transpose solve: with G = R^H R,
-     * the two-solve sequence backsolve(R, backsolveAdjoint(R, b)) computes
+     * the two-solve sequence backsolve(R, backsolve_adjoint(R, b)) computes
      * G^-1 b.
      *
      * @param R Upper-triangular matrix (Cholesky factor).
@@ -789,7 +789,7 @@ protected:
      *
      * @return Solution vector x.
      */
-    static Eigen::VectorXcd backsolveAdjoint(const Eigen::Ref<const Eigen::MatrixXcd>& R,
+    static Eigen::VectorXcd backsolve_adjoint(const Eigen::Ref<const Eigen::MatrixXcd>& R,
                                              const Eigen::Ref<const Eigen::VectorXcd>& b);
 
 
@@ -812,12 +812,12 @@ protected:
      * @param T_stop
      * @param early_stop
      */
-    void pruneTiedDummies(std::vector<std::size_t>& new_vars,
+    void prune_tied_dummies(std::vector<std::size_t>& new_vars,
                           std::size_t T_stop,
                           bool early_stop);
 
     /** @brief Exchangeable-tie band width in pairwise-noise sd units
-     *  (0 = off; see setExchangeableTie()). Not serialized: the dispatch
+     *  (0 = off; see set_exchangeable_tie()). Not serialized: the dispatch
      *  factory re-applies it from CTSolverParams on construction. */
     double exch_tie_alpha_{0.0};
 
@@ -826,20 +826,20 @@ protected:
 
     /**
      * @brief Replace the step's additions with one random member of the
-     *        exchangeable tie set (greedy solvers; see setExchangeableTie()).
+     *        exchangeable tie set (greedy solvers; see set_exchangeable_tie()).
      *
      * @details No-op when exch_tie_alpha_ <= 0, when new_vars is empty, or
      * when the top candidate is a dummy. Otherwise, if at least one
      * inactive real predictor is exchangeable with the top candidate
      * (|corr| >= exch_tie_floor_ and gap within the noise band), new_vars
      * is replaced by a single uniformly drawn member of the tie set. Uses
-     * rng_, so user-seeded runs remain reproducible via setTieSeed().
+     * rng_, so user-seeded runs remain reproducible via set_tie_seed().
      *
-     * Call AFTER pruneTiedDummies() and BEFORE the active-set update.
+     * Call AFTER prune_tied_dummies() and BEFORE the active-set update.
      *
-     * @param new_vars Step additions proposed by findTiedMaxCorrelations().
+     * @param new_vars Step additions proposed by find_tied_max_correlations().
      */
-    void applyExchangeableTieBreak(std::vector<std::size_t>& new_vars);
+    void apply_exchangeable_tie_break(std::vector<std::size_t>& new_vars);
 
     // ==========================================================================
     // Logging utilities
@@ -850,18 +850,18 @@ protected:
     *
     * @param msg The message to log.
     */
-    void logMsg(const std::string& msg) const;
+    void log_msg(const std::string& msg) const;
 
     /**
     * @brief Log a warning message.
     *
     * @details Warnings are printed to the warning stream unconditionally
     * (NOT gated by verbose_) and recorded in warnings_ for programmatic
-    * retrieval via getWarnings().
+    * retrieval via get_warnings().
     *
     * @param msg The warning message to log.
     */
-    void logWarning(const std::string& msg) const;
+    void log_warning(const std::string& msg) const;
 
     /** @brief Recorded warnings (mutable: recording happens in const contexts). */
     mutable std::vector<std::string> warnings_{};
@@ -871,7 +871,7 @@ protected:
     *
     * @param msg The informational message to log.
     */
-    void logInfo(const std::string& msg) const;
+    void log_info(const std::string& msg) const;
 
     /**
      * @brief Concatenate multiple arguments into a single string message.
@@ -882,7 +882,7 @@ protected:
      * @return A string containing the concatenated arguments.
      */
     template<typename... Args>
-    std::string concatMsg(Args&&... args) const {
+    std::string concat_msg(Args&&... args) const {
         std::ostringstream oss;
         (oss << ... << args);
         return oss.str();
@@ -902,15 +902,15 @@ protected:
      * object must be passed explicitly (no virtual dispatch).
      */
     template <typename Derived>
-    void saveImpl(const Derived& self, const std::string& filename) const {
+    void save_impl(const Derived& self, const std::string& filename) const {
         std::ofstream ofs(filename, std::ios::binary);
         if (!ofs.is_open()) {
             throw std::runtime_error(
-                concatMsg(solverTypeToString(), "::save: Cannot open '", filename, "'"));
+                concat_msg(solver_type_to_string(), "::save: Cannot open '", filename, "'"));
         }
         cereal::PortableBinaryOutputArchive oarchive(ofs);
         oarchive(self);
-        logInfo(concatMsg("[", solverTypeToString(), "] saved to '", filename, "'\n"));
+        log_info(concat_msg("[", solver_type_to_string(), "] saved to '", filename, "'\n"));
     }
 
     /**
@@ -918,14 +918,14 @@ protected:
      * default-construct, deserialize, and reconnect to the given maps.
      */
     template <typename Derived>
-    static Derived loadImpl(const std::string& filename,
+    static Derived load_impl(const std::string& filename,
                             Eigen::Map<Eigen::MatrixXcd>& X,
                             Eigen::Map<Eigen::MatrixXcd>& D) {
         Derived solver;
         std::ifstream is(filename, std::ios::binary);
         if (!is.is_open()) {
             throw std::runtime_error(
-                solver.concatMsg(solver.solverTypeToString(),
+                solver.concat_msg(solver.solver_type_to_string(),
                                  "::load: Cannot open '", filename, "'"));
         }
         cereal::PortableBinaryInputArchive iarchive(is);

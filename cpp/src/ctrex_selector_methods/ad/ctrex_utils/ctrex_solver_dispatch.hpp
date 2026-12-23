@@ -19,7 +19,7 @@
  * starts are permanently out of CTRex scope, so there are no dispatch
  * lifecycle paths.
  *
- * Post-construction knobs (setTolerance / setTieSeed / setExchangeableTie)
+ * Post-construction knobs (set_tolerance / set_tie_seed / set_exchangeable_tie)
  * are applied by the factory right after construction. The three setters
  * are virtual: the augmentation wrappers override them and apply each knob
  * to themselves and to their inner solver, so a call through a
@@ -85,7 +85,7 @@ struct CTSolverParams {
     double lambda2 = 0.1;
 
     /** @brief Numerical tolerance forwarded to the solver
-     *  (setTolerance). Default: machine epsilon = solver default. */
+     *  (set_tolerance). Default: machine epsilon = solver default. */
     double tol = std::numeric_limits<double>::epsilon();
 
     /** @brief AUG wrappers: use a pure CT-LARS inner solver instead of
@@ -178,12 +178,12 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
 
     // Post-construction knobs (virtual setters: the AUG wrappers apply
     // them to themselves and to their inner solver).
-    solver->setTolerance(cfg.hyperparams.tol);
+    solver->set_tolerance(cfg.hyperparams.tol);
     if (cfg.tie_seed >= 0) {
-        solver->setTieSeed(static_cast<std::uint32_t>(
+        solver->set_tie_seed(static_cast<std::uint32_t>(
             static_cast<std::uint64_t>(cfg.tie_seed) & 0x7FFFFFFFULL));
     }
-    solver->setExchangeableTie(cfg.hyperparams.exch_tie_alpha,
+    solver->set_exchangeable_tie(cfg.hyperparams.exch_tie_alpha,
                                cfg.hyperparams.exch_tie_floor);
     return solver;
 }

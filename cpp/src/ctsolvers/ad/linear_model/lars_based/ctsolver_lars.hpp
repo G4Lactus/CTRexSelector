@@ -42,14 +42,14 @@
  *   path storage beyond the per-step C_max sequence.
  *
  * Shared drop machinery: like the real-valued TLARS_Solver reference, this
- * class HOSTS the LASSO-style drop machinery (computeGammaSignChange /
- * processLassoDrops / refreshDroppedCorrelation) for its cycling
+ * class HOSTS the LASSO-style drop machinery (compute_gamma_sign_change /
+ * process_lasso_drops / refresh_dropped_correlation) for its cycling
  * descendants (CT-LASSO, CT-ENET, CT-IENET); CT-LARS never calls it.
  *
  * Complex phase bookkeeping: the reference stores entry-time signs in a
  * Sign_ vector (pushed on activation, erased on drop). CT-LARS instead
- * recomputes phases via phaseVector() from correlations_(actives_[i]),
- * which are FROZEN at their activation values (updateCorrelations only
+ * recomputes phases via phase_vector() from correlations_(actives_[i]),
+ * which are FROZEN at their activation values (update_correlations only
  * touches inactive entries) — the complex equivalent of entry-time signs.
  * Drops therefore need no phase-vector bookkeeping: shrinking actives_
  * shrinks the phase vector automatically.
@@ -111,7 +111,7 @@ protected:
     /** @brief Pending drop-recovery step (adopted 2026-08-15 with the
      *  reference fix, TRexSelector-beyond ffcfd62), shared by the cycling
      *  descendants (CT-LASSO, CT-ENET, CT-IENET): set when the previous
-     *  step ended in a drop. The next executeStep iteration then adds NO
+     *  step ended in a drop. The next execute_step iteration then adds NO
      *  variable and moves along the REDUCED active set until an inactive
      *  genuinely catches up — the R-lars / CRAN-tlars drop-breakpoint
      *  semantics. Without it, the just-dropped variable (still exactly at
@@ -121,7 +121,7 @@ protected:
      *  so warm starts resume correctly. */
     bool drop_recovery_pending_{false};
 
-    /** @brief Variables dropped by the MOST RECENT processLassoDrops call.
+    /** @brief Variables dropped by the MOST RECENT process_lasso_drops call.
      *  The following recovery step excludes them from candidacy: a dropped
      *  variable cannot catch up at the very breakpoint it left (its
      *  correlation falls strictly below the active level along the reduced
@@ -206,14 +206,14 @@ public:
      * @note Internal state is updated in-place; supports warm-starts (repeated
      * calls with growing T_stop continue the path) and serialization.
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /**
      * @brief Convert solver type to human-readable string for reporting/logging.
      *
      * @return Static string name.
      */
-    std::string solverTypeToString() const override { return "CTLARS"; }
+    std::string solver_type_to_string() const override { return "CTLARS"; }
 
     // ============================================================================
     // Specific Getters and Setters for CTLARS
@@ -221,7 +221,7 @@ public:
 
     /** @brief Get regularization parameter sequence (lambda = max. correlation
      *  modulus per step). */
-    const std::vector<double>& getLambda() const noexcept { return lambda_; }
+    const std::vector<double>& get_lambda() const noexcept { return lambda_; }
 
     /**
      * @brief Set Kahan summation refresh interval (steps between full recomputations).
@@ -230,29 +230,29 @@ public:
      *                 Smaller values (10-20) provide higher numerical stability.
      *                 Larger values (50-100) reduce computational cost for stability.
      *
-     * @note Must be called before executeStep(); Typical range: 10 - 50.
+     * @note Must be called before execute_step(); Typical range: 10 - 50.
      *
      * @throws std::invalid_argument if @p interval is 0 (the interval stays unchanged).
      */
-    void setKahanRefreshInterval(std::size_t interval);
+    void set_kahan_refresh_interval(std::size_t interval);
 
     /**
      * @brief Get current Kahan summation refresh interval.
      */
-    std::size_t getKahanRefreshInterval() const noexcept { return kahan_refresh_interval_; }
+    std::size_t get_kahan_refresh_interval() const noexcept { return kahan_refresh_interval_; }
 
     /**
      * @brief Get total number of variable removals (negative actions).
      * @return Monotonic count of all drops throughout the solution path
      *         (always 0 for non-cycling solvers).
      */
-    std::size_t getNumRemovals() const noexcept { return num_removals_; }
+    std::size_t get_num_removals() const noexcept { return num_removals_; }
 
     /**
      * @brief Get cycling ratio (removals / additions).
      * @return Ratio, or 0.0 if no additions yet.
      */
-    double getCyclingRatio() const {
+    double get_cycling_ratio() const {
         if (num_additions_ == 0) { return 0.0; }
         return static_cast<double>(num_removals_) /
                static_cast<double>(num_additions_);
@@ -324,9 +324,9 @@ protected:
      * prevents long-term error drift accumulation.
      *
      * @param gamma Step size taken along equiangular direction (real).
-     * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from computeStepSize().
+     * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from compute_step_size().
      */
-    virtual void updateCorrelations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
+    virtual void update_correlations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
 
     /**
      * @brief Attempt to update the active set by adding new variables and performing Cholesky
@@ -342,7 +342,7 @@ protected:
      * @return Vector of actions for this step: positive index = accepted,
      *         negative = dropped.
      */
-    std::vector<int> updateActiveSet(const std::vector<std::size_t>& new_vars);
+    std::vector<int> update_active_set(const std::vector<std::size_t>& new_vars);
 
     /**
      * @brief Advance the running solution-path coefficients along the
@@ -350,13 +350,13 @@ protected:
      *
      * @details Does NOT record the step snapshot; the caller records it
      * (after any same-step LASSO drops in cycling descendants) via
-     * recordBetaStep().
+     * record_beta_step().
      *
      * @param w_A Current equiangular direction weights (for actives,
      *            phases already folded in: w = A_A * G^-1 s).
      * @param gamma Step size to move along direction (real).
      */
-    void updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma);
+    void update_beta_path(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma);
 
     /**
      * @brief Construct the complex phase vector s_k = c_k / |c_k| for the
@@ -366,7 +366,7 @@ protected:
      *
      * @return Eigen complex vector of size |active set| with unit-modulus entries.
      */
-    Eigen::VectorXcd phaseVector() const;
+    Eigen::VectorXcd phase_vector() const;
 
     /**
      * @brief Compute the CT-LARS equiangular direction weights for the
@@ -380,7 +380,7 @@ protected:
      *
      * @return Complex direction weights in active set space.
      */
-    Eigen::VectorXcd equiangularDirection(const Eigen::Ref<const Eigen::VectorXcd>& phase);
+    Eigen::VectorXcd equiangular_direction(const Eigen::Ref<const Eigen::VectorXcd>& phase);
 
     /**
      * @brief Compute the equiangular predictor vector for current actives.
@@ -389,7 +389,7 @@ protected:
      *
      * @return Combined predictor vector u = X_A w_A.
      */
-    virtual Eigen::VectorXcd equiangularVector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+    virtual Eigen::VectorXcd equiangular_vector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
 
     /**
      * @brief Compute maximal feasible step size along the equiangular direction.
@@ -409,7 +409,7 @@ protected:
      * @return Pair of {gamma, projection_vector} where projection[i] =
      *         X^H_{inactives[i]} u. Maximum safe increment (gamma).
      */
-    virtual std::pair<double, Eigen::VectorXcd> computeStepSize(
+    virtual std::pair<double, Eigen::VectorXcd> compute_step_size(
         double Cmax,
         const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
@@ -441,7 +441,7 @@ protected:
      * @return Smallest positive modulus-minimum step size, or gamhat if no
      *         active coefficient reaches its minimum before the next entry.
      */
-    double computeGammaSignChange(double gamhat,
+    double compute_gamma_sign_change(double gamhat,
                                   std::vector<bool>& drops,
                                   const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
 
@@ -450,16 +450,16 @@ protected:
      *
      * @details Processes drops in reverse index order: downdates the
      * Hermitian Cholesky factor, zeroes the running coefficient (before the
-     * caller's recordBetaStep(), so the recorded snapshot omits the dropped
+     * caller's record_beta_step(), so the recorded snapshot omits the dropped
      * variable), records a negative action, re-adds the variable to
      * inactives_ (cycling re-entry), refreshes its correlation via
-     * refreshDroppedCorrelation(), and updates the dummy and removal
+     * refresh_dropped_correlation(), and updates the dummy and removal
      * counters. Deliberately does NOT touch any_dropped_ /
      * dropped_indices_ — those carry collinearity-rejection semantics.
      *
      * @param drops Boolean vector marking which active variables to drop.
      */
-    void processLassoDrops(std::vector<bool>& drops);
+    void process_lasso_drops(std::vector<bool>& drops);
 
     /**
      * @brief Cap a recovery-step gamma at the earliest GENUINE catch-up
@@ -482,7 +482,7 @@ protected:
      *
      * @return min(gamma, earliest genuine excluded catch-up).
      */
-    double capGammaByExcluded(
+    double cap_gamma_by_excluded(
         double gamma, double Cmax,
         const std::vector<std::pair<Scalar, Scalar>>& ac,
         double floor_rel = 1e-6) const;
@@ -497,11 +497,11 @@ protected:
      * Penalized descendants (CT-ENET, CT-IENET) override with their
      * augmented formulas.
      */
-    virtual void refreshDroppedCorrelation(std::size_t dropped_var);
+    virtual void refresh_dropped_correlation(std::size_t dropped_var);
 
     /**
-     * @brief Hook invoked by processLassoDrops() with the value of the
-     * coefficient about to be zeroed (BEFORE removeRunningBeta).
+     * @brief Hook invoked by process_lasso_drops() with the value of the
+     * coefficient about to be zeroed (BEFORE remove_running_beta).
      *
      * @details The complex modulus-minimum drop zeroes a coefficient of
      * generically NONZERO modulus; the residual keeps the phantom
@@ -512,7 +512,7 @@ protected:
      * derived state consistent with the residual convention. Default:
      * no-op.
      */
-    virtual void onCoefficientDropped(std::size_t /*dropped_var*/,
+    virtual void on_coefficient_dropped(std::size_t /*dropped_var*/,
                                       const Scalar& /*value*/) {}
 };
 

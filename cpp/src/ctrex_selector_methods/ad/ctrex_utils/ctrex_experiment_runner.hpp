@@ -130,7 +130,7 @@ public:
      * @details Pass the user's selector seed: when >= 0, every freshly
      * constructed solver of experiment k gets the tie-break seed
      * mix_seed64(base, k), so reproducible runs get reproducible tie-break
-     * shuffles in pruneTiedDummies. When < 0 (default), solvers keep their
+     * shuffles in prune_tied_dummies. When < 0 (default), solvers keep their
      * nondeterministic random_device tie-break seeding.
      */
     void setTieSeedBase(long long base) { tie_seed_base_ = base; }
@@ -223,12 +223,12 @@ public:
             try {
                 auto& solver = solvers_[static_cast<std::size_t>(k)];
                 if (!solver) { solver = makeSolver(k); }
-                solver->executeStep(T_stop, /*early_stop=*/true);
+                solver->execute_step(T_stop, /*early_stop=*/true);
                 // Streaming reduction: summarize this experiment's path right
                 // here (the sparse path itself stays inside the solver for
                 // warm starts; only the summary leaves the loop).
                 summaries[static_cast<std::size_t>(k)] =
-                    summarizePath(solver->getBetaPathSparse(), T_stop);
+                    summarizePath(solver->get_beta_path(), T_stop);
             } catch (...) {
                 #pragma omp critical(ctrex_runner_error)
                 {

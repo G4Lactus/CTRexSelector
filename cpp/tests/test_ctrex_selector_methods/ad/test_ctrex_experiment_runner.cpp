@@ -58,11 +58,11 @@ public:
     explicit ScriptedSolver(ctrex::ctsolvers::ad::SparseBetaPath path)
         : path_(std::move(path)) {}
 
-    void executeStep(std::size_t /*T_stop*/, bool /*early_stop*/) override {}
+    void execute_step(std::size_t /*T_stop*/, bool /*early_stop*/) override {}
 
-    std::string solverTypeToString() const override { return "ScriptedSolver"; }
+    std::string solver_type_to_string() const override { return "ScriptedSolver"; }
 
-    ctrex::ctsolvers::ad::SparseBetaPath getBetaPathSparse() const override { return path_; }
+    ctrex::ctsolvers::ad::SparseBetaPath get_beta_path() const override { return path_; }
 
 private:
     ctrex::ctsolvers::ad::SparseBetaPath path_;

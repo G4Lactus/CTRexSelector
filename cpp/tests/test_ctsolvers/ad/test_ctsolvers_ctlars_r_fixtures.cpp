@@ -70,24 +70,24 @@ protected:
 
 TEST_F(CTLARSFixtureTest, ActiveSetMatchesRInOrder) {
     auto solver = makeSolver();
-    solver.executeStep(r_t_stop_, /*early_stop=*/true);
+    solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
-    EXPECT_EQ(solver.getCountActiveDummies(), r_count_dummies_);
-    ASSERT_EQ(solver.getActives().size(), r_active_set_.size());
+    EXPECT_EQ(solver.get_num_active_dummies(), r_count_dummies_);
+    ASSERT_EQ(solver.get_actives().size(), r_active_set_.size());
     for (std::size_t i = 0; i < r_active_set_.size(); ++i) {
-        EXPECT_EQ(solver.getActives()[i], r_active_set_[i])
+        EXPECT_EQ(solver.get_actives()[i], r_active_set_[i])
             << "selection order differs at position " << i;
     }
 }
 
 TEST_F(CTLARSFixtureTest, BetaPathMatchesR) {
     auto solver = makeSolver();
-    solver.executeStep(r_t_stop_, /*early_stop=*/true);
+    solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
     // R history: (p_total x steps), column k = beta after step k+1 (no zero
     // column). Ours: (p_total x steps+1) including the initial zero column.
-    const auto beta_path = solver.getBetaPathSparse().dense();
-    ASSERT_EQ(solver.getNumSteps(), r_steps_);
+    const auto beta_path = solver.get_beta_path().dense();
+    ASSERT_EQ(solver.get_num_steps(), r_steps_);
     ASSERT_EQ(beta_path.cols(), r_beta_history_.cols() + 1);
     ASSERT_EQ(beta_path.rows(), r_beta_history_.rows());
 
@@ -101,10 +101,10 @@ TEST_F(CTLARSFixtureTest, BetaPathMatchesR) {
 
 TEST_F(CTLARSFixtureTest, SsrAndR2MatchR) {
     auto solver = makeSolver();
-    solver.executeStep(r_t_stop_, /*early_stop=*/true);
+    solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
-    const auto& rss = solver.getRSS();
-    const auto& r2 = solver.getR2();
+    const auto& rss = solver.get_rss();
+    const auto& r2 = solver.get_r2();
 
     // R initializes ssr with ssy and r2 with 0, then appends per step —
     // both sequences align 1:1 with ours (steps + 1 entries)
@@ -136,12 +136,12 @@ TEST_F(CTLARSFixtureTest, InternalStandardizationMatchesExternal) {
     lars::CTSolverLARS solver(Xm, Dm, ym, /*normalize=*/true,
                                /*intercept=*/false, /*verbose=*/false,
                                ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE);
-    solver.executeStep(r_t_stop_, /*early_stop=*/true);
+    solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
-    ASSERT_EQ(solver.getNumSteps(), r_steps_);
+    ASSERT_EQ(solver.get_num_steps(), r_steps_);
 
-    // getBeta() de-normalizes: beta_orig = beta_std / std
-    const ct::VectorXcd beta_orig = solver.getBeta();
+    // get_beta() de-normalizes: beta_orig = beta_std / std
+    const ct::VectorXcd beta_orig = solver.get_beta();
     const Eigen::Index p = X_raw.cols();
     for (Eigen::Index j = 0; j < p; ++j) {
         const ct::Scalar expected =

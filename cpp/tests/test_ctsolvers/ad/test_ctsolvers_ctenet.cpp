@@ -121,15 +121,15 @@ TEST_F(CTENETTest, Lambda2ZeroCollapsesToCTLASSO) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
 
     auto enet = makeEnet(0.0);
-    enet.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    enet.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     auto lasso = makeLasso();
-    lasso.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    EXPECT_EQ(enet.getActions(), lasso.getActions());
-    EXPECT_TRUE(enet.getBetaPathSparse().dense().isApprox(
-        lasso.getBetaPathSparse().dense(), 1e-10));
-    EXPECT_EQ(enet.getNumRemovals(), lasso.getNumRemovals());
+    EXPECT_EQ(enet.get_actions(), lasso.get_actions());
+    EXPECT_TRUE(enet.get_beta_path().dense().isApprox(
+        lasso.get_beta_path().dense(), 1e-10));
+    EXPECT_EQ(enet.get_num_removals(), lasso.get_num_removals());
 }
 
 TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
@@ -140,13 +140,13 @@ TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
     const double d2 = 1.0 / std::sqrt(1.0 + lambda2);
 
     auto solver = makeEnet(lambda2);
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    ASSERT_GE(solver.getNumRemovals(), 1u)
+    ASSERT_GE(solver.get_num_removals(), 1u)
         << "fixture produced no drops; weak coverage of the EN drop path";
 
     const ct::MatrixXcd Z = fullDesign();
-    const Eigen::MatrixXcd path = solver.getBetaPathSparse().dense();
+    const Eigen::MatrixXcd path = solver.get_beta_path().dense();
     ASSERT_GE(path.cols(), 3);
 
     const double corr_tol = 1e-8;
@@ -183,29 +183,29 @@ TEST_F(CTENETTest, ComplexENSmoke) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
 
     auto solver = makeEnet(0.5);
-    solver.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    EXPECT_EQ(solver.getCountActiveDummies(), 3u);
-    EXPECT_GT(solver.getNumSteps(), 0u);
+    EXPECT_EQ(solver.get_num_active_dummies(), 3u);
+    EXPECT_GT(solver.get_num_steps(), 0u);
 
     // Lambda path convention: initial entry + one per step, non-increasing
-    const auto& lambda = solver.getLambda();
-    ASSERT_EQ(lambda.size(), solver.getNumSteps() + 1);
+    const auto& lambda = solver.get_lambda();
+    ASSERT_EQ(lambda.size(), solver.get_num_steps() + 1);
     for (std::size_t k = 1; k < lambda.size(); ++k) {
         EXPECT_LE(lambda[k], lambda[k - 1] + 1e-12) << "step " << k;
     }
 
     // RSS weakly decreasing; alpha in [0, 1]; L1 norm positive
-    const auto& rss = solver.getRSS();
+    const auto& rss = solver.get_rss();
     for (std::size_t k = 1; k < rss.size(); ++k) {
         EXPECT_LE(rss[k], rss[k - 1] + 1e-10) << "step " << k;
     }
-    EXPECT_GE(solver.getAlpha(), 0.0);
-    EXPECT_LE(solver.getAlpha(), 1.0);
-    EXPECT_GT(solver.getL1Norm(), 0.0);
+    EXPECT_GE(solver.get_alpha(), 0.0);
+    EXPECT_LE(solver.get_alpha(), 1.0);
+    EXPECT_GT(solver.get_l1_norm(), 0.0);
 
     // Augmented residual exposed (n + p_total)
-    EXPECT_EQ(solver.getResiduals().size(), n_ + p_ + num_dummies_);
+    EXPECT_EQ(solver.get_residuals().size(), n_ + p_ + num_dummies_);
 }
 
 TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
@@ -214,21 +214,21 @@ TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
     // With lambda2 > 0 the full-rank cap is p_total, not effective_n_;
     // on this small design the full path activates every column.
     auto solver = makeEnet(1.0);
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    EXPECT_EQ(solver.getActives().size(),
+    EXPECT_EQ(solver.get_actives().size(),
               static_cast<std::size_t>(p_ + num_dummies_) -
-                  solver.getDroppedIndices().size());
+                  solver.get_dropped_indices().size());
 }
 
 TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
     buildData(/*real_valued=*/false, /*seed=*/777u);
 
     auto cold = makeEnet(0.5);
-    cold.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     auto warm = makeEnet(0.5);
-    warm.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =
         ::testing::TempDir() + "ctenet_checkpoint.bin";
@@ -237,33 +237,33 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverENET::load(path, Xm, Dm);
-    loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
-    EXPECT_EQ(loaded.getActives(), cold.getActives());
-    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
-        cold.getBetaPathSparse().dense(), 1e-12));
+    EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps());
+    EXPECT_EQ(loaded.get_actives(), cold.get_actives());
+    EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
+        cold.get_beta_path().dense(), 1e-12));
 }
 
 TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
-    // getCp(sigma_hat_sq) must be callable on a CTSolverENET object, whose
-    // getCp() override must not hide the base overload; both forms are called.
+    // get_cp(sigma_hat_sq) must be callable on a CTSolverENET object, whose
+    // get_cp() override must not hide the base overload; both forms are called.
     buildData(/*real_valued=*/false, /*seed=*/777u);
     auto solver = makeEnet(0.5);
-    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
-    const std::vector<double> cp = solver.getCp(2.0);
+    const std::vector<double> cp = solver.get_cp(2.0);
     const ctrex::ctsolvers::ad::CTSolverBase& base = solver;
-    EXPECT_EQ(cp, base.getCp(2.0));
-    ASSERT_EQ(cp.size(), solver.getRSS().size());
+    EXPECT_EQ(cp, base.get_cp(2.0));
+    ASSERT_EQ(cp.size(), solver.get_rss().size());
     // Cp_k = RSS_k / sigma^2 - n + 2 DoF_k: the noise variance enters through the RSS alone
-    const std::vector<double> cp_unit = solver.getCp(1.0);
+    const std::vector<double> cp_unit = solver.get_cp(1.0);
     for (std::size_t k = 0; k < cp.size(); ++k) {
-        EXPECT_NEAR(cp_unit[k] - cp[k], solver.getRSS()[k] / 2.0, 1e-9 * solver.getRSS()[k]) << "step " << k;
+        EXPECT_NEAR(cp_unit[k] - cp[k], solver.get_rss()[k] / 2.0, 1e-9 * solver.get_rss()[k]) << "step " << k;
     }
 
     // The no-argument form on the same object is the CT-ENET override (R enet rule)
-    EXPECT_EQ(solver.getCp().size(), solver.getRSS().size());
+    EXPECT_EQ(solver.get_cp().size(), solver.get_rss().size());
 }
 
 TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {

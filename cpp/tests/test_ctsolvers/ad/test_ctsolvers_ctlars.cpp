@@ -80,13 +80,13 @@ protected:
 
 TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
-    EXPECT_EQ(solver.getCountActiveDummies(), 1u);
-    EXPECT_GT(solver.getNumSteps(), 0u);
+    EXPECT_EQ(solver.get_num_active_dummies(), 1u);
+    EXPECT_GT(solver.get_num_steps(), 0u);
 
     // The strong true support should be found before the first dummy enters
-    const auto active_predictors = solver.getActivePredictorIndices();
+    const auto active_predictors = solver.get_active_predictor_indices();
     for (auto idx : support_) {
         EXPECT_TRUE(std::find(active_predictors.begin(), active_predictors.end(),
                               idx) != active_predictors.end())
@@ -96,11 +96,11 @@ TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
 
 TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    const auto beta_path = solver.getBetaPathSparse().dense();
-    const auto& actions = solver.getActions();
-    const auto& lambda = solver.getLambda();
+    const auto beta_path = solver.get_beta_path().dense();
+    const auto& actions = solver.get_actions();
+    const auto& lambda = solver.get_lambda();
 
     ct::MatrixXcd Z(n_, p_ + num_dummies_);
     Z << X_, D_;
@@ -140,10 +140,10 @@ TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
 
 TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
-    const auto& rss = solver.getRSS();
-    const auto& r2 = solver.getR2();
+    const auto& rss = solver.get_rss();
+    const auto& r2 = solver.get_r2();
     ASSERT_GT(rss.size(), 2u);
     for (std::size_t k = 1; k < rss.size(); ++k) {
         EXPECT_LT(rss[k], rss[k - 1]);
@@ -156,26 +156,26 @@ TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
 TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
     // Warm: T_stop=1, then continue to T_stop=3
     auto warm = makeSolver();
-    warm.executeStep(1, true);
-    const auto steps_after_first = warm.getNumSteps();
-    warm.executeStep(3, true);
-    EXPECT_GE(warm.getNumSteps(), steps_after_first);
+    warm.execute_step(1, true);
+    const auto steps_after_first = warm.get_num_steps();
+    warm.execute_step(3, true);
+    EXPECT_GE(warm.get_num_steps(), steps_after_first);
 
     // Cold: directly T_stop=3
     auto cold = makeSolver();
-    cold.executeStep(3, true);
+    cold.execute_step(3, true);
 
-    EXPECT_EQ(warm.getNumSteps(), cold.getNumSteps());
-    EXPECT_EQ(warm.getActives(), cold.getActives());
-    EXPECT_TRUE(warm.getBetaPathSparse().dense().isApprox(cold.getBetaPathSparse().dense(), 1e-10));
-    EXPECT_EQ(warm.getCountActiveDummies(), 3u);
+    EXPECT_EQ(warm.get_num_steps(), cold.get_num_steps());
+    EXPECT_EQ(warm.get_actives(), cold.get_actives());
+    EXPECT_TRUE(warm.get_beta_path().dense().isApprox(cold.get_beta_path().dense(), 1e-10));
+    EXPECT_EQ(warm.get_num_active_dummies(), 3u);
 }
 
 TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
     // Without dummies-based stopping, on n > p_total data the path ends at
     // the least-squares fit of [X D]
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     ct::MatrixXcd Z(n_, p_ + num_dummies_);
     Z << X_, D_;
@@ -183,7 +183,7 @@ TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
         (Z.adjoint() * Z).ldlt().solve(Z.adjoint() * y_);
     const double rss_ls = (y_ - Z * beta_ls).squaredNorm();
 
-    EXPECT_NEAR(solver.getRSS().back(), rss_ls,
+    EXPECT_NEAR(solver.get_rss().back(), rss_ls,
                 1e-6 * std::max(1.0, rss_ls));
 }
 
@@ -191,47 +191,47 @@ TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
     const std::string path = ::testing::TempDir() + "ctlars_checkpoint.bin";
 
     auto solver = makeSolver();
-    solver.executeStep(1, true);
+    solver.execute_step(1, true);
     solver.save(path);
 
     // Continue the original
-    solver.executeStep(3, true);
+    solver.execute_step(3, true);
 
     // Load the checkpoint into fresh maps and continue equally
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
-    loaded.executeStep(3, true);
+    loaded.execute_step(3, true);
 
-    EXPECT_EQ(loaded.getNumSteps(), solver.getNumSteps());
-    EXPECT_EQ(loaded.getActives(), solver.getActives());
-    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(solver.getBetaPathSparse().dense(), 1e-12));
+    EXPECT_EQ(loaded.get_num_steps(), solver.get_num_steps());
+    EXPECT_EQ(loaded.get_actives(), solver.get_actives());
+    EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(solver.get_beta_path().dense(), 1e-12));
 }
 
 TEST_F(CTLARSTest, GettersAreConsistent) {
     auto solver = makeSolver();
-    solver.executeStep(2, true);
+    solver.execute_step(2, true);
 
-    // Beta path last column equals getBeta()
-    const auto path_dense = solver.getBetaPathSparse().dense();
-    EXPECT_TRUE(solver.getBeta().isApprox(path_dense.col(path_dense.cols() - 1)));
+    // Beta path last column equals get_beta()
+    const auto path_dense = solver.get_beta_path().dense();
+    EXPECT_TRUE(solver.get_beta().isApprox(path_dense.col(path_dense.cols() - 1)));
 
     // Actives split into predictors + dummies
-    const auto predictors = solver.getActivePredictorIndices();
-    const auto dummies = solver.getActiveDummyIndices();
-    EXPECT_EQ(predictors.size() + dummies.size(), solver.getNumActives());
-    EXPECT_EQ(dummies.size(), solver.getCountActiveDummies());
-    for (auto j : dummies) { EXPECT_GE(j, solver.getDummyStartIndex()); }
+    const auto predictors = solver.get_active_predictor_indices();
+    const auto dummies = solver.get_active_dummy_indices();
+    EXPECT_EQ(predictors.size() + dummies.size(), solver.get_num_actives());
+    EXPECT_EQ(dummies.size(), solver.get_num_active_dummies());
+    for (auto j : dummies) { EXPECT_GE(j, solver.get_dummy_start_index()); }
 
     // Path bookkeeping lengths agree (steps + 1 entries)
-    EXPECT_EQ(solver.getRSS().size(), solver.getNumSteps() + 1);
-    EXPECT_EQ(solver.getR2().size(), solver.getNumSteps() + 1);
-    EXPECT_EQ(solver.getBetaPathSparse().steps.size(),
-              solver.getNumSteps() + 1);
-    EXPECT_EQ(solver.getLambda().size(), solver.getNumSteps());
+    EXPECT_EQ(solver.get_rss().size(), solver.get_num_steps() + 1);
+    EXPECT_EQ(solver.get_r2().size(), solver.get_num_steps() + 1);
+    EXPECT_EQ(solver.get_beta_path().steps.size(),
+              solver.get_num_steps() + 1);
+    EXPECT_EQ(solver.get_lambda().size(), solver.get_num_steps());
 
     // No intercept configured
-    EXPECT_EQ(solver.getIntercept(), ct::Scalar(0.0, 0.0));
+    EXPECT_EQ(solver.get_intercept(), ct::Scalar(0.0, 0.0));
 }
 
 // ============================================================================
@@ -268,17 +268,17 @@ TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
     const double tol = solver.tolerance();
     const double inf = std::numeric_limits<double>::infinity();
     for (const double bad : {0.0, -1e-6, fpc::quiet_nan(), inf, -inf}) {
-        EXPECT_THROW(solver.setTolerance(bad), std::invalid_argument) << "tol = " << bad;
+        EXPECT_THROW(solver.set_tolerance(bad), std::invalid_argument) << "tol = " << bad;
         EXPECT_EQ(solver.tolerance(), tol) << "a refused tolerance must change nothing (tol = " << bad << ")";
     }
-    solver.setTolerance(1e-9);
+    solver.set_tolerance(1e-9);
     EXPECT_EQ(solver.tolerance(), 1e-9);
 
-    const std::size_t interval = solver.getKahanRefreshInterval();
-    EXPECT_THROW(solver.setKahanRefreshInterval(0), std::invalid_argument);
-    EXPECT_EQ(solver.getKahanRefreshInterval(), interval) << "a refused interval must change nothing";
-    solver.setKahanRefreshInterval(7);
-    EXPECT_EQ(solver.getKahanRefreshInterval(), 7u);
+    const std::size_t interval = solver.get_kahan_refresh_interval();
+    EXPECT_THROW(solver.set_kahan_refresh_interval(0), std::invalid_argument);
+    EXPECT_EQ(solver.get_kahan_refresh_interval(), interval) << "a refused interval must change nothing";
+    solver.set_kahan_refresh_interval(7);
+    EXPECT_EQ(solver.get_kahan_refresh_interval(), 7u);
 }
 
 TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
@@ -364,7 +364,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     // The writer restores once; a second restore() changes nothing, bit for bit
     {
         lars::CTSolverLARS writer(Xm, Dm, ym, /*normalize=*/true);
-        writer.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        writer.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         ASSERT_FALSE(sameBits(X, X_raw)) << "the writer must have standardized X in place";
         writer.restore(Xm, Dm, ym);
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
@@ -416,7 +416,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     D = D_raw;
     {
         lars::CTSolverLARS reader(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
-        reader.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        reader.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         reader.restore(Xm, Dm, ym);
         EXPECT_TRUE(sameBits(X, X_raw)) << "a reader wrote X";
         EXPECT_TRUE(sameBits(D, D_raw)) << "a reader wrote D";
@@ -427,9 +427,9 @@ TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     // The saved response fixes n = 100: maps of n - 1 rows are refused by
     // reconnect() and by the static load, and the refusal changes nothing.
     auto reader = makeSolver();
-    reader.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    reader.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     auto twin = makeSolver();
-    twin.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    twin.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     ct::MatrixXcd X_short = X_.topRows(n_ - 1), D_short = D_.topRows(n_ - 1);
     Eigen::Map<Eigen::MatrixXcd> Xm_short(X_short.data(), X_short.rows(), X_short.cols());
@@ -441,32 +441,32 @@ TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     EXPECT_THROW(lars::CTSolverLARS::load(path, Xm_short, Dm_short), std::runtime_error);
 
     // The refused reconnect kept the views on the own data
-    reader.executeStep(/*T_stop=*/4, /*early_stop=*/true);
-    twin.executeStep(/*T_stop=*/4, /*early_stop=*/true);
-    EXPECT_EQ(reader.getActions(), twin.getActions());
-    EXPECT_TRUE(reader.getBetaPathSparse().dense() == twin.getBetaPathSparse().dense());
+    reader.execute_step(/*T_stop=*/4, /*early_stop=*/true);
+    twin.execute_step(/*T_stop=*/4, /*early_stop=*/true);
+    EXPECT_EQ(reader.get_actions(), twin.get_actions());
+    EXPECT_TRUE(reader.get_beta_path().dense() == twin.get_beta_path().dense());
 }
 
 TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     auto solver = makeSolver();
-    solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
-    EXPECT_TRUE(solver.getBeta(-1) == solver.getBeta(static_cast<int>(solver.getNumSteps())));
+    solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_TRUE(solver.get_beta(-1) == solver.get_beta(static_cast<int>(solver.get_num_steps())));
     for (const int bad : {-2, -5, std::numeric_limits<int>::min()}) {
-        EXPECT_THROW(solver.getBeta(bad), std::invalid_argument) << "step = " << bad;
+        EXPECT_THROW(solver.get_beta(bad), std::invalid_argument) << "step = " << bad;
     }
 
-    // CT-ENET's own getBeta() and a wrapper, which hands the step to its inner solver
+    // CT-ENET's own get_beta() and a wrapper, which hands the step to its inner solver
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
     lars::CTSolverENET enet(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
-    enet.executeStep(/*T_stop=*/2, /*early_stop=*/true);
-    EXPECT_NO_THROW(enet.getBeta(-1));
-    EXPECT_THROW(enet.getBeta(-2), std::invalid_argument);
+    enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_NO_THROW(enet.get_beta(-1));
+    EXPECT_THROW(enet.get_beta(-2), std::invalid_argument);
     lars::CTSolverENETAug aug(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
-    aug.executeStep(/*T_stop=*/2, /*early_stop=*/true);
-    EXPECT_NO_THROW(aug.getBeta(-1));
-    EXPECT_THROW(aug.getBeta(-2), std::invalid_argument);
+    aug.execute_step(/*T_stop=*/2, /*early_stop=*/true);
+    EXPECT_NO_THROW(aug.get_beta(-1));
+    EXPECT_THROW(aug.get_beta(-2), std::invalid_argument);
 }
 
 // ============================================================================
@@ -513,14 +513,14 @@ public:
     int observedThreads() const noexcept { return observed_; }
 
 protected:
-    std::pair<double, std::vector<std::size_t>> findTiedMaxCorrelations() const override {
+    std::pair<double, std::vector<std::size_t>> find_tied_max_correlations() const override {
         if (observed_ == 0) {
             observed_ = Eigen::nbThreads();
             if (omp_in_parallel() != 0) {
                 #pragma omp barrier
             }
         }
-        return lars::CTSolverLARS::findTiedMaxCorrelations();
+        return lars::CTSolverLARS::find_tied_max_correlations();
     }
 
 private:
@@ -539,7 +539,7 @@ TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
     EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
-    probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     EXPECT_EQ(probe.observedThreads(), 1) << "outside a region the guard runs the step on one Eigen thread";
     EXPECT_EQ(Eigen::nbThreads(), sentinelThreads) << "the guard must restore the count after the step";
@@ -567,7 +567,7 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
         EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
-        probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+        probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         observed[static_cast<std::size_t>(tid)] = probe.observedThreads();
 
         ct::MatrixXcd Xc = X_, Dc = D_;
@@ -576,12 +576,12 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::MatrixXcd> Dw(Dc.data(), Dc.rows(), Dc.cols());
         Eigen::Map<Eigen::VectorXcd> yw(yc.data(), yc.size());
         Eigen::VectorXi groups = Eigen::VectorXi::Zero(X_.cols());
-        lars::CTSolverLASSO(Xw, Dw, yw).executeStep(1, true);
-        lars::CTSolverENET(Xw, Dw, yw, 0.5).executeStep(1, true);
-        lars::CTSolverIENET(Xw, Dw, yw, 0.5, groups).executeStep(1, true);
-        lars::CTSolverENETAug(Xw, Dw, yw, 0.5).executeStep(1, true);
-        lars::CTSolverIENETAug(Xw, Dw, yw, 0.5, groups).executeStep(1, true);
-        ctrex::ctsolvers::ad::linear_model::omp_based::CTSolverOMP(Xw, Dw, yw).executeStep(1, true);
+        lars::CTSolverLASSO(Xw, Dw, yw).execute_step(1, true);
+        lars::CTSolverENET(Xw, Dw, yw, 0.5).execute_step(1, true);
+        lars::CTSolverIENET(Xw, Dw, yw, 0.5, groups).execute_step(1, true);
+        lars::CTSolverENETAug(Xw, Dw, yw, 0.5).execute_step(1, true);
+        lars::CTSolverIENETAug(Xw, Dw, yw, 0.5, groups).execute_step(1, true);
+        ctrex::ctsolvers::ad::linear_model::omp_based::CTSolverOMP(Xw, Dw, yw).execute_step(1, true);
     }
     if (team < teamSize) {
         GTEST_SKIP() << "the OpenMP runtime gave a team of " << team << " thread(s).";

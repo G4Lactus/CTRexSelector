@@ -138,17 +138,17 @@ TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
     auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
                                            makeConfig());
-    dispatched->executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    dispatched->execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
     lars::CTSolverLASSO direct(Xm, Dm, ym, false, false, false);
-    direct.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    direct.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    EXPECT_EQ(dispatched->getActives(), direct.getActives());
-    EXPECT_TRUE(dispatched->getBetaPathSparse().dense().isApprox(
-        direct.getBetaPathSparse().dense(), 1e-12));
+    EXPECT_EQ(dispatched->get_actives(), direct.get_actives());
+    EXPECT_TRUE(dispatched->get_beta_path().dense().isApprox(
+        direct.get_beta_path().dense(), 1e-12));
 }
 
 /**

@@ -105,19 +105,19 @@ TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
         lars::CTSolverIENET native(Xm, Dm, ym, lambda2, groups_,
                                     /*normalize=*/false, /*intercept=*/false,
                                     /*verbose=*/false);
-        native.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+        native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
         auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
         lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, lambda2, groups_,
                                     /*normalize=*/false, /*intercept=*/false,
                                     /*verbose=*/false);
-        aug.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+        aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-        EXPECT_EQ(native.getActions(), aug.getActions())
+        EXPECT_EQ(native.get_actions(), aug.get_actions())
             << "lambda2 = " << lambda2;
 
-        const Eigen::MatrixXcd bp_native = native.getBetaPathSparse().dense();
-        const Eigen::MatrixXcd bp_aug = aug.getBetaPathSparse().dense();
+        const Eigen::MatrixXcd bp_native = native.get_beta_path().dense();
+        const Eigen::MatrixXcd bp_aug = aug.get_beta_path().dense();
         ASSERT_EQ(bp_native.rows(), bp_aug.rows());
         const Eigen::Index ncol = std::min(bp_native.cols(), bp_aug.cols());
         ASSERT_GE(ncol, 3);
@@ -134,17 +134,17 @@ TEST_F(CTIENETTest, Lambda2ZeroCollapsesToCTLASSO) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     lars::CTSolverLASSO lasso(Xm, Dm, ym, /*normalize=*/false,
                                /*intercept=*/false, /*verbose=*/false);
-    lasso.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
     lars::CTSolverIENET ien(Xm2, Dm2, ym2, /*lambda2=*/0.0, groups_,
                              /*normalize=*/false, /*intercept=*/false,
                              /*verbose=*/false);
-    ien.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    ien.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    EXPECT_EQ(ien.getActions(), lasso.getActions());
-    EXPECT_TRUE(ien.getBetaPathSparse().dense().isApprox(
-        lasso.getBetaPathSparse().dense(), 1e-10));
+    EXPECT_EQ(ien.get_actions(), lasso.get_actions());
+    EXPECT_TRUE(ien.get_beta_path().dense().isApprox(
+        lasso.get_beta_path().dense(), 1e-10));
 }
 
 TEST_F(CTIENETTest, GroupValidationThrows) {
@@ -226,12 +226,12 @@ TEST_F(CTIENETTest, TStopAndDummyAccounting) {
     lars::CTSolverIENET ien(Xm, Dm, ym, 0.5, groups_,
                              /*normalize=*/false, /*intercept=*/false,
                              /*verbose=*/false);
-    ien.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    ien.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
-    EXPECT_EQ(ien.getCountActiveDummies(), 2u);
-    EXPECT_GT(ien.getNumSteps(), 0u);
+    EXPECT_EQ(ien.get_num_active_dummies(), 2u);
+    EXPECT_GT(ien.get_num_steps(), 0u);
 
-    const auto& rss = ien.getRSS();
+    const auto& rss = ien.get_rss();
     for (std::size_t k = 1; k < rss.size(); ++k) {
         EXPECT_LE(rss[k], rss[k - 1] + 1e-10) << "step " << k;
     }
@@ -241,12 +241,12 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     lars::CTSolverIENET cold(Xm, Dm, ym, 0.5, groups_,
                               false, false, false);
-    cold.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
     lars::CTSolverIENET warm(Xm2, Dm2, ym2, 0.5, groups_,
                               false, false, false);
-    warm.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =
         ::testing::TempDir() + "ctienet_checkpoint.bin";
@@ -255,13 +255,13 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
     Eigen::Map<Eigen::MatrixXcd> Xm3(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm3(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverIENET::load(path, Xm3, Dm3);
-    loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
+    loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
-    EXPECT_EQ(loaded.getActives(), cold.getActives());
-    EXPECT_EQ(loaded.getGroups(), cold.getGroups());
-    EXPECT_TRUE(loaded.getBetaPathSparse().dense().isApprox(
-        cold.getBetaPathSparse().dense(), 1e-12));
+    EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps());
+    EXPECT_EQ(loaded.get_actives(), cold.get_actives());
+    EXPECT_EQ(loaded.get_groups(), cold.get_groups());
+    EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
+        cold.get_beta_path().dense(), 1e-12));
 }
 
 TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
@@ -326,12 +326,12 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     lars::CTSolverIENET native(Xm, Dm, ym, lambda2, singleton_groups,
                                 /*normalize=*/false, /*intercept=*/false,
                                 /*verbose=*/false);
-    native.executeStep(/*T_stop=*/0, /*early_stop=*/false);
+    native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     // Saturation reached (beyond the plain effective-n limit, so the
     // +M rank extension and the terminal branch were exercised), and the
     // path terminated well inside the step budget (8 * max_actives).
-    const auto& actions = native.getActions();
+    const auto& actions = native.get_actions();
     std::size_t actives = 0, max_actives_seen = 0;
     Eigen::Index first_drop_knot = -1;
     for (std::size_t s = 0; s < actions.size(); ++s) {
@@ -348,11 +348,11 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     }
     ASSERT_GE(max_actives_seen, static_cast<std::size_t>(n) + 2u)
         << "rank bound not reached; retune the design seed";
-    EXPECT_LT(native.getNumSteps(), 200u) << "step-budget runaway";
+    EXPECT_LT(native.get_num_steps(), 200u) << "step-budget runaway";
 
     // Finite path (see the seed note above for why no magnitude bound).
     namespace fpc = ctrex::cutils::fp_classify;
-    const Eigen::MatrixXcd bp = native.getBetaPathSparse().dense();
+    const Eigen::MatrixXcd bp = native.get_beta_path().dense();
     for (Eigen::Index c = 0; c < bp.cols(); ++c) {
         for (Eigen::Index r = 0; r < bp.rows(); ++r) {
             ASSERT_TRUE(fpc::isfinite(bp(r, c).real()) &&

@@ -18,7 +18,7 @@
  * group term (sigma_m = sum of the running coefficients in group m,
  * COMPLEX):
  *   - Gram/Cholesky: within-group coupling lambda2/p_m added to the
- *     diagonal and to same-group cross products (updateRIEN)
+ *     diagonal and to same-group cross products (update_R_ienet)
  *   - correlations: c_j = x_j^H r - (lambda2/p_m) sigma_{m(j)}
  *   - joining rates: a_j = x_j^H u + (lambda2/p_m) tau_{m(j)} with the
  *     COMPLEX group direction sums tau_m = sum of w_A over group m
@@ -32,7 +32,7 @@
  * L % p == 0 when lambda2 > 0).
  *
  * Reuses the shared CT-LASSO drop machinery (modulus-minimum rule) with
- * the IEN-specific refreshDroppedCorrelation.
+ * the IEN-specific refresh_dropped_correlation.
  */
 // ============================================================================
 
@@ -140,20 +140,20 @@ public:
      * @param T_stop     Number of dummies for early stopping (0 = full path).
      * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /** @brief Convert solver type to human-readable string. */
-    std::string solverTypeToString() const override { return "CTIENET"; }
+    std::string solver_type_to_string() const override { return "CTIENET"; }
 
     // ============================================================================
     // Accessors
     // ============================================================================
 
     /** @brief Get the group-penalty parameter. */
-    double getLambda2() const noexcept { return lambda2_; }
+    double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */
-    const Eigen::VectorXi& getGroups() const noexcept { return groups_; }
+    const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
 
     // ============================================================================
     // De-/Serialization
@@ -195,7 +195,7 @@ private:
      * it runs in the base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
      * @throws std::invalid_argument when an argument is refused.
      */
-    static Eigen::Map<Eigen::MatrixXcd>& checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+    static Eigen::Map<Eigen::MatrixXcd>& checked_design(Eigen::Map<Eigen::MatrixXcd>& X,
                                                        const Eigen::Map<Eigen::MatrixXcd>& D,
                                                        double lambda2,
                                                        const Eigen::VectorXi& groups);
@@ -207,22 +207,22 @@ protected:
 
     /**
      * @brief Active-set update via the IEN Cholesky (group coupling);
-     * mirror of CTLARS::updateActiveSet with updateRIEN.
+     * mirror of CTLARS::update_active_set with update_R_ienet.
      */
-    std::vector<int> updateActiveSetIEN(const std::vector<std::size_t>& new_vars);
+    std::vector<int> update_active_set_ienet(const std::vector<std::size_t>& new_vars);
 
     /**
      * @brief Hermitian Cholesky rank-1 update with the IEN Gram: diagonal
      * |x_j|^2 + lambda2/p_m, same-group cross products gain +lambda2/p_m
      * (REAL coupling added to the Hermitian cross terms).
      */
-    Eigen::MatrixXcd updateRIEN(std::size_t j_new, double eps);
+    Eigen::MatrixXcd update_R_ienet(std::size_t j_new, double eps);
 
     /**
      * @brief Recompute the complex group direction sums
      * tau_m = sum_{k in group m} w_A(k) for the current step.
      */
-    void computeGroupDirSums(const Eigen::Ref<const Eigen::VectorXcd>& w_A);
+    void compute_group_dir_sums(const Eigen::Ref<const Eigen::VectorXcd>& w_A);
 
     /**
      * @brief IEN step size via the complex equi-correlation quadratic with
@@ -230,7 +230,7 @@ protected:
      *
      * @return Pair of {gamma, projection vector a over the inactives}.
      */
-    std::pair<double, Eigen::VectorXcd> computeStepSizeIEN(
+    std::pair<double, Eigen::VectorXcd> compute_step_size_ienet(
         double Cmax,
         const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
@@ -240,21 +240,21 @@ protected:
      * sparse coefficients first, then recompute
      * c_j = x_j^H r - (lambda2/p_m) sigma_{m(j)} exactly.
      */
-    void updateCorrelationsIEN(double gamma,
+    void update_correlations_ienet(double gamma,
                                const Eigen::Ref<const Eigen::VectorXcd>& a);
 
     /**
      * @brief Refresh a dropped variable's modified correlation (IEN
      * formula) with Kahan compensation reset.
      */
-    void refreshDroppedCorrelation(std::size_t dropped_var) override;
+    void refresh_dropped_correlation(std::size_t dropped_var) override;
 
     /**
      * @brief Accumulate the zeroed coefficient into sigma_drop_offset_ so
      * the refresh rebuild of sigma_m stays consistent with the (stale)
      * residual convention. No-op in real arithmetic.
      */
-    void onCoefficientDropped(std::size_t dropped_var,
+    void on_coefficient_dropped(std::size_t dropped_var,
                               const Scalar& value) override;
 };
 

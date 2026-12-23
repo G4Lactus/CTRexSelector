@@ -14,7 +14,7 @@
  * variable-removal logic of the real-valued TLASSO_Solver reference:
  * - Monitors the active coefficients during each CT-LARS step
  * - Removes variables at the complex modulus-minimum "zero crossing"
- *   (see CTSolverLARS::computeGammaSignChange; the complex drop rule
+ *   (see CTSolverLARS::compute_gamma_sign_change; the complex drop rule
  *   z_i = -Re(conj(w_i) beta_i)/|w_i|^2 reduces exactly to the reference
  *   real zero crossing -beta/w for real data)
  * - Performs Hermitian Cholesky downdates via Givens rotations
@@ -33,7 +33,7 @@
  * 5. Record the beta snapshot AFTER the drops (dropped coefficients are
  *    exactly zero / absent from the support at this step)
  *
- * Cycling behavior: high cycling ratios (getCyclingRatio() > 0.5) may
+ * Cycling behavior: high cycling ratios (get_cycling_ratio() > 0.5) may
  * indicate strong collinearity, numerical instability, or the need for
  * regularization tuning.
  *
@@ -138,16 +138,16 @@ public:
      *               (0 = full solution path, default).
      * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
      *
-     * @note Overrides the CT-LARS executeStep() with variable-removal logic.
+     * @note Overrides the CT-LARS execute_step() with variable-removal logic.
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /**
      * @brief Convert solver type to human-readable string for reporting/logging.
      *
      * @return Static string name.
      */
-    std::string solverTypeToString() const override { return "CTLASSO"; }
+    std::string solver_type_to_string() const override { return "CTLASSO"; }
 
     // ============================================================================
     // De-/Serialization

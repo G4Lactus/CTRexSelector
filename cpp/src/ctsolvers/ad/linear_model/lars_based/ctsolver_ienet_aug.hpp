@@ -89,7 +89,7 @@ class CTSolverIENETAug : public CTSolverBase {
      * @brief Build the group-ridge block B (M x p, real values):
      * B(m, j) = sqrt(lambda2) / sqrt(p_m) for j in group m.
      */
-    static Eigen::MatrixXcd buildGroupBlock(const Eigen::VectorXi& groups,
+    static Eigen::MatrixXcd build_group_block(const Eigen::VectorXi& groups,
                                             std::size_t M,
                                             double lambda2);
 
@@ -98,21 +98,21 @@ class CTSolverIENETAug : public CTSolverBase {
      * ZSCORE divides by ||x_c|| / sqrt(rows-1)) the columns of a complex
      * data block in place. Degenerate columns keep scale 1.0.
      */
-    static void centerAndScaleColumns(Eigen::MatrixXcd& A,
+    static void center_and_scale_columns(Eigen::MatrixXcd& A,
                                       double eps,
                                       CTSolverScalingMode scaling_mode,
                                       bool center,
                                       bool scale);
 
     /** @brief Construct Eigen::Maps from the three owned buffers. */
-    void buildMaps();
+    void build_maps();
 
     /** @brief Copy the inner solver's diagnostic state into the inherited
      *  CTSolverBase members. */
-    void syncDiagnosticsFromInner();
+    void sync_diagnostics_from_inner();
 
     /** @brief Create the inner solver, forwarding preprocessing flags. */
-    void buildInnerSolver(bool normalize, bool intercept, bool verbose,
+    void build_inner_solver(bool normalize, bool intercept, bool verbose,
                           CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
@@ -172,10 +172,10 @@ public:
 
     /** @brief Execute the inner path on the augmented system (warm-start
      *  supported). */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /** @brief Return the solver type as a string. */
-    std::string solverTypeToString() const override { return "CTIENETAug"; }
+    std::string solver_type_to_string() const override { return "CTIENETAug"; }
 
     // ========================================================================
     // Solution extraction overrides
@@ -185,31 +185,31 @@ public:
      * @brief Sparse coefficient path on the normalized augmented-column
      * scale (no global rescaling factor exists for the IEN — pass-through).
      */
-    SparseBetaPath getBetaPathSparse() const override;
+    SparseBetaPath get_beta_path() const override;
 
     /** @brief Coefficients at a given step (pass-through). */
-    Eigen::VectorXcd getBeta(int step = -1) const override;
+    Eigen::VectorXcd get_beta(int step = -1) const override;
 
     /** @brief Intercept at a given step (forwards to the inner solver). */
-    Scalar getIntercept(int step = -1) const override;
+    Scalar get_intercept(int step = -1) const override;
 
     /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
      *  positive and finite. */
-    void setTolerance(double tol) override;
+    void set_tolerance(double tol) override;
 
     /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
      *  the ties). */
-    void setTieSeed(uint32_t seed) override;
+    void set_tie_seed(uint32_t seed) override;
 
     /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
      *  CT-LASSO / CT-LARS, which never read it). */
-    void setExchangeableTie(double alpha, double floor = 0.5) override;
+    void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
     /** @brief Get the group-penalty parameter. */
-    double getLambda2() const noexcept { return lambda2_; }
+    double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */
-    const Eigen::VectorXi& getGroups() const noexcept { return groups_; }
+    const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
 
     // ========================================================================
     // Cereal serialization
@@ -239,10 +239,10 @@ public:
 
         if constexpr (Archive::is_loading::value) {
             if (X_aug_owned_.size() > 0) {
-                buildMaps();
+                build_maps();
                 if (inner_) {
                     inner_->reconnect(*X_aug_map_, *D_aug_map_);
-                    syncDiagnosticsFromInner();
+                    sync_diagnostics_from_inner();
                 }
             }
         }

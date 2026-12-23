@@ -24,12 +24,12 @@ namespace ctrex::test::ctsolvers {
 class DropProbe : public lars::CTSolverLARS {
 public:
     using lars::CTSolverLARS::CTSolverLARS;
-    using lars::CTSolverLARS::computeGammaSignChange;
-    using lars::CTSolverLARS::processLassoDrops;
-    using lars::CTSolverLARS::refreshDroppedCorrelation;
-    using lars::CTSolverLARS::runningBeta;
-    using lars::CTSolverLARS::downdateR;
-    using lars::CTSolverLARS::getColumn;
+    using lars::CTSolverLARS::compute_gamma_sign_change;
+    using lars::CTSolverLARS::process_lasso_drops;
+    using lars::CTSolverLARS::refresh_dropped_correlation;
+    using lars::CTSolverLARS::running_beta;
+    using lars::CTSolverLARS::downdate_R;
+    using lars::CTSolverLARS::get_column;
     using lars::CTSolverLARS::actives_;
     using lars::CTSolverLARS::inactives_;
     using lars::CTSolverLARS::actions_;
@@ -90,7 +90,7 @@ protected:
         Eigen::VectorXd z(m);
         for (Eigen::Index i = 0; i < m; ++i) {
             const auto beta_i =
-                probe.runningBeta(probe.actives_[static_cast<std::size_t>(i)]);
+                probe.running_beta(probe.actives_[static_cast<std::size_t>(i)]);
             z(i) = -(std::conj(w_A(i)) * beta_i).real() / std::norm(w_A(i));
         }
         return z;
@@ -100,7 +100,7 @@ protected:
 TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
     buildData(/*real_valued=*/true);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
     const auto m = static_cast<Eigen::Index>(probe.actives_.size());
@@ -115,7 +115,7 @@ TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
     Eigen::VectorXd z_ref(m);
     for (Eigen::Index i = 0; i < m; ++i) {
         const auto beta_i =
-            probe.runningBeta(probe.actives_[static_cast<std::size_t>(i)]);
+            probe.running_beta(probe.actives_[static_cast<std::size_t>(i)]);
         // Data is real-degenerate: betas have vanishing imaginary parts.
         ASSERT_LT(std::abs(beta_i.imag()), 1e-12);
         z_ref(i) = -beta_i.real() / w_A(i).real();
@@ -129,7 +129,7 @@ TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
     ASSERT_LT(zmin_ref, gamhat) << "fixture must produce a positive candidate";
 
     std::vector<bool> drops(probe.actives_.size(), false);
-    const double gamma = probe.computeGammaSignChange(gamhat, drops, w_A);
+    const double gamma = probe.compute_gamma_sign_change(gamhat, drops, w_A);
 
     EXPECT_NEAR(gamma, zmin_ref, 1e-12 * std::max(1.0, zmin_ref));
     for (Eigen::Index i = 0; i < m; ++i) {
@@ -142,7 +142,7 @@ TEST_F(DropMachineryTest, RealDegenerationMatchesReferenceRule) {
 TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
     buildData(/*real_valued=*/false);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
     const auto m = static_cast<Eigen::Index>(probe.actives_.size());
@@ -150,7 +150,7 @@ TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
     // Complex direction engineered so slot 0 has a positive candidate:
     // w_0 = -beta_0 gives z_0 = |beta_0|^2 / |beta_0|^2 = 1 exactly.
     Eigen::VectorXcd w_A(m);
-    w_A(0) = -probe.runningBeta(probe.actives_[0]);
+    w_A(0) = -probe.running_beta(probe.actives_[0]);
     for (Eigen::Index i = 1; i < m; ++i) {
         w_A(i) = ct::Scalar(0.3 * (double)i, -0.7 * (double)i);
     }
@@ -165,7 +165,7 @@ TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
     }
 
     std::vector<bool> drops(probe.actives_.size(), false);
-    const double gamma = probe.computeGammaSignChange(10.0, drops, w_A);
+    const double gamma = probe.compute_gamma_sign_change(10.0, drops, w_A);
 
     EXPECT_NEAR(gamma, zmin_ref, 1e-12);
     EXPECT_TRUE(std::any_of(drops.begin(), drops.end(),
@@ -175,19 +175,19 @@ TEST_F(DropMachineryTest, ComplexModulusMinimizerFormula) {
 TEST_F(DropMachineryTest, NoPositiveCandidateLeavesStepUnchanged) {
     buildData(/*real_valued=*/false);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 2u);
 
     // w_i = beta_i makes every candidate z_i = -1 (moving away from zero).
     const auto m = static_cast<Eigen::Index>(probe.actives_.size());
     Eigen::VectorXcd w_A(m);
     for (Eigen::Index i = 0; i < m; ++i) {
-        w_A(i) = probe.runningBeta(probe.actives_[static_cast<std::size_t>(i)]);
+        w_A(i) = probe.running_beta(probe.actives_[static_cast<std::size_t>(i)]);
     }
 
     std::vector<bool> drops(probe.actives_.size(), false);
     const double gamhat = 0.37;
-    const double gamma = probe.computeGammaSignChange(gamhat, drops, w_A);
+    const double gamma = probe.compute_gamma_sign_change(gamhat, drops, w_A);
 
     EXPECT_EQ(gamma, gamhat);
     EXPECT_TRUE(std::none_of(drops.begin(), drops.end(),
@@ -197,11 +197,11 @@ TEST_F(DropMachineryTest, NoPositiveCandidateLeavesStepUnchanged) {
 TEST_F(DropMachineryTest, DowndateRMatchesShrunkenGram) {
     buildData(/*real_valued=*/false);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/2, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     ASSERT_GE(probe.actives_.size(), 3u);
 
     const std::size_t k_drop = 1;  // middle column
-    const Eigen::MatrixXcd Rd = DropProbe::downdateR(probe.R_, k_drop, 1e-12);
+    const Eigen::MatrixXcd Rd = DropProbe::downdate_R(probe.R_, k_drop, 1e-12);
 
     // Gram of the remaining active columns
     std::vector<std::size_t> remaining = probe.actives_;
@@ -210,8 +210,8 @@ TEST_F(DropMachineryTest, DowndateRMatchesShrunkenGram) {
     Eigen::MatrixXcd G(mr, mr);
     for (Eigen::Index a = 0; a < mr; ++a) {
         for (Eigen::Index b = 0; b < mr; ++b) {
-            G(a, b) = probe.getColumn(remaining[static_cast<std::size_t>(a)])
-                          .dot(probe.getColumn(remaining[static_cast<std::size_t>(b)]));
+            G(a, b) = probe.get_column(remaining[static_cast<std::size_t>(a)])
+                          .dot(probe.get_column(remaining[static_cast<std::size_t>(b)]));
         }
     }
 
@@ -232,8 +232,8 @@ TEST_F(DropMachineryTest, DowndateRMatchesShrunkenGram) {
 TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
     buildData(/*real_valued=*/false);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
-    ASSERT_EQ(probe.getCountActiveDummies(), 1u);
+    probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+    ASSERT_EQ(probe.get_num_active_dummies(), 1u);
 
     // Locate the active dummy
     auto it = std::find_if(probe.actives_.begin(), probe.actives_.end(),
@@ -249,14 +249,14 @@ TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
     std::vector<bool> drops(probe.actives_.size(), false);
     drops[slot] = true;
     probe.actions_.emplace_back();  // the step's action record (caller-owned)
-    probe.processLassoDrops(drops);
+    probe.process_lasso_drops(drops);
 
     // Active set and Cholesky shrink by one; dummy accounting inverted
     EXPECT_EQ(probe.actives_.size(), actives_before - 1);
     EXPECT_EQ(probe.R_.rows(), R_rows_before - 1);
-    EXPECT_EQ(probe.getCountActiveDummies(), 0u);
-    EXPECT_EQ(probe.getNumRemovals(), 1u);
-    EXPECT_GT(probe.getCyclingRatio(), 0.0);
+    EXPECT_EQ(probe.get_num_active_dummies(), 0u);
+    EXPECT_EQ(probe.get_num_removals(), 1u);
+    EXPECT_GT(probe.get_cycling_ratio(), 0.0);
 
     // Negative action recorded; variable back among the inactives (re-entry)
     const auto& last_actions = probe.actions_.back();
@@ -268,8 +268,8 @@ TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
                           dummy_var) == probe.actives_.end());
 
     // Running coefficient zeroed and correlation refreshed against r_
-    EXPECT_EQ(probe.runningBeta(dummy_var), ct::Scalar(0.0, 0.0));
-    const ct::Scalar c_ref = probe.getColumn(dummy_var).dot(probe.r_);
+    EXPECT_EQ(probe.running_beta(dummy_var), ct::Scalar(0.0, 0.0));
+    const ct::Scalar c_ref = probe.get_column(dummy_var).dot(probe.r_);
     EXPECT_LT(std::abs(probe.correlations_(
                   static_cast<Eigen::Index>(dummy_var)) - c_ref), 1e-14);
 }
@@ -277,13 +277,13 @@ TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
 TEST_F(DropMachineryTest, NumRemovalsSurvivesSerialization) {
     buildData(/*real_valued=*/false);
     auto probe = makeProbe();
-    probe.executeStep(/*T_stop=*/1, /*early_stop=*/true);
+    probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     std::vector<bool> drops(probe.actives_.size(), false);
     drops[0] = true;
     probe.actions_.emplace_back();
-    probe.processLassoDrops(drops);
-    ASSERT_EQ(probe.getNumRemovals(), 1u);
+    probe.process_lasso_drops(drops);
+    ASSERT_EQ(probe.get_num_removals(), 1u);
 
     const std::string path =
         ::testing::TempDir() + "ctlars_drop_checkpoint.bin";
@@ -292,7 +292,7 @@ TEST_F(DropMachineryTest, NumRemovalsSurvivesSerialization) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
-    EXPECT_EQ(loaded.getNumRemovals(), 1u);
+    EXPECT_EQ(loaded.get_num_removals(), 1u);
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

@@ -14,7 +14,7 @@
  *    |x_j^H r| (all eps-tied candidates are admitted in one step, unlike
  *    the LARS family's one-join rule — OMP is winner-take-all per step).
  * 2. Optionally randomize statistically exchangeable near-ties
- *    (applyExchangeableTieBreak; off by default — required under CT-Rex
+ *    (apply_exchangeable_tie_break; off by default — required under CT-Rex
  *    DA, where greedy winner-take-all otherwise concentrates the
  *    occurrence mass and degenerates the deflation).
  * 3. Full complex least-squares refit on the active set via the Hermitian
@@ -26,7 +26,7 @@
  *
  * Dummy tracking and T_stop early stopping follow the shared base
  * conventions; a multi-add step admits tied dummies only up to the
- * remaining budget (pruneTiedDummies).
+ * remaining budget (prune_tied_dummies).
  *
  * Deliberate deviations from the real-valued TOMP reference (documented):
  * - CT preprocessing semantics: normalize controls centering+scaling
@@ -35,7 +35,7 @@
  * - The abort path rolls the aborted step back (actions_ popped,
  *   inactives_ rebuilt) so actions_/diagnostics stay aligned — the target
  *   repo's alignment invariant.
- * - No R_ backup in updateActiveSet (our base updateR never mutates R_).
+ * - No R_ backup in update_active_set (our base update_R never mutates R_).
  */
 // ===================================================================================
 
@@ -145,12 +145,12 @@ public:
      * previous call stopped (the refit overwrites the running coefficients
      * wholesale each step).
      */
-    void executeStep(std::size_t T_stop = 0, bool early_stop = true) override;
+    void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
     /**
      * @brief Convert solver type to human-readable string.
      */
-    std::string solverTypeToString() const override {
+    std::string solver_type_to_string() const override {
         switch (algo_type_) {
             case SolverTypeOMPBased::CTOMP: return "CTOMP";
         }
@@ -202,28 +202,28 @@ protected:
      * @brief Refresh the inactive correlations from the exact residual
      * (c_j = x_j^H r). Virtual for future greedy family members.
      */
-    virtual void updateCorrelations();
+    virtual void update_correlations();
 
     /**
      * @brief Attempt to update the active set by adding new variables and
      * performing Hermitian Cholesky rank-1 updates; collinear candidates
      * are rejected (dropped_indices_).
      */
-    virtual std::vector<int> updateActiveSet(
+    virtual std::vector<int> update_active_set(
         const std::vector<std::size_t>& new_vars);
 
     /**
      * @brief Full complex least-squares refit on the active set: solve
      * (X_A^H X_A) beta = X_A^H y via R^H (R beta) = b, then store the
-     * support wholesale (setRunningBeta) and snapshot the step.
+     * support wholesale (set_running_beta) and snapshot the step.
      */
-    virtual void updateBetaPath();
+    virtual void update_beta_path();
 
     /**
      * @brief Exact residual recomputation r = y - X_A beta_A (plain
      * product — the model is y_hat = X beta, no conjugation).
      */
-    virtual void updateResiduals();
+    virtual void update_residuals();
 };
 
 // ===================================================================================

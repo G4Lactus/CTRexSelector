@@ -46,11 +46,11 @@ CTSolverIENET::CTSolverIENET(
     bool verbose,
     CTSolverScalingMode scaling_mode
 )
-    : CTSolverLARS(checkedDesign(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
+    : CTSolverLARS(checked_design(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
       lambda2_(lambda2),
       groups_(groups) {
 
-    // The arguments were checked by checkedDesign() before the base
+    // The arguments were checked by checked_design() before the base
     // constructor preprocessed X and D in place; groups are contiguous ids.
     const std::size_t p = p_original_;
     const std::size_t L = num_dummies_;
@@ -90,7 +90,7 @@ CTSolverIENET::CTSolverIENET(
 }
 
 
-Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::MatrixXcd>& X,
                                                             const Eigen::Map<Eigen::MatrixXcd>& D,
                                                             double lambda2,
                                                             const Eigen::VectorXi& groups) {
@@ -141,11 +141,11 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checkedDesign(Eigen::Map<Eigen::Mat
 
 
 // ============================================================================
-// Core executeStep()
+// Core execute_step()
 // ============================================================================
 
-void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
-    validateConnected();
+void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
+    validate_connected();
 
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
@@ -158,7 +158,7 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
         // semantics, adopted 2026-08-15 with the reference fix; see
-        // CTSolverLASSO::executeStep). No variable joins: the path
+        // CTSolverLASSO::execute_step). No variable joins: the path
         // moves along the REDUCED active set with the IEN-modified
         // correlation level until an inactive genuinely catches up.
         // ========================================================
@@ -169,12 +169,12 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
             double Cmax_active = 0.0;
             for (std::size_t a_idx : actives_) {
                 const int g_a = group_of_unified_[a_idx];
-                const Scalar c_a = getColumn(a_idx).dot(r_) -
+                const Scalar c_a = get_column(a_idx).dot(r_) -
                                    l2_over_pm_(g_a) * group_sums_(g_a);
                 Cmax_active = std::max(Cmax_active, std::abs(c_a));
             }
             if (Cmax_active < 100 * eps_) {
-                logInfo("Active |corr| approx. 0 after drop; terminating.");
+                log_info("Active |corr| approx. 0 after drop; terminating.");
                 break;
             }
 
@@ -194,12 +194,12 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
                 }
             }
 
-            Eigen::VectorXcd phase_vec = phaseVector();
-            Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
-            Eigen::VectorXcd u = equiangularVector(w_A);
-            computeGroupDirSums(w_A);
+            Eigen::VectorXcd phase_vec = phase_vector();
+            Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
+            Eigen::VectorXcd u = equiangular_vector(w_A);
+            compute_group_dir_sums(w_A);
 
-            auto [gamma_entry, a] = computeStepSizeIEN(Cmax_active, u);
+            auto [gamma_entry, a] = compute_step_size_ienet(Cmax_active, u);
 
             // The excluded variables cannot be ADDED this step, but they
             // still BOUND it (genuine mid-step catch-up on near-tie data)
@@ -207,39 +207,39 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
             for (std::size_t v : excluded) {
                 const int g_v = group_of_unified_[v];
                 excluded_ac.emplace_back(
-                    getColumn(v).dot(u) +
+                    get_column(v).dot(u) +
                         l2_over_pm_(g_v) * group_dir_sums_(g_v),
                     correlations_(static_cast<Eigen::Index>(v)));
             }
-            gamma_entry = capGammaByExcluded(gamma_entry, Cmax_active,
+            gamma_entry = cap_gamma_by_excluded(gamma_entry, Cmax_active,
                                              excluded_ac);
 
             std::vector<bool> drops(actives_.size(), false);
-            double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+            double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
 
-            updateBetaPath(w_A, gamma);
+            update_beta_path(w_A, gamma);
             r_ -= gamma * u;
             group_sums_ += gamma * group_dir_sums_;
 
-            updateCorrelationsIEN(gamma, a);
+            update_correlations_ienet(gamma, a);
 
             // Re-admit the excluded variables with EXACT correlations
             for (std::size_t v : excluded) {
                 inactives_.push_back(v);
-                refreshDroppedCorrelation(v);
+                refresh_dropped_correlation(v);
             }
 
             const std::size_t removals_before = num_removals_;
-            processLassoDrops(drops);
-            recordBetaStep();
+            process_lasso_drops(drops);
+            record_beta_step();
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             double rss_rec = r_.squaredNorm();
             RSS_.push_back(rss_rec);
             R2_.push_back(1.0 - rss_rec / RSS_[0]);
-            updateDummyTracking();
+            update_dummy_tracking();
             DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
-            updateInactiveSet();
+            update_inactive_set();
             continue;
         }
         drop_recovery_pending_ = false;  // actives emptied: fall through
@@ -247,12 +247,12 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 1: Max modified-correlation modulus among inactives
         // ========================================================
-        auto [Cmax, new_vars] = findTiedMaxCorrelations();
+        auto [Cmax, new_vars] = find_tied_max_correlations();
         if (new_vars.empty() || Cmax < 100 * eps_) {
-            logInfo("Max |corr| approx. 0 or no variables to add; terminating.");
+            log_info("Max |corr| approx. 0 or no variables to add; terminating.");
             break;
         }
-        pruneTiedDummies(new_vars, T_stop, early_stop);
+        prune_tied_dummies(new_vars, T_stop, early_stop);
 
         // Match the ctlars R reference: exactly ONE variable joins per step
         // (deliberate deviation from the real-valued TIENET tie-add).
@@ -267,16 +267,16 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 3: Active set update (IEN Cholesky with group coupling)
         // ========================================================
-        actions_.emplace_back(updateActiveSetIEN(new_vars));
+        actions_.emplace_back(update_active_set_ienet(new_vars));
 
         if (actives_.empty() || R_.size() == 0) {
-            logWarning("Active set or Cholesky is empty; aborting.");
+            log_warning("Active set or Cholesky is empty; aborting.");
             // Roll back the aborted step so actions_/lambda_ stay aligned
             // with the diagnostics arrays and rebuild inactives_.
             actions_.pop_back();
             lambda_.pop_back();
             currentStep_--;
-            updateInactiveSet();
+            update_inactive_set();
             break;
         }
 
@@ -284,42 +284,42 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
         // STEP 4: Equi-angular computation (phase-aligned) and the
         //         complex group direction sums tau
         // ========================================================
-        Eigen::VectorXcd phase_vec = phaseVector();
-        Eigen::VectorXcd w_A = equiangularDirection(phase_vec);
-        Eigen::VectorXcd u = equiangularVector(w_A);
-        computeGroupDirSums(w_A);
+        Eigen::VectorXcd phase_vec = phase_vector();
+        Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
+        Eigen::VectorXcd u = equiangular_vector(w_A);
+        compute_group_dir_sums(w_A);
 
         // ========================================================
         // STEP 5: Compute IEN step size and projection
         // ========================================================
-        auto [gamma_entry, a] = computeStepSizeIEN(Cmax, u);
+        auto [gamma_entry, a] = compute_step_size_ienet(Cmax, u);
 
         // ========================================================
         // STEP 6: CT-LASSO modification - modulus-minimum drop check
         // ========================================================
         std::vector<bool> drops(actives_.size(), false);
-        double gamma = computeGammaSignChange(gamma_entry, drops, w_A);
+        double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
 
         // ========================================================
         // STEP 7: Update beta coefficients, residuals, group sums
         // ========================================================
-        updateBetaPath(w_A, gamma);
+        update_beta_path(w_A, gamma);
         r_ -= gamma * u;
         group_sums_ += gamma * group_dir_sums_;  // sigma_m drift along step
 
         // ========================================================
         // STEP 8: Update modified correlations
         // ========================================================
-        updateCorrelationsIEN(gamma, a);
+        update_correlations_ienet(gamma, a);
 
         // ========================================================
         // STEP 9: CT-LASSO drops, then snapshot
         // ========================================================
         const std::size_t removals_before = num_removals_;
-        processLassoDrops(drops);
+        process_lasso_drops(drops);
         // Record after the drops so this step's snapshot has the dropped
         // coefficients at exactly zero (absent from the support).
-        recordBetaStep();
+        record_beta_step();
         // A drop ends the breakpoint: the NEXT iteration is a recovery
         // step along the reduced active set (no addition; see STEP 0).
         drop_recovery_pending_ = (num_removals_ > removals_before);
@@ -331,13 +331,13 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
         RSS_.push_back(rss);
         R2_.push_back(1.0 - rss / RSS_[0]);
 
-        updateDummyTracking();
+        update_dummy_tracking();
         DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 11: Update inactive set for next iteration (collinearity)
         // ========================================================
-        updateInactiveSet();
+        update_inactive_set();
     }
 }
 
@@ -346,30 +346,30 @@ void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
 // IEN-specific path machinery
 // ============================================================================
 
-std::vector<int> CTSolverIENET::updateActiveSetIEN(
+std::vector<int> CTSolverIENET::update_active_set_ienet(
     const std::vector<std::size_t>& new_vars) {
 
     std::vector<int> actions_this_step;
     any_dropped_ = false;
 
     for (auto j_new : new_vars) {
-        // updateRIEN never mutates R_, so only the rank needs restoring on
-        // rejection (mirror of CTSolverLARS::updateActiveSet).
+        // update_R_ienet never mutates R_, so only the rank needs restoring on
+        // rejection (mirror of CTSolverLARS::update_active_set).
         int rankR_backup = last_updateR_rank_;
         std::size_t active_size_backup = actives_.size();
 
-        Eigen::MatrixXcd newR = updateRIEN(j_new, eps_);
+        Eigen::MatrixXcd newR = update_R_ienet(j_new, eps_);
 
         if (last_updateR_rank_ == static_cast<int>(active_size_backup)) {
             last_updateR_rank_ = rankR_backup;
             dropped_indices_.push_back(j_new);
-            actions_this_step.push_back(actionDrop(j_new));
+            actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
-            logWarning(concatMsg("Variable ", j_new, " collinear; dropped."));
+            log_warning(concat_msg("Variable ", j_new, " collinear; dropped."));
         } else {
             R_ = newR;
             actives_.push_back(j_new);
-            actions_this_step.push_back(actionAdd(j_new));
+            actions_this_step.push_back(action_add(j_new));
             num_additions_++;
             std::erase(inactives_, j_new);
 
@@ -380,12 +380,12 @@ std::vector<int> CTSolverIENET::updateActiveSetIEN(
 }
 
 
-Eigen::MatrixXcd CTSolverIENET::updateRIEN(std::size_t j_new, double eps) {
+Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     std::size_t m = actives_.size();
     const int g_new = group_of_unified_[j_new];
     const double coupling = l2_over_pm_(g_new);
 
-    Eigen::Ref<const Eigen::VectorXcd> xnew = getColumn(j_new);
+    Eigen::Ref<const Eigen::VectorXcd> xnew = get_column(j_new);
     // IEN diagonal entry: |x_j|^2 + lambda2 / p_m (real).
     double xtx = xnew.squaredNorm() + coupling;
 
@@ -400,12 +400,12 @@ Eigen::MatrixXcd CTSolverIENET::updateRIEN(std::size_t j_new, double eps) {
     // coupling added for same-group actives.
     Eigen::VectorXcd cross_prod(static_cast<Eigen::Index>(m));
     for (std::size_t k = 0; k < m; ++k) {
-        Scalar v = getColumn(actives_[k]).dot(xnew);
+        Scalar v = get_column(actives_[k]).dot(xnew);
         if (group_of_unified_[actives_[k]] == g_new) { v += coupling; }
         cross_prod(static_cast<Eigen::Index>(k)) = v;
     }
 
-    Eigen::VectorXcd r = backsolveAdjoint(R_, cross_prod);
+    Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
     double rpp{};
     int new_rank = static_cast<int>(R_.rows());
@@ -431,7 +431,7 @@ Eigen::MatrixXcd CTSolverIENET::updateRIEN(std::size_t j_new, double eps) {
 }
 
 
-void CTSolverIENET::computeGroupDirSums(
+void CTSolverIENET::compute_group_dir_sums(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) {
 
     group_dir_sums_.setZero();
@@ -442,7 +442,7 @@ void CTSolverIENET::computeGroupDirSums(
 }
 
 
-std::pair<double, Eigen::VectorXcd> CTSolverIENET::computeStepSizeIEN(
+std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     double Cmax,
     const Eigen::Ref<const Eigen::VectorXcd>& u) const {
 
@@ -470,7 +470,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::computeStepSizeIEN(
             // (the group-coupling term is the drift of sigma_m along the
             // step — the penalty-row component of the augmented-system
             // inner product; it vanishes when G_m has no active members).
-            Scalar a_j = getColumn(j).dot(u) +
+            Scalar a_j = get_column(j).dot(u) +
                          l2_over_pm_(g_j) * group_dir_sums_(g_j);
             a(static_cast<Eigen::Index>(i)) = a_j;
             if (saturated) { continue; }
@@ -504,16 +504,16 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::computeStepSizeIEN(
     }
 
     if (saturated) {
-        logInfo("Active set at rank bound; joining disabled, "
+        log_info("Active set at rank bound; joining disabled, "
                 "terminal LS step.");
         return {Cmax / A_A_, a};
     }
 
     if (gamma == std::numeric_limits<double>::max()) {
         if (num_inactives == 0) {
-            logInfo("Inactive set empty; taking terminal LS step.");
+            log_info("Inactive set empty; taking terminal LS step.");
         } else {
-            logWarning(concatMsg("No valid gamma among ", num_inactives,
+            log_warning(concat_msg("No valid gamma among ", num_inactives,
                                  " inactive candidates; using fallback step."));
         }
         return {Cmax / A_A_, a};
@@ -523,7 +523,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::computeStepSizeIEN(
 }
 
 
-void CTSolverIENET::updateCorrelationsIEN(
+void CTSolverIENET::update_correlations_ienet(
     double gamma,
     const Eigen::Ref<const Eigen::VectorXcd>& a) {
 
@@ -551,7 +551,7 @@ void CTSolverIENET::updateCorrelationsIEN(
             std::size_t j = inactives_[i];
             const int g_j = group_of_unified_[j];
             Eigen::Index ji = static_cast<Eigen::Index>(j);
-            correlations_(ji) = getColumn(j).dot(r_) -
+            correlations_(ji) = get_column(j).dot(r_) -
                                 l2_over_pm_(g_j) * group_sums_(g_j);
             correlation_compensation_(ji) = Scalar(0.0, 0.0);
         }
@@ -569,16 +569,16 @@ void CTSolverIENET::updateCorrelationsIEN(
 }
 
 
-void CTSolverIENET::refreshDroppedCorrelation(std::size_t dropped_var) {
+void CTSolverIENET::refresh_dropped_correlation(std::size_t dropped_var) {
     const int g_j = group_of_unified_[dropped_var];
     Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
-    correlations_(j) = getColumn(dropped_var).dot(r_) -
+    correlations_(j) = get_column(dropped_var).dot(r_) -
                        l2_over_pm_(g_j) * group_sums_(g_j);
     correlation_compensation_(j) = Scalar(0.0, 0.0);
 }
 
 
-void CTSolverIENET::onCoefficientDropped(std::size_t dropped_var,
+void CTSolverIENET::on_coefficient_dropped(std::size_t dropped_var,
                                           const Scalar& value) {
     sigma_drop_offset_(group_of_unified_[dropped_var]) += value;
 }
@@ -588,13 +588,13 @@ void CTSolverIENET::onCoefficientDropped(std::size_t dropped_var,
 // Serialization
 // ============================================================================
 
-void CTSolverIENET::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverIENET::save(const std::string& filename) const { save_impl(*this, filename); }
 
 
 CTSolverIENET CTSolverIENET::load(const std::string& filename,
                                     Eigen::Map<Eigen::MatrixXcd>& X,
                                     Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTSolverIENET>(filename, X, D);
+    return load_impl<CTSolverIENET>(filename, X, D);
 }
 
 // ============================================================================
