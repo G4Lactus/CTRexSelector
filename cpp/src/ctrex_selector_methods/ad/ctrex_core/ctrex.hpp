@@ -143,8 +143,8 @@ struct CTRexControl {
      *  no intercept, and centering annihilates any constant atom (e.g. the
      *  broadside steering vector): the constructor refuses a column whose
      *  centered norm is at most sqrt(machine epsilon) times its raw norm,
-     *  whatever its value or units. Enable only when your model contains a
-     *  complex intercept you want absorbed.
+     *  whatever its value or units. Enable only when the model contains a
+     *  complex intercept to be absorbed.
      *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
      *  (synthetic nulls with exact zero mean, reference convention —
      *  random draws are never constant atoms). */

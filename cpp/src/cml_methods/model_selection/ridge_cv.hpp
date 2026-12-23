@@ -14,7 +14,7 @@
  * - Grid: lambda_0 = max_j |x_j^H y| / n, then L + 1 log-spaced values
  *   lambda_0 * epsilon^(k / L), k = 0..L, sorted ascending.
  * - CV: folds are a random permutation of the repeated fold ids
- *   (R: sample(rep(1:n_folds, length.out = n))). Validation error is the mean
+ *   (R: sample(rep(1:nfolds, length.out = n))). Validation error is the mean
  *   squared modulus of the complex residual.
  * - Selection: best_lambda = argmin; lambda_1se = largest lambda with
  *   cv_error <= min + se where se = sd(cv_errors) / sqrt(L).

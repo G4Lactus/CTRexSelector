@@ -14,7 +14,7 @@
  * algorithm for variable selection in complex linear regression, with support
  * for dummy variable augmentation and dummy-count early termination.
  *
- * Architecture: mirrors the real-valued TLARS_Solver of the TRexSelector
+ * Architecture: mirrors the real-valued TSolverLARS of the TRexSelector
  * reference project — incremental Hermitian Cholesky rank-1 updates,
  * Kahan-compensated correlation updates, and backsolve-based equiangular
  * directions (O(k^2) per step instead of the O(k^3) full Gram inversion of
@@ -41,7 +41,7 @@
  * - No LASSO drop step in CT-LARS itself (pure additive LARS), no lambda
  *   path storage beyond the per-step C_max sequence.
  *
- * Shared drop machinery: like the real-valued TLARS_Solver reference, this
+ * Shared drop machinery: like the real-valued TSolverLARS reference, this
  * class HOSTS the LASSO-style drop machinery (compute_gamma_sign_change /
  * process_lasso_drops / refresh_dropped_correlation) for its cycling
  * descendants (CT-LASSO, CT-ENET, CT-IENET); CT-LARS never calls it.
@@ -108,8 +108,8 @@ protected:
      *  CT-LARS; maintained by cycling descendants (CT-LASSO, CT-ENET). */
     std::size_t num_removals_{0};
 
-    /** @brief Pending drop-recovery step (adopted 2026-08-15 with the
-     *  reference fix, TRexSelector-beyond ffcfd62), shared by the cycling
+    /** @brief Pending drop-recovery step (the drop-breakpoint semantics of
+     *  the real-valued reference), shared by the cycling
      *  descendants (CT-LASSO, CT-ENET, CT-IENET): set when the previous
      *  step ended in a drop. The next execute_step iteration then adds NO
      *  variable and moves along the REDUCED active set until an inactive
@@ -154,8 +154,8 @@ public:
      *       underlying data.
      *
      * @note Has an internal column-dropping logic for near-constant columns
-     *       which is active if normalize is true. Otherwise ensure that you
-     *       exclude collinear columns a priori before passing X to the
+     *       which is active if normalize is true. Otherwise collinear
+     *       columns must be excluded a priori before passing X to the
      *       algorithm.
      */
     CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
@@ -289,7 +289,7 @@ public:
      * @brief Save the current CTLARS solver/model state to file (binary serialization).
      *
      * @details Must be class specific implemented because Cereal does not use virtual dispatch.
-     * When you write oarchive(*this), cereal resolves the serialize template based on the static
+     * For oarchive(*this), cereal resolves the serialize template based on the static
      * type of *this at the call site — not the runtime type.
      *
      * @param filename Path to output file.
@@ -425,7 +425,7 @@ protected:
      *
      * @details Along the coefficient ray beta_i + gamma * w_i (gamma real),
      * a complex coefficient generically never hits zero exactly. The complex
-     * drop rule (decided 2026-08-15; no complex reference exists — the
+     * drop rule (no complex reference exists — the
      * LARS4DMD companion code has no drop machinery) drops at the
      * modulus-minimizing step
      *   z_i = -Re(conj(w_i) beta_i) / |w_i|^2,

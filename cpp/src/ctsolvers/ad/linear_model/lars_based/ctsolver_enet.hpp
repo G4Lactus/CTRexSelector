@@ -12,7 +12,7 @@
  * dummy variables.
  *
  * @details Native Gram-modification elastic net, port of the real-valued
- * TENET_Solver reference (Zou & Hastie 2005 LARS-EN):
+ * TSolverENET reference (Zou & Hastie 2005 LARS-EN):
  *  - Dummy variable augmentation for FDR-controlled variable selection,
  *    early stopping when T_stop dummies enter the active set
  *  - L1 penalty (LASSO): variable removal via the complex modulus-minimum

@@ -10,7 +10,7 @@
  * @brief Complex T-Rex selector with Grouped Variable Selection (GVS).
  *
  * @details Complex T-Rex GVS on the SOLVER-ENCAPSULATED architecture of
- * the real-valued TRexSelector reference (post-eee2584 mechanics):
+ * the real-valued TRexSelector reference:
  *
  * 1. Grouping: EITHER hierarchical clustering of the RAW column directions
  *    (whatever ctrl.center) on the coherence distance 1 - |rho| with a
@@ -51,7 +51,7 @@
  *
  * @note Deviation from the real-valued C++ reference (documented): the
  * reference hands the IEN-AUG wrapper RAW dummy blocks and lets the
- * wrapper center its owned copies; our runner constructs all solvers with
+ * wrapper center its owned copies; the runner constructs all solvers with
  * normalize=false/intercept=false, so GVS centers ALL dummy blocks itself
  * — mathematically identical, one centering site.
  */

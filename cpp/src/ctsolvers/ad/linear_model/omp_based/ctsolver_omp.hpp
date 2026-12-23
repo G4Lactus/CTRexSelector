@@ -35,7 +35,7 @@
  * - The abort path rolls the aborted step back (actions_ popped,
  *   inactives_ rebuilt) so actions_/diagnostics stay aligned — the target
  *   repo's alignment invariant.
- * - No R_ backup in update_active_set (our base update_R never mutates R_).
+ * - No R_ backup in update_active_set (the base update_R never mutates R_).
  */
 // ===================================================================================
 

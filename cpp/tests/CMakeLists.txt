@@ -25,8 +25,7 @@ function(add_ctrex_test TEST_NAME)
         CTREX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/data")
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
     # and on slow CI runners; PRE_TEST moves discovery from build time to
-    # ctest time, so a saturated build machine cannot fail discovery at all
-    # (TRexSelector ed4e6f9).
+    # ctest time, so a saturated build machine cannot fail discovery at all.
     gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST)
 endfunction()
 

@@ -265,15 +265,15 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
 }
 
 TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
-    // Rank-bound regime (complex analogue of the reference 4af971a rank-
-    // bound tests): n = 16 rows against p + L = 30 columns saturates the
+    // Rank-bound regime (complex analogue of the reference's rank-bound
+    // tests): n = 16 rows against p + L = 30 columns saturates the
     // active set at max_actives_ = effective_n + M with singleton groups
     // (= 25 here). At the bound, joining must be disabled and the terminal
     // Cmax/A step taken (R-lars gamhat semantics): entry roots of spanned
     // columns degenerate to 0/0 there, and fp noise could otherwise end the
     // path at a phantom breakpoint or produce garbage steps.
     //
-    // Seed choice (portable draws, scan of seeds 1..60 on 2026-08-25): about
+    // Seed choice (portable draws, scan of seeds 1..60): about
     // half of the seeds end in the known ~1e13 rank-bound endgame (a
     // pre-existing numerics observation, native and augmented alike), the
     // other half stay O(1). Seed 1: 25 actives, 56 steps, first drop at

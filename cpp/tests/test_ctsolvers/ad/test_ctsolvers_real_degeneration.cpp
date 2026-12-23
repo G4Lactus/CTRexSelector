@@ -41,8 +41,8 @@ namespace ctrex::test::ctsolvers {
  * so the path genuinely exercises drops (asserted), and appended dummy
  * columns so the T-Rex early-stopping machinery is in play.
  *
- * With the drop-recovery semantics (adopted 2026-08-15 together with the
- * upstream fix) the KKT conditions are gated STRICTLY — no exemptions: a
+ * With the drop-recovery semantics (shared with the real-valued
+ * reference) the KKT conditions are gated STRICTLY — no exemptions: a
  * drop ends the breakpoint, so no variable can re-enter at the same
  * point and ride a non-lasso branch.
  */

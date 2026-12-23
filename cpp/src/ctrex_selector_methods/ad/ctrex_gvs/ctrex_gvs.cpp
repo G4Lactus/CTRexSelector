@@ -289,8 +289,7 @@ void CTRexGVSSelector::on_select_begin() {
     //    Three working-scale cases (ctrl.scaling_mode): L2 columns have
     //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
     //    the documented unit-L2-commensurate contract and is deliberately
-    //    treated as the L2 standard — NOT lumped with ZSCORE (Fabian,
-    //    2026-08-17).
+    //    treated as the L2 standard — NOT lumped with ZSCORE.
     const double sd2 = (n_ > 1) ? static_cast<double>(n_ - 1) : 1.0;
     bool working_unit_l2 = false;
     switch (ctrex_control_.scaling_mode) {

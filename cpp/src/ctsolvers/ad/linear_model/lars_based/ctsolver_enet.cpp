@@ -108,7 +108,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
-        // semantics, adopted 2026-08-15 with the reference fix; see
+        // semantics, as in the real-valued reference; see
         // CTSolverLASSO::execute_step). No variable joins: the path
         // moves along the REDUCED active set with the EN-modified
         // correlation level until an inactive genuinely catches up.

@@ -38,7 +38,7 @@ namespace ctrex::test::ctsolvers {
  * and the EN correlation C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2. On
  * real-degenerate data every nonzero coefficient must sit at the maximal
  * |C| (equicorrelation) with sign(beta_j) == sign(C_j) — gated STRICTLY
- * under the drop-recovery semantics (adopted 2026-08-15).
+ * under the drop-recovery semantics.
  */
 class CTENETTest : public ::testing::Test {
 protected:

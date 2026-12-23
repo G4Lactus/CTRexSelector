@@ -46,7 +46,7 @@ target_include_directories(ctrex_cutils PUBLIC
 # 3. Link Dependencies
 # ==================================================================================
 # As foundational layer, it only depends on external libraries.
-# We link system OpenMP, Eigen, and Cereal so any module linking
+# System OpenMP, Eigen and Cereal are linked PUBLIC, so any module linking
 # ctrex::cutils inherits them.
 target_link_libraries(ctrex_cutils PUBLIC
     Eigen3::Eigen

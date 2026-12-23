@@ -345,7 +345,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 
     if (gamma == std::numeric_limits<double>::max()) {
         // Least-squares projection step. Two distinct events land here
-        // (classification per TRexSelector 541bd88):
+        // (same classification as the real-valued TSolverLARS):
         if (num_inactives == 0) {
             // Benign: on small designs (p + num_dummies <= n - 1) the T-loop
             // drives the path until every variable is active; Cmax / A_A is

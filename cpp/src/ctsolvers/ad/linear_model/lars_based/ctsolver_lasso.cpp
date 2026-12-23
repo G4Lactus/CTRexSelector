@@ -41,7 +41,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
 
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
-        // semantics, adopted 2026-08-15 with the reference fix). The
+        // semantics, as in the real-valued reference). The
         // previous step ended in a drop, so NO variable joins: the
         // path moves along the REDUCED active set until an inactive
         // genuinely catches up. Without this, the just-dropped

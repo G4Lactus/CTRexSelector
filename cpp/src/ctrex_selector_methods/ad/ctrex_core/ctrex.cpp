@@ -212,7 +212,7 @@ CTRexSelector::CTRexSelector(
 // ============================================================================
 
 CTRexSelector::~CTRexSelector() {
-    // Restore X to the original scale (necessary since we use a Map).
+    // Restore X to the original scale (necessary because X is a Map).
     denormalize_and_release_X();
 }
 
@@ -317,7 +317,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) 
     std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrex_control_.K));
 
     // White dummy blocks are synthetic nulls and follow the reference
-    // convention (Fabian, 2026-08-17): ALWAYS centered and scaled — exact
+    // convention: ALWAYS centered and scaled — exact
     // zero mean and exact working-scale norms by construction, independent
     // of ctrl.center, which remains purely the X/y intercept statement
     // (dummies are random draws, never constant atoms). Under
@@ -608,7 +608,7 @@ CTRexResult CTRexSelector::select() {
                    << ", v_thresh = " << result.v_thresh << ")");
     }
 
-    // Restore X to the original scale (necessary since we use a Map).
+    // Restore X to the original scale (necessary because X is a Map).
     denormalize_and_release_X();
 
     return result;

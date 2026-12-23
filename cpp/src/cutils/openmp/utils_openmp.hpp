@@ -20,7 +20,7 @@
  * compile flawlessly and execute sequentially on any machine, regardless of its
  * OpenMP capabilities.
  *
- * Usage: rather than including raw <omp.h>, include this header in your source files:
+ * Usage: a source file includes this header instead of the raw <omp.h>:
  * #include <cutils/openmp/utils_openmp.hpp>
  *
  * Compiler flags:

@@ -10,7 +10,7 @@
  * @brief Abstract base class CTSolverBase as template for all terminating
  * variable selection solvers on complex-valued data.
  *
- * @details Complex port of the real-valued TRexSelector CTSolverBase:
+ * @details Complex port of the real-valued TRexSelector TSolverBase:
  * - Design matrices, response, residual, correlations, Cholesky factor, and
  *   coefficient paths are complex (Eigen::MatrixXcd / VectorXcd).
  * - "Correlations" are Hermitian inner products c_j = x_j^H r; their MODULUS
@@ -340,8 +340,8 @@ protected:
      * @note X and D are not copied nor owned, so changes to them alter the underlying data.
      *
      * @note The class has an internal column-dropping logic for near-constant columns which is
-     * active if normalize is true. Otherwise ensure that you exclude collinear columns a priori
-     * before passing X or use an external preprocessing step for centering and normalization.
+     * active if normalize is true. Otherwise collinear columns must be excluded a priori
+     * before passing X, or an external preprocessing step centers and normalizes.
      */
     CTSolverBase(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,

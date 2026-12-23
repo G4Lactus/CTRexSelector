@@ -11,7 +11,7 @@
  * class, extending the CT-LARS solver.
  *
  * @details Implements CT-LASSO regression by extending CT-LARS with the
- * variable-removal logic of the real-valued TLASSO_Solver reference:
+ * variable-removal logic of the real-valued TSolverLASSO reference:
  * - Monitors the active coefficients during each CT-LARS step
  * - Removes variables at the complex modulus-minimum "zero crossing"
  *   (see CTSolverLARS::compute_gamma_sign_change; the complex drop rule
@@ -42,8 +42,8 @@
  * CT-LARS one-join-per-step rule (ctlars-R parity). The difference is
  * measure-zero on generic data.
  *
- * DROP-RECOVERY SEMANTICS (adopted 2026-08-15 together with the upstream
- * fix, TRexSelector-beyond ffcfd62): a drop ends the breakpoint — the
+ * DROP-RECOVERY SEMANTICS (shared with the real-valued reference, whose
+ * LASSO has the same semantics): a drop ends the breakpoint — the
  * next step adds NO variable and moves along the REDUCED active set
  * until an inactive genuinely catches up (R-lars / CRAN-tlars
  * semantics). This replaces the earlier reference-faithful behavior in

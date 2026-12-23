@@ -421,7 +421,7 @@ void CTRexDASelector::setup_da_nn() {
 // correlation distance runs per group (merges across group boundaries are
 // structurally impossible), and the rho grid spans from whole-group
 // neighborhoods (coarsest cut) down to the conservative rho = 1 singleton
-// anchor, exactly like DA-BT. (Reference port: TRexSelector de982ee.)
+// anchor, exactly like DA-BT. (Port of TRexDASelector::setup_da_prior_groups.)
 
 void CTRexDASelector::setup_da_prior_groups() {
     use_bt_style_ = true;
