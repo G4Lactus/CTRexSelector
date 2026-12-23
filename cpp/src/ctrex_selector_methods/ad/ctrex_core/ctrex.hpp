@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex.hpp
 // ===================================================================================
-#ifndef CTREX_SELECTOR_METHODS_CTREX_CORE_CTREX_HPP
-#define CTREX_SELECTOR_METHODS_CTREX_CORE_CTREX_HPP
+#ifndef CTREX_SELECTOR_METHODS_AD_CTREX_CORE_CTREX_HPP
+#define CTREX_SELECTOR_METHODS_AD_CTREX_CORE_CTREX_HPP
 // ===================================================================================
 /**
  * @file ctrex.hpp
@@ -475,4 +475,4 @@ protected:
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_core */
 
-#endif /* CTREX_SELECTOR_METHODS_CTREX_CORE_CTREX_HPP */
+#endif /* CTREX_SELECTOR_METHODS_AD_CTREX_CORE_CTREX_HPP */

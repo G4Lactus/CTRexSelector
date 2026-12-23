@@ -1,8 +1,8 @@
 // ===================================================================================
 // hclust.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
-#define CTREX_ML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
+#ifndef CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
+#define CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
 // ===================================================================================
 /**
  * @file hclust.hpp
@@ -480,4 +480,4 @@ inline std::vector<std::vector<Eigen::Index>> clustersFromLabels(
 
 } /* End of namespace ctrex::cml_methods::clustering::hierarchical */
 
-#endif /* CTREX_ML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP */
+#endif /* CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP */

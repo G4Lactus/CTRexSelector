@@ -19,7 +19,7 @@
 #include <iostream>
 
 #include <cutils/datageneration/utils_datagen.hpp>
-#include <cmetrics/utils_eval_rates.hpp>
+#include <cmetrics/metrics.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;

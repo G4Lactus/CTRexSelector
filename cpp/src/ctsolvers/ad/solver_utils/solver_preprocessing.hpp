@@ -1,8 +1,8 @@
 // =============================================================================
 // solver_preprocessing.hpp
 // =============================================================================
-#ifndef CTSOLVERS_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP
-#define CTSOLVERS_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP
+#ifndef CTSOLVERS_AD_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP
+#define CTSOLVERS_AD_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP
 // =============================================================================
 /**
  * @file solver_preprocessing.hpp
@@ -128,4 +128,4 @@ void restoreResponse(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
 
 } // namespace ctrex::ctsolvers::ad::solver_utils::preprocessing
 
-#endif /* CTSOLVERS_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP */
+#endif /* CTSOLVERS_AD_SOLVER_UTILS_SOLVER_PREPROCESSING_HPP */

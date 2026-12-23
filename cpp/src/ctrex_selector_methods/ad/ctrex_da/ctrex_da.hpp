@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex_da.hpp
 // ===================================================================================
-#ifndef CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP
-#define CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP
+#ifndef CTREX_SELECTOR_METHODS_AD_CTREX_DA_CTREX_DA_HPP
+#define CTREX_SELECTOR_METHODS_AD_CTREX_DA_CTREX_DA_HPP
 // ===================================================================================
 /**
  * @file ctrex_da.hpp
@@ -357,4 +357,4 @@ private:
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_da */
 
-#endif /* CTREX_SELECTOR_METHODS_CTREX_DA_CTREX_DA_HPP */
+#endif /* CTREX_SELECTOR_METHODS_AD_CTREX_DA_CTREX_DA_HPP */

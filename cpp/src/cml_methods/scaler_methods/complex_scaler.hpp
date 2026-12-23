@@ -1,8 +1,8 @@
 // ===================================================================================
 // complex_scaler.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP
-#define CTREX_ML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP
+#ifndef CML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP
+#define CML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP
 // ===================================================================================
 /**
  * @file complex_scaler.hpp
@@ -111,4 +111,4 @@ inline ctrex::cutils::types::Scalar centerYInPlace(Eigen::MatrixBase<Derived>& y
 
 } /* End of namespace ctrex::cml_methods::scaler_methods */
 
-#endif /* CTREX_ML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP */
+#endif /* CML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP */

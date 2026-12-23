@@ -1,8 +1,8 @@
 // ============================================================================
-// ctenet_aug_solver.cpp
+// ctsolver_enet_aug.cpp
 // ============================================================================
 /**
- * @file ctenet_aug_solver.cpp
+ * @file ctsolver_enet_aug.cpp
  *
  * @brief Implementation of CTENETAug_Solver: thin wrapper around an inner
  * CT-LASSO solver on a data-augmented system encoding the EN ridge
@@ -16,7 +16,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctenet_aug_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_enet_aug.hpp>
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>

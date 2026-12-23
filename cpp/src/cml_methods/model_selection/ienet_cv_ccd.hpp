@@ -1,8 +1,8 @@
 // ===================================================================================
 // ienet_cv_ccd.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP
-#define CTREX_ML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP
+#ifndef CML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP
+#define CML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP
 // ===================================================================================
 /**
  * @file ienet_cv_ccd.hpp
@@ -1158,4 +1158,4 @@ private:
 
 } /* End of namespace ctrex::cml_methods::model_selection */
 
-#endif /* CTREX_ML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP */
+#endif /* CML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP */

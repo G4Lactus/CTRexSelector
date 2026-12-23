@@ -1,8 +1,8 @@
 // ============================================================================
-// ctlasso_solver.cpp
+// ctsolver_lasso.cpp
 // ============================================================================
 /**
- * @file ctlasso_solver.cpp
+ * @file ctsolver_lasso.cpp
  *
  * @brief Implementation of the Complex Terminating LASSO (CT-LASSO) solver
  * class, extending the CT-LARS solver.
@@ -14,7 +14,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlasso_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lasso.hpp>
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>

@@ -1,11 +1,11 @@
 // ============================================================================
-// ctienet_solver.hpp
+// ctsolver_ienet.hpp
 // ============================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_HPP
 // ============================================================================
 /**
- * @file ctienet_solver.hpp
+ * @file ctsolver_ienet.hpp
  *
  * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver via
  * the native pathwise CT-LARS-IEN algorithm.
@@ -47,7 +47,7 @@
 #include <cereal/types/base_class.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlars_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 
 // ============================================================================
 
@@ -261,4 +261,4 @@ protected:
 // ============================================================================
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */
 
-#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_HPP */

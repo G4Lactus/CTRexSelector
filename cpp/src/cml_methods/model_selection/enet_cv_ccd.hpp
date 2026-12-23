@@ -1,8 +1,8 @@
 // ===================================================================================
 // enet_cv_ccd.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP
-#define CTREX_ML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP
+#ifndef CML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP
+#define CML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP
 // ===================================================================================
 /**
  * @file enet_cv_ccd.hpp
@@ -623,4 +623,4 @@ private:
 
 } /* End of namespace ctrex::cml_methods::model_selection */
 
-#endif /* CTREX_ML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP */
+#endif /* CML_METHODS_MODEL_SELECTION_ENET_CV_CCD_HPP */

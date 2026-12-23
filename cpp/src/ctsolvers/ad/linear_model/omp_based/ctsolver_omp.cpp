@@ -1,8 +1,8 @@
 // ============================================================================
-// ctomp_solver.cpp
+// ctsolver_omp.cpp
 // ============================================================================
 /**
- * @file ctomp_solver.cpp
+ * @file ctsolver_omp.cpp
  *
  * @brief Implementation of the Complex Terminating Orthogonal Matching
  * Pursuit (CT-OMP) solver.
@@ -14,7 +14,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/omp_based/ctomp_solver.hpp>
+#include <ctsolvers/ad/linear_model/omp_based/ctsolver_omp.hpp>
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>

@@ -1,8 +1,8 @@
 // ===================================================================================
 // pca.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_PCA_PCA_HPP
-#define CTREX_ML_METHODS_PCA_PCA_HPP
+#ifndef CML_METHODS_PCA_PCA_HPP
+#define CML_METHODS_PCA_PCA_HPP
 // ===================================================================================
 /**
  * @file pca.hpp
@@ -103,4 +103,4 @@ public:
 
 } /* End of namespace ctrex::cml_methods::pca */
 
-#endif /* CTREX_ML_METHODS_PCA_PCA_HPP */
+#endif /* CML_METHODS_PCA_PCA_HPP */

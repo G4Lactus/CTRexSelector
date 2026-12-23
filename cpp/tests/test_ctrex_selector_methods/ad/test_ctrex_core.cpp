@@ -11,7 +11,7 @@
 #include <vector>
 
 #include <cutils/datageneration/utils_datagen.hpp>
-#include <cmetrics/utils_eval_rates.hpp>
+#include <cmetrics/metrics.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>

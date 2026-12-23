@@ -8,6 +8,5 @@ target_sources(ctrex_cutils PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
         $<INSTALL_INTERFACE:include>
     FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/utils_eval_counts.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/utils_eval_rates.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/metrics.hpp
 )

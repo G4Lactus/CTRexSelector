@@ -1,8 +1,8 @@
 // ===================================================================================
 // utils_noisegen.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_DATAGENERATION_NOISEGEN_HPP
-#define CTREX_UTILS_DATAGENERATION_NOISEGEN_HPP
+#ifndef CUTILS_DATAGENERATION_UTILS_NOISEGEN_HPP
+#define CUTILS_DATAGENERATION_UTILS_NOISEGEN_HPP
 // ===================================================================================
 /**
  * @file utils_noisegen.hpp
@@ -147,4 +147,4 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
 
 } /* End of namespace ctrex::cutils::datageneration::noisegen */
 
-#endif /* CTREX_UTILS_DATAGENERATION_NOISEGEN_HPP */
+#endif /* CUTILS_DATAGENERATION_UTILS_NOISEGEN_HPP */

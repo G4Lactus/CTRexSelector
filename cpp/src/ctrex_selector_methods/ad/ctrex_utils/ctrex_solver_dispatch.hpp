@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex_solver_dispatch.hpp
 // ===================================================================================
-#ifndef CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP
-#define CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP
+#ifndef CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP
+#define CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP
 // ===================================================================================
 /**
  * @file ctrex_solver_dispatch.hpp
@@ -236,4 +236,4 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base> makeSolverByType(
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch */
 
-#endif /* CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP */
+#endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP */

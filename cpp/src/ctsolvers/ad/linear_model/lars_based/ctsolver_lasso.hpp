@@ -1,11 +1,11 @@
 // ===================================================================================
-// ctlasso_solver.hpp
+// ctsolver_lasso.hpp
 // ===================================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLASSO_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLASSO_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LASSO_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LASSO_HPP
 // ===================================================================================
 /**
- * @file ctlasso_solver.hpp
+ * @file ctsolver_lasso.hpp
  *
  * @brief Header file for the Complex Terminating LASSO (CT-LASSO) solver
  * class, extending the CT-LARS solver.
@@ -64,7 +64,7 @@
 #include <cereal/archives/portable_binary.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlars_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 
 // ===================================================================================
 
@@ -210,4 +210,4 @@ public:
 #include <cereal/types/polymorphic.hpp>
 CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTLASSO_Solver)
 
-#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLASSO_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LASSO_HPP */

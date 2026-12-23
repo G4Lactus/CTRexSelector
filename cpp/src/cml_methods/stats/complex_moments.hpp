@@ -1,8 +1,8 @@
 // ===================================================================================
 // complex_moments.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_STATS_COMPLEX_MOMENTS_HPP
-#define CTREX_ML_METHODS_STATS_COMPLEX_MOMENTS_HPP
+#ifndef CML_METHODS_STATS_COMPLEX_MOMENTS_HPP
+#define CML_METHODS_STATS_COMPLEX_MOMENTS_HPP
 // ===================================================================================
 /**
  * @file complex_moments.hpp
@@ -264,4 +264,4 @@ inline ctrex::cutils::types::MatrixXd correlationDistanceMatrix(
 
 } /* End of namespace ctrex::cml_methods::stats */
 
-#endif /* CTREX_ML_METHODS_STATS_COMPLEX_MOMENTS_HPP */
+#endif /* CML_METHODS_STATS_COMPLEX_MOMENTS_HPP */

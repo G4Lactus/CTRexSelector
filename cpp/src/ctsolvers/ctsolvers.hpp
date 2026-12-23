@@ -12,7 +12,7 @@
 // ===================================================================================
 
 #include <ctsolvers/ad/ctsolver_base.hpp>  // IWYU pragma: export
-#include <ctsolvers/lm_ctsolvers.hpp>      // IWYU pragma: export
+#include <ctsolvers/ad.hpp>                // IWYU pragma: export
 
 // ===================================================================================
 #endif /* CTSOLVERS_CTSOLVERS_HPP */

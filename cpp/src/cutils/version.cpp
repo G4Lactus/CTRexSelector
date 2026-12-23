@@ -1,15 +1,15 @@
 // ============================================================================
-// ctrex_version.cpp
+// version.cpp
 // ============================================================================
 /**
- * @file ctrex_version.cpp
+ * @file version.cpp
  *
  * @brief Implementation (.cpp) file for the library version query.
  */
 // ============================================================================
 
 // utils includes
-#include <cutils/ctrex_version.hpp>
+#include <cutils/version.hpp>
 
 // ============================================================================
 

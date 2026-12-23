@@ -1,8 +1,8 @@
 // ===================================================================================
 // utils_cereal_eigen.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_CEREAL_EIGEN_SERIALIZATION_HPP
-#define CTREX_UTILS_CEREAL_EIGEN_SERIALIZATION_HPP
+#ifndef CUTILS_SERIALIZATION_UTILS_CEREAL_EIGEN_HPP
+#define CUTILS_SERIALIZATION_UTILS_CEREAL_EIGEN_HPP
 // ===================================================================================
 /**
  * @file utils_cereal_eigen.hpp
@@ -166,4 +166,4 @@ void load(Archive &ar, Eigen::SparseMatrix<Scalar> &sm) {
 
 } /* End of namespace Eigen */
 
-#endif /* CTREX_UTILS_CEREAL_EIGEN_SERIALIZATION_HPP */
+#endif /* CUTILS_SERIALIZATION_UTILS_CEREAL_EIGEN_HPP */

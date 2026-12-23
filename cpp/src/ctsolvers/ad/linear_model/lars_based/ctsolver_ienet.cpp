@@ -1,8 +1,8 @@
 // ============================================================================
-// ctienet_solver.cpp
+// ctsolver_ienet.cpp
 // ============================================================================
 /**
- * @file ctienet_solver.cpp
+ * @file ctsolver_ienet.cpp
  *
  * @brief Implementation of the Complex Terminating Informed Elastic Net
  * (CT-IENET) solver via the native pathwise CT-LARS-IEN algorithm.
@@ -19,7 +19,7 @@
 #include <vector>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctienet_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_ienet.hpp>
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>

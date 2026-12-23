@@ -1,11 +1,11 @@
 // ===================================================================================
-// ctlars_solver.hpp
+// ctsolver_lars.hpp
 // ===================================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LARS_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LARS_HPP
 // ===================================================================================
 /**
- * @file ctlars_solver.hpp
+ * @file ctsolver_lars.hpp
  *
  * @brief Header file for the Complex Terminating Least Angle Regression
  * (CT-LARS) solver.
@@ -521,4 +521,4 @@ protected:
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */
 
 
-#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTLARS_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LARS_HPP */

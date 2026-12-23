@@ -1,8 +1,8 @@
 // ===================================================================================
 // portable_distributions.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP
-#define CTREX_UTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP
+#ifndef CUTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP
+#define CUTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP
 // ===================================================================================
 /**
  * @file portable_distributions.hpp
@@ -313,4 +313,4 @@ private:
 
 } /* End of namespace ctrex::cutils::random */
 
-#endif /* CTREX_UTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP */
+#endif /* CUTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP */

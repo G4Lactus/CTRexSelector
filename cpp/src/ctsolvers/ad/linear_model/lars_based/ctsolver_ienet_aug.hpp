@@ -1,11 +1,11 @@
 // ============================================================================
-// ctienet_aug_solver.hpp
+// ctsolver_ienet_aug.hpp
 // ============================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_AUG_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_AUG_HPP
 // ============================================================================
 /**
- * @file ctienet_aug_solver.hpp
+ * @file ctsolver_ienet_aug.hpp
  *
  * @brief Complex Terminating Informed Elastic Net via group-informed row
  * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LASSO (or
@@ -42,7 +42,7 @@
 #include <cereal/types/base_class.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlasso_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lasso.hpp>
 
 // ============================================================================
 
@@ -270,4 +270,4 @@ CEREAL_REGISTER_POLYMORPHIC_RELATION(
     ctrex::ctsolvers::ad::CTSolver_Base,
     ctrex::ctsolvers::ad::linear_model::lars_based::CTIENETAug_Solver)
 
-#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTIENET_AUG_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_AUG_HPP */

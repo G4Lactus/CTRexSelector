@@ -1,8 +1,8 @@
 // ===================================================================================
 // ridge_cv.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP
-#define CTREX_ML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP
+#ifndef CML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP
+#define CML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP
 // ===================================================================================
 /**
  * @file ridge_cv.hpp
@@ -334,4 +334,4 @@ inline RidgeCVResult lambdaCV(
 
 } /* End of namespace ctrex::cml_methods::model_selection */
 
-#endif /* CTREX_ML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP */
+#endif /* CML_METHODS_MODEL_SELECTION_RIDGE_CV_HPP */

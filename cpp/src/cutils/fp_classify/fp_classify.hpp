@@ -1,8 +1,8 @@
 // =================================================================================
 // fp_classify.hpp
 // =================================================================================
-#ifndef CTREX_UTILS_FP_CLASSIFY_HPP
-#define CTREX_UTILS_FP_CLASSIFY_HPP
+#ifndef CUTILS_FP_CLASSIFY_FP_CLASSIFY_HPP
+#define CUTILS_FP_CLASSIFY_FP_CLASSIFY_HPP
 // =================================================================================
 /**
  * @file fp_classify.hpp
@@ -147,4 +147,4 @@ namespace detail {
 // =================================================================================
 } /* End of namespace ctrex::cutils::fp_classify */
 
-#endif /* CTREX_UTILS_FP_CLASSIFY_HPP */
+#endif /* CUTILS_FP_CLASSIFY_FP_CLASSIFY_HPP */

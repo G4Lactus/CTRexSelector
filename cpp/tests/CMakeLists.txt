@@ -34,22 +34,22 @@ endfunction()
 add_ctrex_test(test_sanity test_sanity.cpp)
 
 # 2. Add tests for utils
-add_ctrex_test(test_ctrex_utils_dummygen test_cutils/test_ctrex_utils_dummygen.cpp)
-add_ctrex_test(test_ctrex_utils_datagen test_cutils/test_ctrex_utils_datagen.cpp)
-add_ctrex_test(test_ctrex_utils_fp_classify test_cutils/test_ctrex_utils_fp_classify.cpp)
-add_ctrex_test(test_ctrex_utils_serialization test_cutils/test_ctrex_utils_serialization.cpp)
-add_ctrex_test(test_ctrex_utils_eval_metrics test_cutils/test_ctrex_utils_eval_metrics.cpp)
-add_ctrex_test(test_ctrex_utils_openmp test_cutils/test_ctrex_utils_openmp.cpp)
-add_ctrex_test(test_ctrex_utils_logging test_cutils/test_ctrex_utils_logging.cpp)
+add_ctrex_test(test_cutils_dummygen test_cutils/test_cutils_dummygen.cpp)
+add_ctrex_test(test_cutils_datagen test_cutils/test_cutils_datagen.cpp)
+add_ctrex_test(test_cutils_fp_classify test_cutils/test_cutils_fp_classify.cpp)
+add_ctrex_test(test_cutils_serialization test_cutils/test_cutils_serialization.cpp)
+add_ctrex_test(test_cutils_eval_metrics test_cutils/test_cutils_eval_metrics.cpp)
+add_ctrex_test(test_cutils_openmp test_cutils/test_cutils_openmp.cpp)
+add_ctrex_test(test_cutils_logging test_cutils/test_cutils_logging.cpp)
 
 # 3. Add tests for ML Methods
-add_ctrex_test(test_ctrex_ml_methods_scaler test_cml_methods/test_ctrex_ml_methods_scaler.cpp)
-add_ctrex_test(test_ctrex_ml_methods_moments test_cml_methods/test_ctrex_ml_methods_moments.cpp)
-add_ctrex_test(test_ctrex_ml_methods_ridge test_cml_methods/test_ctrex_ml_methods_ridge.cpp)
-add_ctrex_test(test_ctrex_ml_methods_ienet_cv test_cml_methods/test_ctrex_ml_methods_ienet_cv.cpp)
-add_ctrex_test(test_ctrex_ml_methods_svd_pca test_cml_methods/test_ctrex_ml_methods_svd_pca.cpp)
-add_ctrex_test(test_ctrex_ml_methods_hclust test_cml_methods/test_ctrex_ml_methods_hclust.cpp)
-add_ctrex_test(test_ctrex_ml_methods_enet test_cml_methods/test_ctrex_ml_methods_enet.cpp)
+add_ctrex_test(test_cml_methods_scaler test_cml_methods/test_cml_methods_scaler.cpp)
+add_ctrex_test(test_cml_methods_moments test_cml_methods/test_cml_methods_moments.cpp)
+add_ctrex_test(test_cml_methods_ridge test_cml_methods/test_cml_methods_ridge.cpp)
+add_ctrex_test(test_cml_methods_ienet_cv test_cml_methods/test_cml_methods_ienet_cv.cpp)
+add_ctrex_test(test_cml_methods_svd_pca test_cml_methods/test_cml_methods_svd_pca.cpp)
+add_ctrex_test(test_cml_methods_hclust test_cml_methods/test_cml_methods_hclust.cpp)
+add_ctrex_test(test_cml_methods_enet test_cml_methods/test_cml_methods_enet.cpp)
 
 # 4. Add tests for CTSolvers
 add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/ad/test_ctsolvers_ctlars.cpp)
@@ -61,7 +61,7 @@ add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.c
 add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/ad/test_ctsolvers_ctomp.cpp)
 
 # 5. R-reference fixture tests
-add_ctrex_test(test_ctrex_ml_methods_r_fixtures test_cml_methods/test_ctrex_ml_methods_r_fixtures.cpp)
+add_ctrex_test(test_cml_methods_r_fixtures test_cml_methods/test_cml_methods_r_fixtures.cpp)
 add_ctrex_test(test_ctsolvers_ctlars_r_fixtures test_ctsolvers/ad/test_ctsolvers_ctlars_r_fixtures.cpp)
 
 # 6. Add tests for CTRex Selector Methods

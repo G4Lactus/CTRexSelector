@@ -1,8 +1,8 @@
 // ===================================================================================
 // utils_openmp.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_OPENMP_HPP
-#define CTREX_UTILS_OPENMP_HPP
+#ifndef CUTILS_OPENMP_UTILS_OPENMP_HPP
+#define CUTILS_OPENMP_UTILS_OPENMP_HPP
 // ===================================================================================
 /**
  * @file utils_openmp.hpp
@@ -230,4 +230,4 @@ inline int get_max_threads() {
 // ===================================================================================
 } /* End of namespace ctrex::cutils::openmp */
 // ===================================================================================
-#endif /* CTREX_UTILS_OPENMP_HPP */
+#endif /* CUTILS_OPENMP_UTILS_OPENMP_HPP */

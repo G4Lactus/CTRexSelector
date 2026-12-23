@@ -6,8 +6,8 @@
  *        the build environment (Rcpp or standard C++).
  */
 //===================================================================================
-#ifndef CTREX_UTILS_LOGGING_LOGGER_HPP
-#define CTREX_UTILS_LOGGING_LOGGER_HPP
+#ifndef CUTILS_LOGGING_LOGGER_HPP
+#define CUTILS_LOGGING_LOGGER_HPP
 // ===================================================================================
 
 #ifdef CRAN_BUILD
@@ -24,4 +24,4 @@
 #endif
 
 //===================================================================================
-#endif /* End of CTREX_UTILS_LOGGING_LOGGER_HPP */
+#endif /* End of CUTILS_LOGGING_LOGGER_HPP */

@@ -1,8 +1,8 @@
 // ============================================================================
-// ctenet_solver.cpp
+// ctsolver_enet.cpp
 // ============================================================================
 /**
- * @file ctenet_solver.cpp
+ * @file ctsolver_enet.cpp
  *
  * @brief Implementation of the Complex Terminating Elastic Net (CT-ENET)
  * solver via the CT-LARS-EN algorithm with L2-modified Hermitian Cholesky
@@ -18,7 +18,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctenet_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_enet.hpp>
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>

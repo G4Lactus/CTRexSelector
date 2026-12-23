@@ -1,8 +1,8 @@
 // ============================================================================
-// ctienet_aug_solver.cpp
+// ctsolver_ienet_aug.cpp
 // ============================================================================
 /**
- * @file ctienet_aug_solver.cpp
+ * @file ctsolver_ienet_aug.cpp
  *
  * @brief Implementation of CTIENETAug_Solver: thin wrapper around an inner
  * CT-LASSO / CT-LARS on the group-informed row-augmented system encoding
@@ -16,7 +16,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctienet_aug_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_ienet_aug.hpp>
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>

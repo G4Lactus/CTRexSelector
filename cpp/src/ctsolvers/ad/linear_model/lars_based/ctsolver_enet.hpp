@@ -1,11 +1,11 @@
 // ============================================================================
-// ctenet_solver.hpp
+// ctsolver_enet.hpp
 // ============================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTENET_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTENET_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_ENET_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_ENET_HPP
 // ============================================================================
 /**
- * @file ctenet_solver.hpp
+ * @file ctsolver_enet.hpp
  *
  * @brief Complex Terminating Elastic Net (CT-ENET) solver via the
  * CT-LARS-EN algorithm with L2-modified Hermitian Cholesky updates and
@@ -54,7 +54,7 @@
 #include <cereal/types/base_class.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlars_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 
 // ============================================================================
 
@@ -298,4 +298,4 @@ private:
 // ============================================================================
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */
 
-#endif /* CTSOLVERS_LINEAR_MODEL_LARS_BASED_CTENET_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_ENET_HPP */

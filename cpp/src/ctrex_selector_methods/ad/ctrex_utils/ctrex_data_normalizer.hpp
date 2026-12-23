@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex_data_normalizer.hpp
 // ===================================================================================
-#ifndef CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP
-#define CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP
+#ifndef CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP
+#define CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP
 // ===================================================================================
 /**
  * @file ctrex_data_normalizer.hpp
@@ -188,4 +188,4 @@ void decenterY(ctrex::cutils::types::VectorXcd& y,
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer */
 
-#endif /* CTREX_SELECTOR_METHODS_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP */
+#endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP */

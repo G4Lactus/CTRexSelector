@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex_gvs.hpp
 // ===================================================================================
-#ifndef CTREX_SELECTOR_METHODS_CTREX_GVS_CTREX_GVS_HPP
-#define CTREX_SELECTOR_METHODS_CTREX_GVS_CTREX_GVS_HPP
+#ifndef CTREX_SELECTOR_METHODS_AD_CTREX_GVS_CTREX_GVS_HPP
+#define CTREX_SELECTOR_METHODS_AD_CTREX_GVS_CTREX_GVS_HPP
 // ===================================================================================
 /**
  * @file ctrex_gvs.hpp
@@ -332,4 +332,4 @@ private:
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs */
 
-#endif /* CTREX_SELECTOR_METHODS_CTREX_GVS_CTREX_GVS_HPP */
+#endif /* CTREX_SELECTOR_METHODS_AD_CTREX_GVS_CTREX_GVS_HPP */

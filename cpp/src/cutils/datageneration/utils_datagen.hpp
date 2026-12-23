@@ -1,8 +1,8 @@
 // ===================================================================================
 // utils_datagen.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_DATAGENERATION_DATAGEN_HPP
-#define CTREX_UTILS_DATAGENERATION_DATAGEN_HPP
+#ifndef CUTILS_DATAGENERATION_UTILS_DATAGEN_HPP
+#define CUTILS_DATAGENERATION_UTILS_DATAGEN_HPP
 // ===================================================================================
 /**
  * @file utils_datagen.hpp
@@ -192,4 +192,4 @@ inline SyntheticCCGData generate_ccg_data(
 
 } /* End of namespace ctrex::cutils::datageneration::datagen */
 
-#endif /* CTREX_UTILS_DATAGENERATION_DATAGEN_HPP */
+#endif /* CUTILS_DATAGENERATION_UTILS_DATAGEN_HPP */

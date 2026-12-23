@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctrex_types.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_TYPES_CTREX_TYPES_HPP
-#define CTREX_UTILS_TYPES_CTREX_TYPES_HPP
+#ifndef CUTILS_TYPES_CTREX_TYPES_HPP
+#define CUTILS_TYPES_CTREX_TYPES_HPP
 // ===================================================================================
 /**
  * @file ctrex_types.hpp
@@ -92,4 +92,4 @@ inline Scalar complexSignum(const Scalar& z) {
 } /* End of namespace ctrex::cutils::types */
 
 
-#endif /* CTREX_UTILS_TYPES_CTREX_TYPES_HPP */
+#endif /* CUTILS_TYPES_CTREX_TYPES_HPP */

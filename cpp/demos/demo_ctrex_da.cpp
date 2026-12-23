@@ -85,7 +85,7 @@
 
 // utils includes
 #include <cutils/datageneration/utils_dummygen.hpp>
-#include <cmetrics/utils_eval_rates.hpp>
+#include <cmetrics/metrics.hpp>
 #include <cutils/random/portable_distributions.hpp>
 
 namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;

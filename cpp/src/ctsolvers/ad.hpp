@@ -1,11 +1,11 @@
 // ===================================================================================
-// lm_ctsolvers.hpp
+// ad.hpp
 // ===================================================================================
-#ifndef CTSOLVERS_LM_CTSOLVERS_HPP
-#define CTSOLVERS_LM_CTSOLVERS_HPP
+#ifndef CTSOLVERS_AD_HPP
+#define CTSOLVERS_AD_HPP
 // ===================================================================================
 /**
- * @file lm_ctsolvers.hpp
+ * @file ad.hpp
  *
  * @brief Umbrella header for all linear-model complex terminating solvers.
  */
@@ -15,4 +15,4 @@
 #include <ctsolvers/ad/linear_model/omp_based.hpp>   // IWYU pragma: export
 
 // ===================================================================================
-#endif /* CTSOLVERS_LM_CTSOLVERS_HPP */
+#endif /* CTSOLVERS_AD_HPP */

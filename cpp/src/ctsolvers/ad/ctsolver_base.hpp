@@ -1,8 +1,8 @@
 // ===================================================================================
 // ctsolver_base.hpp
 // ===================================================================================
-#ifndef CTSOLVERS_CTSOLVER_BASE_HPP
-#define CTSOLVERS_CTSOLVER_BASE_HPP
+#ifndef CTSOLVERS_AD_CTSOLVER_BASE_HPP
+#define CTSOLVERS_AD_CTSOLVER_BASE_HPP
 // ===================================================================================
 /**
  * @file ctsolver_base.hpp
@@ -1011,4 +1011,4 @@ protected:
 // ============================================================================
 } // namespace ctrex::ctsolvers::ad
 
-#endif /* CTSOLVERS_CTSOLVER_BASE_HPP */
+#endif /* CTSOLVERS_AD_CTSOLVER_BASE_HPP */

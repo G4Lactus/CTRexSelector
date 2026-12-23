@@ -1,11 +1,11 @@
 // ===================================================================================
-// ctrex_version.hpp
+// version.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_CTREX_VERSION_HPP
-#define CTREX_UTILS_CTREX_VERSION_HPP
+#ifndef CUTILS_VERSION_HPP
+#define CUTILS_VERSION_HPP
 // ===================================================================================
 /**
- * @file ctrex_version.hpp
+ * @file version.hpp
  *
  * @brief Library version query for the CTRexSelector framework.
  */
@@ -32,4 +32,4 @@ std::string version();
 } /* End of namespace ctrex::cutils */
 
 
-#endif /* CTREX_UTILS_CTREX_VERSION_HPP */
+#endif /* CUTILS_VERSION_HPP */

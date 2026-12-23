@@ -1,8 +1,8 @@
 // ===================================================================================
 // svd.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_SVD_SVD_HPP
-#define CTREX_ML_METHODS_SVD_SVD_HPP
+#ifndef CML_METHODS_SVD_SVD_HPP
+#define CML_METHODS_SVD_SVD_HPP
 // ===================================================================================
 /**
  * @file svd.hpp
@@ -94,4 +94,4 @@ public:
 
 } /* End of namespace ctrex::cml_methods::svd */
 
-#endif /* CTREX_ML_METHODS_SVD_SVD_HPP */
+#endif /* CML_METHODS_SVD_SVD_HPP */

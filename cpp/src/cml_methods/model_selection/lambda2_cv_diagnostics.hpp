@@ -1,8 +1,8 @@
 // ===================================================================================
 // lambda2_cv_diagnostics.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP
-#define CTREX_ML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP
+#ifndef CML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP
+#define CML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP
 // ===================================================================================
 /**
  * @file lambda2_cv_diagnostics.hpp
@@ -61,4 +61,4 @@ struct Lambda2CVDiagnostics {
 
 } /* End of namespace ctrex::cml_methods::model_selection */
 
-#endif /* CTREX_ML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP */
+#endif /* CML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP */

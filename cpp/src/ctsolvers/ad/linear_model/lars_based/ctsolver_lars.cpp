@@ -1,8 +1,8 @@
 // ============================================================================
-// ctlars_solver.cpp
+// ctsolver_lars.cpp
 // ============================================================================
 /**
- * @file ctlars_solver.cpp
+ * @file ctsolver_lars.cpp
  *
  * @brief Implementation (.cpp) file for the Complex Terminating Least Angle
  * Regression (CT-LARS) solver.
@@ -16,7 +16,7 @@
 #include <stdexcept>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctlars_solver.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 #include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
 
 // utils includes

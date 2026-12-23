@@ -1,11 +1,11 @@
 // ===================================================================================
-// ctomp_solver.hpp
+// ctsolver_omp.hpp
 // ===================================================================================
-#ifndef CTSOLVERS_LINEAR_MODEL_OMP_BASED_CTOMP_SOLVER_HPP
-#define CTSOLVERS_LINEAR_MODEL_OMP_BASED_CTOMP_SOLVER_HPP
+#ifndef CTSOLVERS_AD_LINEAR_MODEL_OMP_BASED_CTSOLVER_OMP_HPP
+#define CTSOLVERS_AD_LINEAR_MODEL_OMP_BASED_CTSOLVER_OMP_HPP
 // ===================================================================================
 /**
- * @file ctomp_solver.hpp
+ * @file ctsolver_omp.hpp
  *
  * @brief Complex Terminating Orthogonal Matching Pursuit (CT-OMP) solver.
  *
@@ -230,4 +230,4 @@ protected:
 
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::omp_based */
 
-#endif /* CTSOLVERS_LINEAR_MODEL_OMP_BASED_CTOMP_SOLVER_HPP */
+#endif /* CTSOLVERS_AD_LINEAR_MODEL_OMP_BASED_CTSOLVER_OMP_HPP */

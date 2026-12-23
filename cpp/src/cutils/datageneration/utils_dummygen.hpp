@@ -1,8 +1,8 @@
 // ===================================================================================
 // utils_dummygen.hpp
 // ===================================================================================
-#ifndef CTREX_UTILS_DATAGENERATION_DUMMYGEN_HPP
-#define CTREX_UTILS_DATAGENERATION_DUMMYGEN_HPP
+#ifndef CUTILS_DATAGENERATION_UTILS_DUMMYGEN_HPP
+#define CUTILS_DATAGENERATION_UTILS_DUMMYGEN_HPP
 // ===================================================================================
 /**
  * @file utils_dummygen.hpp
@@ -332,4 +332,4 @@ inline void generate_dummies(
 
 } /* End of namespace ctrex::cutils::datageneration::dummygen */
 
-#endif /* CTREX_UTILS_DATAGENERATION_DUMMYGEN_HPP */
+#endif /* CUTILS_DATAGENERATION_UTILS_DUMMYGEN_HPP */

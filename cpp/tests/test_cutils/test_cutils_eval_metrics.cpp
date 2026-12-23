@@ -2,8 +2,7 @@
 
 #include <vector>
 
-#include <cmetrics/utils_eval_counts.hpp>
-#include <cmetrics/utils_eval_rates.hpp>
+#include <cmetrics/metrics.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 namespace counts = ctrex::cmetrics;

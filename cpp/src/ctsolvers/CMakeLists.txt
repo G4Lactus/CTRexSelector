@@ -49,13 +49,13 @@
 add_library(ctrex_ctsolvers STATIC
     "ad/ctsolver_base.cpp"
     "ad/solver_utils/solver_preprocessing.cpp"
-    "ad/linear_model/lars_based/ctlars_solver.cpp"
-    "ad/linear_model/lars_based/ctlasso_solver.cpp"
-    "ad/linear_model/lars_based/ctenet_solver.cpp"
-    "ad/linear_model/lars_based/ctenet_aug_solver.cpp"
-    "ad/linear_model/lars_based/ctienet_solver.cpp"
-    "ad/linear_model/lars_based/ctienet_aug_solver.cpp"
-    "ad/linear_model/omp_based/ctomp_solver.cpp"
+    "ad/linear_model/lars_based/ctsolver_lars.cpp"
+    "ad/linear_model/lars_based/ctsolver_lasso.cpp"
+    "ad/linear_model/lars_based/ctsolver_enet.cpp"
+    "ad/linear_model/lars_based/ctsolver_enet_aug.cpp"
+    "ad/linear_model/lars_based/ctsolver_ienet.cpp"
+    "ad/linear_model/lars_based/ctsolver_ienet_aug.cpp"
+    "ad/linear_model/omp_based/ctsolver_omp.cpp"
 )
 
 # Set target alias for consistent naming
@@ -132,17 +132,17 @@ target_sources(ctrex_ctsolvers PUBLIC
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ctsolvers.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_base.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/lm_ctsolvers.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/solver_utils/solver_preprocessing.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctlars_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctlasso_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctenet_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctenet_aug_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctienet_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctienet_aug_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_lars.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_lasso.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet_aug.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_ienet.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_ienet_aug.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/omp_based.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/omp_based/ctomp_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/omp_based/ctsolver_omp.hpp
 )
 # ==============================================================================
 

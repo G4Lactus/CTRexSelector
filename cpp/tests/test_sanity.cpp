@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <cutils/ctrex_version.hpp>
+#include <cutils/version.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 namespace ct = ctrex::cutils::types;

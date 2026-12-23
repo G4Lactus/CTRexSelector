@@ -1,8 +1,8 @@
 // ===================================================================================
 // ridge.hpp
 // ===================================================================================
-#ifndef CTREX_ML_METHODS_RIDGE_REGRESSION_RIDGE_HPP
-#define CTREX_ML_METHODS_RIDGE_REGRESSION_RIDGE_HPP
+#ifndef CML_METHODS_RIDGE_REGRESSION_RIDGE_HPP
+#define CML_METHODS_RIDGE_REGRESSION_RIDGE_HPP
 // ===================================================================================
 /**
  * @file ridge.hpp
@@ -93,4 +93,4 @@ public:
 
 } /* End of namespace ctrex::cml_methods::ridge_regression */
 
-#endif /* CTREX_ML_METHODS_RIDGE_REGRESSION_RIDGE_HPP */
+#endif /* CML_METHODS_RIDGE_REGRESSION_RIDGE_HPP */
