@@ -2,6 +2,10 @@ name: Python Wheels
 
 on:
   push:
+    # Pushes to main only. The Python bindings are updated after the C++
+    # interface, so a development branch does not build them. A pull request
+    # and a release start the workflow through their own triggers.
+    branches: [main]
     paths:
       - 'Python/**'
       - 'cpp/**'
