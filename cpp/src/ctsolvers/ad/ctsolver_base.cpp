@@ -441,10 +441,10 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
     double xtx = xnew.squaredNorm();  // |x_new|^2, real
 
     if (R_.size() == 0 || m == 0) {
-        Eigen::MatrixXcd newR(1, 1);
-        newR(0, 0) = Scalar(std::sqrt(xtx), 0.0);
+        Eigen::MatrixXcd new_R(1, 1);
+        new_R(0, 0) = Scalar(std::sqrt(xtx), 0.0);
         last_update_R_rank_ = 1;
-        return newR;
+        return new_R;
     }
 
     // New Gram column: g_k = x_k^H x_new (Eigen dot conjugates the left factor)
@@ -466,17 +466,17 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
         ++new_rank;
     }
 
-    Eigen::MatrixXcd newR = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
+    Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
     if (R_.rows() > 0 && R_.cols() > 0) {
-        newR.topLeftCorner(R_.rows(), R_.cols()) = R_;
+        new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
     }
     if (r.size() > 0) {
-        newR.block(0, R_.cols(), R_.rows(), 1) = r;
+        new_R.block(0, R_.cols(), R_.rows(), 1) = r;
     }
-    newR(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
+    new_R(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
 
     last_update_R_rank_ = new_rank;
-    return newR;
+    return new_R;
 }
 
 

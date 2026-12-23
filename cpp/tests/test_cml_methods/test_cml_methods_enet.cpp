@@ -40,19 +40,19 @@ ct::MatrixXcd randomComplex(Eigen::Index n, Eigen::Index p, unsigned seed) {
 
 // Center each column and scale it to unit population SD (sqrt(||xc||^2/n)).
 void standardizeColumns(ct::MatrixXcd& X) {
-    const double invN = 1.0 / static_cast<double>(X.rows());
+    const double inv_n = 1.0 / static_cast<double>(X.rows());
     for (Eigen::Index j = 0; j < X.cols(); ++j) {
         X.col(j).array() -= X.col(j).mean();
-        const double sd = std::sqrt(X.col(j).squaredNorm() * invN);
+        const double sd = std::sqrt(X.col(j).squaredNorm() * inv_n);
         if (sd > 1e-12) { X.col(j) /= sd; }
     }
 }
 
 // Center and scale a complex vector to unit population SD.
 void standardizeVector(ct::VectorXcd& y) {
-    const double invN = 1.0 / static_cast<double>(y.size());
+    const double inv_n = 1.0 / static_cast<double>(y.size());
     y.array() -= y.mean();
-    const double sd = std::sqrt(y.squaredNorm() * invN);
+    const double sd = std::sqrt(y.squaredNorm() * inv_n);
     if (sd > 1e-12) { y /= sd; }
 }
 

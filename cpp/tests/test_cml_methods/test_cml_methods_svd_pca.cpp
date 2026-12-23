@@ -44,8 +44,8 @@ TEST_F(ComplexSVDTest, ReconstructionAndUnitarity) {
 }
 
 TEST_F(ComplexSVDTest, JacobiAndBDCAgreeOnSingularValues) {
-    const auto small = svd::SVD::compute(X_, /*jacobi_threshold=*/100);
-    const auto large = svd::SVD::compute(X_, /*jacobi_threshold=*/1);
+    const auto small = svd::SVD::compute(X_, /*jacobi_thresh=*/100);
+    const auto large = svd::SVD::compute(X_, /*jacobi_thresh=*/1);
     EXPECT_TRUE(small.S.isApprox(large.S, 1e-9));
 }
 

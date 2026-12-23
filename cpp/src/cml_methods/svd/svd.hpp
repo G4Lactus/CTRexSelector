@@ -57,14 +57,14 @@ public:
      * @brief Compute the thin SVD of a complex matrix.
      *
      * @param X Complex matrix (n x p).
-     * @param jacobi_threshold Use exact Jacobi SVD when min(n, p) is at or
+     * @param jacobi_thresh Use exact Jacobi SVD when min(n, p) is at or
      * below this size; BDCSVD (divide-and-conquer) above it.
      *
      * @return SVDResult with thin U, S, V.
      */
     static SVDResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        Eigen::Index jacobi_threshold = 16
+        Eigen::Index jacobi_thresh = 16
     ) {
         using ctrex::cutils::types::MatrixXcd;
 
@@ -73,7 +73,7 @@ public:
         }
 
         SVDResult result;
-        if (std::min(X.rows(), X.cols()) <= jacobi_threshold) {
+        if (std::min(X.rows(), X.cols()) <= jacobi_thresh) {
             Eigen::JacobiSVD<MatrixXcd> svd(
                 X, Eigen::ComputeThinU | Eigen::ComputeThinV);
             result.U = svd.matrixU();

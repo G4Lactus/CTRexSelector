@@ -212,9 +212,9 @@ inline void print_info() {
 }
 
 /** @brief Set the number of threads for OpenMP */
-inline void set_num_threads(int num_threads) {
+inline void set_num_threads(int n_threads) {
     #if HAS_OPENMP
-        omp_set_num_threads(num_threads);
+        omp_set_num_threads(n_threads);
     #endif
 }
 

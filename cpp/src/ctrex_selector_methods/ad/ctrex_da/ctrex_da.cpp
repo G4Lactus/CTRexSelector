@@ -110,30 +110,30 @@ MergeHeightGrid merge_height_grid(const std::vector<double>& heights, std::size_
 // AR1 window
 // ============================================================================
 
-bool is_corr_coef(double cor_coef) noexcept {
-    return !fpc::isnan(cor_coef) && cor_coef >= -1.0 && cor_coef <= 1.0;
+bool is_corr_coef(double corr_coef) noexcept {
+    return !fpc::isnan(corr_coef) && corr_coef >= -1.0 && corr_coef <= 1.0;
 }
 
 
-std::size_t ar1_half_width(double cor_coef, double rho_thr, std::size_t p) {
-    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr >= 1.0) {
+std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
+    if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh >= 1.0) {
         throw std::invalid_argument(
-            "ar1_half_width: rho_thr must be in [0, 1). Got: " + number_text(rho_thr));
+            "ar1_half_width: rho_thresh must be in [0, 1). Got: " + number_text(rho_thresh));
     }
-    if (fpc::isnan(cor_coef)) {
+    if (fpc::isnan(corr_coef)) {
         throw std::invalid_argument("ar1_half_width: cor_coef must be a number. Got: NaN");
     }
-    const double magnitude = std::abs(cor_coef);
+    const double magnitude = std::abs(corr_coef);
 
     // Every lag reaches the threshold: the full window.
-    if (rho_thr == 0.0 || magnitude >= 1.0) { return p; }
+    if (rho_thresh == 0.0 || magnitude >= 1.0) { return p; }
 
     // The limit of the formula as the magnitude goes to 0: the minimal window.
     if (magnitude == 0.0) { return std::min<std::size_t>(1, p); }
 
     // Both logarithms are negative and finite here, so the ratio is positive;
     // it is compared with p as a double before the conversion.
-    const double half_width = std::ceil(std::log(rho_thr) / std::log(magnitude));
+    const double half_width = std::ceil(std::log(rho_thresh) / std::log(magnitude));
     return half_width < static_cast<double>(p) ? static_cast<std::size_t>(half_width) : p;
 }
 
@@ -182,16 +182,16 @@ void CTRexDASelector::validate_da_parameters() const {
             std::to_string(da_control_.hc_grid_length) + ", p = " + std::to_string(p));
     }
 
-    const double rho_thr = da_control_.rho_thresh_da;
-    if (fpc::isnan(rho_thr) || rho_thr < 0.0 || rho_thr > 1.0) {
+    const double rho_thresh = da_control_.rho_thresh_da;
+    if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh > 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + number_text(rho_thr));
+            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + number_text(rho_thresh));
     }
     // AR1: a threshold of 1 gives a window that holds no neighbor.
-    if (da_control_.da_method == DAMethod::AR1 && rho_thr >= 1.0) {
+    if (da_control_.da_method == DAMethod::AR1 && rho_thresh >= 1.0) {
         throw std::invalid_argument(
             "CTRexDASelector: rho_thresh_da must be in [0, 1) for method AR1. Got: " +
-            number_text(rho_thr));
+            number_text(rho_thresh));
     }
     if (da_control_.da_method == DAMethod::PRIOR_GROUPS) {
         if (da_control_.prior_groups.empty()) {
@@ -586,13 +586,13 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
 
     // ---- BT-style: build per-rho deflated arrays ---------------------------
     const Eigen::Index R = static_cast<Eigen::Index>(rho_grid_len_);
-    const ct::MatrixXd& phiT = rand_exp.phi_T_mat;  // p x T_stop
+    const ct::MatrixXd& phi_T = rand_exp.phi_T_mat;  // p x T_stop
     const ct::VectorXd& Phi = rand_exp.Phi;         // p
 
-    ct::MatrixXd Phi_BT(p_, R);
-    std::vector<ct::MatrixXd> phiT_arr(static_cast<std::size_t>(R));
+    ct::MatrixXd Phi_bt(p_, R);
+    std::vector<ct::MatrixXd> phi_T_arr(static_cast<std::size_t>(R));
     for (Eigen::Index r = 0; r < R; ++r) {
-        ct::MatrixXd deflated = phiT;  // p x T_stop
+        ct::MatrixXd deflated = phi_T;  // p x T_stop
         for (Eigen::Index j = 0; j < p_; ++j) {
             const auto& group =
                 gr_j_list_[static_cast<std::size_t>(j)][static_cast<std::size_t>(r)];
@@ -604,30 +604,30 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
             }
             const double delta = has ? (2.0 - min_diff) : 2.0;
             if (delta > eps) {
-                Phi_BT(j, r) = Phi(j) / delta;
+                Phi_bt(j, r) = Phi(j) / delta;
                 deflated.row(j) /= delta;
             } else {
-                Phi_BT(j, r) = Phi(j);
+                Phi_bt(j, r) = Phi(j);
             }
         }
-        phiT_arr[static_cast<std::size_t>(r)] = std::move(deflated);
+        phi_T_arr[static_cast<std::size_t>(r)] = std::move(deflated);
     }
 
     // Per-rho Phi_prime and FDP_hat.
-    Phi_bt_last_ = Phi_BT;
+    Phi_bt_last_ = Phi_bt;
     Phi_prime_bt_last_.resize(p_, R);
     FDP_hat_bt_last_.resize(V.size(), R);
     for (Eigen::Index r = 0; r < R; ++r) {
         const ct::VectorXd pp = fdp::compute_Phi_prime(
             p_, T_stop, num_dummies,
-            phiT_arr[static_cast<std::size_t>(r)], Phi_BT.col(r), eps);
+            phi_T_arr[static_cast<std::size_t>(r)], Phi_bt.col(r), eps);
         Phi_prime_bt_last_.col(r) = pp;
-        FDP_hat_bt_last_.col(r) = fdp::compute_FDP_hat(V, Phi_BT.col(r), pp);
+        FDP_hat_bt_last_.col(r) = fdp::compute_FDP_hat(V, Phi_bt.col(r), pp);
     }
 
     // Canonical channel = the 75% rho operating point.
     const Eigen::Index opt = static_cast<Eigen::Index>(opt_point_bt_);
-    eval.Phi = Phi_BT.col(opt);
+    eval.Phi = Phi_bt.col(opt);
     eval.Phi_prime = Phi_prime_bt_last_.col(opt);
     eval.FDP_hat = FDP_hat_bt_last_.col(opt);
     return eval;

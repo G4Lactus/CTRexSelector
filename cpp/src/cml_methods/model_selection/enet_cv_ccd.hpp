@@ -199,13 +199,13 @@ private:
         constexpr double dev_max = 0.999;  // max deviance ratio
 
         const Eigen::Index K = lambdas_.size();
-        const double invN = 1.0 / static_cast<double>(n_);
+        const double inv_n = 1.0 / static_cast<double>(n_);
         const bool is_ridge = (alpha == 0.0);
 
         // d_j = ||x_{s,j}||^2 / N (real; == 1 for standardized columns).
         VectorXd d(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            d(j) = Xs_.col(j).squaredNorm() * invN;
+            d(j) = Xs_.col(j).squaredNorm() * inv_n;
         }
 
         MatrixXcd Bs = MatrixXcd::Zero(p_, K);  // standardized-space path
@@ -230,14 +230,14 @@ private:
             // --- strong-rule active set (lasso / EN only) -------------------
             std::fill(active.begin(), active.end(), 0);
             if (use_strong_rule && !is_ridge) {
-                const double thr = alpha * (2.0 * lambda - lambda_prev);
+                const double thresh = alpha * (2.0 * lambda - lambda_prev);
                 for (Eigen::Index j = 0; j < p_; ++j) {
                     if (d(j) <= 1e-12) continue;
                     if (std::abs(beta(j)) > 0.0) {
                         active[static_cast<std::size_t>(j)] = 1;
                         continue;
                     }
-                    if (std::abs(Xs_.col(j).dot(r) * invN) >= thr) {
+                    if (std::abs(Xs_.col(j).dot(r) * inv_n) >= thresh) {
                         active[static_cast<std::size_t>(j)] = 1;
                     }
                 }
@@ -258,7 +258,7 @@ private:
                         const Scalar old_b = beta(j);
                         // z_j = x_j^H r / N + d_j * old_b (Hermitian correlation)
                         const Scalar z_j =
-                            Xs_.col(j).dot(r) * invN + d(j) * old_b;
+                            Xs_.col(j).dot(r) * inv_n + d(j) * old_b;
                         const Scalar new_b = is_ridge
                             ? z_j / (d(j) + l2)
                             : complex_soft_threshold(z_j, l1) / (d(j) + l2);
@@ -281,7 +281,7 @@ private:
                     if (active[static_cast<std::size_t>(j)] || d(j) <= 1e-12) {
                         continue;
                     }
-                    if (std::abs(Xs_.col(j).dot(r) * invN) > l1 + 1e-9) {
+                    if (std::abs(Xs_.col(j).dot(r) * inv_n) > l1 + 1e-9) {
                         active[static_cast<std::size_t>(j)] = 1;
                         kkt_ok = false;
                     }
@@ -291,7 +291,7 @@ private:
             Bs.col(l) = beta;
 
             // --- glmnet deviance-based path early-termination ---------------
-            const double rsq = 1.0 - r.squaredNorm() * invN;  // 1 - RSS/nulldev
+            const double rsq = 1.0 - r.squaredNorm() * inv_n;  // 1 - RSS/nulldev
             dev_ratio_(l) = rsq;
             if (allow_early_stop && l > 0) {
                 if (rsq > dev_max || (rsq - rsq_prev) < fdev * rsq) {
@@ -345,9 +345,9 @@ private:
 
         X_scales_ = VectorXd::Ones(p_);
         if (standardize) {
-            const double invN = 1.0 / static_cast<double>(n_);
+            const double inv_n = 1.0 / static_cast<double>(n_);
             for (Eigen::Index j = 0; j < p_; ++j) {
-                const double sd = std::sqrt(Xs_.col(j).squaredNorm() * invN);
+                const double sd = std::sqrt(Xs_.col(j).squaredNorm() * inv_n);
                 if (sd > 1e-12) { X_scales_(j) = sd; Xs_.col(j) /= sd; }
             }
         }
@@ -572,11 +572,11 @@ public:
         }
         index_min_ = k_min;
 
-        const double threshold = cv_mse_(k_min) + cv_sem_(k_min);
+        const double thresh = cv_mse_(k_min) + cv_sem_(k_min);
         // Largest lambda whose mean MSE <= threshold == smallest index here.
         Eigen::Index k_1se = k_min;
         for (Eigen::Index k = 0; k < K; ++k) {
-            if (cv_mse_(k) <= threshold) { k_1se = k; break; }
+            if (cv_mse_(k) <= thresh) { k_1se = k; break; }
         }
         index_1se_ = k_1se;
 

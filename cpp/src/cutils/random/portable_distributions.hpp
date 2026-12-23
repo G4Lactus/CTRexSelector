@@ -185,10 +185,10 @@ inline std::size_t uniform_index(Engine& g, std::size_t n) {
     }
     if (n == 1) { return 0; }
     const std::uint64_t bound = static_cast<std::uint64_t>(n);
-    const std::uint64_t threshold = (0ull - bound) % bound;  // 2^64 mod n
+    const std::uint64_t thresh = (0ull - bound) % bound;  // 2^64 mod n
     for (;;) {
         const std::uint64_t x = detail::draw64(g);
-        if (x >= threshold) {
+        if (x >= thresh) {
             return static_cast<std::size_t>(x % bound);
         }
     }

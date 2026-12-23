@@ -51,7 +51,7 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
  *               sample standard deviation (= L2-norm / sqrt(n - 1)) -> unit
  *               complex variance (ctlars R reference convention).
  *
- *  Because the divisor stored in `normsx` is the value actually used, the
+ *  Because the divisor stored in `X_scales` is the value actually used, the
  *  restore and beta de-normalization paths are identical for both modes.
  */
 enum class CTSolverScalingMode {
@@ -69,8 +69,8 @@ enum class CTSolverScalingMode {
  * @param normalize If true, scales columns (see @p mode).
  * @param eps Tolerance threshold for dropping zero-variance columns.
  *
- * @param[out] meansx Populated with complex column means.
- * @param[out] normsx Populated with the real divisor actually applied per
+ * @param[out] X_means Populated with complex column means.
+ * @param[out] X_scales Populated with the real divisor actually applied per
  *             column (L2-norm for ScalingMode::L2, sample SD for ZSCORE).
  * @param[in,out] dropped_indices Appended with indices of zero-variance columns.
  * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
@@ -80,8 +80,8 @@ void preprocess_mat_statistics(
     bool center,
     bool normalize,
     double eps,
-    ctrex::cutils::types::VectorXcd& meansx,
-    ctrex::cutils::types::VectorXd& normsx,
+    ctrex::cutils::types::VectorXcd& X_means,
+    ctrex::cutils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
     CTSolverScalingMode mode = CTSolverScalingMode::ZSCORE
 );
@@ -92,16 +92,16 @@ void preprocess_mat_statistics(
  *
  * @param X Complex matrix to restore (in-place).
  * @param centered If true, adds back complex column means.
- * @param meansx Vector of complex column means to add back.
+ * @param X_means Vector of complex column means to add back.
  * @param normalized If true, multiplies back real column norms.
- * @param normsx Vector of real column norms to multiply back.
+ * @param X_scales Vector of real column norms to multiply back.
  */
 void restore_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool centered,
-    const ctrex::cutils::types::VectorXcd& meansx,
+    const ctrex::cutils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& normsx
+    const ctrex::cutils::types::VectorXd& X_scales
 );
 
 
@@ -109,20 +109,20 @@ void restore_mat_statistics(
  * @brief Centers a complex response vector y.
  *
  * @param y Complex response vector to center (in-place).
- * @param mu_y Complex mean of the response vector that was subtracted.
+ * @param y_mean Complex mean of the response vector that was subtracted.
  */
 void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                    ctrex::cutils::types::Scalar& mu_y);
+                    ctrex::cutils::types::Scalar& y_mean);
 
 
 /**
  * @brief Restores a centered complex response vector y.
  *
  * @param y Complex response vector to restore (in-place).
- * @param mu_y Complex mean of the response vector to add back.
+ * @param y_mean Complex mean of the response vector to add back.
  */
 void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                     ctrex::cutils::types::Scalar mu_y);
+                     ctrex::cutils::types::Scalar y_mean);
 
 // ============================================================================
 

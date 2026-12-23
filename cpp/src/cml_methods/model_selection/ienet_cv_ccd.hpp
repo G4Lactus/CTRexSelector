@@ -853,19 +853,19 @@ private:
         // matrix: (x_j - m_j 1)^H (y - y_bar 1) = x_j^H y - n conj(m_j) y_bar.
         double c_max = 0.0;
         {
-            const VectorXcd x_mean = X.colwise().mean().transpose().eval();
+            const VectorXcd X_means = X.colwise().mean().transpose().eval();
             const Scalar y_mean = y.mean();
-            VectorXd x_scale =
+            VectorXd X_scales =
                 (X.colwise().squaredNorm().transpose().real()
-                 - static_cast<double>(n) * x_mean.cwiseAbs2())
+                 - static_cast<double>(n) * X_means.cwiseAbs2())
                     .cwiseMax(0.0)
                     .cwiseSqrt();
             for (Eigen::Index j = 0; j < p; ++j) {
-                if (x_scale(j) < 1e-10) { x_scale(j) = 1.0; }
+                if (X_scales(j) < 1e-10) { X_scales(j) = 1.0; }
             }
             VectorXcd Xty = X.adjoint() * y;
-            Xty -= static_cast<double>(n) * y_mean * x_mean.conjugate();
-            c_max = (Xty.cwiseAbs().cwiseQuotient(x_scale)).maxCoeff();
+            Xty -= static_cast<double>(n) * y_mean * X_means.conjugate();
+            c_max = (Xty.cwiseAbs().cwiseQuotient(X_scales)).maxCoeff();
         }
         if (!(c_max > 1e-12) || !std::isfinite(c_max)) {
             throw std::runtime_error(
@@ -1087,10 +1087,10 @@ private:
         }
         index_min_ = k_min;
 
-        const double threshold = cv_mse_(k_min) + cv_sem_(k_min);
+        const double thresh = cv_mse_(k_min) + cv_sem_(k_min);
         Eigen::Index k_1se = k_min;
         for (Eigen::Index k = K2 - 1; k >= 0; --k) {
-            if (cv_mse_(k) <= threshold) { k_1se = k; break; }
+            if (cv_mse_(k) <= thresh) { k_1se = k; break; }
             if (k == 0) { break; }
         }
         index_1se_ = k_1se;

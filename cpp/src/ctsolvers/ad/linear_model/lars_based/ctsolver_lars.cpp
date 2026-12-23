@@ -215,19 +215,19 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
 
     for (auto j_new : new_vars) {
         // update_R never mutates R_, so only the rank needs restoring on rejection
-        int rankR_backup = last_update_R_rank_;
+        int rank_R_backup = last_update_R_rank_;
         std::size_t active_size_backup = actives_.size();
 
-        Eigen::MatrixXcd newR = update_R(get_column(j_new), eps_);
+        Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
 
         if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
-            last_update_R_rank_ = rankR_backup;
+            last_update_R_rank_ = rank_R_backup;
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
             log_warning(concat_msg("Variable ", j_new, " collinear; dropped."));
         } else {
-            R_ = newR;
+            R_ = new_R;
             actives_.push_back(j_new);
             actions_this_step.push_back(action_add(j_new));
             num_additions_++;

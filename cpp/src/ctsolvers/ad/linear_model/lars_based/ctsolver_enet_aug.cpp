@@ -91,13 +91,13 @@ Eigen::MatrixXcd CTSolverENETAug::build_D_aug(
 
 Eigen::VectorXcd CTSolverENETAug::build_y_aug(
     const MapVecXcd& y,
-    std::size_t pL)
+    std::size_t p_L)
 {
     const auto n      = static_cast<Eigen::Index>(y.size());
-    const auto pL_idx = static_cast<Eigen::Index>(pL);
-    Eigen::VectorXcd y_aug(n + pL_idx);
+    const auto p_L_idx = static_cast<Eigen::Index>(p_L);
+    Eigen::VectorXcd y_aug(n + p_L_idx);
     y_aug.head(n) = y;
-    y_aug.tail(pL_idx).setZero();
+    y_aug.tail(p_L_idx).setZero();
     return y_aug;
 }
 

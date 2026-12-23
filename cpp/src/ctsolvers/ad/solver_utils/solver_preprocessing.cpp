@@ -30,16 +30,16 @@ void preprocess_mat_statistics(
     bool center,
     bool normalize,
     double eps,
-    ctrex::cutils::types::VectorXcd& meansx,
-    ctrex::cutils::types::VectorXd& normsx,
+    ctrex::cutils::types::VectorXcd& X_means,
+    ctrex::cutils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
     CTSolverScalingMode mode
 ) {
     Eigen::Index nrows = X.rows();
     Eigen::Index pcols = X.cols();
 
-    if (center) meansx.resize(pcols);
-    if (normalize) normsx.resize(pcols);
+    if (center) X_means.resize(pcols);
+    if (normalize) X_scales.resize(pcols);
 
     // For z-score scaling the column divisor is the magnitude-based sample
     // standard deviation (= L2-norm / sqrt(n - 1)); this factor is identical
@@ -62,12 +62,12 @@ void preprocess_mat_statistics(
         if (center) {
             #pragma omp for schedule(static)
             for (Eigen::Index j = 0; j < pcols; ++j) {
-                meansx(j) = X.col(j).mean();
+                X_means(j) = X.col(j).mean();
             }
 
             #pragma omp for schedule(static)
             for (Eigen::Index j = 0; j < pcols; ++j) {
-                X.col(j).array() -= meansx(j);
+                X.col(j).array() -= X_means(j);
             }
         }
 
@@ -95,7 +95,7 @@ void preprocess_mat_statistics(
                 if (center) {
                     min_norm = std::max(
                         min_norm,
-                        eps * static_cast<double>(nrows) * std::abs(meansx(j)));
+                        eps * static_cast<double>(nrows) * std::abs(X_means(j)));
                 }
 
                 // The drop test is on the raw L2-norm (variance proxy) and is
@@ -114,10 +114,10 @@ void preprocess_mat_statistics(
                     used_norm = norm_j;
                 }
 
-                normsx(j) = used_norm / sd_factor;
+                X_scales(j) = used_norm / sd_factor;
 
                 // Scale column (real divisor on complex column)
-                X.col(j) /= normsx(j);
+                X.col(j) /= X_scales(j);
             }
 
             // Merge thread-local drops safely
@@ -144,9 +144,9 @@ void preprocess_mat_statistics(
 void restore_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool centered,
-    const ctrex::cutils::types::VectorXcd& meansx,
+    const ctrex::cutils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& normsx
+    const ctrex::cutils::types::VectorXd& X_scales
 ) {
     Eigen::Index pcols = X.cols();
 
@@ -154,7 +154,7 @@ void restore_mat_statistics(
     if (normalized) {
         #pragma omp parallel for schedule(static)
         for (Eigen::Index j = 0; j < pcols; ++j) {
-            X.col(j) *= normsx(j);
+            X.col(j) *= X_scales(j);
         }
     }
 
@@ -162,22 +162,22 @@ void restore_mat_statistics(
     if (centered) {
         #pragma omp parallel for schedule(static)
         for (Eigen::Index j = 0; j < pcols; ++j) {
-            X.col(j).array() += meansx(j);
+            X.col(j).array() += X_means(j);
         }
     }
 }
 
 
 void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                    ctrex::cutils::types::Scalar& mu_y) {
-    mu_y = y.mean();
-    y.array() -= mu_y;
+                    ctrex::cutils::types::Scalar& y_mean) {
+    y_mean = y.mean();
+    y.array() -= y_mean;
 }
 
 
 void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                     ctrex::cutils::types::Scalar mu_y) {
-    y.array() += mu_y;
+                     ctrex::cutils::types::Scalar y_mean) {
+    y.array() += y_mean;
 }
 
 

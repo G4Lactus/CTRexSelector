@@ -80,20 +80,20 @@ inline constexpr double AUTO_ESTIMATE_CORRELATION = -2.0;
  * @brief Returns whether a supplied value can serve as a correlation
  * coefficient: true for a value in [-1, 1], false for NaN and every other value.
  */
-bool is_corr_coef(double cor_coef) noexcept;
+bool is_corr_coef(double corr_coef) noexcept;
 
 
 /**
  * @brief Half-width of the AR1 window of the dependency-aware deflation.
  *
- * @details Under AR(1), lag k has the correlation |cor_coef|^k; the window keeps
- * the lags that reach rho_thr: ceil(log(rho_thr) / log(|cor_coef|)). A zero
+ * @details Under AR(1), lag k has the correlation |corr_coef|^k; the window keeps
+ * the lags that reach rho_thresh: ceil(log(rho_thresh) / log(|corr_coef|)). A zero
  * coefficient gives 1, a zero threshold or a magnitude of 1 or more gives p.
  *
  * @return The half-width, in [1, p] for p >= 1.
- * @throws std::invalid_argument if rho_thr is NaN or outside [0, 1), or cor_coef is NaN.
+ * @throws std::invalid_argument if rho_thresh is NaN or outside [0, 1), or corr_coef is NaN.
  */
-std::size_t ar1_half_width(double cor_coef, double rho_thr, std::size_t p);
+std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p);
 
 
 /**
@@ -125,7 +125,7 @@ struct CTRexDAControl {
     double corr_coef = AUTO_ESTIMATE_CORRELATION;
 
     /** @brief Correlation threshold in [0, 1]: EQUI deflates only when
-     *  |cor_coef| exceeds it; AR1 sets its window with it and needs [0, 1). */
+     *  |corr_coef| exceeds it; AR1 sets its window with it and needs [0, 1). */
     double rho_thresh_da = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
@@ -269,7 +269,7 @@ protected:
      *
      * @details One penalty per variable from the last step, delta_j =
      * 2 - min |Phi_j - Phi_k| over the window (AR1) or all other variables
-     * (EQUI), divides row j of every step and Phi_j. EQUI with |cor_coef| at
+     * (EQUI), divides row j of every step and Phi_j. EQUI with |corr_coef| at
      * or below rho_thresh_da leaves both unchanged.
      */
     void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,

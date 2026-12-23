@@ -355,19 +355,19 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
     for (auto j_new : new_vars) {
         // update_R_ienet never mutates R_, so only the rank needs restoring on
         // rejection (mirror of CTSolverLARS::update_active_set).
-        int rankR_backup = last_update_R_rank_;
+        int rank_R_backup = last_update_R_rank_;
         std::size_t active_size_backup = actives_.size();
 
-        Eigen::MatrixXcd newR = update_R_ienet(j_new, eps_);
+        Eigen::MatrixXcd new_R = update_R_ienet(j_new, eps_);
 
         if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
-            last_update_R_rank_ = rankR_backup;
+            last_update_R_rank_ = rank_R_backup;
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
             log_warning(concat_msg("Variable ", j_new, " collinear; dropped."));
         } else {
-            R_ = newR;
+            R_ = new_R;
             actives_.push_back(j_new);
             actions_this_step.push_back(action_add(j_new));
             num_additions_++;
@@ -390,10 +390,10 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     double xtx = xnew.squaredNorm() + coupling;
 
     if (R_.size() == 0 || m == 0) {
-        Eigen::MatrixXcd newR(1, 1);
-        newR(0, 0) = Scalar(std::sqrt(xtx), 0.0);
+        Eigen::MatrixXcd new_R(1, 1);
+        new_R(0, 0) = Scalar(std::sqrt(xtx), 0.0);
         last_update_R_rank_ = 1;
-        return newR;
+        return new_R;
     }
 
     // Hermitian cross products g_k = x_k^H x_new with the REAL within-group
@@ -417,17 +417,17 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
         ++new_rank;
     }
 
-    Eigen::MatrixXcd newR = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
+    Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
     if (R_.rows() > 0 && R_.cols() > 0) {
-        newR.topLeftCorner(R_.rows(), R_.cols()) = R_;
+        new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
     }
     if (r.size() > 0) {
-        newR.block(0, R_.cols(), R_.rows(), 1) = r;
+        new_R.block(0, R_.cols(), R_.rows(), 1) = r;
     }
-    newR(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
+    new_R(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
 
     last_update_R_rank_ = new_rank;
-    return newR;
+    return new_R;
 }
 
 

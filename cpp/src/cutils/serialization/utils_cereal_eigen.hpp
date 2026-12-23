@@ -123,8 +123,8 @@ void save(Archive &ar, const Eigen::SparseMatrix<Scalar> &sm) {
                   "Scalar must be an arithmetic or complex arithmetic type");
     std::size_t rows = sm.rows();
     std::size_t cols = sm.cols();
-    std::size_t nonZeros = sm.nonZeros();
-    ar(rows, cols, nonZeros);
+    std::size_t non_zeros = sm.nonZeros();
+    ar(rows, cols, non_zeros);
     for (Eigen::Index k = 0; k < sm.outerSize(); ++k) {
         for (typename Eigen::SparseMatrix<Scalar>::InnerIterator it(sm, k);
              it; ++it) {
@@ -146,12 +146,12 @@ template <class Archive, class Scalar>
 void load(Archive &ar, Eigen::SparseMatrix<Scalar> &sm) {
     static_assert(ctrex::cutils::serialization::is_serializable_scalar_v<Scalar>,
                   "Scalar must be an arithmetic or complex arithmetic type");
-    std::size_t rows, cols, nonZeros;
-    ar(rows, cols, nonZeros);
+    std::size_t rows, cols, non_zeros;
+    ar(rows, cols, non_zeros);
     sm.resize(rows, cols);
     std::vector<Eigen::Triplet<Scalar>> triplets;
-    triplets.reserve(nonZeros);
-    for (std::size_t i = 0; i < nonZeros; ++i) {
+    triplets.reserve(non_zeros);
+    for (std::size_t i = 0; i < non_zeros; ++i) {
         // Entry indices are written as Eigen::Index by save(); read the same
         // type so the archive layout matches exactly.
         Eigen::Index row, col;

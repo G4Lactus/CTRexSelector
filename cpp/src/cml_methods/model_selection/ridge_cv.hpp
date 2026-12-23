@@ -14,7 +14,7 @@
  * - Grid: lambda_0 = max_j |x_j^H y| / n, then L + 1 log-spaced values
  *   lambda_0 * epsilon^(k / L), k = 0..L, sorted ascending.
  * - CV: folds are a random permutation of the repeated fold ids
- *   (R: sample(rep(1:nfolds, length.out = n))). Validation error is the mean
+ *   (R: sample(rep(1:n_folds, length.out = n))). Validation error is the mean
  *   squared modulus of the complex residual.
  * - Selection: best_lambda = argmin; lambda_1se = largest lambda with
  *   cv_error <= min + se where se = sd(cv_errors) / sqrt(L).
@@ -123,19 +123,19 @@ struct RidgeCVResult {
 namespace detail {
 
 /**
- * @brief Throws std::invalid_argument unless 2 <= nfolds <= n.
+ * @brief Throws std::invalid_argument unless 2 <= n_folds <= n.
  *
  * @param owner Name of the calling function; the error text starts with it.
  * @param n Number of samples (rows).
- * @param nfolds Number of folds.
+ * @param n_folds Number of folds.
  */
-inline void check_fold_count(const std::string& owner, Eigen::Index n, int nfolds) {
-    if (nfolds < 2) {
-        throw std::invalid_argument(owner + ": nfolds must be >= 2. Got: " + std::to_string(nfolds));
+inline void check_fold_count(const std::string& owner, Eigen::Index n, int n_folds) {
+    if (n_folds < 2) {
+        throw std::invalid_argument(owner + ": n_folds must be >= 2. Got: " + std::to_string(n_folds));
     }
-    if (static_cast<Eigen::Index>(nfolds) > n) {
-        throw std::invalid_argument(owner + ": nfolds must be <= n, the number of rows. Got: nfolds = " +
-                                    std::to_string(nfolds) + ", n = " + std::to_string(n));
+    if (static_cast<Eigen::Index>(n_folds) > n) {
+        throw std::invalid_argument(owner + ": n_folds must be <= n, the number of rows. Got: n_folds = " +
+                                    std::to_string(n_folds) + ", n = " + std::to_string(n));
     }
 }
 
@@ -143,7 +143,7 @@ inline void check_fold_count(const std::string& owner, Eigen::Index n, int nfold
  * @brief Checks a caller-supplied fold vector for n rows; throws std::invalid_argument if it is unusable.
  *
  * @details Refused: an empty vector, a length other than n, an id below 1, fewer than 2 or more than n
- * folds, and an id of [1, nfolds] that no row carries (an empty validation fold).
+ * folds, and an id of [1, n_folds] that no row carries (an empty validation fold).
  * @return The number of folds, i.e. the largest fold id.
  */
 inline int check_fold_vector(const std::vector<int>& folds, Eigen::Index n) {
@@ -159,49 +159,49 @@ inline int check_fold_vector(const std::vector<int>& folds, Eigen::Index n) {
         throw std::invalid_argument("lambda_cv: every fold id must be >= 1. Got: " + std::to_string(*min_it) +
                                     " at row " + std::to_string(std::distance(folds.begin(), min_it)));
     }
-    const int nfolds = *max_it;
-    if (nfolds < 2) {
+    const int n_folds = *max_it;
+    if (n_folds < 2) {
         throw std::invalid_argument("lambda_cv: the number of folds (the largest fold id) must be >= 2. Got: " +
-                                    std::to_string(nfolds));
+                                    std::to_string(n_folds));
     }
-    if (static_cast<Eigen::Index>(nfolds) > n) {
+    if (static_cast<Eigen::Index>(n_folds) > n) {
         throw std::invalid_argument("lambda_cv: the number of folds (the largest fold id) must be <= n, the "
-                                    "number of rows. Got: " + std::to_string(nfolds) + ", n = " +
+                                    "number of rows. Got: " + std::to_string(n_folds) + ", n = " +
                                     std::to_string(n));
     }
-    std::vector<char> used(static_cast<std::size_t>(nfolds), 0);
+    std::vector<char> used(static_cast<std::size_t>(n_folds), 0);
     for (const int f : folds) {
         used[static_cast<std::size_t>(f - 1)] = 1;
     }
     const auto unused = std::find(used.begin(), used.end(), 0);
     if (unused != used.end()) {
-        throw std::invalid_argument("lambda_cv: every fold id in [1, " + std::to_string(nfolds) +
+        throw std::invalid_argument("lambda_cv: every fold id in [1, " + std::to_string(n_folds) +
                                     "] must occur at least once. Got: no row in fold " +
                                     std::to_string(std::distance(used.begin(), unused) + 1));
     }
-    return nfolds;
+    return n_folds;
 }
 
 } // namespace detail
 
 
 /**
- * @brief Random fold assignment: permutation of rep(1:nfolds, length.out = n).
+ * @brief Random fold assignment: permutation of rep(1:n_folds, length.out = n).
  *
  * @param n Number of samples.
- * @param nfolds Number of folds, 2 <= nfolds <= n.
+ * @param n_folds Number of folds, 2 <= n_folds <= n.
  * @param seed RNG seed.
  *
- * @return Vector of n fold ids in the range [1, nfolds].
+ * @return Vector of n fold ids in the range [1, n_folds].
  *
- * @throws std::invalid_argument if nfolds < 2 or nfolds > n.
+ * @throws std::invalid_argument if n_folds < 2 or n_folds > n.
  */
-inline std::vector<int> make_fold_assignment(Eigen::Index n, int nfolds,
+inline std::vector<int> make_fold_assignment(Eigen::Index n, int n_folds,
                                            unsigned int seed) {
-    detail::check_fold_count("make_fold_assignment", n, nfolds);
+    detail::check_fold_count("make_fold_assignment", n, n_folds);
     std::vector<int> folds(static_cast<std::size_t>(n));
     for (Eigen::Index i = 0; i < n; ++i) {
-        folds[static_cast<std::size_t>(i)] = static_cast<int>(i % nfolds) + 1;
+        folds[static_cast<std::size_t>(i)] = static_cast<int>(i % n_folds) + 1;
     }
     std::mt19937 gen(seed);
     // Portable shuffle: the same fold assignment on every platform
@@ -216,9 +216,9 @@ inline std::vector<int> make_fold_assignment(Eigen::Index n, int nfolds,
  *
  * @param X Complex predictor matrix (n x p).
  * @param y Complex response vector (n).
- * @param folds Fold id per sample in [1, nfolds] (injectable for fixture
+ * @param folds Fold id per sample in [1, n_folds] (injectable for fixture
  * parity; use make_fold_assignment for the R-equivalent random assignment).
- * Every id of [1, nfolds] must occur, and 2 <= nfolds <= n.
+ * Every id of [1, n_folds] must occur, and 2 <= n_folds <= n.
  * @param epsilon Grid ratio (default 1e-3, matching the CTrex call site).
  * @param L Grid density (default 100).
  *
@@ -239,7 +239,7 @@ inline RidgeCVResult lambda_cv(
     namespace ridge = ctrex::cml_methods::ridge_regression;
 
     const Eigen::Index n = X.rows();
-    const int nfolds = detail::check_fold_vector(folds, n);
+    const int n_folds = detail::check_fold_vector(folds, n);
 
     RidgeCVResult result;
     result.lambdas = lambda_grid(X, y, epsilon, L);
@@ -247,19 +247,19 @@ inline RidgeCVResult lambda_cv(
     result.cv_errors = VectorXd::Zero(num_lambdas);
 
     // Pre-split index sets per fold
-    std::vector<std::vector<Eigen::Index>> train_idx(nfolds), val_idx(nfolds);
+    std::vector<std::vector<Eigen::Index>> train_idx(n_folds), val_idx(n_folds);
     for (Eigen::Index i = 0; i < n; ++i) {
         const int f = folds[static_cast<std::size_t>(i)] - 1;
-        for (int k = 0; k < nfolds; ++k) {
+        for (int k = 0; k < n_folds; ++k) {
             (k == f ? val_idx : train_idx)[static_cast<std::size_t>(k)]
                 .push_back(i);
         }
     }
 
     // Materialize per-fold train/validation blocks once
-    std::vector<MatrixXcd> X_train(nfolds), X_val(nfolds);
-    std::vector<VectorXcd> y_train(nfolds), y_val(nfolds);
-    for (int k = 0; k < nfolds; ++k) {
+    std::vector<MatrixXcd> X_train(n_folds), X_val(n_folds);
+    std::vector<VectorXcd> y_train(n_folds), y_val(n_folds);
+    for (int k = 0; k < n_folds; ++k) {
         const auto& tr = train_idx[static_cast<std::size_t>(k)];
         const auto& va = val_idx[static_cast<std::size_t>(k)];
         X_train[k].resize(static_cast<Eigen::Index>(tr.size()), X.cols());
@@ -280,14 +280,14 @@ inline RidgeCVResult lambda_cv(
     for (Eigen::Index i = 0; i < num_lambdas; ++i) {
         const double lambda = result.lambdas(i);
         double error_sum = 0.0;
-        for (int k = 0; k < nfolds; ++k) {
+        for (int k = 0; k < n_folds; ++k) {
             const VectorXcd beta = ridge::Ridge::solve(
                 X_train[k], y_train[k], lambda);
             const VectorXcd residual = y_val[k] - X_val[k] * beta;
             error_sum += residual.squaredNorm() /
                          static_cast<double>(y_val[k].size());
         }
-        result.cv_errors(i) = error_sum / static_cast<double>(nfolds);
+        result.cv_errors(i) = error_sum / static_cast<double>(n_folds);
     }
 
     // Spread across the grid (R quirk): se = sd(cv_errors) / sqrt(L)
@@ -315,18 +315,18 @@ inline RidgeCVResult lambda_cv(
 /**
  * @brief Convenience overload with R-equivalent random fold assignment.
  *
- * @throws std::invalid_argument if nfolds < 2 or nfolds > X.rows().
+ * @throws std::invalid_argument if n_folds < 2 or n_folds > X.rows().
  */
 inline RidgeCVResult lambda_cv(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
     double epsilon = 1e-3,
     int L = 100,
-    int nfolds = 10,
+    int n_folds = 10,
     unsigned int seed = 0
 ) {
-    detail::check_fold_count("lambda_cv", X.rows(), nfolds);
-    return lambda_cv(X, y, make_fold_assignment(X.rows(), nfolds, seed),
+    detail::check_fold_count("lambda_cv", X.rows(), n_folds);
+    return lambda_cv(X, y, make_fold_assignment(X.rows(), n_folds, seed),
                     epsilon, L);
 }
 

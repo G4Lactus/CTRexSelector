@@ -365,10 +365,10 @@ Eigen::MatrixXcd CTSolverENET::update_R(
 
     // First variable case: create a (1,1) matrix (scalar)
     if (R_.size() == 0 || m == 0) {
-        Eigen::MatrixXcd newR(1, 1);
-        newR(0, 0) = Scalar(norm_xnew, 0.0);
+        Eigen::MatrixXcd new_R(1, 1);
+        new_R(0, 0) = Scalar(norm_xnew, 0.0);
         last_update_R_rank_ = 1;
-        return newR;
+        return new_R;
     }
 
     // New Gram column: g_k = x_k^H x_new / d3 (Eigen dot conjugates the
@@ -393,17 +393,17 @@ Eigen::MatrixXcd CTSolverENET::update_R(
         ++new_rank;
     }
 
-    Eigen::MatrixXcd newR = Eigen::MatrixXcd::Zero(
+    Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(
         static_cast<Eigen::Index>(m) + 1, static_cast<Eigen::Index>(m) + 1);
-    newR.topLeftCorner(static_cast<Eigen::Index>(m),
+    new_R.topLeftCorner(static_cast<Eigen::Index>(m),
                        static_cast<Eigen::Index>(m)) = R_;
-    newR.block(0, static_cast<Eigen::Index>(m),
+    new_R.block(0, static_cast<Eigen::Index>(m),
                static_cast<Eigen::Index>(m), 1) = r;
-    newR(static_cast<Eigen::Index>(m), static_cast<Eigen::Index>(m)) =
+    new_R(static_cast<Eigen::Index>(m), static_cast<Eigen::Index>(m)) =
         Scalar(rpp, 0.0);
 
     last_update_R_rank_ = new_rank;
-    return newR;
+    return new_R;
 }
 
 

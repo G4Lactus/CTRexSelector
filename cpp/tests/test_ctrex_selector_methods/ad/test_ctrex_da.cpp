@@ -764,11 +764,11 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
     dg::generate_dummies(X, n, p, 6);
     const ct::VectorXcd y = X.col(0);
 
-    auto setup = [&](double cor_coef, double rho_thr) {
+    auto setup = [&](double corr_coef, double rho_thresh) {
         da::CTRexDAControl ctrl;
         ctrl.da_method = da::DAMethod::AR1;
-        ctrl.corr_coef = cor_coef;
-        ctrl.rho_thresh_da = rho_thr;
+        ctrl.corr_coef = corr_coef;
+        ctrl.rho_thresh_da = rho_thresh;
         DAProbeRun run(X, y, ctrl);
         run.probe.setup_da();
         return std::pair{run.probe.kap_, run.probe.corr_coef_used_};
@@ -796,10 +796,10 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
     dg::generate_dummies(X, n, p, 7);
     const ct::VectorXcd y = X.col(0);
 
-    auto coefficient = [&](da::DAMethod method, double cor_coef, std::string& warning) {
+    auto coefficient = [&](da::DAMethod method, double corr_coef, std::string& warning) {
         da::CTRexDAControl ctrl;
         ctrl.da_method = method;
-        ctrl.corr_coef = cor_coef;
+        ctrl.corr_coef = corr_coef;
         DAProbeRun run(X, y, ctrl);
         testing::internal::CaptureStderr();
         run.probe.setup_da();
@@ -844,10 +844,10 @@ TEST_F(CTRexDATest, ResultReportsTheCoefficientAsSupplied) {
 TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-    auto construct = [&](da::DAMethod method, double rho_thr) {
+    auto construct = [&](da::DAMethod method, double rho_thresh) {
         da::CTRexDAControl ctrl;
         ctrl.da_method = method;
-        ctrl.rho_thresh_da = rho_thr;
+        ctrl.rho_thresh_da = rho_thresh;
         const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     };
 

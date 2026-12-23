@@ -493,10 +493,10 @@ TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold
     // The L-loop reads FDP_hat at the last grid point <= opt_thresh. For K
     // divisible by 4 that is 0.75 itself, bitwise (a running-sum grid held
     // 0.7500000000000002 at K = 20, 40, 48, 100, and the L-loop read 0.70).
-    auto referenceLevel = [&](int K, double threshold) {
+    auto referenceLevel = [&](int K, double thresh) {
         tc::CTRexControl ctrl;
         ctrl.K = K;
-        ctrl.opt_thresh = threshold;
+        ctrl.opt_thresh = thresh;
         Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
@@ -516,9 +516,9 @@ TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold
         EXPECT_EQ(index, 0) << "a threshold below the grid reads its first point";
         EXPECT_EQ(grid(index), 0.5);
     }
-    for (const double threshold : {1.0, 2.0}) {
-        const auto [grid, index] = referenceLevel(20, threshold);
-        EXPECT_EQ(index, grid.size() - 1) << "threshold " << threshold << " reads the last point";
+    for (const double thresh : {1.0, 2.0}) {
+        const auto [grid, index] = referenceLevel(20, thresh);
+        EXPECT_EQ(index, grid.size() - 1) << "threshold " << thresh << " reads the last point";
     }
 }
 

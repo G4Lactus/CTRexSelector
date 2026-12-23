@@ -102,9 +102,9 @@ class CTSolverENETAug : public CTSolverBase {
         const Eigen::Map<Eigen::MatrixXcd>& D,
         std::size_t p, std::size_t L, double d1, double d2);
 
-    /** @brief Build the augmented response: y_aug = [y ; 0_{pL}]. */
+    /** @brief Build the augmented response: y_aug = [y ; 0_{p_L}]. */
     static Eigen::VectorXcd build_y_aug(
-        const Eigen::Map<Eigen::VectorXcd>& y, std::size_t pL);
+        const Eigen::Map<Eigen::VectorXcd>& y, std::size_t p_L);
 
     /** @brief Construct Eigen::Maps from the three owned buffers. */
     void build_maps();

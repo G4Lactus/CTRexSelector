@@ -60,13 +60,13 @@ public:
      * @brief Compute the complex PCA of X.
      *
      * @param X Complex data matrix (n x p), n >= 2.
-     * @param num_components Number of components to keep (-1 = all).
+     * @param n_components Number of components to keep (-1 = all).
      *
      * @return PCAResult with scores, loadings, and explained variances.
      */
     static PCAResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        Eigen::Index num_components = -1
+        Eigen::Index n_components = -1
     ) {
         using ctrex::cutils::types::MatrixXcd;
 
@@ -84,8 +84,8 @@ public:
         auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc);
 
         Eigen::Index r = svd_result.S.size();
-        if (num_components > 0 && num_components < r) {
-            r = num_components;
+        if (n_components > 0 && n_components < r) {
+            r = n_components;
         }
 
         PCAResult result;
