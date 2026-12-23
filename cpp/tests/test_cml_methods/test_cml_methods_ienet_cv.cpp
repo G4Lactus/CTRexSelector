@@ -111,10 +111,10 @@ Eigen::SparseMatrix<ct::Scalar> groupMeanK(const Eigen::VectorXi& groups) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// ComplexIenGaussian (CCD path solver)
+// InformedElasticNet (CCD path solver)
 // ---------------------------------------------------------------------------
 
-TEST(ComplexIenGaussian, ComplexKKTFixedPoint) {
+TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     // The CD fixed point must satisfy the complex IEN KKT conditions with
     // the modified correlation c_j = x_j^H r - lambda2 (W beta)_j on the
     // solver scale: active coordinates phase-aligned at |c_j| = lambda1,
@@ -131,7 +131,7 @@ TEST(ComplexIenGaussian, ComplexKKTFixedPoint) {
     ct::VectorXd grid(3);
     grid << 0.6 * c_max, 0.3 * c_max, 0.1 * c_max;
 
-    ms::ComplexIenGaussian en;
+    ms::InformedElasticNet en;
     en.fit(d.X, d.y, lambda2, d.groups, grid, /*max_iter=*/200000,
            /*tol=*/1e-10);
     ASSERT_TRUE(en.converged());
@@ -172,7 +172,7 @@ TEST(ComplexIenGaussian, ComplexKKTFixedPoint) {
     }
 }
 
-TEST(ComplexIenGaussian, RealDegenerateStaysReal) {
+TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
     // Real-valued input (zero imaginary parts) must produce an essentially
     // real coefficient path: the complex CCD degenerates to the reference's
     // real algorithm.
@@ -187,14 +187,14 @@ TEST(ComplexIenGaussian, RealDegenerateStaysReal) {
     ct::VectorXd grid(4);
     grid << 0.8 * c_max, 0.4 * c_max, 0.2 * c_max, 0.1 * c_max;
 
-    ms::ComplexIenGaussian en;
+    ms::InformedElasticNet en;
     en.fit(d.X, d.y, 0.5, d.groups, grid);
     EXPECT_LT(en.coef_std().imag().cwiseAbs().maxCoeff(), 1e-12);
     EXPECT_GT(en.coef_std().real().cwiseAbs().maxCoeff(), 0.0)
         << "path must be nontrivial for the realness check to mean much";
 }
 
-TEST(ComplexIenGaussian, GroupModeMatchesGeneralSparseK) {
+TEST(InformedElasticNetTest, GroupModeMatchesGeneralSparseK) {
     // The group-mean bookkeeping and the general sparse-K accumulator are
     // two implementations of the same penalty: with K = W the paths must
     // agree to machine precision.
@@ -207,7 +207,7 @@ TEST(ComplexIenGaussian, GroupModeMatchesGeneralSparseK) {
     grid << 0.9 * c_max, 0.5 * c_max, 0.25 * c_max, 0.12 * c_max,
         0.06 * c_max;
 
-    ms::ComplexIenGaussian grp, gen;
+    ms::InformedElasticNet grp, gen;
     grp.fit(d.X, d.y, 1.3, d.groups, grid);
     gen.fit(d.X, d.y, 1.3, groupMeanK(d.groups), grid);
 
@@ -215,7 +215,7 @@ TEST(ComplexIenGaussian, GroupModeMatchesGeneralSparseK) {
     EXPECT_LT((grp.coef_std() - gen.coef_std()).cwiseAbs().maxCoeff(), 1e-8);
 }
 
-TEST(ComplexIenGaussian, WarmStartLeavesFixedPointUnchanged) {
+TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
     // Warm-starting from a neighboring lambda2 must converge to the same
     // (unique, strictly convex for lambda2 > 0 on the group support) fixed
     // point as a cold start.
@@ -227,11 +227,11 @@ TEST(ComplexIenGaussian, WarmStartLeavesFixedPointUnchanged) {
     ct::VectorXd grid(4);
     grid << 0.7 * c_max, 0.35 * c_max, 0.15 * c_max, 0.08 * c_max;
 
-    ms::ComplexIenGaussian a;
+    ms::InformedElasticNet a;
     a.fit(d.X, d.y, 0.4, d.groups, grid);
     const ct::MatrixXcd warm = a.coef_std();
 
-    ms::ComplexIenGaussian cold, warmed;
+    ms::InformedElasticNet cold, warmed;
     cold.fit(d.X, d.y, 0.9, d.groups, grid);
     warmed.setWarmStart(&warm);
     warmed.fit(d.X, d.y, 0.9, d.groups, grid);
@@ -242,7 +242,7 @@ TEST(ComplexIenGaussian, WarmStartLeavesFixedPointUnchanged) {
         << "warm start must not increase the sweep count";
 }
 
-TEST(ComplexIenGaussian, TruncationRulesAndValidation) {
+TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     const auto d = makeGroupedData(30, 3, 3, 77);
     ct::MatrixXcd Xs;
     ct::VectorXcd yc;
@@ -252,7 +252,7 @@ TEST(ComplexIenGaussian, TruncationRulesAndValidation) {
     // dfmax = 1: the path must stop right after the support first exceeds
     // one variable, and constant-extend beyond.
     ct::VectorXd grid = ct::VectorXd::LinSpaced(12, 0.05, 0.95) * c_max;
-    ms::ComplexIenGaussian en;
+    ms::InformedElasticNet en;
     en.fit(d.X, d.y, 0.3, d.groups, grid, 100000, 1e-7,
            /*fdev=*/0.0, /*devmax=*/1.0, /*dfmax=*/1);
     EXPECT_LT(en.n_computed(), grid.size());
@@ -265,7 +265,7 @@ TEST(ComplexIenGaussian, TruncationRulesAndValidation) {
     }
 
     // Validation throws.
-    ms::ComplexIenGaussian bad;
+    ms::InformedElasticNet bad;
     ct::VectorXd ok_grid(1);
     ok_grid << 0.5 * c_max;
     Eigen::VectorXi bad_groups = d.groups;
@@ -286,13 +286,13 @@ TEST(ComplexIenGaussian, TruncationRulesAndValidation) {
 }
 
 // ---------------------------------------------------------------------------
-// ComplexIenetCV (2D CV wrapper)
+// InformedElasticNetCV (2D CV wrapper)
 // ---------------------------------------------------------------------------
 
-TEST(ComplexIenetCV, DeterministicProfiledSelection) {
+TEST(InformedElasticNetCVTest, DeterministicProfiledSelection) {
     const auto d = makeGroupedData(60, 4, 4, 123);
 
-    ms::ComplexIenetCV cv_a, cv_b;
+    ms::InformedElasticNetCV cv_a, cv_b;
     cv_a.fit(d.X, d.y, d.groups, /*n_folds=*/5, /*n_lambda2=*/20,
              /*lambda2_ratio=*/1e4, /*n_lambda1=*/15,
              /*lambda1_min_ratio=*/-1.0, /*seed=*/7);
@@ -324,10 +324,10 @@ TEST(ComplexIenetCV, DeterministicProfiledSelection) {
     EXPECT_EQ(diag.support_cap, 38);
 }
 
-TEST(ComplexIenetCV, GroupAndSparseKAgreeOnPicks) {
+TEST(InformedElasticNetCVTest, GroupAndSparseKAgreeOnPicks) {
     const auto d = makeGroupedData(50, 3, 4, 321);
 
-    ms::ComplexIenetCV grp, gen;
+    ms::InformedElasticNetCV grp, gen;
     grp.fit(d.X, d.y, d.groups, 5, 15, 1e3, 12, -1.0, 3);
     gen.fit(d.X, d.y, groupMeanK(d.groups), 5, 15, 1e3, 12, -1.0, 3);
 
@@ -336,9 +336,9 @@ TEST(ComplexIenetCV, GroupAndSparseKAgreeOnPicks) {
     EXPECT_LT((grp.cv_mse() - gen.cv_mse()).cwiseAbs().maxCoeff(), 1e-8);
 }
 
-TEST(ComplexIenetCV, ValidationThrows) {
+TEST(InformedElasticNetCVTest, ValidationThrows) {
     const auto d = makeGroupedData(30, 3, 3, 11);
-    ms::ComplexIenetCV cv;
+    ms::InformedElasticNetCV cv;
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, /*n_folds=*/1),
                  std::invalid_argument);
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, /*n_lambda2=*/0),
@@ -350,8 +350,8 @@ TEST(ComplexIenetCV, ValidationThrows) {
 
 // A fit drops the earlier fit first: a refit that throws, before or after its
 // checks, leaves no fit behind. A training fold below two rows is refused
-// before the reference scan and the fold fits, with the text of ComplexIenetCV.
-TEST(ComplexIenetCV, ARefitThatThrowsLeavesNoEarlierFit) {
+// before the reference scan and the fold fits, with the text of InformedElasticNetCV.
+TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     const auto d = makeGroupedData(30, 3, 3, 41);
     // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
     ct::MatrixXcd X_orth(4, 2);
@@ -364,7 +364,7 @@ TEST(ComplexIenetCV, ARefitThatThrowsLeavesNoEarlierFit) {
     Eigen::VectorXi groups_orth(2);
     groups_orth << 0, 1;
 
-    ms::ComplexIenetCV ien;
+    ms::InformedElasticNetCV ien;
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
     const double kept = ien.cv_min();
     EXPECT_THROW(ien.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
@@ -386,29 +386,29 @@ TEST(ComplexIenetCV, ARefitThatThrowsLeavesNoEarlierFit) {
         ien.fit(d.X.topRows(3), d.y.head(3), d.groups, 2);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
-        EXPECT_EQ(std::string(e.what()), "ComplexIenetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
+        EXPECT_EQ(std::string(e.what()), "InformedElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
                                          "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
     }
 }
 
-TEST(ComplexIenetCV, RefusesADesignWithoutColumnsAndANaNRatio) {
+TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
     const auto d = makeGroupedData(30, 3, 3, 12);
-    ms::ComplexIenetCV cv;
+    ms::InformedElasticNetCV cv;
     const ct::MatrixXcd no_columns(30, 0);
     const Eigen::VectorXi no_groups(0);
     EXPECT_THROW(cv.fit(no_columns, d.y, no_groups, 5, 10), std::invalid_argument);
-    const ms::ComplexIenetCV::SparseK no_penalty(0, 0);
+    const ms::InformedElasticNetCV::SparseK no_penalty(0, 0);
     EXPECT_THROW(cv.fit(no_columns, d.y, no_penalty, 5, 10), std::invalid_argument);
 
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, std::numeric_limits<double>::quiet_NaN()),
                  std::invalid_argument);
 }
 
-TEST(ComplexIenGaussian, RefusesANaNLambda2) {
+TEST(InformedElasticNetTest, RefusesANaNLambda2) {
     const auto d = makeGroupedData(30, 3, 3, 13);
     ct::VectorXd lambda1_grid(2);
     lambda1_grid << 1.0, 0.5;
-    ms::ComplexIenGaussian en;
+    ms::InformedElasticNet en;
     EXPECT_THROW(en.fit(d.X, d.y, std::numeric_limits<double>::quiet_NaN(), d.groups, lambda1_grid),
                  std::invalid_argument);
     EXPECT_THROW(en.fit(d.X, d.y, -1.0, d.groups, lambda1_grid), std::invalid_argument);

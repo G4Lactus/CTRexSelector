@@ -59,11 +59,11 @@ protected:
         scaler::centerYInPlace(y_);
     }
 
-    lars::CTLARS_Solver makeSolver() {
+    lars::CTSolverLARS makeSolver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTLARS_Solver(Xm, Dm, ym, /*normalize=*/false,
+        return lars::CTSolverLARS(Xm, Dm, ym, /*normalize=*/false,
                                    /*intercept=*/false, /*verbose=*/false);
     }
 };
@@ -133,9 +133,9 @@ TEST_F(CTLARSFixtureTest, InternalStandardizationMatchesExternal) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_raw.data(), X_raw.rows(), X_raw.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_raw.data(), D_raw.rows(), D_raw.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_raw.data(), y_raw.size());
-    lars::CTLARS_Solver solver(Xm, Dm, ym, /*normalize=*/true,
+    lars::CTSolverLARS solver(Xm, Dm, ym, /*normalize=*/true,
                                /*intercept=*/false, /*verbose=*/false,
-                               ctrex::ctsolvers::ad::ScalingMode::ZSCORE);
+                               ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE);
     solver.executeStep(r_t_stop_, /*early_stop=*/true);
 
     ASSERT_EQ(solver.getNumSteps(), r_steps_);

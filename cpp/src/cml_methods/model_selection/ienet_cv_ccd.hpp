@@ -12,11 +12,11 @@
  * selects lambda2 over a DIRECT grid by profiling the lambda1 path. Complex
  * port of the real-valued reference's `ienet_cv_ccd` (sped-up variant) —
  * companion of `enet_cv_ccd` for the IEN geometry: the selected lambda2 is
- * consumable AS-IS by `CTIENET_Solver` / `CTIENETAug_Solver` (no p/2
+ * consumable AS-IS by `CTSolverIENET` / `CTSolverIENETAug` (no p/2
  * conversion).
  *
  * @details
- *   **Objective (solver scale).** `ComplexIenGaussian` computes exact
+ *   **Objective (solver scale).** `InformedElasticNet` computes exact
  *   minimizers of
  *
  *       F(beta) = 1/2 ||y_c - X_s beta||^2 + lambda1 ||beta||_1
@@ -26,7 +26,7 @@
  *   complex LARS T-solvers — NOT glmnet's 1/(2n) parameterization. The L1
  *   norm is the complex modulus sum; the quadratic form is Hermitian (real
  *   for Hermitian PSD K). Two penalty specializations mirror
- *   `CTIENET_Solver`:
+ *   `CTSolverIENET`:
  *
  *   - Group mode: the IEN group-mean penalty K = W = sum_m 1_m 1_m^T / p_m,
  *     maintained through the O(M) complex group-sum bookkeeping
@@ -51,7 +51,7 @@
  *   (the pure lambda1 = 0 Tikhonov backbone is singular for
  *   p > n_train + M and its CV curve goes structurally flat there).
  *
- *   **CV wrapper.** `ComplexIenetCV` transplants the speed mechanisms of
+ *   **CV wrapper.** `InformedElasticNetCV` transplants the speed mechanisms of
  *   `enet_cv_ccd` / cv.glmnet onto the 2D (lambda2 x lambda1) scan:
  *
  *   1. GRID-ONCE: a warm-started full-data reference scan over the ascending
@@ -126,7 +126,7 @@ namespace ctrex::cml_methods::model_selection {
  * the CT-solver objective scaling (fixed lambda2, descending lambda1 grid,
  * warm starts), with group-mean and general sparse Hermitian-K penalties.
  */
-class ComplexIenGaussian {
+class InformedElasticNet {
 public:
     using Scalar = ctrex::cutils::types::Scalar;  ///< std::complex<double>
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
@@ -135,7 +135,7 @@ public:
     using SparseK = Eigen::SparseMatrix<Scalar>;
 
     /** @brief Default constructor. */
-    ComplexIenGaussian() = default;
+    InformedElasticNet() = default;
 
     /**
      * @brief Fit the IEN path with the group-mean penalty (CTIENET geometry).
@@ -263,18 +263,18 @@ private:
     void setupGroupPenalty(const Eigen::VectorXi& groups, Eigen::Index p) {
         if (groups.size() != p) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: groups.size() != X.cols()");
+                "InformedElasticNet: groups.size() != X.cols()");
         }
         const int M = groups.size() > 0 ? groups.maxCoeff() + 1 : 0;
         if (M <= 0) {
-            throw std::invalid_argument("ComplexIenGaussian: empty grouping");
+            throw std::invalid_argument("InformedElasticNet: empty grouping");
         }
         std::vector<double> psz(static_cast<std::size_t>(M), 0.0);
         for (Eigen::Index j = 0; j < p; ++j) {
             const int m = groups(j);
             if (m < 0 || m >= M) {
                 throw std::invalid_argument(
-                    "ComplexIenGaussian: group ids must be 0-based "
+                    "InformedElasticNet: group ids must be 0-based "
                     "contiguous");
             }
             psz[static_cast<std::size_t>(m)] += 1.0;
@@ -282,7 +282,7 @@ private:
         for (double s : psz) {
             if (s <= 0.0) {
                 throw std::invalid_argument(
-                    "ComplexIenGaussian: group ids must be 0-based "
+                    "InformedElasticNet: group ids must be 0-based "
                     "contiguous (empty group id encountered)");
             }
         }
@@ -301,7 +301,7 @@ private:
     void setupSparsePenalty(const SparseK& K, Eigen::Index p) {
         if (K.rows() != p || K.cols() != p) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: K must be p x p with p = X.cols()");
+                "InformedElasticNet: K must be p x p with p = X.cols()");
         }
         use_group_ = false;
         K_ = K;
@@ -312,14 +312,14 @@ private:
             // Hermitian PSD: the diagonal must be real and nonnegative.
             if (std::abs(kjj.imag()) > 1e-12 * (1.0 + std::abs(kjj.real()))) {
                 throw std::invalid_argument(
-                    "ComplexIenGaussian: K has a non-real diagonal (not "
+                    "InformedElasticNet: K has a non-real diagonal (not "
                     "Hermitian)");
             }
             Kdiag_(j) = kjj.real();
         }
         if (Kdiag_.minCoeff() < -1e-12) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: K has negative diagonal (not PSD)");
+                "InformedElasticNet: K has negative diagonal (not PSD)");
         }
     }
 
@@ -379,7 +379,7 @@ private:
         double rsq_prev = 0.0;
         if (warm_ != nullptr && (warm_->rows() != p_ || warm_->cols() == 0)) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: warm-start matrix must be p x k "
+                "InformedElasticNet: warm-start matrix must be p x k "
                 "(k >= 1) on the standardized/solver scale");
         }
 
@@ -556,22 +556,22 @@ private:
                          Eigen::Ref<const VectorXd> grid) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: X.rows() != y.size()");
+                "InformedElasticNet: X.rows() != y.size()");
         }
         if (X.rows() < 2) {
-            throw std::invalid_argument("ComplexIenGaussian: need n >= 2");
+            throw std::invalid_argument("InformedElasticNet: need n >= 2");
         }
         if (ctrex::cutils::fp_classify::isnan(lambda2) || lambda2 < 0.0) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: lambda2 must be >= 0. Got: " + std::to_string(lambda2));
+                "InformedElasticNet: lambda2 must be >= 0. Got: " + std::to_string(lambda2));
         }
         if (grid.size() == 0) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: lambda1_grid is empty");
+                "InformedElasticNet: lambda1_grid is empty");
         }
         if (grid.minCoeff() <= 0.0) {
             throw std::invalid_argument(
-                "ComplexIenGaussian: lambda1 values must be > 0 (the "
+                "InformedElasticNet: lambda1 values must be > 0 (the "
                 "lambda1 = 0 backbone is ill-posed for p > n)");
         }
     }
@@ -618,19 +618,19 @@ private:
 
 /**
  * @brief K-fold cross-validated lambda2 selection for the complex Informed
- * Elastic Net via the CCD `ComplexIenGaussian` engine: per lambda2 candidate
+ * Elastic Net via the CCD `InformedElasticNet` engine: per lambda2 candidate
  * the full lambda1 path is fitted per fold and profiled out.
  */
-class ComplexIenetCV {
+class InformedElasticNetCV {
 public:
     using Scalar = ctrex::cutils::types::Scalar;
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
-    using SparseK = ComplexIenGaussian::SparseK;
+    using SparseK = InformedElasticNet::SparseK;
 
     /** @brief Default constructor. */
-    ComplexIenetCV() = default;
+    InformedElasticNetCV() = default;
 
     /**
      * @brief Fit K-fold CV with the group-mean penalty (CTIENET geometry).
@@ -729,7 +729,7 @@ public:
     const VectorXd& cv_sem() const noexcept { return cv_sem_; }
 
     /** @brief lambda2 minimising the profiled CV-MSE (`lambda.min`),
-     *  directly consumable by CTIENET_Solver / CTIENETAug_Solver. */
+     *  directly consumable by CTSolverIENET / CTSolverIENETAug. */
     double cv_min() const { checkFitted(); return lambdas_(idx_min_); }
 
     /** @brief Largest lambda2 within one SE of the CV-min (`lambda.1se`). */
@@ -814,27 +814,27 @@ private:
                double dfmax_ratio) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "ComplexIenetCV::fit: X.rows() != y.size()");
+                "InformedElasticNetCV::fit: X.rows() != y.size()");
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
         // the grids are anchored at the largest correlation, which a design without columns lacks
         if (p < 1) {
-            throw std::invalid_argument("ComplexIenetCV::fit: the number of columns of X must be >= 1. Got: 0");
+            throw std::invalid_argument("InformedElasticNetCV::fit: the number of columns of X must be >= 1. Got: 0");
         }
         if (n_folds < 2) {
-            throw std::invalid_argument("ComplexIenetCV::fit: n_folds >= 2");
+            throw std::invalid_argument("InformedElasticNetCV::fit: n_folds >= 2");
         }
         if (static_cast<Eigen::Index>(n_folds) > n) {
-            throw std::invalid_argument("ComplexIenetCV::fit: n_folds <= n");
+            throw std::invalid_argument("InformedElasticNetCV::fit: n_folds <= n");
         }
         if (n_lambda2 <= 0 || n_lambda1 <= 0) {
             throw std::invalid_argument(
-                "ComplexIenetCV::fit: grid sizes must be positive");
+                "InformedElasticNetCV::fit: grid sizes must be positive");
         }
         if (ctrex::cutils::fp_classify::isnan(lambda2_ratio) || lambda2_ratio <= 0.0) {
             throw std::invalid_argument(
-                "ComplexIenetCV::fit: lambda2_ratio must be > 0. Got: " + std::to_string(lambda2_ratio));
+                "InformedElasticNetCV::fit: lambda2_ratio must be > 0. Got: " + std::to_string(lambda2_ratio));
         }
         // The fit of a fold needs two rows. Round-robin assignment gives a
         // largest test fold of ceil(n / n_folds); the support cap below is
@@ -843,8 +843,8 @@ private:
         const Eigen::Index n_train_min = n - n_test_max;
         if (n_train_min < 2) {
             throw std::invalid_argument(
-                "ComplexIenetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
-                "Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
+                "InformedElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 "
+                "rows. Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
                 std::to_string(n_train_min) + ".");
         }
 
@@ -869,7 +869,7 @@ private:
         }
         if (!(c_max > 1e-12) || !std::isfinite(c_max)) {
             throw std::runtime_error(
-                "ComplexIenetCV::fit: y is (nearly) orthogonal to X; "
+                "InformedElasticNetCV::fit: y is (nearly) orthogonal to X; "
                 "grid anchor c_max ~ 0.");
         }
 
@@ -933,7 +933,7 @@ private:
         }
         const Eigen::Index K2 = n_lambda2, K1 = n_lambda1;
 
-        // ---- deterministic folds (identical scheme to ComplexEnetCV;
+        // ---- deterministic folds (identical scheme to ElasticNetCV;
         //      portable shuffle, same folds on every platform) --------------
         std::vector<Eigen::Index> perm(static_cast<std::size_t>(n));
         std::iota(perm.begin(), perm.end(), Eigen::Index{0});
@@ -957,7 +957,7 @@ private:
         {
             MatrixXcd warm_ref;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
-                ComplexIenGaussian ref;
+                InformedElasticNet ref;
                 if (k2 > 0) { ref.setWarmStart(&warm_ref); }
                 if (use_group_) {
                     ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
@@ -1005,7 +1005,7 @@ private:
             MatrixXcd warm_fold;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
-                ComplexIenGaussian en;
+                InformedElasticNet en;
                 if (k2 > 0) { en.setWarmStart(&warm_fold); }
                 if (use_group_) {
                     en.fit(X_tr, y_tr, lambdas_(k2), groups_,
@@ -1101,7 +1101,7 @@ private:
     void checkFitted() const {
         if (!fitted_) {
             throw std::runtime_error(
-                "ComplexIenetCV: call fit() before using this method");
+                "InformedElasticNetCV: call fit() before using this method");
         }
     }
 

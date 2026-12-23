@@ -81,7 +81,7 @@ public:
             Xc.col(j).array() -= Xc.col(j).mean();
         }
 
-        auto svd_result = ctrex::cml_methods::svd::SVDSolver::compute(Xc);
+        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc);
 
         Eigen::Index r = svd_result.S.size();
         if (num_components > 0 && num_components < r) {

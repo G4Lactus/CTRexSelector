@@ -10,7 +10,7 @@
  * @brief Complex singular value decomposition wrapper.
  *
  * @details Thin SVD X = U diag(S) V^H for complex matrices. Dispatches by
- * problem size (mirroring the real-valued reference SVDSolver): exact Jacobi
+ * problem size (mirroring the real-valued reference SVD): exact Jacobi
  * SVD for small problems (high accuracy), divide-and-conquer BDCSVD for
  * larger ones (both are complex-native in Eigen).
  */
@@ -51,7 +51,7 @@ struct SVDResult {
 /**
  * @brief Dimension-aware complex SVD solver.
  */
-class SVDSolver {
+class SVD {
 public:
     /**
      * @brief Compute the thin SVD of a complex matrix.

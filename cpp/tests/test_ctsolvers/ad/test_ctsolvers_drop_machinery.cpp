@@ -19,25 +19,25 @@ namespace ctrex::test::ctsolvers {
 
 /**
  * @brief Probe re-exporting the protected shared drop machinery hosted by
- * CTLARS_Solver for its cycling descendants (project probe convention).
+ * CTSolverLARS for its cycling descendants (project probe convention).
  */
-class DropProbe : public lars::CTLARS_Solver {
+class DropProbe : public lars::CTSolverLARS {
 public:
-    using lars::CTLARS_Solver::CTLARS_Solver;
-    using lars::CTLARS_Solver::computeGammaSignChange;
-    using lars::CTLARS_Solver::processLassoDrops;
-    using lars::CTLARS_Solver::refreshDroppedCorrelation;
-    using lars::CTLARS_Solver::runningBeta;
-    using lars::CTLARS_Solver::downdateR;
-    using lars::CTLARS_Solver::getColumn;
-    using lars::CTLARS_Solver::actives_;
-    using lars::CTLARS_Solver::inactives_;
-    using lars::CTLARS_Solver::actions_;
-    using lars::CTLARS_Solver::correlations_;
-    using lars::CTLARS_Solver::r_;
-    using lars::CTLARS_Solver::R_;
-    using lars::CTLARS_Solver::count_active_dummies_;
-    using lars::CTLARS_Solver::dummy_start_idx_;
+    using lars::CTSolverLARS::CTSolverLARS;
+    using lars::CTSolverLARS::computeGammaSignChange;
+    using lars::CTSolverLARS::processLassoDrops;
+    using lars::CTSolverLARS::refreshDroppedCorrelation;
+    using lars::CTSolverLARS::runningBeta;
+    using lars::CTSolverLARS::downdateR;
+    using lars::CTSolverLARS::getColumn;
+    using lars::CTSolverLARS::actives_;
+    using lars::CTSolverLARS::inactives_;
+    using lars::CTSolverLARS::actions_;
+    using lars::CTSolverLARS::correlations_;
+    using lars::CTSolverLARS::r_;
+    using lars::CTSolverLARS::R_;
+    using lars::CTSolverLARS::count_active_dummies_;
+    using lars::CTSolverLARS::dummy_start_idx_;
 };
 
 /**
@@ -291,7 +291,7 @@ TEST_F(DropMachineryTest, NumRemovalsSurvivesSerialization) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    auto loaded = lars::CTLARS_Solver::load(path, Xm, Dm);
+    auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
     EXPECT_EQ(loaded.getNumRemovals(), 1u);
 }
 

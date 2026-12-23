@@ -51,7 +51,7 @@ protected:
 
     /** @brief Resolved stagnation flag for a control struct (selector
      *  constructed and destroyed inside; X copy scoped alongside). */
-    bool resolvedStagnation(core::CTRexControlParameter ctrl) {
+    bool resolvedStagnation(core::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -62,7 +62,7 @@ protected:
     }
 
     /** @brief Full select() run for a control struct. */
-    core::SelectionResult runSelect(core::CTRexControlParameter ctrl) {
+    core::CTRexResult runSelect(core::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -75,24 +75,24 @@ protected:
 
 TEST_F(StagnationTest, AutoResolvesBySolverFamily) {
     {
-        core::CTRexControlParameter ctrl;  // AUTO + default CTLARS
+        core::CTRexControl ctrl;  // AUTO + default CTLARS
         EXPECT_FALSE(resolvedStagnation(ctrl))
             << "AUTO must resolve OFF for the LARS family";
     }
     {
-        core::CTRexControlParameter ctrl;
-        ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+        core::CTRexControl ctrl;
+        ctrl.solver_type = sd::CTSolverType::CTOMP;
         EXPECT_TRUE(resolvedStagnation(ctrl))
             << "AUTO must resolve ON for greedy solvers";
     }
     {
-        core::CTRexControlParameter ctrl;
-        ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+        core::CTRexControl ctrl;
+        ctrl.solver_type = sd::CTSolverType::CTOMP;
         ctrl.tloop_stagnation_stop = false;  // explicit override
         EXPECT_FALSE(resolvedStagnation(ctrl));
     }
     {
-        core::CTRexControlParameter ctrl;
+        core::CTRexControl ctrl;
         ctrl.tloop_stagnation_stop = true;  // explicit ON for CTLARS
         EXPECT_TRUE(resolvedStagnation(ctrl));
     }
@@ -100,10 +100,10 @@ TEST_F(StagnationTest, AutoResolvesBySolverFamily) {
 
 TEST_F(StagnationTest, GreedyNoiseTrapTerminatesEarly) {
     // With the guard: the pure-noise CTOMP run breaks well before max_T.
-    core::CTRexControlParameter ctrl;
+    core::CTRexControl ctrl;
     ctrl.K = 5;
     ctrl.max_dummy_multiplier = 2;
-    ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+    ctrl.solver_type = sd::CTSolverType::CTOMP;
     ctrl.tloop_max_stagnant_steps = 3;
 
     auto res = runSelect(ctrl);
@@ -123,10 +123,10 @@ TEST_F(StagnationTest, GreedyNoiseTrapTerminatesEarly) {
 TEST_F(StagnationTest, WithoutGuardRunsLonger) {
     // Same fixture with the guard explicitly disabled: the T-loop runs at
     // least as long (typically to max_T — the trap in action).
-    core::CTRexControlParameter ctrl;
+    core::CTRexControl ctrl;
     ctrl.K = 5;
     ctrl.max_dummy_multiplier = 2;
-    ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+    ctrl.solver_type = sd::CTSolverType::CTOMP;
     ctrl.tloop_max_stagnant_steps = 3;
 
     auto guarded = runSelect(ctrl);

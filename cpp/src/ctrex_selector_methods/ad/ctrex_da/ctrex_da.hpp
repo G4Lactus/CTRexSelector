@@ -111,9 +111,9 @@ enum class DAMethod {
 /**
  * @brief Control parameters of the dependency-aware Complex T-Rex selector.
  */
-struct CTRexDAControlParameter {
+struct CTRexDAControl {
     /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
-    ctrex_core::CTRexControlParameter ctrex_ctrl{};
+    ctrex_core::CTRexControl ctrex_ctrl{};
 
     /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
      *  needs at least 2 columns. */
@@ -153,9 +153,9 @@ struct CTRexDAControlParameter {
 
 
 /**
- * @brief Dependency-aware selection result (widens the base SelectionResult).
+ * @brief Dependency-aware selection result (widens the base CTRexResult).
  */
-struct DASelectionResult : ctrex_core::SelectionResult {
+struct CTRexDAResult : ctrex_core::CTRexResult {
     /** @brief Winning rho threshold (for the 2-D methods AR1/EQUI: the
      *  estimated/given correlation coefficient). */
     double rho_thresh{};
@@ -202,12 +202,12 @@ public:
     CTRexDASelector(Eigen::Map<Eigen::MatrixXcd>& X,
                     const Eigen::Map<Eigen::VectorXcd>& y,
                     double tFDR = 0.1,
-                    CTRexDAControlParameter da_ctrl = CTRexDAControlParameter(),
+                    CTRexDAControl da_ctrl = CTRexDAControl(),
                     std::int64_t seed = -1,
                     bool verbose = true);
 
     /** @brief Dependency-aware diagnostics (valid after select()). */
-    const DASelectionResult& getDAResult() const noexcept { return da_result_; }
+    const CTRexDAResult& getDAResult() const noexcept { return da_result_; }
 
 protected:
     // ==========================================================================
@@ -231,7 +231,7 @@ protected:
     void appendAccumulators(const ctrex_core::StepEvaluation& eval) override;
 
     /** @brief 3-D BT selection (overwrites the base 2-D) + result widening. */
-    void finalizeSelectionResult(ctrex_core::SelectionResult& result) override;
+    void finalizeSelectionResult(ctrex_core::CTRexResult& result) override;
 
     // ==========================================================================
     // Correlation estimators (protected for probe-based testing)
@@ -309,7 +309,7 @@ private:
     // ==========================================================================
 
 protected:
-    CTRexDAControlParameter da_ctrl_;
+    CTRexDAControl da_ctrl_;
 
     /** @brief True for BT / NN / PRIOR_GROUPS (3-D calibration). */
     bool use_BT_style_ = false;
@@ -340,7 +340,7 @@ protected:
     std::vector<ctrex::cutils::types::MatrixXd> fdp_acc_bt_;
 
 private:
-    DASelectionResult da_result_{};
+    CTRexDAResult da_result_{};
 
     // --- BT stash from the most recent evaluateExperiment() -----------------
     /** @brief Deflated occurrences per rho (p x rho_len). */

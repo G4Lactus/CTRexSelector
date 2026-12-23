@@ -35,7 +35,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // Constructors
 // ============================================================================
 
-CTENET_Solver::CTENET_Solver(
+CTSolverENET::CTSolverENET(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
@@ -43,9 +43,9 @@ CTENET_Solver::CTENET_Solver(
     bool normalize,
     bool intercept,
     bool verbose,
-    ScalingMode scaling_mode
+    CTSolverScalingMode scaling_mode
 )
-    : CTLARS_Solver(checkedDesign(X, lambda2), D, y, normalize, intercept, verbose, scaling_mode),
+    : CTSolverLARS(checkedDesign(X, lambda2), D, y, normalize, intercept, verbose, scaling_mode),
       lambda2_(lambda2),
       d1_(std::sqrt(lambda2)),
       d2_(1.0 / std::sqrt(1.0 + lambda2)),
@@ -80,11 +80,11 @@ CTENET_Solver::CTENET_Solver(
 }
 
 
-Eigen::Map<Eigen::MatrixXcd>& CTENET_Solver::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+Eigen::Map<Eigen::MatrixXcd>& CTSolverENET::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
                                                            double lambda2) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTENET_Solver: lambda2 must be non-negative. Got: " << lambda2;
+        msg << "CTSolverENET: lambda2 must be non-negative. Got: " << lambda2;
         throw std::invalid_argument(msg.str());
     }
     return X;
@@ -95,7 +95,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTENET_Solver::checkedDesign(Eigen::Map<Eigen::Mat
 // Core executeStep()
 // ============================================================================
 
-void CTENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverENET::executeStep(std::size_t T_stop, bool early_stop) {
     validateConnected();
     EigenSingleThreadGuard eigen_single_thread_guard;
 
@@ -109,7 +109,7 @@ void CTENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
         // semantics, adopted 2026-08-15 with the reference fix; see
-        // CTLASSO_Solver::executeStep). No variable joins: the path
+        // CTSolverLASSO::executeStep). No variable joins: the path
         // moves along the REDUCED active set with the EN-modified
         // correlation level until an inactive genuinely catches up.
         // ========================================================
@@ -330,7 +330,7 @@ void CTENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
 // EN-specific Cholesky & Correlation Updates
 // ============================================================================
 
-void CTENET_Solver::updateCorrelationsENET() {
+void CTSolverENET::updateCorrelationsENET() {
     // EN-specific correlation formula (Zou & Hastie 2005) over the
     // augmented residual [r_obs; r_coef]:
     // C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2
@@ -353,7 +353,7 @@ void CTENET_Solver::updateCorrelationsENET() {
 }
 
 
-Eigen::MatrixXcd CTENET_Solver::updateR(
+Eigen::MatrixXcd CTSolverENET::updateR(
     const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
 
     std::size_t m = actives_.size();
@@ -407,7 +407,7 @@ Eigen::MatrixXcd CTENET_Solver::updateR(
 }
 
 
-Eigen::VectorXcd CTENET_Solver::equiangularVectorU1(
+Eigen::VectorXcd CTSolverENET::equiangularVectorU1(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
 
     Eigen::VectorXcd u1 = Eigen::VectorXcd::Zero(X_->rows());
@@ -418,7 +418,7 @@ Eigen::VectorXcd CTENET_Solver::equiangularVectorU1(
 }
 
 
-Eigen::VectorXcd CTENET_Solver::equiangularVectorU2(
+Eigen::VectorXcd CTSolverENET::equiangularVectorU2(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
 
     double factor = d1_ * d2_;
@@ -433,7 +433,7 @@ Eigen::VectorXcd CTENET_Solver::equiangularVectorU2(
 }
 
 
-double CTENET_Solver::computeStepSizeEN(
+double CTSolverENET::computeStepSizeEN(
     double Cmax,
     const Eigen::Ref<const Eigen::VectorXcd>& u1,
     const Eigen::Ref<const Eigen::VectorXcd>& u2) const {
@@ -479,7 +479,7 @@ double CTENET_Solver::computeStepSizeEN(
 }
 
 
-void CTENET_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
+void CTSolverENET::refreshDroppedCorrelation(std::size_t dropped_var) {
     // EN-specific correlation for potential re-entry over the augmented
     // residual: C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2
     Eigen::Index n = X_->rows();
@@ -495,7 +495,7 @@ void CTENET_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
 // Output & Accessors
 // ============================================================================
 
-std::vector<double> CTENET_Solver::getCp() const {
+std::vector<double> CTSolverENET::getCp() const {
     std::vector<double> cp_out;
 
     // If no RSS or DoF information, return empty
@@ -540,7 +540,7 @@ std::vector<double> CTENET_Solver::getCp() const {
 }
 
 
-Eigen::VectorXcd CTENET_Solver::getBeta(int step) const {
+Eigen::VectorXcd CTSolverENET::getBeta(int step) const {
     if (betaPathSparse_.empty()) {
         throw std::runtime_error(
             concatMsg(solverTypeToString(), "::getBeta: No path available.")
@@ -574,7 +574,7 @@ Eigen::VectorXcd CTENET_Solver::getBeta(int step) const {
 }
 
 
-SparseBetaPath CTENET_Solver::getBetaPathSparse() const {
+SparseBetaPath CTSolverENET::getBetaPathSparse() const {
     // EN-specific: divide by d2 = 1/sqrt(1+lambda2) first, then
     // de-normalize by the column norms (pre_divisor seam). Matches R enet
     // post-processing: beta.pure <- beta.pure / d2
@@ -582,7 +582,7 @@ SparseBetaPath CTENET_Solver::getBetaPathSparse() const {
 }
 
 
-double CTENET_Solver::getAlpha() const {
+double CTSolverENET::getAlpha() const {
     // Mixing parameter alpha = lambda1 / (lambda1 + lambda2)
     if (lambda_.empty()) { return 1.0; }
 
@@ -602,19 +602,19 @@ double CTENET_Solver::getAlpha() const {
 // Serialization
 // ============================================================================
 
-void CTENET_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverENET::save(const std::string& filename) const { saveImpl(*this, filename); }
 
 
-CTENET_Solver CTENET_Solver::load(const std::string& filename,
+CTSolverENET CTSolverENET::load(const std::string& filename,
                                   Eigen::Map<Eigen::MatrixXcd>& X,
                                   Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTENET_Solver>(filename, X, D);
+    return loadImpl<CTSolverENET>(filename, X, D);
 }
 
 
-void CTENET_Solver::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
+void CTSolverENET::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
                               Eigen::Map<Eigen::MatrixXcd>& D) {
-    CTSolver_Base::reconnect(X, D);
+    CTSolverBase::reconnect(X, D);
 
     std::size_t p_total = p_original_ + num_dummies_;
     std::size_t expected_r_size = X.rows() + p_total;

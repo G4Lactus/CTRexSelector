@@ -11,15 +11,15 @@
  * (CT-ENET-AUG): thin wrapper around an inner CT-LASSO solver on the
  * row-augmented system encoding the ridge penalty.
  *
- * @details Delegates all LARS logic to an inner CTLASSO_Solver (or a pure
- * CTLARS_Solver via use_lars_inner) running on the augmented
+ * @details Delegates all LARS logic to an inner CTSolverLASSO (or a pure
+ * CTSolverLARS via use_lars_inner) running on the augmented
  * (n+p+L)-row system
  *   X_aug = d2 * [X ; d1*I_p ; 0_L],
  *   D_aug = d2 * [D ; 0_p ; d1*I_L],
  *   y_aug = [y ; 0_{p+L}],
  * with d1 = sqrt(lambda2), d2 = 1/sqrt(1+lambda2). The ridge rows are
  * REAL constants embedded in the complex matrices. Machine-precision
- * equivalent to the native CTENET_Solver (Gram modification) — the same
+ * equivalent to the native CTSolverENET (Gram modification) — the same
  * equivalence the real-valued reference validates between TENET and
  * TENETAug.
  *
@@ -57,7 +57,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
  * @brief Complex T-ElasticNet solver via data augmentation (inner
  * CT-LASSO on the ridge-augmented system).
  */
-class CTENETAug_Solver : public CTSolver_Base {
+class CTSolverENETAug : public CTSolverBase {
 
     // ========================================================================
     // Owned augmented data
@@ -79,13 +79,13 @@ class CTENETAug_Solver : public CTSolver_Base {
     // Inner forward-selection solver
     // ========================================================================
     /** @brief Inner solver run on the augmented system. Held by CTLARS base
-     *  pointer so it can be either a CTLASSO_Solver (LARS-LASSO with drops —
+     *  pointer so it can be either a CTSolverLASSO (LARS-LASSO with drops —
      *  the default, matching the augmented-lasso EN recipe) or a plain
-     *  CTLARS_Solver (pure LARS; never drops). */
-    std::unique_ptr<CTLARS_Solver> inner_;
+     *  CTSolverLARS (pure LARS; never drops). */
+    std::unique_ptr<CTSolverLARS> inner_;
 
-    /** @brief If true, the inner solver is a pure CTLARS_Solver instead of
-     *  the default CTLASSO_Solver. Diagnostic / parity option. */
+    /** @brief If true, the inner solver is a pure CTSolverLARS instead of
+     *  the default CTSolverLASSO. Diagnostic / parity option. */
     bool use_lars_inner_{false};
 
     // ========================================================================
@@ -111,7 +111,7 @@ class CTENETAug_Solver : public CTSolver_Base {
 
     /**
      * @brief Copy the inner solver's diagnostic state into the inherited
-     * CTSolver_Base members so all base getters (getRSS, getActives,
+     * CTSolverBase members so all base getters (getRSS, getActives,
      * getNumSteps, ...) report the inner solver's progress.
      *
      * Called after construction, after every executeStep(), and after
@@ -121,7 +121,7 @@ class CTENETAug_Solver : public CTSolver_Base {
 
     /** @brief Create the inner solver, forwarding preprocessing flags. */
     void buildInnerSolver(bool normalize, bool intercept, bool verbose,
-                          ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                          CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
     // ========================================================================
@@ -129,7 +129,7 @@ public:
     // ========================================================================
 
     /**
-     * @brief Construct a CTENETAug_Solver.
+     * @brief Construct a CTSolverENETAug.
      *
      * Builds the augmented system (d1/d2 formula), then creates the inner
      * CT-LASSO. For lambda2 > 0 the inner solver is forced to
@@ -147,16 +147,16 @@ public:
      * @param verbose    Forwarded to the inner solver.
      * @param scaling_mode Forwarded to the inner solver. Default ZSCORE.
      * @param use_lars_inner If true, the inner solver is a pure
-     *                   CTLARS_Solver (never drops) instead of CTLASSO.
+     *                   CTSolverLARS (never drops) instead of CTLASSO.
      */
-    CTENETAug_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                      Eigen::Map<Eigen::MatrixXcd>& D,
                      Eigen::Map<Eigen::VectorXcd>& y,
                      double lambda2,
                      bool normalize = true,
                      bool intercept = false,
                      bool verbose = false,
-                     ScalingMode scaling_mode = ScalingMode::ZSCORE,
+                     CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE,
                      bool use_lars_inner = false);
 
     /**
@@ -164,25 +164,25 @@ public:
      * @note After deserialization the Maps and inner solver are rebuilt
      * automatically by the serialize() template.
      */
-    CTENETAug_Solver() = default;
+    CTSolverENETAug() = default;
 
     /** @brief Deleted copy constructor. */
-    CTENETAug_Solver(const CTENETAug_Solver&) = delete;
+    CTSolverENETAug(const CTSolverENETAug&) = delete;
 
     /** @brief Deleted copy assignment. */
-    CTENETAug_Solver& operator=(const CTENETAug_Solver&) = delete;
+    CTSolverENETAug& operator=(const CTSolverENETAug&) = delete;
 
     /** @brief Default move constructor. */
-    CTENETAug_Solver(CTENETAug_Solver&&) = default;
+    CTSolverENETAug(CTSolverENETAug&&) = default;
 
     /** @brief Deleted move assignment. */
-    CTENETAug_Solver& operator=(CTENETAug_Solver&&) = delete;
+    CTSolverENETAug& operator=(CTSolverENETAug&&) = delete;
 
     /** @brief Virtual destructor. */
-    ~CTENETAug_Solver() override = default;
+    ~CTSolverENETAug() override = default;
 
     // ========================================================================
-    // Core solver interface (CTSolver_Base pure virtuals)
+    // Core solver interface (CTSolverBase pure virtuals)
     // ========================================================================
 
     /**
@@ -243,7 +243,7 @@ public:
      * @brief Serialize owned buffers, wrapper metadata, and inner solver
      * state.
      *
-     * @note X_ and D_ (non-owned CTSolver_Base pointers) are NOT
+     * @note X_ and D_ (non-owned CTSolverBase pointers) are NOT
      * serialized. On load, the Maps are rebuilt from the owned buffers,
      * the inner solver is reconnected to them, and the wrapper's
      * diagnostic mirror is refreshed.
@@ -292,7 +292,7 @@ public:
      * and D are only validated against the serialized dimensions (API
      * parity with the siblings).
      */
-    static CTENETAug_Solver load(const std::string& filename,
+    static CTSolverENETAug load(const std::string& filename,
                                  Eigen::Map<Eigen::MatrixXcd>& X,
                                  Eigen::Map<Eigen::MatrixXcd>& D);
 };
@@ -304,9 +304,9 @@ public:
 // Cereal polymorphic registration
 // ============================================================================
 #include <cereal/types/polymorphic.hpp>
-CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTENETAug_Solver)
+CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverENETAug)
 CEREAL_REGISTER_POLYMORPHIC_RELATION(
-    ctrex::ctsolvers::ad::CTSolver_Base,
-    ctrex::ctsolvers::ad::linear_model::lars_based::CTENETAug_Solver)
+    ctrex::ctsolvers::ad::CTSolverBase,
+    ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverENETAug)
 
 #endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_ENET_AUG_HPP */

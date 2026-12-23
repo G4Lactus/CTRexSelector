@@ -54,7 +54,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
  * @brief Complex T-Informed-ElasticNet solver via group-informed data
  * augmentation (inner CT-LASSO on the Theorem-1 augmented system).
  */
-class CTIENETAug_Solver : public CTSolver_Base {
+class CTSolverIENETAug : public CTSolverBase {
 
     // ========================================================================
     // Owned augmented data
@@ -76,9 +76,9 @@ class CTIENETAug_Solver : public CTSolver_Base {
     // ========================================================================
     /** @brief Inner solver on the augmented system (CTLASSO default,
      *  CTLARS via use_lars_inner). */
-    std::unique_ptr<CTLARS_Solver> inner_;
+    std::unique_ptr<CTSolverLARS> inner_;
 
-    /** @brief If true, the inner solver is a pure CTLARS_Solver. */
+    /** @brief If true, the inner solver is a pure CTSolverLARS. */
     bool use_lars_inner_{false};
 
     // ========================================================================
@@ -100,7 +100,7 @@ class CTIENETAug_Solver : public CTSolver_Base {
      */
     static void centerAndScaleColumns(Eigen::MatrixXcd& A,
                                       double eps,
-                                      ScalingMode scaling_mode,
+                                      CTSolverScalingMode scaling_mode,
                                       bool center,
                                       bool scale);
 
@@ -108,12 +108,12 @@ class CTIENETAug_Solver : public CTSolver_Base {
     void buildMaps();
 
     /** @brief Copy the inner solver's diagnostic state into the inherited
-     *  CTSolver_Base members. */
+     *  CTSolverBase members. */
     void syncDiagnosticsFromInner();
 
     /** @brief Create the inner solver, forwarding preprocessing flags. */
     void buildInnerSolver(bool normalize, bool intercept, bool verbose,
-                          ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                          CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
     // ========================================================================
@@ -121,7 +121,7 @@ public:
     // ========================================================================
 
     /**
-     * @brief Construct a CTIENETAug_Solver.
+     * @brief Construct a CTSolverIENETAug.
      *
      * @param X          Complex predictor matrix (n x p).
      * @param D          Complex dummy matrix (n x L); when lambda2 > 0 the
@@ -137,7 +137,7 @@ public:
      * @param scaling_mode Column-scaling convention. Default ZSCORE.
      * @param use_lars_inner If true, pure CT-LARS inner (never drops).
      */
-    CTIENETAug_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                       Eigen::Map<Eigen::MatrixXcd>& D,
                       Eigen::Map<Eigen::VectorXcd>& y,
                       double lambda2,
@@ -145,26 +145,26 @@ public:
                       bool normalize = true,
                       bool intercept = false,
                       bool verbose = false,
-                      ScalingMode scaling_mode = ScalingMode::ZSCORE,
+                      CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE,
                       bool use_lars_inner = false);
 
     /** @brief Default constructor for Cereal deserialization. */
-    CTIENETAug_Solver() = default;
+    CTSolverIENETAug() = default;
 
     /** @brief Deleted copy constructor. */
-    CTIENETAug_Solver(const CTIENETAug_Solver&) = delete;
+    CTSolverIENETAug(const CTSolverIENETAug&) = delete;
 
     /** @brief Deleted copy assignment. */
-    CTIENETAug_Solver& operator=(const CTIENETAug_Solver&) = delete;
+    CTSolverIENETAug& operator=(const CTSolverIENETAug&) = delete;
 
     /** @brief Default move constructor. */
-    CTIENETAug_Solver(CTIENETAug_Solver&&) = default;
+    CTSolverIENETAug(CTSolverIENETAug&&) = default;
 
     /** @brief Deleted move assignment. */
-    CTIENETAug_Solver& operator=(CTIENETAug_Solver&&) = delete;
+    CTSolverIENETAug& operator=(CTSolverIENETAug&&) = delete;
 
     /** @brief Virtual destructor. */
-    ~CTIENETAug_Solver() override = default;
+    ~CTSolverIENETAug() override = default;
 
     // ========================================================================
     // Core solver interface
@@ -253,7 +253,7 @@ public:
 
     /** @brief Load a solver state from file (dimension check only — the
      *  wrapper owns its augmented buffers). */
-    static CTIENETAug_Solver load(const std::string& filename,
+    static CTSolverIENETAug load(const std::string& filename,
                                   Eigen::Map<Eigen::MatrixXcd>& X,
                                   Eigen::Map<Eigen::MatrixXcd>& D);
 };
@@ -265,9 +265,9 @@ public:
 // Cereal polymorphic registration
 // ============================================================================
 #include <cereal/types/polymorphic.hpp>
-CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTIENETAug_Solver)
+CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverIENETAug)
 CEREAL_REGISTER_POLYMORPHIC_RELATION(
-    ctrex::ctsolvers::ad::CTSolver_Base,
-    ctrex::ctsolvers::ad::linear_model::lars_based::CTIENETAug_Solver)
+    ctrex::ctsolvers::ad::CTSolverBase,
+    ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverIENETAug)
 
 #endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_IENET_AUG_HPP */

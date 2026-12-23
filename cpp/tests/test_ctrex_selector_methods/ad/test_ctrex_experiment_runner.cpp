@@ -44,7 +44,7 @@ public:
     int throw_at = 1;
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base> makeSolver(int k) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int k) override {
         if (k == throw_at) {
             throw std::invalid_argument("probe: injected solver failure");
         }
@@ -53,7 +53,7 @@ protected:
 };
 
 /** Solver probe that replays a fixed sparse path and computes nothing. */
-class ScriptedSolver : public ctrex::ctsolvers::ad::CTSolver_Base {
+class ScriptedSolver : public ctrex::ctsolvers::ad::CTSolverBase {
 public:
     explicit ScriptedSolver(ctrex::ctsolvers::ad::SparseBetaPath path)
         : path_(std::move(path)) {}
@@ -91,7 +91,7 @@ public:
     }
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base> makeSolver(int k) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int k) override {
         const std::size_t p = votes_.size();
         ctrex::ctsolvers::ad::SparseBetaPath path;
         path.p_total = p + 1;
@@ -122,7 +122,7 @@ public:
         : er::ExperimentRunner(K, p, 1e-12, /*parallel=*/false), path_(std::move(path)) {}
 
 protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base> makeSolver(int /*k*/) override {
+    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolver(int /*k*/) override {
         return std::make_unique<ScriptedSolver>(path_);
     }
 
@@ -183,7 +183,7 @@ protected:
 class ThrowingDerivedSelector : public tc::CTRexSelector {
 public:
     ThrowingDerivedSelector(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y,
-                            const tc::CTRexControlParameter& ctrl)
+                            const tc::CTRexControl& ctrl)
         : tc::CTRexSelector(X, y, 0.2, ctrl, 7, false) {
         throw std::invalid_argument("probe: derived check failed");
     }
@@ -302,7 +302,7 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
             ct::VectorXcd y = y_;
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-            tc::CTRexControlParameter ctrl;
+            tc::CTRexControl ctrl;
             ctrl.K = K;
             const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);
             grid = probe.votingGrid();
@@ -354,12 +354,12 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
         ct::VectorXcd y = standardizedMatrix(n, 1, 78).col(0);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-        tc::CTRexControlParameter ctrl;
+        tc::CTRexControl ctrl;
         ctrl.K = K;
         ctrl.max_dummy_multiplier = 1;  // one L step: num_dummies = p
         ScriptedPathSelector selector(Xm, ym, /*tFDR=*/0.2, ctrl, 7, false);
         selector.replay(path);
-        const tc::SelectionResult result = selector.select();
+        const tc::CTRexResult result = selector.select();
 
         const Eigen::Index top = result.voting_grid.size() - 1;
         const auto bound = static_cast<std::size_t>(std::min<Eigen::Index>(p, (n + 1) / 2));
@@ -386,7 +386,7 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tc::CTRexControlParameter ctrl;
+        tc::CTRexControl ctrl;
         ctrl.K = K_;
         ctrl.center = true;
         ctrl.parallel_rnd_experiments = parallel;
@@ -414,7 +414,7 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheTLoopGivesXBack) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    tc::CTRexControlParameter ctrl;
+    tc::CTRexControl ctrl;
     ctrl.K = K_;
     ctrl.center = true;
 
@@ -434,7 +434,7 @@ TEST_F(ExperimentRunnerTest, ConstructorThatThrowsAfterTheNormalizationGivesXBac
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    tc::CTRexControlParameter ctrl;
+    tc::CTRexControl ctrl;
     ctrl.K = K_;
     ctrl.center = true;
 

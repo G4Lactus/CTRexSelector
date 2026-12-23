@@ -61,7 +61,7 @@ cpp/
   realized inside the solver: **cEN** via the native CT-ENet (`ENSolverType::CTENET`,
   default) or the row-augmented wrapper; **cIEN** via the group-augmented
   CT-IENet wrapper (`IENSolverType::CTIENET_AUG`, default) or the native
-  pathwise CT-IENet. The `lambda_2` oracle (`LambdaSelectionMethod`) is complex
+  pathwise CT-IENet. The `lambda_2` oracle (`GVSLambda2Method`) is complex
   ridge CV (`RidgeCV_1SE`), glmnet-style CCD CV (`EnetCCD_1SE` / `EnetCCD_min`)
   or, for the cIEN geometry, a 2-D CCD CV (`IenetCCD_1SE` / `IenetCCD_min`);
   `AUTO` (default) picks the track default. `getLambda2CVDiagnostics()` exposes
@@ -84,16 +84,16 @@ cpp/
 
 | Solver | Class | Notes |
 | --- | --- | --- |
-| CT-LARS | `CTLARS_Solver` | complex LARS, rank-1 Cholesky updates, Kahan correlations; matches R `ctlars` |
-| CT-LASSO | `CTLASSO_Solver` | LASSO drops at the **modulus minimum** along the step (exact real degeneration); drop is its own breakpoint |
-| CT-ENet | `CTENET_Solver` / `CTENETAug_Solver` | native Gram-modification elastic net / row-augmented wrapper (paths agree to machine precision) |
-| CT-IENet | `CTIENET_Solver` / `CTIENETAug_Solver` | informed elastic net (group penalty) — native pathwise / Theorem-1 group augmentation |
-| CT-OMP | `CTOMP_Solver` | complex orthogonal matching pursuit with an optional exchangeability-calibrated tie-break |
+| CT-LARS | `CTSolverLARS` | complex LARS, rank-1 Cholesky updates, Kahan correlations; matches R `ctlars` |
+| CT-LASSO | `CTSolverLASSO` | LASSO drops at the **modulus minimum** along the step (exact real degeneration); drop is its own breakpoint |
+| CT-ENet | `CTSolverENET` / `CTSolverENETAug` | native Gram-modification elastic net / row-augmented wrapper (paths agree to machine precision) |
+| CT-IENet | `CTSolverIENET` / `CTSolverIENETAug` | informed elastic net (group penalty) — native pathwise / Theorem-1 group augmentation |
+| CT-OMP | `CTSolverOMP` | complex orthogonal matching pursuit with an optional exchangeability-calibrated tie-break |
 
-All solvers derive from `CTSolver_Base` (in-place normalization of the caller's
+All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in
 the selector) and are created through one dispatch layer
-(`SolverTypeForCTRex`, `SolverHyperparameters`).
+(`CTSolverType`, `CTSolverParams`).
 
 ## Data semantics
 

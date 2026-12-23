@@ -14,7 +14,7 @@
  * variable-removal logic of the real-valued TLASSO_Solver reference:
  * - Monitors the active coefficients during each CT-LARS step
  * - Removes variables at the complex modulus-minimum "zero crossing"
- *   (see CTLARS_Solver::computeGammaSignChange; the complex drop rule
+ *   (see CTSolverLARS::computeGammaSignChange; the complex drop rule
  *   z_i = -Re(conj(w_i) beta_i)/|w_i|^2 reduces exactly to the reference
  *   real zero crossing -beta/w for real data)
  * - Performs Hermitian Cholesky downdates via Givens rotations
@@ -77,7 +77,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
  * @brief Complex Terminating LASSO (CT-LASSO) solver with dummy variable
  * support for FDR control.
  */
-class CTLASSO_Solver : public CTLARS_Solver {
+class CTSolverLASSO : public CTSolverLARS {
 
 public:
     // ==========================================================================
@@ -96,35 +96,35 @@ public:
      * @param verbose If true, print status and diagnostics during execution.
      * @param scaling_mode Column-scaling convention. Default ZSCORE.
      */
-    CTLASSO_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverLASSO(Eigen::Map<Eigen::MatrixXcd>& X,
                    Eigen::Map<Eigen::MatrixXcd>& D,
                    Eigen::Map<Eigen::VectorXcd>& y,
                    bool normalize = true,
                    bool intercept = false,
                    bool verbose = false,
-                   ScalingMode scaling_mode = ScalingMode::ZSCORE)
-        : CTLARS_Solver(X, D, y, normalize, intercept, verbose, scaling_mode) {}
+                   CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE)
+        : CTSolverLARS(X, D, y, normalize, intercept, verbose, scaling_mode) {}
 
     /**
      * @brief Default constructor for serialization or deferred initialization.
      * @note X_ must be set via reconnect() before running any algorithm.
      */
-    CTLASSO_Solver() : CTLARS_Solver() {}
+    CTSolverLASSO() : CTSolverLARS() {}
 
     /** @brief Deleted copy constructor. */
-    CTLASSO_Solver(const CTLASSO_Solver&) = delete;
+    CTSolverLASSO(const CTSolverLASSO&) = delete;
 
     /** @brief Deleted copy assignment operator. */
-    CTLASSO_Solver& operator=(const CTLASSO_Solver&) = delete;
+    CTSolverLASSO& operator=(const CTSolverLASSO&) = delete;
 
     /** @brief Defaulted move constructor. */
-    CTLASSO_Solver(CTLASSO_Solver&&) = default;
+    CTSolverLASSO(CTSolverLASSO&&) = default;
 
     /** @brief Deleted move assignment operator. */
-    CTLASSO_Solver& operator=(CTLASSO_Solver&&) = delete;
+    CTSolverLASSO& operator=(CTSolverLASSO&&) = delete;
 
     /** @brief Virtual destructor. */
-    ~CTLASSO_Solver() override = default;
+    ~CTSolverLASSO() override = default;
 
     // ==========================================================================
     // Core Algorithm Execution
@@ -166,7 +166,7 @@ public:
     template<class Archive>
     void serialize(Archive& archive) {
         archive(
-            cereal::base_class<CTLARS_Solver>(this)
+            cereal::base_class<CTSolverLARS>(this)
         );
     }
 
@@ -189,9 +189,9 @@ public:
      * @param X Map to feature matrix.
      * @param D Map to dummy matrix.
      *
-     * @return Deserialized CTLASSO_Solver object connected to X and D.
+     * @return Deserialized CTSolverLASSO object connected to X and D.
      */
-    static CTLASSO_Solver load(const std::string& filename,
+    static CTSolverLASSO load(const std::string& filename,
                                Eigen::Map<Eigen::MatrixXcd>& X,
                                Eigen::Map<Eigen::MatrixXcd>& D);
 };
@@ -203,11 +203,11 @@ public:
 // ===================================================================================
 // Cereal polymorphic registration
 // ===================================================================================
-// Required to serialize a CTLASSO_Solver held through a CTLARS_Solver /
-// CTSolver_Base pointer (e.g. the inner solver of the CT-ENET/CT-IENET
+// Required to serialize a CTSolverLASSO held through a CTSolverLARS /
+// CTSolverBase pointer (e.g. the inner solver of the CT-ENET/CT-IENET
 // augmentation wrappers). The base relation is registered automatically via
 // cereal::base_class in serialize().
 #include <cereal/types/polymorphic.hpp>
-CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTLASSO_Solver)
+CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverLASSO)
 
 #endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_LASSO_HPP */

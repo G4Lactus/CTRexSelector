@@ -10,7 +10,7 @@
  * @brief Header file for the Complex Terminating Least Angle Regression
  * (CT-LARS) solver.
  *
- * @details The CTLARS_Solver class implements the complex-valued T-LARS
+ * @details The CTSolverLARS class implements the complex-valued T-LARS
  * algorithm for variable selection in complex linear regression, with support
  * for dummy variable augmentation and dummy-count early termination.
  *
@@ -82,7 +82,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 /**
  * @brief Complex Terminating Least Angle Regression (CT-LARS) solver.
  */
-class CTLARS_Solver : public CTSolver_Base {
+class CTSolverLARS : public CTSolverBase {
 protected:
     // ==========================================================================
     // CT-LARS specific state variables
@@ -138,7 +138,7 @@ public:
     // ============================================================================
 
     /**
-     * @brief Construct a CTLARS_Solver object using data and configuration.
+     * @brief Construct a CTSolverLARS object using data and configuration.
      *
      * @param X Original complex design matrix (n x p).
      * @param D Complex dummy design matrix (n x num_dummies).
@@ -158,38 +158,38 @@ public:
      *       exclude collinear columns a priori before passing X to the
      *       algorithm.
      */
-    CTLARS_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
                   Eigen::Map<Eigen::MatrixXcd>& D,
                   Eigen::Map<Eigen::VectorXcd>& y,
                   bool normalize = true,
                   bool intercept = false,
                   bool verbose = false,
-                  ScalingMode scaling_mode = ScalingMode::ZSCORE
+                  CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE
                  );
 
     /**
      * @brief Default constructor for serialization or deferred initialization.
      * @note X_ must be set via reconnect() before running any algorithm.
      */
-    CTLARS_Solver();
+    CTSolverLARS();
 
     /**
      * @brief Virtual destructor (X_ pointer is not owned, so not deleted).
      * @note Present for completeness and to support inheritance.
      */
-    virtual ~CTLARS_Solver() override = default;
+    virtual ~CTSolverLARS() override = default;
 
     /** @brief Deleted copy constructor and assignment. */
-    CTLARS_Solver(const CTLARS_Solver&) = delete;
+    CTSolverLARS(const CTSolverLARS&) = delete;
 
     /** @brief Deleted copy assignment operator. */
-    CTLARS_Solver& operator=(const CTLARS_Solver&) = delete;
+    CTSolverLARS& operator=(const CTSolverLARS&) = delete;
 
     /** @brief Defaulted move constructor. */
-    CTLARS_Solver(CTLARS_Solver&&) = default;
+    CTSolverLARS(CTSolverLARS&&) = default;
 
     /** @brief Deleted move assignment operator. */
-    CTLARS_Solver& operator=(CTLARS_Solver&&) = delete;
+    CTSolverLARS& operator=(CTSolverLARS&&) = delete;
 
     // ============================================================================
     // Main Algorithm (Overrides Pure Virtual)
@@ -274,7 +274,7 @@ public:
     template<class Archive>
     void serialize(Archive& archive) {
         archive(
-            cereal::base_class<CTSolver_Base>(this),
+            cereal::base_class<CTSolverBase>(this),
             CEREAL_NVP(lambda_),
             CEREAL_NVP(correlation_compensation_),
             CEREAL_NVP(A_A_),
@@ -303,9 +303,9 @@ public:
      * @param X Map to feature matrix.
      * @param D Map to dummy matrix.
      *
-     * @return Deserialized CTLARS_Solver object connected to X and D.
+     * @return Deserialized CTSolverLARS object connected to X and D.
      */
-    static CTLARS_Solver load(const std::string& filename,
+    static CTSolverLARS load(const std::string& filename,
                               Eigen::Map<Eigen::MatrixXcd>& X,
                               Eigen::Map<Eigen::MatrixXcd>& D);
 

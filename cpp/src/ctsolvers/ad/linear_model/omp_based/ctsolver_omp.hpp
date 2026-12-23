@@ -69,7 +69,7 @@ enum class SolverTypeOMPBased : int {
  * @brief Complex Terminating Orthogonal Matching Pursuit (CT-OMP) solver
  * with dummy variable support for FDR control.
  */
-class CTOMP_Solver : public CTSolver_Base {
+class CTSolverOMP : public CTSolverBase {
 
 protected:
     /** @brief Algorithm variant type. */
@@ -77,7 +77,7 @@ protected:
 
     /** @brief Protected constructor for inheritance by future family
      *  members (CTGP, CTMP, ...). */
-    explicit CTOMP_Solver(SolverTypeOMPBased type);
+    explicit CTSolverOMP(SolverTypeOMPBased type);
 
 public:
     // ============================================================================
@@ -85,7 +85,7 @@ public:
     // ============================================================================
 
     /**
-     * @brief Construct a CTOMP_Solver object using data and configuration.
+     * @brief Construct a CTSolverOMP object using data and configuration.
      *
      * @param X Original complex design matrix (n x p).
      * @param D Complex dummy design matrix (n x num_dummies).
@@ -98,35 +98,35 @@ public:
      * @param algorithm_type OMP-family variant. Default CTOMP.
      * @param scaling_mode Column-scaling convention. Default ZSCORE.
      */
-    CTOMP_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,
                  bool normalize = true,
                  bool intercept = false,
                  bool verbose = false,
                  SolverTypeOMPBased algorithm_type = SolverTypeOMPBased::CTOMP,
-                 ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                 CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
     /**
      * @brief Default constructor for serialization or deferred
      * initialization.
      */
-    CTOMP_Solver();
+    CTSolverOMP();
 
     /** @brief Virtual destructor. */
-    ~CTOMP_Solver() override = default;
+    ~CTSolverOMP() override = default;
 
     /** @brief Deleted copy constructor. */
-    CTOMP_Solver(const CTOMP_Solver&) = delete;
+    CTSolverOMP(const CTSolverOMP&) = delete;
 
     /** @brief Deleted copy assignment operator. */
-    CTOMP_Solver& operator=(const CTOMP_Solver&) = delete;
+    CTSolverOMP& operator=(const CTSolverOMP&) = delete;
 
     /** @brief Defaulted move constructor. */
-    CTOMP_Solver(CTOMP_Solver&&) = default;
+    CTSolverOMP(CTSolverOMP&&) = default;
 
     /** @brief Deleted move assignment operator. */
-    CTOMP_Solver& operator=(CTOMP_Solver&&) = delete;
+    CTSolverOMP& operator=(CTSolverOMP&&) = delete;
 
     // ============================================================================
     // Main Algorithm (Overrides Pure Virtual)
@@ -174,7 +174,7 @@ public:
         // is a no-op round-trip on save.
         int algo_type = static_cast<int>(algo_type_);
         archive(
-            cereal::base_class<CTSolver_Base>(this),
+            cereal::base_class<CTSolverBase>(this),
             cereal::make_nvp("algo_type", algo_type)
         );
         algo_type_ = static_cast<SolverTypeOMPBased>(algo_type);
@@ -189,7 +189,7 @@ public:
     /**
      * @brief Load CT-OMP solver state from file (binary serialization).
      */
-    static CTOMP_Solver load(const std::string& filename,
+    static CTSolverOMP load(const std::string& filename,
                              Eigen::Map<Eigen::MatrixXcd>& X,
                              Eigen::Map<Eigen::MatrixXcd>& D);
 

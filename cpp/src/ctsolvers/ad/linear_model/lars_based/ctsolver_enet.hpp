@@ -67,7 +67,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
  * @brief Complex Terminating Elastic Net (CT-ENET) solver via CT-LARS-EN
  * with L1 + L2 (ridge) regularization and dummy variables.
  */
-class CTENET_Solver : public CTLARS_Solver {
+class CTSolverENET : public CTSolverLARS {
 
 protected:
     // ============================================================================
@@ -96,34 +96,34 @@ public:
      * @param verbose   If true, print detailed status. Default false.
      * @param scaling_mode Column-scaling convention. Default ZSCORE.
      */
-    CTENET_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverENET(Eigen::Map<Eigen::MatrixXcd>& X,
                   Eigen::Map<Eigen::MatrixXcd>& D,
                   Eigen::Map<Eigen::VectorXcd>& y,
                   double lambda2,
                   bool normalize = true,
                   bool intercept = false,
                   bool verbose = false,
-                  ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                  CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
     /**
      * @brief Default constructor for Cereal deserialization.
      */
-    CTENET_Solver() : CTLARS_Solver() {}
+    CTSolverENET() : CTSolverLARS() {}
 
     /** @brief Deleted copy constructor. */
-    CTENET_Solver(const CTENET_Solver&) = delete;
+    CTSolverENET(const CTSolverENET&) = delete;
 
     /** @brief Deleted copy assignment. */
-    CTENET_Solver& operator=(const CTENET_Solver&) = delete;
+    CTSolverENET& operator=(const CTSolverENET&) = delete;
 
     /** @brief Default move constructor. */
-    CTENET_Solver(CTENET_Solver&&) = default;
+    CTSolverENET(CTSolverENET&&) = default;
 
     /** @brief Deleted move assignment. */
-    CTENET_Solver& operator=(CTENET_Solver&&) = delete;
+    CTSolverENET& operator=(CTSolverENET&&) = delete;
 
     /** @brief Virtual destructor. */
-    ~CTENET_Solver() override = default;
+    ~CTSolverENET() override = default;
 
     // ============================================================================
     // Core Algorithm Execution
@@ -155,7 +155,7 @@ public:
     std::vector<double> getCp() const override;
 
     // The override above would hide getCp(double sigma_hat_sq) of the base class
-    using CTSolver_Base::getCp;
+    using CTSolverBase::getCp;
 
     /**
      * @brief Get EN-corrected coefficient vector at a given path step
@@ -198,7 +198,7 @@ public:
     template<class Archive>
     void serialize(Archive& archive) {
         archive(
-            cereal::base_class<CTLARS_Solver>(this),
+            cereal::base_class<CTSolverLARS>(this),
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(d1_),
             CEREAL_NVP(d2_),
@@ -214,7 +214,7 @@ public:
     /**
      * @brief Load solver state from file and reconnect to data matrices.
      */
-    static CTENET_Solver load(const std::string& filename,
+    static CTSolverENET load(const std::string& filename,
                               Eigen::Map<Eigen::MatrixXcd>& X,
                               Eigen::Map<Eigen::MatrixXcd>& D);
 
@@ -293,7 +293,7 @@ private:
                              const Eigen::Ref<const Eigen::VectorXcd>& u2) const;
 
 // ============================================================================
-}; /* End of class CTENET_Solver */
+}; /* End of class CTSolverENET */
 
 // ============================================================================
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */

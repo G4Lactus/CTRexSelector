@@ -30,7 +30,7 @@ TEST_F(DummyGenTest, MixSeedIsDeterministicAndSpread) {
 }
 
 TEST_F(DummyGenTest, ComplexGaussianMomentsMatchCN01) {
-    dg::generate_dummies(D_, n_, p_, seed_, dg::Distribution::ComplexGaussian());
+    dg::generate_dummies(D_, n_, p_, seed_, dg::DummyDistribution::ComplexGaussian());
 
     for (std::size_t j = 0; j < p_; ++j) {
         const auto col = D_.col(static_cast<Eigen::Index>(j));
@@ -53,7 +53,7 @@ TEST_F(DummyGenTest, ComplexGaussianMomentsMatchCN01) {
 
 TEST_F(DummyGenTest, CircularUniformHasUnitModulus) {
     dg::generate_dummies(D_, n_, p_, seed_,
-                         dg::Distribution::ComplexCircularUniform());
+                         dg::DummyDistribution::ComplexCircularUniform());
 
     for (std::size_t j = 0; j < p_; ++j) {
         const auto col = D_.col(static_cast<Eigen::Index>(j));
@@ -100,7 +100,7 @@ TEST_F(DummyGenTest, ColOffsetGrowthIsPrefixStable) {
     dg::generate_dummies(left, n_, p1, base);
     auto right = grown.rightCols(static_cast<Eigen::Index>(p_ - p1));
     dg::generate_dummies(right, n_, p_ - p1, base,
-                         dg::Distribution::ComplexGaussian(),
+                         dg::DummyDistribution::ComplexGaussian(),
                          /*col_offset=*/p1);
 
     EXPECT_TRUE((D_.array() == grown.array()).all());

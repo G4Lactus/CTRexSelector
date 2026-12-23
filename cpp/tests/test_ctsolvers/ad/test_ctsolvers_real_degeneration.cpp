@@ -108,11 +108,11 @@ protected:
         scaler::centerYInPlace(y_);
     }
 
-    lars::CTLASSO_Solver makeSolver() {
+    lars::CTSolverLASSO makeSolver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTLASSO_Solver(Xm, Dm, ym, /*normalize=*/false,
+        return lars::CTSolverLASSO(Xm, Dm, ym, /*normalize=*/false,
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
@@ -255,7 +255,7 @@ TEST_F(RealDegenerationTest, WarmStartAndSerializationAcrossDrops) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    auto loaded = lars::CTLASSO_Solver::load(path, Xm, Dm);
+    auto loaded = lars::CTSolverLASSO::load(path, Xm, Dm);
     loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());

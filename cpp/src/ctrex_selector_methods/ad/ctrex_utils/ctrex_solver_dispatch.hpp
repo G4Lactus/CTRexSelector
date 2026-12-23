@@ -23,7 +23,7 @@
  * are applied by the factory right after construction. The three setters
  * are virtual: the augmentation wrappers override them and apply each knob
  * to themselves and to their inner solver, so a call through a
- * CTSolver_Base pointer reaches the inner solver as well.
+ * CTSolverBase pointer reaches the inner solver as well.
  */
 // ===================================================================================
 
@@ -52,7 +52,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch {
  * @details CTIENET and CTIENET_AUG are GVS-only (they require a group
  * assignment); dispatching them without groups throws.
  */
-enum class SolverTypeForCTRex : int {
+enum class CTSolverType : int {
     CTLARS = 0,       ///< Complex terminating LARS (default)
     CTLASSO = 1,      ///< Complex terminating LASSO (modulus-minimum drops)
     CTENET = 2,       ///< Native Gram-modification complex elastic net
@@ -63,15 +63,15 @@ enum class SolverTypeForCTRex : int {
 };
 
 /** @brief Human-readable solver-type name. */
-inline const char* solverTypeName(SolverTypeForCTRex t) {
+inline const char* solverTypeName(CTSolverType t) {
     switch (t) {
-        case SolverTypeForCTRex::CTLARS:     return "CTLARS";
-        case SolverTypeForCTRex::CTLASSO:    return "CTLASSO";
-        case SolverTypeForCTRex::CTENET:     return "CTENET";
-        case SolverTypeForCTRex::CTENET_AUG: return "CTENET_AUG";
-        case SolverTypeForCTRex::CTIENET:    return "CTIENET";
-        case SolverTypeForCTRex::CTIENET_AUG: return "CTIENET_AUG";
-        case SolverTypeForCTRex::CTOMP:      return "CTOMP";
+        case CTSolverType::CTLARS:     return "CTLARS";
+        case CTSolverType::CTLASSO:    return "CTLASSO";
+        case CTSolverType::CTENET:     return "CTENET";
+        case CTSolverType::CTENET_AUG: return "CTENET_AUG";
+        case CTSolverType::CTIENET:    return "CTIENET";
+        case CTSolverType::CTIENET_AUG: return "CTIENET_AUG";
+        case CTSolverType::CTOMP:      return "CTOMP";
     }
     return "UNKNOWN";
 }
@@ -79,7 +79,7 @@ inline const char* solverTypeName(SolverTypeForCTRex t) {
 /**
  * @brief Solver-specific hyperparameters travelling alongside the type.
  */
-struct SolverHyperparameters {
+struct CTSolverParams {
     /** @brief Ridge / group penalty for the EN/IEN families (working
      *  column scale). Ignored by CTLARS/CTLASSO/CTOMP. */
     double lambda2 = 0.1;
@@ -118,10 +118,10 @@ struct SolverConfig {
     bool normalize = false;
     bool intercept = false;
     bool verbose = false;
-    ctrex::ctsolvers::ad::ScalingMode scaling_mode =
-        ctrex::ctsolvers::ad::ScalingMode::L2;
+    ctrex::ctsolvers::ad::CTSolverScalingMode scaling_mode =
+        ctrex::ctsolvers::ad::CTSolverScalingMode::L2;
 
-    SolverHyperparameters hyperparams{};
+    CTSolverParams hyperparams{};
 
     /** @brief Tie-break seed for the fresh solver (< 0: keep the
      *  random_device default). Applied on the CONCRETE type. */
@@ -142,32 +142,32 @@ template <typename TSolver>
 std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
     std::unique_ptr<TSolver> solver;
 
-    if constexpr (std::is_same_v<TSolver, lars::CTLARS_Solver> ||
-                  std::is_same_v<TSolver, lars::CTLASSO_Solver>) {
+    if constexpr (std::is_same_v<TSolver, lars::CTSolverLARS> ||
+                  std::is_same_v<TSolver, lars::CTSolverLASSO>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.normalize, cfg.intercept, cfg.verbose,
             cfg.scaling_mode);
-    } else if constexpr (std::is_same_v<TSolver, lars::CTENET_Solver>) {
+    } else if constexpr (std::is_same_v<TSolver, lars::CTSolverENET>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2, cfg.normalize,
             cfg.intercept, cfg.verbose, cfg.scaling_mode);
-    } else if constexpr (std::is_same_v<TSolver, lars::CTENETAug_Solver>) {
+    } else if constexpr (std::is_same_v<TSolver, lars::CTSolverENETAug>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2, cfg.normalize,
             cfg.intercept, cfg.verbose, cfg.scaling_mode,
             cfg.hyperparams.use_lars_inner);
-    } else if constexpr (std::is_same_v<TSolver, lars::CTIENET_Solver>) {
+    } else if constexpr (std::is_same_v<TSolver, lars::CTSolverIENET>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2,
             cfg.hyperparams.groups, cfg.normalize, cfg.intercept,
             cfg.verbose, cfg.scaling_mode);
-    } else if constexpr (std::is_same_v<TSolver, lars::CTIENETAug_Solver>) {
+    } else if constexpr (std::is_same_v<TSolver, lars::CTSolverIENETAug>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2,
             cfg.hyperparams.groups, cfg.normalize, cfg.intercept,
             cfg.verbose, cfg.scaling_mode,
             cfg.hyperparams.use_lars_inner);
-    } else if constexpr (std::is_same_v<TSolver, omp::CTOMP_Solver>) {
+    } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.normalize, cfg.intercept, cfg.verbose,
             omp::SolverTypeOMPBased::CTOMP, cfg.scaling_mode);
@@ -197,37 +197,37 @@ std::unique_ptr<TSolver> makeSolverForConfig(const SolverConfig& cfg) {
  * @throws std::invalid_argument for CTIENET / CTIENET_AUG without a group
  * assignment (GVS-only solvers).
  */
-inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base> makeSolverByType(
-    SolverTypeForCTRex type, const SolverConfig& cfg) {
+inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> makeSolverByType(
+    CTSolverType type, const SolverConfig& cfg) {
 
     namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
     namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
     switch (type) {
-        case SolverTypeForCTRex::CTLARS:
-            return detail::makeSolverForConfig<lars::CTLARS_Solver>(cfg);
-        case SolverTypeForCTRex::CTLASSO:
-            return detail::makeSolverForConfig<lars::CTLASSO_Solver>(cfg);
-        case SolverTypeForCTRex::CTENET:
-            return detail::makeSolverForConfig<lars::CTENET_Solver>(cfg);
-        case SolverTypeForCTRex::CTENET_AUG:
-            return detail::makeSolverForConfig<lars::CTENETAug_Solver>(cfg);
-        case SolverTypeForCTRex::CTIENET:
+        case CTSolverType::CTLARS:
+            return detail::makeSolverForConfig<lars::CTSolverLARS>(cfg);
+        case CTSolverType::CTLASSO:
+            return detail::makeSolverForConfig<lars::CTSolverLASSO>(cfg);
+        case CTSolverType::CTENET:
+            return detail::makeSolverForConfig<lars::CTSolverENET>(cfg);
+        case CTSolverType::CTENET_AUG:
+            return detail::makeSolverForConfig<lars::CTSolverENETAug>(cfg);
+        case CTSolverType::CTIENET:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
                     "makeSolverByType: CTIENET is GVS-only — it needs a "
                     "group assignment (hyperparams.groups).");
             }
-            return detail::makeSolverForConfig<lars::CTIENET_Solver>(cfg);
-        case SolverTypeForCTRex::CTIENET_AUG:
+            return detail::makeSolverForConfig<lars::CTSolverIENET>(cfg);
+        case CTSolverType::CTIENET_AUG:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
                     "makeSolverByType: CTIENET_AUG is GVS-only — it needs "
                     "a group assignment (hyperparams.groups).");
             }
-            return detail::makeSolverForConfig<lars::CTIENETAug_Solver>(cfg);
-        case SolverTypeForCTRex::CTOMP:
-            return detail::makeSolverForConfig<omp::CTOMP_Solver>(cfg);
+            return detail::makeSolverForConfig<lars::CTSolverIENETAug>(cfg);
+        case CTSolverType::CTOMP:
+            return detail::makeSolverForConfig<omp::CTSolverOMP>(cfg);
     }
     throw std::invalid_argument("makeSolverByType: unknown solver type.");
 }

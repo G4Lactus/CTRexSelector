@@ -93,19 +93,19 @@ protected:
         scaler::centerYInPlace(y_);
     }
 
-    lars::CTENET_Solver makeEnet(double lambda2) {
+    lars::CTSolverENET makeEnet(double lambda2) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTENET_Solver(Xm, Dm, ym, lambda2, /*normalize=*/false,
+        return lars::CTSolverENET(Xm, Dm, ym, lambda2, /*normalize=*/false,
                                    /*intercept=*/false, /*verbose=*/false);
     }
 
-    lars::CTLASSO_Solver makeLasso() {
+    lars::CTSolverLASSO makeLasso() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTLASSO_Solver(Xm, Dm, ym, /*normalize=*/false,
+        return lars::CTSolverLASSO(Xm, Dm, ym, /*normalize=*/false,
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
@@ -236,7 +236,7 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    auto loaded = lars::CTENET_Solver::load(path, Xm, Dm);
+    auto loaded = lars::CTSolverENET::load(path, Xm, Dm);
     loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
@@ -246,14 +246,14 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
 }
 
 TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
-    // getCp(sigma_hat_sq) must be callable on a CTENET_Solver object, whose
+    // getCp(sigma_hat_sq) must be callable on a CTSolverENET object, whose
     // getCp() override must not hide the base overload; both forms are called.
     buildData(/*real_valued=*/false, /*seed=*/777u);
     auto solver = makeEnet(0.5);
     solver.executeStep(/*T_stop=*/2, /*early_stop=*/true);
 
     const std::vector<double> cp = solver.getCp(2.0);
-    const ctrex::ctsolvers::ad::CTSolver_Base& base = solver;
+    const ctrex::ctsolvers::ad::CTSolverBase& base = solver;
     EXPECT_EQ(cp, base.getCp(2.0));
     ASSERT_EQ(cp.size(), solver.getRSS().size());
     // Cp_k = RSS_k / sigma^2 - n + 2 DoF_k: the noise variance enters through the RSS alone
@@ -272,7 +272,7 @@ TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
     for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, bad, /*normalize=*/false, /*intercept=*/false,
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, bad, /*normalize=*/false, /*intercept=*/false,
                                          /*verbose=*/false),
                      std::invalid_argument) << "lambda2 = " << bad;
     }
@@ -292,7 +292,7 @@ TEST_F(CTENETTest, ARefusedLambda2LeavesTheDesignUntouched) {
     };
 
     for (const double bad : {fpc::quiet_nan(), -0.5}) {
-        EXPECT_THROW(lars::CTENET_Solver(Xm, Dm, ym, bad, /*normalize=*/true), std::invalid_argument)
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, bad, /*normalize=*/true), std::invalid_argument)
             << "lambda2 = " << bad;
         EXPECT_TRUE(sameBits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
         EXPECT_TRUE(sameBits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";

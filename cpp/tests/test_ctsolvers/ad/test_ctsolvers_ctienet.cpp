@@ -30,7 +30,7 @@ namespace ctrex::test::ctsolvers {
  * dummy block honoring the layer contract L % p == 0.
  *
  * The IEN oracle is the row-augmented twin: the native pathwise solver
- * and CTIENETAug_Solver run mathematically identical LARS systems (the
+ * and CTSolverIENETAug run mathematically identical LARS systems (the
  * augmented Gram equals the IEN-modified Gram exactly), so their paths
  * must agree to machine precision — the same equivalence the real-valued
  * reference proves for TIENET vs TIENETAug.
@@ -102,13 +102,13 @@ protected:
 TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
     for (double lambda2 : {0.25, 0.5, 1.0}) {
         auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
-        lars::CTIENET_Solver native(Xm, Dm, ym, lambda2, groups_,
+        lars::CTSolverIENET native(Xm, Dm, ym, lambda2, groups_,
                                     /*normalize=*/false, /*intercept=*/false,
                                     /*verbose=*/false);
         native.executeStep(/*T_stop=*/0, /*early_stop=*/false);
 
         auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
-        lars::CTIENETAug_Solver aug(Xm2, Dm2, ym2, lambda2, groups_,
+        lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, lambda2, groups_,
                                     /*normalize=*/false, /*intercept=*/false,
                                     /*verbose=*/false);
         aug.executeStep(/*T_stop=*/0, /*early_stop=*/false);
@@ -132,12 +132,12 @@ TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
 
 TEST_F(CTIENETTest, Lambda2ZeroCollapsesToCTLASSO) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
-    lars::CTLASSO_Solver lasso(Xm, Dm, ym, /*normalize=*/false,
+    lars::CTSolverLASSO lasso(Xm, Dm, ym, /*normalize=*/false,
                                /*intercept=*/false, /*verbose=*/false);
     lasso.executeStep(/*T_stop=*/0, /*early_stop=*/false);
 
     auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
-    lars::CTIENET_Solver ien(Xm2, Dm2, ym2, /*lambda2=*/0.0, groups_,
+    lars::CTSolverIENET ien(Xm2, Dm2, ym2, /*lambda2=*/0.0, groups_,
                              /*normalize=*/false, /*intercept=*/false,
                              /*verbose=*/false);
     ien.executeStep(/*T_stop=*/0, /*early_stop=*/false);
@@ -152,26 +152,26 @@ TEST_F(CTIENETTest, GroupValidationThrows) {
 
     Eigen::VectorXi bad_len(p_ - 1);
     bad_len.setZero();
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_len,
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_len,
                                       false, false, false),
                  std::invalid_argument);
 
     Eigen::VectorXi bad_neg = groups_;
     bad_neg(0) = -1;
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_neg,
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_neg,
                                       false, false, false),
                  std::invalid_argument);
 
     Eigen::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_gap,
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_gap,
                                       false, false, false),
                  std::invalid_argument);
 
     ct::MatrixXcd D_bad = D_.leftCols(num_dummies_ - 1);
     Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
                                         D_bad.cols());
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm_bad, ym, 0.5, groups_,
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, 0.5, groups_,
                                       false, false, false),
                  std::invalid_argument);
 }
@@ -180,7 +180,7 @@ TEST_F(CTIENETTest, ANaNOrNegativeLambda2IsRefused) {
     namespace fpc = ctrex::cutils::fp_classify;
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, bad, groups_, /*normalize=*/false,
+        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad, groups_, /*normalize=*/false,
                                           /*intercept=*/false, /*verbose=*/false),
                      std::invalid_argument) << "lambda2 = " << bad;
     }
@@ -208,22 +208,22 @@ TEST_F(CTIENETTest, ARefusedArgumentLeavesTheDesignUntouched) {
     Eigen::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
 
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, fpc::quiet_nan(), groups_, true), std::invalid_argument);
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, -0.5, groups_, true), std::invalid_argument);
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_len, true), std::invalid_argument);
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_neg, true), std::invalid_argument);
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm, ym, 0.5, bad_gap, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, fpc::quiet_nan(), groups_, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, -0.5, groups_, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_len, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_neg, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, bad_gap, true), std::invalid_argument);
     EXPECT_TRUE(sameBits(X, X0)) << "a refused argument left X standardized";
     EXPECT_TRUE(sameBits(D, D0)) << "a refused argument left D standardized";
 
-    EXPECT_THROW(lars::CTIENET_Solver(Xm, Dm_bad, ym, 0.5, groups_, true), std::invalid_argument);
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, 0.5, groups_, true), std::invalid_argument);
     EXPECT_TRUE(sameBits(X, X0)) << "a refused layer count left X standardized";
     EXPECT_TRUE(sameBits(D_bad, D_bad0)) << "a refused layer count left D standardized";
 }
 
 TEST_F(CTIENETTest, TStopAndDummyAccounting) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
-    lars::CTIENET_Solver ien(Xm, Dm, ym, 0.5, groups_,
+    lars::CTSolverIENET ien(Xm, Dm, ym, 0.5, groups_,
                              /*normalize=*/false, /*intercept=*/false,
                              /*verbose=*/false);
     ien.executeStep(/*T_stop=*/2, /*early_stop=*/true);
@@ -239,12 +239,12 @@ TEST_F(CTIENETTest, TStopAndDummyAccounting) {
 
 TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
-    lars::CTIENET_Solver cold(Xm, Dm, ym, 0.5, groups_,
+    lars::CTSolverIENET cold(Xm, Dm, ym, 0.5, groups_,
                               false, false, false);
     cold.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
     auto Xm2 = mapX(); auto Dm2 = mapD(); auto ym2 = mapY();
-    lars::CTIENET_Solver warm(Xm2, Dm2, ym2, 0.5, groups_,
+    lars::CTSolverIENET warm(Xm2, Dm2, ym2, 0.5, groups_,
                               false, false, false);
     warm.executeStep(/*T_stop=*/1, /*early_stop=*/true);
 
@@ -254,7 +254,7 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm3(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm3(D_.data(), D_.rows(), D_.cols());
-    auto loaded = lars::CTIENET_Solver::load(path, Xm3, Dm3);
+    auto loaded = lars::CTSolverIENET::load(path, Xm3, Dm3);
     loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());
@@ -323,7 +323,7 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     ct::MatrixXcd X1 = X, D1 = D; ct::VectorXcd y1 = y;
     Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n, p), Dm(D1.data(), n, L);
     Eigen::Map<Eigen::VectorXcd> ym(y1.data(), n);
-    lars::CTIENET_Solver native(Xm, Dm, ym, lambda2, singleton_groups,
+    lars::CTSolverIENET native(Xm, Dm, ym, lambda2, singleton_groups,
                                 /*normalize=*/false, /*intercept=*/false,
                                 /*verbose=*/false);
     native.executeStep(/*T_stop=*/0, /*early_stop=*/false);

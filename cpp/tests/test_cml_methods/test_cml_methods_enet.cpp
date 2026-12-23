@@ -63,7 +63,7 @@ void standardizeVector(ct::VectorXcd& y) {
 // With standardize=false, intercept=false, and y pre-standardized (y_scale=1),
 // the CCD fixed point is (X^H X / n + lambda I) beta = X^H y / n.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetGaussian, RidgeAlphaZeroMatchesClosedForm) {
+TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
     ct::MatrixXcd X = randomComplex(40, 8, 11);
     standardizeColumns(X);
     ct::VectorXcd y = randomComplex(40, 1, 22).col(0);
@@ -76,7 +76,7 @@ TEST(ComplexEnetGaussian, RidgeAlphaZeroMatchesClosedForm) {
     // Tight CD tolerance: the closed-form comparison at 1e-7 must test the
     // fixed point, not the default stopping rule (max coordinate change
     // 1e-7 leaves ~1e-6 residual error on some instances).
-    ms::ComplexEnetGaussian en;
+    ms::ElasticNet en;
     en.fit(X, y, grid, /*alpha=*/0.0, /*standardize=*/false,
            /*intercept=*/false, /*use_strong_rule=*/false,
            /*max_iter=*/100000, /*tol=*/1e-12);
@@ -95,7 +95,7 @@ TEST(ComplexEnetGaussian, RidgeAlphaZeroMatchesClosedForm) {
 // space with y_scale = 1, the penalty l1 = lambda; active coords satisfy
 // x_j^H r / n = l1 * (beta_j / |beta_j|) and inactive obey |x_j^H r / n| <= l1.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetGaussian, LassoKKTStationarity) {
+TEST(ElasticNetTest, LassoKKTStationarity) {
     ct::MatrixXcd X = randomComplex(60, 12, 33);
     standardizeColumns(X);
     // y from a sparse complex signal + noise, then standardized.
@@ -110,7 +110,7 @@ TEST(ComplexEnetGaussian, LassoKKTStationarity) {
     ct::VectorXd grid(1);
     grid(0) = lambda;
 
-    ms::ComplexEnetGaussian en;
+    ms::ElasticNet en;
     en.fit(X, y, grid, /*alpha=*/1.0, /*standardize=*/false,
            /*intercept=*/false, /*use_strong_rule=*/false);
 
@@ -138,13 +138,13 @@ TEST(ComplexEnetGaussian, LassoKKTStationarity) {
 // The lasso path starts empty at lambda_max and grows; the true signal becomes
 // active; dev_ratio is a fraction in [0, 1] and non-decreasing along the path.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetGaussian, LassoPathEmptyThenGrows) {
+TEST(ElasticNetTest, LassoPathEmptyThenGrows) {
     ct::MatrixXcd X = randomComplex(80, 15, 55);
     ct::VectorXcd y = X.col(2) * ct::Scalar(2.0, 1.0) +
                       X.col(9) * ct::Scalar(-1.5, 0.5);
     y += 0.05 * randomComplex(80, 1, 66).col(0);
 
-    ms::ComplexEnetGaussian en;
+    ms::ElasticNet en;
     en.fit(X, y, /*alpha=*/1.0);  // auto grid, standardize + intercept
 
     // First lambda (largest): essentially the empty model.
@@ -166,11 +166,11 @@ TEST(ComplexEnetGaussian, LassoPathEmptyThenGrows) {
 // ---------------------------------------------------------------------------
 // Validation and degenerate-input handling.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetGaussian, ValidationAndDegenerateThrows) {
+TEST(ElasticNetTest, ValidationAndDegenerateThrows) {
     ct::MatrixXcd X = randomComplex(20, 5, 77);
     ct::VectorXcd y = randomComplex(20, 1, 88).col(0);
 
-    ms::ComplexEnetGaussian en;
+    ms::ElasticNet en;
 
     ct::VectorXcd y_bad = randomComplex(19, 1, 99).col(0);
     EXPECT_THROW(en.fit(X, y_bad), std::invalid_argument);       // size mismatch
@@ -188,12 +188,12 @@ TEST(ComplexEnetGaussian, ValidationAndDegenerateThrows) {
 // ---------------------------------------------------------------------------
 // CV is deterministic under a fixed seed and lambda.1se >= lambda.min.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetCV, DeterministicAndSelectsLambda) {
+TEST(ElasticNetCVTest, DeterministicAndSelectsLambda) {
     ct::MatrixXcd X = randomComplex(50, 6, 123);
     ct::VectorXcd y = X.col(1) * ct::Scalar(1.0, 1.0);
     y += 0.2 * randomComplex(50, 1, 321).col(0);
 
-    ms::ComplexEnetCV cv_a, cv_b;
+    ms::ElasticNetCV cv_a, cv_b;
     cv_a.fit(X, y, /*alpha=*/0.0, /*n_folds=*/5, /*n_lambda=*/40,
              /*lambda_min_ratio=*/-1.0, /*seed=*/7);
     cv_b.fit(X, y, 0.0, 5, 40, -1.0, /*seed=*/7);
@@ -207,11 +207,11 @@ TEST(ComplexEnetCV, DeterministicAndSelectsLambda) {
     EXPECT_GE(cv_a.cv_1se(), cv_a.cv_min() - 1e-12);
 }
 
-TEST(ComplexEnetCV, ValidationThrows) {
+TEST(ElasticNetCVTest, ValidationThrows) {
     ct::MatrixXcd X = randomComplex(20, 5, 202);
     ct::VectorXcd y = randomComplex(20, 1, 303).col(0);
 
-    ms::ComplexEnetCV cv;
+    ms::ElasticNetCV cv;
     ct::VectorXcd y_bad = randomComplex(19, 1, 404).col(0);
     EXPECT_THROW(cv.fit(X, y_bad), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
@@ -223,10 +223,10 @@ TEST(ComplexEnetCV, ValidationThrows) {
 // A design without columns is refused before the automatic grid takes the
 // largest entry of an empty vector, and a NaN alpha is refused.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetGaussian, RefusesADesignWithoutColumnsAndANaNAlpha) {
+TEST(ElasticNetTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
     const ct::MatrixXcd no_columns(20, 0);
     const ct::VectorXcd y = randomComplex(20, 1, 505).col(0);
-    ms::ComplexEnetGaussian en;
+    ms::ElasticNet en;
     EXPECT_THROW(en.fit(no_columns, y), std::invalid_argument);
     ct::VectorXd grid(2);
     grid << 1.0, 0.1;
@@ -238,10 +238,10 @@ TEST(ComplexEnetGaussian, RefusesADesignWithoutColumnsAndANaNAlpha) {
     EXPECT_THROW(en.fit(X, y, grid, nan), std::invalid_argument);
 }
 
-TEST(ComplexEnetCV, RefusesADesignWithoutColumnsAndANaNAlpha) {
+TEST(ElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNAlpha) {
     const ct::MatrixXcd no_columns(20, 0);
     const ct::VectorXcd y = randomComplex(20, 1, 507).col(0);
-    ms::ComplexEnetCV cv;
+    ms::ElasticNetCV cv;
     EXPECT_THROW(cv.fit(no_columns, y), std::invalid_argument);
 
     const ct::MatrixXcd X = randomComplex(20, 5, 508);
@@ -252,9 +252,9 @@ TEST(ComplexEnetCV, RefusesADesignWithoutColumnsAndANaNAlpha) {
 // A refit that throws after its checks leaves no fit behind: cv_min() refuses
 // as before a first fit and no index of the earlier fit reads the new grid.
 // A refit that its checks refuse changes nothing. A training fold below two
-// rows is refused before the fold fits, with the text of ComplexEnetCV.
+// rows is refused before the fold fits, with the text of ElasticNetCV.
 // ---------------------------------------------------------------------------
-TEST(ComplexEnetCV, ARefitThatThrowsLeavesNoEarlierFit) {
+TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     const ct::MatrixXcd X = randomComplex(30, 6, 41);
     const ct::VectorXcd y = X * randomComplex(6, 1, 42).col(0) + 0.3 * randomComplex(30, 1, 43).col(0);
     // y orthogonal to every centered column (Hermitian products): degenerate grid anchor after the checks
@@ -266,7 +266,7 @@ TEST(ComplexEnetCV, ARefitThatThrowsLeavesNoEarlierFit) {
     y_orth << 1.0, -1.0, 1.0, -1.0;
     y_orth *= ct::Scalar(0.0, 1.0);
 
-    ms::ComplexEnetCV enet;
+    ms::ElasticNetCV enet;
     enet.fit(X, y, 0.5, 5, 40);
     const double kept = enet.cv_min();
     const Eigen::Index kept_index = enet.index_min();
@@ -274,7 +274,7 @@ TEST(ComplexEnetCV, ARefitThatThrowsLeavesNoEarlierFit) {
         enet.fit(X.topRows(3), y.head(3), 0.5, 2);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
-        EXPECT_EQ(std::string(e.what()), "ComplexEnetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
+        EXPECT_EQ(std::string(e.what()), "ElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
                                          "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
     }
     EXPECT_EQ(enet.cv_min(), kept);  // refused by the checks: the earlier fit stands
@@ -296,13 +296,13 @@ TEST(ComplexEnetCV, ARefitThatThrowsLeavesNoEarlierFit) {
 // ---------------------------------------------------------------------------
 // The ridge solver refuses a NaN lambda.
 // ---------------------------------------------------------------------------
-TEST(ComplexRidgeSolver, RefusesANaNLambda) {
+TEST(RidgeTest, RefusesANaNLambda) {
     const ct::MatrixXcd X = randomComplex(20, 5, 509);
     const ct::VectorXcd y = randomComplex(20, 1, 510).col(0);
-    EXPECT_THROW(ridge::RidgeSolver::solve(X, y, std::numeric_limits<double>::quiet_NaN()),
+    EXPECT_THROW(ridge::Ridge::solve(X, y, std::numeric_limits<double>::quiet_NaN()),
                  std::invalid_argument);
-    EXPECT_THROW(ridge::RidgeSolver::solve(X, y, -1.0), std::invalid_argument);
-    EXPECT_NO_THROW(ridge::RidgeSolver::solve(X, y, 0.0));
+    EXPECT_THROW(ridge::Ridge::solve(X, y, -1.0), std::invalid_argument);
+    EXPECT_NO_THROW(ridge::Ridge::solve(X, y, 0.0));
 }
 
 }  // namespace ctrex::test::ml_methods

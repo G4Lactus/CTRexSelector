@@ -281,7 +281,7 @@ inline RidgeCVResult lambdaCV(
         const double lambda = result.lambdas(i);
         double error_sum = 0.0;
         for (int k = 0; k < nfolds; ++k) {
-            const VectorXcd beta = ridge::RidgeSolver::solve(
+            const VectorXcd beta = ridge::Ridge::solve(
                 X_train[k], y_train[k], lambda);
             const VectorXcd residual = y_val[k] - X_val[k] * beta;
             error_sum += residual.squaredNorm() /

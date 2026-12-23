@@ -33,7 +33,7 @@ namespace ctrex::cml_methods::model_selection {
  *
  * @details `ran == false` means lambda_2 was user-supplied and no tuner
  * executed. The structural fields are specific to the 2D IEN-geometry tuner
- * (`ComplexIenetCV`); the other methods fill only `ran` and `seconds`.
+ * (`InformedElasticNetCV`); the other methods fill only `ran` and `seconds`.
  */
 struct Lambda2CVDiagnostics {
     /** @brief A CV tuner ran (false: lambda_2 came from the caller). */

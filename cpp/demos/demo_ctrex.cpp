@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
         n, p, static_cast<unsigned int>(seed), config);
 
     // 2. Run the Complex T-Rex selector
-    tc::CTRexControlParameter ctrl;
+    tc::CTRexControl ctrl;
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 10;
 

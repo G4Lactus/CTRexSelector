@@ -4,7 +4,7 @@
 /**
  * @file ctsolver_enet_aug.cpp
  *
- * @brief Implementation of CTENETAug_Solver: thin wrapper around an inner
+ * @brief Implementation of CTSolverENETAug: thin wrapper around an inner
  * CT-LASSO solver on a data-augmented system encoding the EN ridge
  * penalty.
  */
@@ -39,7 +39,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // Static helpers
 // ============================================================================
 
-Eigen::MatrixXcd CTENETAug_Solver::buildXAug(
+Eigen::MatrixXcd CTSolverENETAug::buildXAug(
     const MapMatXcd& X,
     std::size_t p,
     std::size_t L,
@@ -64,7 +64,7 @@ Eigen::MatrixXcd CTENETAug_Solver::buildXAug(
 
 // ----------------------------------------------------------------------------
 
-Eigen::MatrixXcd CTENETAug_Solver::buildDAug(
+Eigen::MatrixXcd CTSolverENETAug::buildDAug(
     const MapMatXcd& D,
     std::size_t p,
     std::size_t L,
@@ -89,7 +89,7 @@ Eigen::MatrixXcd CTENETAug_Solver::buildDAug(
 
 // ----------------------------------------------------------------------------
 
-Eigen::VectorXcd CTENETAug_Solver::buildYAug(
+Eigen::VectorXcd CTSolverENETAug::buildYAug(
     const MapVecXcd& y,
     std::size_t pL)
 {
@@ -103,7 +103,7 @@ Eigen::VectorXcd CTENETAug_Solver::buildYAug(
 
 // ----------------------------------------------------------------------------
 
-void CTENETAug_Solver::buildMaps() {
+void CTSolverENETAug::buildMaps() {
     X_aug_map_ = std::make_unique<MapMatXcd>(
         X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
     D_aug_map_ = std::make_unique<MapMatXcd>(
@@ -113,18 +113,18 @@ void CTENETAug_Solver::buildMaps() {
 }
 
 
-void CTENETAug_Solver::buildInnerSolver(bool normalize, bool intercept,
+void CTSolverENETAug::buildInnerSolver(bool normalize, bool intercept,
                                         bool verbose,
-                                        ScalingMode scaling_mode) {
+                                        CTSolverScalingMode scaling_mode) {
     if (use_lars_inner_) {
         // Pure CT-LARS inner solver: never drops variables.
-        inner_ = std::make_unique<CTLARS_Solver>(
+        inner_ = std::make_unique<CTSolverLARS>(
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     } else {
         // Default CT-LASSO inner solver: can drop variables at the
         // modulus-minimum crossing.
-        inner_ = std::make_unique<CTLASSO_Solver>(
+        inner_ = std::make_unique<CTSolverLASSO>(
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     }
@@ -134,7 +134,7 @@ void CTENETAug_Solver::buildInnerSolver(bool normalize, bool intercept,
 // Constructor
 // ============================================================================
 
-CTENETAug_Solver::CTENETAug_Solver(
+CTSolverENETAug::CTSolverENETAug(
     MapMatXcd& X,
     MapMatXcd& D,
     MapVecXcd& y,
@@ -142,13 +142,13 @@ CTENETAug_Solver::CTENETAug_Solver(
     bool normalize,
     bool intercept,
     bool verbose,
-    ScalingMode scaling_mode,
+    CTSolverScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    validateDesign(X, D, y, intercept, "CTENETAug_Solver");
+    validateDesign(X, D, y, intercept, "CTSolverENETAug");
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concatMsg("CTENETAug_Solver: lambda2 must be non-negative. Got: ", lambda2));
+            concatMsg("CTSolverENETAug: lambda2 must be non-negative. Got: ", lambda2));
     }
     lambda2_ = lambda2;
     use_lars_inner_ = use_lars_inner;
@@ -173,7 +173,7 @@ CTENETAug_Solver::CTENETAug_Solver(
     // the external scaling of X/D must be respected).
     bool inner_normalize      = normalize;
     bool inner_intercept      = intercept;
-    ScalingMode inner_scaling = scaling_mode;
+    CTSolverScalingMode inner_scaling = scaling_mode;
 
     if (lambda2_ == 0.0) {
         // lambda2 = 0: no ridge penalty. CTENETAug collapses to CT-LASSO
@@ -191,7 +191,7 @@ CTENETAug_Solver::CTENETAug_Solver(
 
         // Run the inner CT-LASSO on the augmented system AS CONSTRUCTED
         // (normalize=false, intercept=false): the machine-precision
-        // equivalence with the Gram-based CTENET_Solver requires the
+        // equivalence with the Gram-based CTSolverENET requires the
         // augmented columns to be fed verbatim — inner re-normalization
         // makes the path diverge. The caller is responsible for any
         // external scaling of X/D and centering of y (same contract as
@@ -210,13 +210,13 @@ CTENETAug_Solver::CTENETAug_Solver(
 // Core interface delegation
 // ============================================================================
 
-void CTENETAug_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverENETAug::executeStep(std::size_t T_stop, bool early_stop) {
     inner_->executeStep(T_stop, early_stop);
     syncDiagnosticsFromInner();
 }
 
 
-void CTENETAug_Solver::syncDiagnosticsFromInner() {
+void CTSolverENETAug::syncDiagnosticsFromInner() {
     if (!inner_) { return; }
 
     RSS_             = inner_->getRSS();
@@ -234,7 +234,7 @@ void CTENETAug_Solver::syncDiagnosticsFromInner() {
 }
 
 
-Scalar CTENETAug_Solver::getIntercept(int step) const {
+Scalar CTSolverENETAug::getIntercept(int step) const {
     return inner_->getIntercept(step);
 }
 
@@ -242,25 +242,25 @@ Scalar CTENETAug_Solver::getIntercept(int step) const {
 // Setters forwarded to the inner solver
 // ============================================================================
 
-void CTENETAug_Solver::setTolerance(double tol) {
-    CTSolver_Base::setTolerance(tol);  // checks first: a refusal changes nothing
+void CTSolverENETAug::setTolerance(double tol) {
+    CTSolverBase::setTolerance(tol);  // checks first: a refusal changes nothing
     if (inner_) { inner_->setTolerance(tol); }
 }
 
 
-void CTENETAug_Solver::setTieSeed(uint32_t seed) {
-    CTSolver_Base::setTieSeed(seed);
+void CTSolverENETAug::setTieSeed(uint32_t seed) {
+    CTSolverBase::setTieSeed(seed);
     if (inner_) { inner_->setTieSeed(seed); }
 }
 
 
-void CTENETAug_Solver::setExchangeableTie(double alpha, double floor) {
-    CTSolver_Base::setExchangeableTie(alpha, floor);
+void CTSolverENETAug::setExchangeableTie(double alpha, double floor) {
+    CTSolverBase::setExchangeableTie(alpha, floor);
     if (inner_) { inner_->setExchangeableTie(alpha, floor); }
 }
 
 
-SparseBetaPath CTENETAug_Solver::getBetaPathSparse() const {
+SparseBetaPath CTSolverENETAug::getBetaPathSparse() const {
     // Inner LASSO betas are in the augmented space (scaled by d2).
     // Divide by d2 (= multiply by sqrt(1+lambda2)) to recover
     // original-scale (naive-EN) coefficients.
@@ -272,7 +272,7 @@ SparseBetaPath CTENETAug_Solver::getBetaPathSparse() const {
 }
 
 
-Eigen::VectorXcd CTENETAug_Solver::getBeta(int step) const {
+Eigen::VectorXcd CTSolverENETAug::getBeta(int step) const {
     return inner_->getBeta(step) / d2_;
 }
 
@@ -280,17 +280,17 @@ Eigen::VectorXcd CTENETAug_Solver::getBeta(int step) const {
 // De-/Serialization
 // ============================================================================
 
-void CTENETAug_Solver::save(const std::string& filename) const {
+void CTSolverENETAug::save(const std::string& filename) const {
     saveImpl(*this, filename);
 }
 
 
-CTENETAug_Solver CTENETAug_Solver::load(
+CTSolverENETAug CTSolverENETAug::load(
     const std::string& filename,
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D
 ) {
-    CTENETAug_Solver solver;
+    CTSolverENETAug solver;
     std::ifstream is(filename, std::ios::binary);
     if (!is.is_open()) {
         throw std::runtime_error(

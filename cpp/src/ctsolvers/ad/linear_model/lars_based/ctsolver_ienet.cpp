@@ -35,7 +35,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // Constructors
 // ============================================================================
 
-CTIENET_Solver::CTIENET_Solver(
+CTSolverIENET::CTSolverIENET(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
@@ -44,9 +44,9 @@ CTIENET_Solver::CTIENET_Solver(
     bool normalize,
     bool intercept,
     bool verbose,
-    ScalingMode scaling_mode
+    CTSolverScalingMode scaling_mode
 )
-    : CTLARS_Solver(checkedDesign(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
+    : CTSolverLARS(checkedDesign(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
       lambda2_(lambda2),
       groups_(groups) {
 
@@ -90,30 +90,30 @@ CTIENET_Solver::CTIENET_Solver(
 }
 
 
-Eigen::Map<Eigen::MatrixXcd>& CTIENET_Solver::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
+Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checkedDesign(Eigen::Map<Eigen::MatrixXcd>& X,
                                                             const Eigen::Map<Eigen::MatrixXcd>& D,
                                                             double lambda2,
                                                             const Eigen::VectorXi& groups) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTIENET_Solver: group-ridge penalty lambda2 must be non-negative. Got: " << lambda2;
+        msg << "CTSolverIENET: group-ridge penalty lambda2 must be non-negative. Got: " << lambda2;
         throw std::invalid_argument(msg.str());
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
     const std::size_t L = static_cast<std::size_t>(D.cols());
 
-    // ---- Validate the group structure (mirrors CTIENETAug_Solver) ---------
+    // ---- Validate the group structure (mirrors CTSolverIENETAug) ---------
     if (static_cast<std::size_t>(groups.size()) != p) {
         throw std::invalid_argument(
-            "CTIENET_Solver: groups length must equal the number of "
+            "CTSolverIENET: groups length must equal the number of "
             "predictors p.");
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < groups.size(); ++j) {
         if (groups(j) < 0) {
             throw std::invalid_argument(
-                "CTIENET_Solver: groups must be 0-based non-negative ids.");
+                "CTSolverIENET: groups must be 0-based non-negative ids.");
         }
         if (groups(j) > max_id) { max_id = groups(j); }
     }
@@ -125,7 +125,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTIENET_Solver::checkedDesign(Eigen::Map<Eigen::Ma
     for (std::size_t m = 0; m < M; ++m) {
         if (!seen[m]) {
             throw std::invalid_argument(
-                "CTIENET_Solver: group ids are non-contiguous (id " +
+                "CTSolverIENET: group ids are non-contiguous (id " +
                 std::to_string(m) + " is missing).");
         }
     }
@@ -133,7 +133,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTIENET_Solver::checkedDesign(Eigen::Map<Eigen::Ma
     // An empty X (p = 0) is refused by the base constructor right after.
     if (lambda2 > 0.0 && L > 0 && p > 0 && L % p != 0) {
         throw std::invalid_argument(
-            "CTIENET_Solver: D.cols() must be a multiple of X.cols() "
+            "CTSolverIENET: D.cols() must be a multiple of X.cols() "
             "(one group-aligned dummy layer per p columns).");
     }
     return X;
@@ -144,7 +144,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTIENET_Solver::checkedDesign(Eigen::Map<Eigen::Ma
 // Core executeStep()
 // ============================================================================
 
-void CTIENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverIENET::executeStep(std::size_t T_stop, bool early_stop) {
     validateConnected();
 
     // Set openMP dominance for the entire algorithm
@@ -158,7 +158,7 @@ void CTIENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
         // semantics, adopted 2026-08-15 with the reference fix; see
-        // CTLASSO_Solver::executeStep). No variable joins: the path
+        // CTSolverLASSO::executeStep). No variable joins: the path
         // moves along the REDUCED active set with the IEN-modified
         // correlation level until an inactive genuinely catches up.
         // ========================================================
@@ -346,7 +346,7 @@ void CTIENET_Solver::executeStep(std::size_t T_stop, bool early_stop) {
 // IEN-specific path machinery
 // ============================================================================
 
-std::vector<int> CTIENET_Solver::updateActiveSetIEN(
+std::vector<int> CTSolverIENET::updateActiveSetIEN(
     const std::vector<std::size_t>& new_vars) {
 
     std::vector<int> actions_this_step;
@@ -354,7 +354,7 @@ std::vector<int> CTIENET_Solver::updateActiveSetIEN(
 
     for (auto j_new : new_vars) {
         // updateRIEN never mutates R_, so only the rank needs restoring on
-        // rejection (mirror of CTLARS_Solver::updateActiveSet).
+        // rejection (mirror of CTSolverLARS::updateActiveSet).
         int rankR_backup = last_updateR_rank_;
         std::size_t active_size_backup = actives_.size();
 
@@ -380,7 +380,7 @@ std::vector<int> CTIENET_Solver::updateActiveSetIEN(
 }
 
 
-Eigen::MatrixXcd CTIENET_Solver::updateRIEN(std::size_t j_new, double eps) {
+Eigen::MatrixXcd CTSolverIENET::updateRIEN(std::size_t j_new, double eps) {
     std::size_t m = actives_.size();
     const int g_new = group_of_unified_[j_new];
     const double coupling = l2_over_pm_(g_new);
@@ -431,7 +431,7 @@ Eigen::MatrixXcd CTIENET_Solver::updateRIEN(std::size_t j_new, double eps) {
 }
 
 
-void CTIENET_Solver::computeGroupDirSums(
+void CTSolverIENET::computeGroupDirSums(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) {
 
     group_dir_sums_.setZero();
@@ -442,7 +442,7 @@ void CTIENET_Solver::computeGroupDirSums(
 }
 
 
-std::pair<double, Eigen::VectorXcd> CTIENET_Solver::computeStepSizeIEN(
+std::pair<double, Eigen::VectorXcd> CTSolverIENET::computeStepSizeIEN(
     double Cmax,
     const Eigen::Ref<const Eigen::VectorXcd>& u) const {
 
@@ -523,7 +523,7 @@ std::pair<double, Eigen::VectorXcd> CTIENET_Solver::computeStepSizeIEN(
 }
 
 
-void CTIENET_Solver::updateCorrelationsIEN(
+void CTSolverIENET::updateCorrelationsIEN(
     double gamma,
     const Eigen::Ref<const Eigen::VectorXcd>& a) {
 
@@ -569,7 +569,7 @@ void CTIENET_Solver::updateCorrelationsIEN(
 }
 
 
-void CTIENET_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
+void CTSolverIENET::refreshDroppedCorrelation(std::size_t dropped_var) {
     const int g_j = group_of_unified_[dropped_var];
     Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
     correlations_(j) = getColumn(dropped_var).dot(r_) -
@@ -578,7 +578,7 @@ void CTIENET_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
 }
 
 
-void CTIENET_Solver::onCoefficientDropped(std::size_t dropped_var,
+void CTSolverIENET::onCoefficientDropped(std::size_t dropped_var,
                                           const Scalar& value) {
     sigma_drop_offset_(group_of_unified_[dropped_var]) += value;
 }
@@ -588,13 +588,13 @@ void CTIENET_Solver::onCoefficientDropped(std::size_t dropped_var,
 // Serialization
 // ============================================================================
 
-void CTIENET_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverIENET::save(const std::string& filename) const { saveImpl(*this, filename); }
 
 
-CTIENET_Solver CTIENET_Solver::load(const std::string& filename,
+CTSolverIENET CTSolverIENET::load(const std::string& filename,
                                     Eigen::Map<Eigen::MatrixXcd>& X,
                                     Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTIENET_Solver>(filename, X, D);
+    return loadImpl<CTSolverIENET>(filename, X, D);
 }
 
 // ============================================================================

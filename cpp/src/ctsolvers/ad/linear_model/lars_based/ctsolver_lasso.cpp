@@ -28,7 +28,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // Core executeStep()
 // ============================================================================
 
-void CTLASSO_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverLASSO::executeStep(std::size_t T_stop, bool early_stop) {
     validateConnected();
 
     // Set openMP dominance for the entire algorithm
@@ -226,13 +226,13 @@ void CTLASSO_Solver::executeStep(std::size_t T_stop, bool early_stop) {
 // Serialization
 // ============================================================================
 
-void CTLASSO_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverLASSO::save(const std::string& filename) const { saveImpl(*this, filename); }
 
 
-CTLASSO_Solver CTLASSO_Solver::load(const std::string& filename,
+CTSolverLASSO CTSolverLASSO::load(const std::string& filename,
                                     Eigen::Map<Eigen::MatrixXcd>& X,
                                     Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTLASSO_Solver>(filename, X, D);
+    return loadImpl<CTSolverLASSO>(filename, X, D);
 }
 
 // ============================================================================

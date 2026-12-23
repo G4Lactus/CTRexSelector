@@ -161,7 +161,7 @@ inline std::mt19937 make_column_engine(std::uint64_t base_seed, std::uint64_t co
  *
  * @details Administration structure to specify distribution type and parameters.
  */
-struct Distribution {
+struct DummyDistribution {
 
     // ============================================
     // Enumeration for distribution types
@@ -190,10 +190,10 @@ struct Distribution {
     // ============================================
 
     /** @brief Default constructor (ComplexGaussian distribution). */
-    Distribution() : type(Type::ComplexGaussian) {};
+    DummyDistribution() : type(Type::ComplexGaussian) {};
 
     /** @brief Construct with specific type, using default parameters. */
-    explicit Distribution(Type t): type(t) {};
+    explicit DummyDistribution(Type t): type(t) {};
 
     // ============================================
     // Named constructors (factory pattern)
@@ -211,8 +211,8 @@ struct Distribution {
      *
      * @return Distribution instance for the complex Gaussian distribution.
      */
-    static Distribution ComplexGaussian() {
-        return Distribution(Type::ComplexGaussian);
+    static DummyDistribution ComplexGaussian() {
+        return DummyDistribution(Type::ComplexGaussian);
     }
 
 
@@ -225,8 +225,8 @@ struct Distribution {
      *
      * @return Distribution instance for the circular uniform distribution.
      */
-    static Distribution ComplexCircularUniform() {
-        return Distribution(Type::ComplexCircularUniform);
+    static DummyDistribution ComplexCircularUniform() {
+        return DummyDistribution(Type::ComplexCircularUniform);
     }
 
 
@@ -277,7 +277,7 @@ inline void generate_dummies(
     std::size_t n,
     std::size_t p,
     std::uint64_t base_seed,
-    const Distribution& dist = Distribution::ComplexGaussian(),
+    const DummyDistribution& dist = DummyDistribution::ComplexGaussian(),
     std::size_t col_offset = 0
 ) {
     using Scalar = ctrex::cutils::types::Scalar;
@@ -292,7 +292,7 @@ inline void generate_dummies(
     switch (dist.get_type()) {
 
         /** @brief Generate circularly-symmetric complex Gaussian dummies. */
-        case Distribution::Type::ComplexGaussian: {
+        case DummyDistribution::Type::ComplexGaussian: {
             const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
             #pragma omp parallel for schedule(static)
             for (std::size_t j = 0; j < p; ++j) {
@@ -308,7 +308,7 @@ inline void generate_dummies(
 
 
         /** @brief Generate unit-modulus uniform-phase dummies. */
-        case Distribution::Type::ComplexCircularUniform: {
+        case DummyDistribution::Type::ComplexCircularUniform: {
             #pragma omp parallel for schedule(static)
             for (std::size_t j = 0; j < p; ++j) {
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);

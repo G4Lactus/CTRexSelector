@@ -54,7 +54,7 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
  *  Because the divisor stored in `normsx` is the value actually used, the
  *  restore and beta de-normalization paths are identical for both modes.
  */
-enum class ScalingMode {
+enum class CTSolverScalingMode {
     L2,      /* Divide centered columns by their L2-norm (unit-L2). */
     ZSCORE   /* Divide centered columns by their magnitude-based sample SD. */
 };
@@ -83,7 +83,7 @@ void preprocessMatStatistics(
     ctrex::cutils::types::VectorXcd& meansx,
     ctrex::cutils::types::VectorXd& normsx,
     std::vector<std::size_t>& dropped_indices,
-    ScalingMode mode = ScalingMode::ZSCORE
+    CTSolverScalingMode mode = CTSolverScalingMode::ZSCORE
 );
 
 

@@ -82,14 +82,14 @@ namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
  * exchangeable tie-break. Equiangular LARS-path solvers terminate
  * properly on their own.
  */
-inline constexpr bool isGreedySolver(sd::SolverTypeForCTRex st) noexcept {
+inline constexpr bool isGreedySolver(sd::CTSolverType st) noexcept {
     switch (st) {
-        case sd::SolverTypeForCTRex::CTLARS:
-        case sd::SolverTypeForCTRex::CTLASSO:
-        case sd::SolverTypeForCTRex::CTENET:
-        case sd::SolverTypeForCTRex::CTENET_AUG:
-        case sd::SolverTypeForCTRex::CTIENET:
-        case sd::SolverTypeForCTRex::CTIENET_AUG:
+        case sd::CTSolverType::CTLARS:
+        case sd::CTSolverType::CTLASSO:
+        case sd::CTSolverType::CTENET:
+        case sd::CTSolverType::CTENET_AUG:
+        case sd::CTSolverType::CTIENET:
+        case sd::CTSolverType::CTIENET_AUG:
             return false;
         default:
             return true;  // CTOMP and any future greedy family member
@@ -111,7 +111,7 @@ enum class LLoopStrategy {
 /**
  * @brief Control parameters of the Complex T-Rex selector.
  */
-struct CTRexControlParameter {
+struct CTRexControl {
     /** @brief Number of random experiments. */
     int K = 20;
 
@@ -128,7 +128,7 @@ struct CTRexControlParameter {
     double opt_threshold = 0.75;
 
     /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
-    ctrex::cutils::datageneration::dummygen::Distribution dummy_distribution{};
+    ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
     LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
@@ -168,11 +168,11 @@ struct CTRexControlParameter {
 
     /** @brief Solver used for the K random experiments (default CTLARS —
      *  the pre-dispatch behavior). CTIENET/CTIENET_AUG are GVS-only. */
-    sd::SolverTypeForCTRex solver_type = sd::SolverTypeForCTRex::CTLARS;
+    sd::CTSolverType solver_type = sd::CTSolverType::CTLARS;
 
     /** @brief Solver hyperparameters (lambda2 for the EN family,
      *  exchangeable tie-break for greedy solvers, ...). */
-    sd::SolverHyperparameters solver_params{};
+    sd::CTSolverParams solver_params{};
 
     /**
      * @brief T-loop stagnation stop. AUTO (nullopt, default): resolved by
@@ -195,7 +195,7 @@ struct CTRexControlParameter {
 /**
  * @brief Result of the Complex T-Rex selection.
  */
-struct SelectionResult {
+struct CTRexResult {
     /** @brief 0/1 selection indicator over the p original variables. */
     ctrex::cutils::types::VectorXi selected_var;
 
@@ -282,7 +282,7 @@ public:
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
                   double tFDR = 0.1,
-                  CTRexControlParameter ctrl = CTRexControlParameter(),
+                  CTRexControl ctrl = CTRexControl(),
                   std::int64_t seed = -1,
                   bool verbose = true);
 
@@ -303,9 +303,9 @@ public:
      * claim released) and retires the selector, so a later call throws the
      * same std::logic_error.
      *
-     * @return SelectionResult with the selected variables and diagnostics.
+     * @return CTRexResult with the selected variables and diagnostics.
      */
-    virtual SelectionResult select();
+    virtual CTRexResult select();
 
     /** @brief The RESOLVED stagnation-stop setting (AUTO already replaced
      *  by the solver-family default in the constructor). */
@@ -367,7 +367,7 @@ protected:
     virtual void appendAccumulators(const StepEvaluation& /*eval*/) {}
 
     /** @brief Final hook before select() returns (GVS: attach extra results). */
-    virtual void finalizeSelectionResult(SelectionResult& /*result*/) {}
+    virtual void finalizeSelectionResult(CTRexResult& /*result*/) {}
 
     // ==========================================================================
     // Shared helpers
@@ -450,7 +450,7 @@ protected:
     double tFDR_{};
 
     /** @brief Control parameters. */
-    CTRexControlParameter ctrl_{};
+    CTRexControl ctrl_{};
 
     /** @brief Resolved 64-bit base seed for dummy generation: the user seed
      *  when seed >= 0, else two packed hardware-entropy draws. */

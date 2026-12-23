@@ -149,7 +149,7 @@ std::vector<std::size_t> selectedColumns(const ct::VectorXi& indicator) {
 /** @brief Returns the run of the plain selector with CT-LARS on its own copy of X and y. */
 SelectorRun runPlain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
-    core::CTRexControlParameter ctrl;
+    core::CTRexControl ctrl;
     ctrl.K = numExperiments;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
@@ -167,11 +167,11 @@ SelectorRun runPlain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t
  */
 SelectorRun runDA(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed, bool omp) {
     const auto start = std::chrono::steady_clock::now();
-    da::CTRexDAControlParameter ctrl;
+    da::CTRexDAControl ctrl;
     ctrl.ctrex_ctrl.K = numExperiments;
     ctrl.method = da::DAMethod::BT;
     if (omp) {
-        ctrl.ctrex_ctrl.solver_type = sd::SolverTypeForCTRex::CTOMP;
+        ctrl.ctrex_ctrl.solver_type = sd::CTSolverType::CTOMP;
         ctrl.ctrex_ctrl.solver_params.exch_tie_alpha = exchangeableTieBand;
     }
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());

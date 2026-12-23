@@ -28,7 +28,7 @@ namespace ctrex::ctsolvers::ad::linear_model::omp_based {
 // Constructor Implementation
 // ============================================================================
 
-CTOMP_Solver::CTOMP_Solver(
+CTSolverOMP::CTSolverOMP(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
@@ -36,8 +36,8 @@ CTOMP_Solver::CTOMP_Solver(
     bool intercept,
     bool verbose,
     SolverTypeOMPBased algorithm_type,
-    ScalingMode scaling_mode)
-    : CTSolver_Base(X, D, y, normalize, intercept, verbose, scaling_mode),
+    CTSolverScalingMode scaling_mode)
+    : CTSolverBase(X, D, y, normalize, intercept, verbose, scaling_mode),
       algo_type_(algorithm_type) {
 
     // 1. Inherited preprocessing (CT convention: normalize controls
@@ -77,17 +77,17 @@ CTOMP_Solver::CTOMP_Solver(
 }
 
 // Delegator constructors
-CTOMP_Solver::CTOMP_Solver(SolverTypeOMPBased type)
-    : CTSolver_Base(), algo_type_(type) {}
-CTOMP_Solver::CTOMP_Solver()
-    : CTSolver_Base(), algo_type_(SolverTypeOMPBased::CTOMP) {}
+CTSolverOMP::CTSolverOMP(SolverTypeOMPBased type)
+    : CTSolverBase(), algo_type_(type) {}
+CTSolverOMP::CTSolverOMP()
+    : CTSolverBase(), algo_type_(SolverTypeOMPBased::CTOMP) {}
 
 
 // ============================================================================
 // Core Algorithm Implementation
 // ============================================================================
 
-void CTOMP_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverOMP::executeStep(std::size_t T_stop, bool early_stop) {
     validateConnected();
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
@@ -150,12 +150,12 @@ void CTOMP_Solver::executeStep(std::size_t T_stop, bool early_stop) {
 // Math Helpers (routed via getColumn)
 // ============================================================================
 
-void CTOMP_Solver::updateCorrelations() {
+void CTSolverOMP::updateCorrelations() {
     refreshInactiveCorrelations();
 }
 
 
-std::vector<int> CTOMP_Solver::updateActiveSet(
+std::vector<int> CTSolverOMP::updateActiveSet(
     const std::vector<std::size_t>& new_vars) {
     std::vector<int> actions_this_step;
     any_dropped_ = false;
@@ -188,7 +188,7 @@ std::vector<int> CTOMP_Solver::updateActiveSet(
 }
 
 
-void CTOMP_Solver::updateBetaPath() {
+void CTSolverOMP::updateBetaPath() {
     std::size_t k = actives_.size();
     Eigen::VectorXcd b(static_cast<Eigen::Index>(k));
     for (std::size_t i = 0; i < k; ++i) {
@@ -207,7 +207,7 @@ void CTOMP_Solver::updateBetaPath() {
 }
 
 
-void CTOMP_Solver::updateResiduals() {
+void CTSolverOMP::updateResiduals() {
     r_ = y_;
     std::size_t k = actives_.size();
 
@@ -222,13 +222,13 @@ void CTOMP_Solver::updateResiduals() {
 // Serialization
 // ============================================================================
 
-void CTOMP_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverOMP::save(const std::string& filename) const { saveImpl(*this, filename); }
 
 
-CTOMP_Solver CTOMP_Solver::load(const std::string& filename,
+CTSolverOMP CTSolverOMP::load(const std::string& filename,
                                 Eigen::Map<Eigen::MatrixXcd>& X,
                                 Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTOMP_Solver>(filename, X, D);
+    return loadImpl<CTSolverOMP>(filename, X, D);
 }
 
 // ============================================================================

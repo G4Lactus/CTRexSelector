@@ -144,8 +144,8 @@ public:
      * rebuilt; call before setDesign() (which clears them) so the choice
      * applies to the whole run.
      */
-    void setSolverSpec(solver_dispatch::SolverTypeForCTRex type,
-                       solver_dispatch::SolverHyperparameters params = {}) {
+    void setSolverSpec(solver_dispatch::CTSolverType type,
+                       solver_dispatch::CTSolverParams params = {}) {
         solver_type_ = type;
         solver_params_ = std::move(params);
     }
@@ -256,7 +256,7 @@ protected:
      * injection seam (tests, future solver variants); called inside the
      * parallel region, so overrides must be thread-safe.
      */
-    virtual std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base>
+    virtual std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>
     makeSolver(int k) {
         namespace sd = solver_dispatch;
 
@@ -286,7 +286,7 @@ protected:
         sd::SolverConfig cfg{
             Xm, Dm, ym,
             /*normalize=*/false, /*intercept=*/false, /*verbose=*/false,
-            ctrex::ctsolvers::ad::ScalingMode::L2,
+            ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
             solver_params_,
             tie_seed};
         return sd::makeSolverByType(solver_type_, cfg);
@@ -394,15 +394,15 @@ private:
     Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};
-    std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolver_Base>> solvers_{};
+    std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
 
     /** @brief Solver type for fresh experiment solvers (default CTLARS =
      *  pre-dispatch behavior). */
-    solver_dispatch::SolverTypeForCTRex solver_type_ =
-        solver_dispatch::SolverTypeForCTRex::CTLARS;
+    solver_dispatch::CTSolverType solver_type_ =
+        solver_dispatch::CTSolverType::CTLARS;
 
     /** @brief Hyperparameters forwarded to the dispatch factory. */
-    solver_dispatch::SolverHyperparameters solver_params_{};
+    solver_dispatch::CTSolverParams solver_params_{};
 };
 
 // ===================================================================================

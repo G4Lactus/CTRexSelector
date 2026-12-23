@@ -126,7 +126,7 @@ enum class IENSolverType {
  * "1SE" band is the SD of the CV curve across the lambda grid (an R quirk,
  * not a fold standard error) — the reference has since dropped it.
  */
-enum class LambdaSelectionMethod {
+enum class GVSLambda2Method {
     RidgeCV_1SE,   // Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE).
     EnetCCD_1SE,   // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
     EnetCCD_min,   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
@@ -139,9 +139,9 @@ enum class LambdaSelectionMethod {
 /**
  * @brief Control parameters of the GVS Complex T-Rex selector.
  */
-struct CTRexGVSControlParameter {
+struct CTRexGVSControl {
     /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
-    ctrex_core::CTRexControlParameter ctrex_ctrl{};
+    ctrex_core::CTRexControl ctrex_ctrl{};
 
     /** @brief Penalty flavor (default cEN, matching the R default). */
     GVSType gvs_type = GVSType::cEN;
@@ -186,9 +186,9 @@ struct CTRexGVSControlParameter {
 
     /** @brief Oracle used when lambda_2 < 0. Default AUTO resolves by track:
      *  cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE (the IEN-geometry tuner;
-     *  see the LambdaSelectionMethod doc). IenetCCD_* with gvs_type == cEN
+     *  see the GVSLambda2Method doc). IenetCCD_* with gvs_type == cEN
      *  throws (they consume the group structure). */
-    LambdaSelectionMethod lambda_method = LambdaSelectionMethod::AUTO;
+    GVSLambda2Method lambda_method = GVSLambda2Method::AUTO;
 
     /** @brief Grid ratio of RidgeCV_1SE and EnetCCD_* (the lambda_min_ratio
      *  of EnetCCD_*; R call site: 1e-3). */
@@ -262,7 +262,7 @@ public:
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
                      double tFDR = 0.1,
-                     CTRexGVSControlParameter gvs_ctrl = CTRexGVSControlParameter(),
+                     CTRexGVSControl gvs_ctrl = CTRexGVSControl(),
                      std::int64_t seed = -1,
                      bool verbose = true);
 
@@ -305,7 +305,7 @@ private:
 
     /** @brief Returns the lambda_2 rule of the control, AUTO resolved by
      *  track (cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE). */
-    LambdaSelectionMethod resolvedLambdaMethod() const;
+    GVSLambda2Method resolvedLambdaMethod() const;
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream);
@@ -313,7 +313,7 @@ private:
     ctrex::cutils::types::MatrixXcd drawClusterDummyBlock(
         std::mt19937& rng) const;
 
-    CTRexGVSControlParameter gvs_ctrl_;
+    CTRexGVSControl gvs_ctrl_;
     GVSInfo gvs_info_{};
 
     /** @brief lambda_2 tuner health record (see getLambda2CVDiagnostics). */

@@ -63,7 +63,7 @@ namespace ctrex::cml_methods::model_selection {
  * original predictor scale. `fit()` auto-builds a glmnet-style grid; the
  * explicit-grid overload evaluates a caller-supplied sequence.
  */
-class ComplexEnetGaussian {
+class ElasticNet {
 public:
     using Scalar = ctrex::cutils::types::Scalar;         ///< std::complex<double>
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
@@ -71,7 +71,7 @@ public:
     using VectorXd = ctrex::cutils::types::VectorXd;
 
     /** @brief Default constructor. */
-    ComplexEnetGaussian() = default;
+    ElasticNet() = default;
 
     /**
      * @brief Fit the elastic-net path over an auto-generated glmnet-style grid.
@@ -113,7 +113,7 @@ public:
         // lambda_max == 0, and log(0) would poison the whole grid with NaNs.
         if (!(lambda_max > 1e-12) || !std::isfinite(lambda_max)) {
             throw std::runtime_error(
-                "ComplexEnetGaussian::fit: lambda grid anchor is degenerate "
+                "ElasticNet::fit: lambda grid anchor is degenerate "
                 "(y is constant or (nearly) orthogonal to X).");
         }
 
@@ -143,7 +143,7 @@ public:
         validateInputs(X, y, alpha);
         if (lambda_grid.size() == 0) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian::fit: lambda_grid is empty");
+                "ElasticNet::fit: lambda_grid is empty");
         }
         preprocess(X, y, standardize, intercept);
 
@@ -358,26 +358,26 @@ private:
                                double alpha) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian: X.rows() != y.size()");
+                "ElasticNet: X.rows() != y.size()");
         }
         if (X.rows() < 2) {
-            throw std::invalid_argument("ComplexEnetGaussian: need n >= 2");
+            throw std::invalid_argument("ElasticNet: need n >= 2");
         }
         // the automatic grid is anchored at the largest correlation, which a design without columns lacks
         if (X.cols() < 1) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian: the number of columns of X must be >= 1. Got: 0");
+                "ElasticNet: the number of columns of X must be >= 1. Got: 0");
         }
         if (ctrex::cutils::fp_classify::isnan(alpha) || alpha < 0.0 || alpha > 1.0) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian: alpha must be in [0, 1]. Got: " + std::to_string(alpha));
+                "ElasticNet: alpha must be in [0, 1]. Got: " + std::to_string(alpha));
         }
     }
 
     static VectorXd makeLogGrid(double hi, double lo, Eigen::Index n_lambda) {
         if (n_lambda <= 0) {
             throw std::invalid_argument(
-                "ComplexEnetGaussian: n_lambda must be positive");
+                "ElasticNet: n_lambda must be positive");
         }
         VectorXd g(n_lambda);
         if (n_lambda == 1) { g(0) = hi; return g; }
@@ -414,7 +414,7 @@ private:
  * @brief K-fold cross-validated complex elastic net (glmnet cv.glmnet analogue).
  *
  * @details Builds the lambda grid once on the full data (glmnet semantics) and
- * reuses it across folds, each solved with ComplexEnetGaussian. Fold MSE is the
+ * reuses it across folds, each solved with ElasticNet. Fold MSE is the
  * mean squared modulus of the complex residual. Reports lambda.min and
  * lambda.1se.
  *
@@ -423,14 +423,14 @@ private:
  * spread is across the grid — an R CTrex quirk kept there for parity).
  * For ridge (alpha = 0) the T-Rex conversion is lambda_2_lars = lambda.1se * p/2.
  */
-class ComplexEnetCV {
+class ElasticNetCV {
 public:
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
 
     /** @brief Default constructor. */
-    ComplexEnetCV() = default;
+    ElasticNetCV() = default;
 
     /**
      * @brief Fit K-fold CV over a glmnet-style grid using CD per fold.
@@ -463,27 +463,27 @@ public:
              int max_iter = 100000,
              double tol = 1e-7) {
         if (X.rows() != y.size()) {
-            throw std::invalid_argument("ComplexEnetCV::fit: X.rows() != y.size()");
+            throw std::invalid_argument("ElasticNetCV::fit: X.rows() != y.size()");
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
         if (p < 1) {
-            throw std::invalid_argument("ComplexEnetCV::fit: the number of columns of X must be >= 1. Got: 0");
+            throw std::invalid_argument("ElasticNetCV::fit: the number of columns of X must be >= 1. Got: 0");
         }
         if (n_folds < 2) {
-            throw std::invalid_argument("ComplexEnetCV::fit: n_folds >= 2");
+            throw std::invalid_argument("ElasticNetCV::fit: n_folds >= 2");
         }
         if (static_cast<Eigen::Index>(n_folds) > n) {
-            throw std::invalid_argument("ComplexEnetCV::fit: n_folds <= n");
+            throw std::invalid_argument("ElasticNetCV::fit: n_folds <= n");
         }
         if (n_lambda <= 0) {
-            throw std::invalid_argument("ComplexEnetCV::fit: n_lambda > 0");
+            throw std::invalid_argument("ElasticNetCV::fit: n_lambda > 0");
         }
         // the fit of a fold needs two rows, and the largest test fold holds ceil(n / n_folds)
         const Eigen::Index n_train_min = n - (n + n_folds - 1) / n_folds;
         if (n_train_min < 2) {
             throw std::invalid_argument(
-                "ComplexEnetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
+                "ElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
                 "Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
                 std::to_string(n_train_min) + ".");
         }
@@ -492,7 +492,7 @@ public:
 
         // ---- full-data grid (descending), reused across folds --------------
         {
-            ComplexEnetGaussian full;
+            ElasticNet full;
             full.fit(X, y, alpha, n_lambda, lambda_min_ratio, standardize,
                      intercept, /*use_strong_rule=*/false, max_iter, tol);
             lambdas_ = full.lambdas();
@@ -537,7 +537,7 @@ public:
             }
 
             // Fit CD path on the training fold at the SHARED full-data grid.
-            ComplexEnetGaussian en;
+            ElasticNet en;
             en.fit(X_tr, y_tr, lambdas_, alpha, standardize, intercept,
                    /*use_strong_rule=*/false, max_iter, tol);
 
@@ -597,7 +597,7 @@ public:
 private:
     void checkFitted() const {
         if (!fitted_) {
-            throw std::runtime_error("ComplexEnetCV: call fit() first");
+            throw std::runtime_error("ElasticNetCV: call fit() first");
         }
     }
 

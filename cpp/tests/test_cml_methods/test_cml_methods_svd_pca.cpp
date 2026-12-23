@@ -22,7 +22,7 @@ protected:
 };
 
 TEST_F(ComplexSVDTest, ReconstructionAndUnitarity) {
-    const auto result = svd::SVDSolver::compute(X_);
+    const auto result = svd::SVD::compute(X_);
 
     ASSERT_EQ(result.S.size(), 12);
     // Reconstruction X = U S V^H
@@ -44,8 +44,8 @@ TEST_F(ComplexSVDTest, ReconstructionAndUnitarity) {
 }
 
 TEST_F(ComplexSVDTest, JacobiAndBDCAgreeOnSingularValues) {
-    const auto small = svd::SVDSolver::compute(X_, /*jacobi_threshold=*/100);
-    const auto large = svd::SVDSolver::compute(X_, /*jacobi_threshold=*/1);
+    const auto small = svd::SVD::compute(X_, /*jacobi_threshold=*/100);
+    const auto large = svd::SVD::compute(X_, /*jacobi_threshold=*/1);
     EXPECT_TRUE(small.S.isApprox(large.S, 1e-9));
 }
 

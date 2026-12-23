@@ -4,7 +4,7 @@
 /**
  * @file ctsolver_ienet_aug.cpp
  *
- * @brief Implementation of CTIENETAug_Solver: thin wrapper around an inner
+ * @brief Implementation of CTSolverIENETAug: thin wrapper around an inner
  * CT-LASSO / CT-LARS on the group-informed row-augmented system encoding
  * the Informed Elastic Net (IEN) penalty.
  */
@@ -39,7 +39,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // Static helpers
 // ============================================================================
 
-Eigen::MatrixXcd CTIENETAug_Solver::buildGroupBlock(
+Eigen::MatrixXcd CTSolverIENETAug::buildGroupBlock(
     const Eigen::VectorXi& groups,
     std::size_t M,
     double lambda2)
@@ -66,9 +66,9 @@ Eigen::MatrixXcd CTIENETAug_Solver::buildGroupBlock(
 
 // ----------------------------------------------------------------------------
 
-void CTIENETAug_Solver::centerAndScaleColumns(Eigen::MatrixXcd& A,
+void CTSolverIENETAug::centerAndScaleColumns(Eigen::MatrixXcd& A,
                                               double eps,
-                                              ScalingMode scaling_mode,
+                                              CTSolverScalingMode scaling_mode,
                                               bool center,
                                               bool scale)
 {
@@ -79,7 +79,7 @@ void CTIENETAug_Solver::centerAndScaleColumns(Eigen::MatrixXcd& A,
     // fall back to plain L2 if rows < 2. Mirrors the shared
     // data-normalizer convention.
     const double sd_factor =
-        (scaling_mode == ScalingMode::ZSCORE && n_rows > 1)
+        (scaling_mode == CTSolverScalingMode::ZSCORE && n_rows > 1)
             ? std::sqrt(static_cast<double>(n_rows - 1))
             : 1.0;
 
@@ -96,7 +96,7 @@ void CTIENETAug_Solver::centerAndScaleColumns(Eigen::MatrixXcd& A,
 
 // ----------------------------------------------------------------------------
 
-void CTIENETAug_Solver::buildMaps() {
+void CTSolverIENETAug::buildMaps() {
     X_aug_map_ = std::make_unique<MapMatXcd>(
         X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
     D_aug_map_ = std::make_unique<MapMatXcd>(
@@ -106,15 +106,15 @@ void CTIENETAug_Solver::buildMaps() {
 }
 
 
-void CTIENETAug_Solver::buildInnerSolver(bool normalize, bool intercept,
+void CTSolverIENETAug::buildInnerSolver(bool normalize, bool intercept,
                                          bool verbose,
-                                         ScalingMode scaling_mode) {
+                                         CTSolverScalingMode scaling_mode) {
     if (use_lars_inner_) {
-        inner_ = std::make_unique<CTLARS_Solver>(
+        inner_ = std::make_unique<CTSolverLARS>(
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     } else {
-        inner_ = std::make_unique<CTLASSO_Solver>(
+        inner_ = std::make_unique<CTSolverLASSO>(
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     }
@@ -124,7 +124,7 @@ void CTIENETAug_Solver::buildInnerSolver(bool normalize, bool intercept,
 // Constructor
 // ============================================================================
 
-CTIENETAug_Solver::CTIENETAug_Solver(
+CTSolverIENETAug::CTSolverIENETAug(
     MapMatXcd& X,
     MapMatXcd& D,
     MapVecXcd& y,
@@ -133,13 +133,13 @@ CTIENETAug_Solver::CTIENETAug_Solver(
     bool normalize,
     bool intercept,
     bool verbose,
-    ScalingMode scaling_mode,
+    CTSolverScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    validateDesign(X, D, y, intercept, "CTIENETAug_Solver");
+    validateDesign(X, D, y, intercept, "CTSolverIENETAug");
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concatMsg("CTIENETAug_Solver: lambda2 must be non-negative. Got: ", lambda2));
+            concatMsg("CTSolverIENETAug: lambda2 must be non-negative. Got: ", lambda2));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
@@ -148,14 +148,14 @@ CTIENETAug_Solver::CTIENETAug_Solver(
     // ---- Validate the group structure --------------------------------------
     if (static_cast<std::size_t>(groups.size()) != p) {
         throw std::invalid_argument(
-            "CTIENETAug_Solver: groups length must equal the number of "
+            "CTSolverIENETAug: groups length must equal the number of "
             "predictors p.");
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < groups.size(); ++j) {
         if (groups(j) < 0) {
             throw std::invalid_argument(
-                "CTIENETAug_Solver: groups must be 0-based non-negative ids.");
+                "CTSolverIENETAug: groups must be 0-based non-negative ids.");
         }
         if (groups(j) > max_id) { max_id = groups(j); }
     }
@@ -168,7 +168,7 @@ CTIENETAug_Solver::CTIENETAug_Solver(
         for (std::size_t m = 0; m < M; ++m) {
             if (!seen[m]) {
                 throw std::invalid_argument(
-                    "CTIENETAug_Solver: group ids are non-contiguous (id " +
+                    "CTSolverIENETAug: group ids are non-contiguous (id " +
                     std::to_string(m) + " is missing).");
             }
         }
@@ -195,7 +195,7 @@ CTIENETAug_Solver::CTIENETAug_Solver(
     if (lambda2_ == 0.0) {
         // lambda2 = 0: the group penalty vanishes. CTIENETAug collapses to
         // a plain CT-LASSO / CT-LARS on the original data — no
-        // augmentation rows (mirror of CTENETAug_Solver's degenerate path;
+        // augmentation rows (mirror of CTSolverENETAug's degenerate path;
         // the (n+M)-row system would inflate effective_n_).
         X_aug_owned_ = Eigen::MatrixXcd(X);
         D_aug_owned_ = Eigen::MatrixXcd(D);
@@ -206,7 +206,7 @@ CTIENETAug_Solver::CTIENETAug_Solver(
         // group, so the group-ridge block B tiles once per layer.
         if (L % p != 0) {
             throw std::invalid_argument(
-                "CTIENETAug_Solver: D.cols() must be a multiple of X.cols() "
+                "CTSolverIENETAug: D.cols() must be a multiple of X.cols() "
                 "(one group-aligned dummy layer per p columns).");
         }
         const std::size_t w = L / p;  // number of dummy layers
@@ -266,13 +266,13 @@ CTIENETAug_Solver::CTIENETAug_Solver(
 // Core interface delegation
 // ============================================================================
 
-void CTIENETAug_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverIENETAug::executeStep(std::size_t T_stop, bool early_stop) {
     inner_->executeStep(T_stop, early_stop);
     syncDiagnosticsFromInner();
 }
 
 
-void CTIENETAug_Solver::syncDiagnosticsFromInner() {
+void CTSolverIENETAug::syncDiagnosticsFromInner() {
     if (!inner_) { return; }
 
     RSS_             = inner_->getRSS();
@@ -290,7 +290,7 @@ void CTIENETAug_Solver::syncDiagnosticsFromInner() {
 }
 
 
-Scalar CTIENETAug_Solver::getIntercept(int step) const {
+Scalar CTSolverIENETAug::getIntercept(int step) const {
     return inner_->getIntercept(step);
 }
 
@@ -298,32 +298,32 @@ Scalar CTIENETAug_Solver::getIntercept(int step) const {
 // Setters forwarded to the inner solver
 // ============================================================================
 
-void CTIENETAug_Solver::setTolerance(double tol) {
-    CTSolver_Base::setTolerance(tol);  // checks first: a refusal changes nothing
+void CTSolverIENETAug::setTolerance(double tol) {
+    CTSolverBase::setTolerance(tol);  // checks first: a refusal changes nothing
     if (inner_) { inner_->setTolerance(tol); }
 }
 
 
-void CTIENETAug_Solver::setTieSeed(uint32_t seed) {
-    CTSolver_Base::setTieSeed(seed);
+void CTSolverIENETAug::setTieSeed(uint32_t seed) {
+    CTSolverBase::setTieSeed(seed);
     if (inner_) { inner_->setTieSeed(seed); }
 }
 
 
-void CTIENETAug_Solver::setExchangeableTie(double alpha, double floor) {
-    CTSolver_Base::setExchangeableTie(alpha, floor);
+void CTSolverIENETAug::setExchangeableTie(double alpha, double floor) {
+    CTSolverBase::setExchangeableTie(alpha, floor);
     if (inner_) { inner_->setExchangeableTie(alpha, floor); }
 }
 
 
-SparseBetaPath CTIENETAug_Solver::getBetaPathSparse() const {
+SparseBetaPath CTSolverIENETAug::getBetaPathSparse() const {
     // Coefficients on the normalized augmented-column scale (no global
     // rescaling factor exists for the IEN; see the class documentation).
     return inner_->getBetaPathSparse();
 }
 
 
-Eigen::VectorXcd CTIENETAug_Solver::getBeta(int step) const {
+Eigen::VectorXcd CTSolverIENETAug::getBeta(int step) const {
     return inner_->getBeta(step);
 }
 
@@ -331,17 +331,17 @@ Eigen::VectorXcd CTIENETAug_Solver::getBeta(int step) const {
 // De-/Serialization
 // ============================================================================
 
-void CTIENETAug_Solver::save(const std::string& filename) const {
+void CTSolverIENETAug::save(const std::string& filename) const {
     saveImpl(*this, filename);
 }
 
 
-CTIENETAug_Solver CTIENETAug_Solver::load(
+CTSolverIENETAug CTSolverIENETAug::load(
     const std::string& filename,
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D
 ) {
-    CTIENETAug_Solver solver;
+    CTSolverIENETAug solver;
     std::ifstream is(filename, std::ios::binary);
     if (!is.is_open()) {
         throw std::runtime_error(

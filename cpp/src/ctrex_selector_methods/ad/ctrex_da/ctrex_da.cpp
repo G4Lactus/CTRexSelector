@@ -145,7 +145,7 @@ CTRexDASelector::CTRexDASelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
-    CTRexDAControlParameter da_ctrl,
+    CTRexDAControl da_ctrl,
     std::int64_t seed,
     bool verbose)
     : CTRexSelector(X, y, tFDR, da_ctrl.ctrex_ctrl, seed, verbose),
@@ -746,7 +746,7 @@ CTRexDASelector::BTSelection CTRexDASelector::selectVariablesBT(
 // Finalization
 // ============================================================================
 
-void CTRexDASelector::finalizeSelectionResult(ctrex_core::SelectionResult& result) {
+void CTRexDASelector::finalizeSelectionResult(ctrex_core::CTRexResult& result) {
     if (use_BT_style_) {
         const BTSelection sel = selectVariablesBT(
             result.voting_grid, static_cast<Eigen::Index>(result.T_stop));
@@ -778,7 +778,7 @@ void CTRexDASelector::finalizeSelectionResult(ctrex_core::SelectionResult& resul
     }
 
     // Widen the (now finalized) base result into the DA result.
-    static_cast<ctrex_core::SelectionResult&>(da_result_) = result;
+    static_cast<ctrex_core::CTRexResult&>(da_result_) = result;
     da_result_.rho_grid = rho_grid_;
     da_result_.method = da_ctrl_.method;
     da_result_.cor_coef = cor_coef_;

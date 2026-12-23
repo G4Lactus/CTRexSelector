@@ -41,16 +41,16 @@ namespace ct = ctrex::cutils::types;
 // Constructors
 // ============================================================================
 
-CTLARS_Solver::CTLARS_Solver(
+CTSolverLARS::CTSolverLARS(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
     bool normalize,
     bool intercept,
     bool verbose,
-    ScalingMode scaling_mode
+    CTSolverScalingMode scaling_mode
     )
-    : CTSolver_Base(X, D, y, normalize, intercept, verbose, scaling_mode) {
+    : CTSolverBase(X, D, y, normalize, intercept, verbose, scaling_mode) {
 
     // 1. Inherited preprocessing handles X, D, y centering and normalization
     dropped_indices_.clear();
@@ -90,14 +90,14 @@ CTLARS_Solver::CTLARS_Solver(
 }
 
 
-CTLARS_Solver::CTLARS_Solver() : CTSolver_Base() {}
+CTSolverLARS::CTSolverLARS() : CTSolverBase() {}
 
 
 // ============================================================================
 // Core Algorithm Implementation
 // ============================================================================
 
-void CTLARS_Solver::executeStep(std::size_t T_stop, bool early_stop) {
+void CTSolverLARS::executeStep(std::size_t T_stop, bool early_stop) {
     validateConnected();
 
     // Set openMP dominance for the entire algorithm
@@ -182,7 +182,7 @@ void CTLARS_Solver::executeStep(std::size_t T_stop, bool early_stop) {
 // Helper Implementations
 // ============================================================================
 
-void CTLARS_Solver::updateCorrelations(
+void CTSolverLARS::updateCorrelations(
     double gamma,
     const Eigen::Ref<const Eigen::VectorXcd>& a
 ) {
@@ -209,7 +209,7 @@ void CTLARS_Solver::updateCorrelations(
 }
 
 
-std::vector<int> CTLARS_Solver::updateActiveSet(const std::vector<std::size_t>& new_vars) {
+std::vector<int> CTSolverLARS::updateActiveSet(const std::vector<std::size_t>& new_vars) {
     std::vector<int> actions_this_step;
     any_dropped_ = false;
 
@@ -240,7 +240,7 @@ std::vector<int> CTLARS_Solver::updateActiveSet(const std::vector<std::size_t>& 
 }
 
 
-void CTLARS_Solver::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
+void CTSolverLARS::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
     // Advance the running sparse coefficients in place; the caller records
     // the step snapshot (after any same-step LASSO drops in cycling
     // descendants) via recordBetaStep().
@@ -250,7 +250,7 @@ void CTLARS_Solver::updateBetaPath(const Eigen::Ref<const Eigen::VectorXcd>& w_A
 }
 
 
-Eigen::VectorXcd CTLARS_Solver::phaseVector() const {
+Eigen::VectorXcd CTSolverLARS::phaseVector() const {
     Eigen::VectorXcd phase_vec(static_cast<Eigen::Index>(actives_.size()));
     for (std::size_t i = 0; i < actives_.size(); ++i) {
         phase_vec(static_cast<Eigen::Index>(i)) = ct::complexSignum(
@@ -260,7 +260,7 @@ Eigen::VectorXcd CTLARS_Solver::phaseVector() const {
 }
 
 
-Eigen::VectorXcd CTLARS_Solver::equiangularDirection(
+Eigen::VectorXcd CTSolverLARS::equiangularDirection(
     const Eigen::Ref<const Eigen::VectorXcd>& phase) {
 
     std::size_t m = R_.rows();
@@ -282,7 +282,7 @@ Eigen::VectorXcd CTLARS_Solver::equiangularDirection(
 }
 
 
-Eigen::VectorXcd CTLARS_Solver::equiangularVector(
+Eigen::VectorXcd CTSolverLARS::equiangularVector(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
     Eigen::VectorXcd u = Eigen::VectorXcd::Zero(X_->rows());
 
@@ -294,7 +294,7 @@ Eigen::VectorXcd CTLARS_Solver::equiangularVector(
 }
 
 
-std::pair<double, Eigen::VectorXcd> CTLARS_Solver::computeStepSize(
+std::pair<double, Eigen::VectorXcd> CTSolverLARS::computeStepSize(
     double Cmax,
     const Eigen::Ref<const Eigen::VectorXcd>& u) const
 {
@@ -368,7 +368,7 @@ std::pair<double, Eigen::VectorXcd> CTLARS_Solver::computeStepSize(
 // Shared LASSO-style drop machinery
 // ============================================================================
 
-double CTLARS_Solver::computeGammaSignChange(
+double CTSolverLARS::computeGammaSignChange(
     double gamhat,
     std::vector<bool>& drops,
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) const
@@ -410,7 +410,7 @@ double CTLARS_Solver::computeGammaSignChange(
 }
 
 
-void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
+void CTSolverLARS::processLassoDrops(std::vector<bool>& drops) {
     // Track this call's drops for the recovery-step candidate exclusion
     last_dropped_vars_.clear();
 
@@ -453,7 +453,7 @@ void CTLARS_Solver::processLassoDrops(std::vector<bool>& drops) {
 }
 
 
-double CTLARS_Solver::capGammaByExcluded(
+double CTSolverLARS::capGammaByExcluded(
     double gamma, double Cmax,
     const std::vector<std::pair<Scalar, Scalar>>& ac,
     double floor_rel) const {
@@ -481,7 +481,7 @@ double CTLARS_Solver::capGammaByExcluded(
 }
 
 
-void CTLARS_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
+void CTSolverLARS::refreshDroppedCorrelation(std::size_t dropped_var) {
     Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
     correlations_(j) = getColumn(dropped_var).dot(r_);
     correlation_compensation_(j) = Scalar(0.0, 0.0);
@@ -492,7 +492,7 @@ void CTLARS_Solver::refreshDroppedCorrelation(std::size_t dropped_var) {
 // Setter
 // ============================================================================
 
-void CTLARS_Solver::setKahanRefreshInterval(std::size_t interval) {
+void CTSolverLARS::setKahanRefreshInterval(std::size_t interval) {
     if (interval < 1) {
         throw std::invalid_argument(
             concatMsg(solverTypeToString(), ": the Kahan refresh interval must be >= 1. Got: ", interval)
@@ -514,13 +514,13 @@ void CTLARS_Solver::setKahanRefreshInterval(std::size_t interval) {
 // Serialization Implementation
 // ============================================================================
 
-void CTLARS_Solver::save(const std::string& filename) const { saveImpl(*this, filename); }
+void CTSolverLARS::save(const std::string& filename) const { saveImpl(*this, filename); }
 
 
-CTLARS_Solver CTLARS_Solver::load(const std::string& filename,
+CTSolverLARS CTSolverLARS::load(const std::string& filename,
                                   Eigen::Map<Eigen::MatrixXcd>& X,
                                   Eigen::Map<Eigen::MatrixXcd>& D) {
-    return loadImpl<CTLARS_Solver>(filename, X, D);
+    return loadImpl<CTSolverLARS>(filename, X, D);
 }
 
 // ==========================================================================

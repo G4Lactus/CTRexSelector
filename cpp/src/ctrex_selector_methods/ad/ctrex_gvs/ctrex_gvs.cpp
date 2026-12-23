@@ -73,7 +73,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
-    CTRexGVSControlParameter gvs_ctrl,
+    CTRexGVSControl gvs_ctrl,
     std::int64_t seed,
     bool verbose
     )
@@ -130,9 +130,9 @@ void CTRexGVSSelector::validateControl() const {
                 std::to_string(gvs_ctrl_.cv_nfolds) + ", n = " +
                 std::to_string(n_));
         }
-        const LambdaSelectionMethod method = resolvedLambdaMethod();
-        if (method == LambdaSelectionMethod::IenetCCD_1SE ||
-            method == LambdaSelectionMethod::IenetCCD_min) {
+        const GVSLambda2Method method = resolvedLambdaMethod();
+        if (method == GVSLambda2Method::IenetCCD_1SE ||
+            method == GVSLambda2Method::IenetCCD_min) {
             if (gvs_ctrl_.cv_n_lambda2 < 1 || gvs_ctrl_.cv_n_lambda1 < 1) {
                 throw std::invalid_argument(
                     who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
@@ -195,13 +195,13 @@ void CTRexGVSSelector::validateControl() const {
 }
 
 
-LambdaSelectionMethod CTRexGVSSelector::resolvedLambdaMethod() const {
-    if (gvs_ctrl_.lambda_method != LambdaSelectionMethod::AUTO) {
+GVSLambda2Method CTRexGVSSelector::resolvedLambdaMethod() const {
+    if (gvs_ctrl_.lambda_method != GVSLambda2Method::AUTO) {
         return gvs_ctrl_.lambda_method;
     }
     return (gvs_ctrl_.gvs_type == GVSType::cIEN)
-        ? LambdaSelectionMethod::IenetCCD_1SE
-        : LambdaSelectionMethod::EnetCCD_1SE;
+        ? GVSLambda2Method::IenetCCD_1SE
+        : GVSLambda2Method::EnetCCD_1SE;
 }
 
 
@@ -305,9 +305,9 @@ void CTRexGVSSelector::onSelectBegin() {
     // make IEN worse (reference demo-08 finding), and conversely the
     // IenetCCD_* oracles consume the group structure, which the cEN track
     // does not have in its penalty.
-    const LambdaSelectionMethod method = resolvedLambdaMethod();
-    const bool ien_method = (method == LambdaSelectionMethod::IenetCCD_1SE ||
-                             method == LambdaSelectionMethod::IenetCCD_min);
+    const GVSLambda2Method method = resolvedLambdaMethod();
+    const bool ien_method = (method == GVSLambda2Method::IenetCCD_1SE ||
+                             method == GVSLambda2Method::IenetCCD_min);
     if (ien_method && gvs_ctrl_.gvs_type != GVSType::cIEN) {
         throw std::invalid_argument(
             "CTRexGVSSelector: the IEN-geometry lambda_2 oracles "
@@ -334,17 +334,17 @@ void CTRexGVSSelector::onSelectBegin() {
             groups0(j) =
                 gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
         }
-        ms::ComplexIenetCV cv;
+        ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_centered_, groups0, gvs_ctrl_.cv_nfolds,
                gvs_ctrl_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_ctrl_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_);
         lambda2_cv_diag_ = cv.diagnostics();
-        const double l2 = (method == LambdaSelectionMethod::IenetCCD_min)
+        const double l2 = (method == GVSLambda2Method::IenetCCD_min)
             ? cv.cv_min()
             : cv.cv_1se();
         gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
-    } else if (method == LambdaSelectionMethod::RidgeCV_1SE) {
+    } else if (method == GVSLambda2Method::RidgeCV_1SE) {
         // lambdaCV has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
         // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
@@ -367,17 +367,17 @@ void CTRexGVSSelector::onSelectBegin() {
         gvs_info_.lambda2_used =
             working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
     } else {
-        // Complex glmnet-style CCD ridge CV. ComplexEnetCV standardizes
+        // Complex glmnet-style CCD ridge CV. ElasticNetCV standardizes
         // internally, so its lambda is invariant to the working column scale;
         // lambda * p / 2 converts to LARS units on the UNIT-L2 scale (R
         // lm_dummy convention), and the (n - 1) factor converts to the
         // working scale under ZSCORE (TRexSelector scale_adjust).
-        ms::ComplexEnetCV cv;
+        ms::ElasticNetCV cv;
         cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
                /*n_lambda=*/gvs_ctrl_.cv_L,
                /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
-        const double lam = (method == LambdaSelectionMethod::EnetCCD_1SE)
+        const double lam = (method == GVSLambda2Method::EnetCCD_1SE)
             ? cv.cv_1se()
             : cv.cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
@@ -507,19 +507,19 @@ void CTRexGVSSelector::buildDesign(Eigen::Index num_dummies,
     //    cIEN: ien_solver knob with the 0-based group labels. Spec BEFORE
     //    setDesign (which clears the warm-started solvers).
     namespace sdisp = ctrex_core::sd;
-    sdisp::SolverHyperparameters hp;
+    sdisp::CTSolverParams hp;
     hp.lambda2 = gvs_info_.lambda2_used;
     hp.use_lars_inner = gvs_ctrl_.aug_use_lars_inner;
 
-    sdisp::SolverTypeForCTRex type;
+    sdisp::CTSolverType type;
     if (gvs_ctrl_.gvs_type == GVSType::cEN) {
         type = (gvs_ctrl_.en_solver == ENSolverType::CTENET)
-            ? sdisp::SolverTypeForCTRex::CTENET
-            : sdisp::SolverTypeForCTRex::CTENET_AUG;
+            ? sdisp::CTSolverType::CTENET
+            : sdisp::CTSolverType::CTENET_AUG;
     } else {
         type = (gvs_ctrl_.ien_solver == IENSolverType::CTIENET)
-            ? sdisp::SolverTypeForCTRex::CTIENET
-            : sdisp::SolverTypeForCTRex::CTIENET_AUG;
+            ? sdisp::CTSolverType::CTIENET
+            : sdisp::CTSolverType::CTIENET_AUG;
         // 0-based contiguous group labels (public convention is 1-based)
         hp.groups.resize(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {

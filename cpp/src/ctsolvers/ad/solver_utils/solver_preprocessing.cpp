@@ -33,7 +33,7 @@ void preprocessMatStatistics(
     ctrex::cutils::types::VectorXcd& meansx,
     ctrex::cutils::types::VectorXd& normsx,
     std::vector<std::size_t>& dropped_indices,
-    ScalingMode mode
+    CTSolverScalingMode mode
 ) {
     Eigen::Index nrows = X.rows();
     Eigen::Index pcols = X.cols();
@@ -45,7 +45,7 @@ void preprocessMatStatistics(
     // standard deviation (= L2-norm / sqrt(n - 1)); this factor is identical
     // for every column, so it is computed once. For unit-L2 scaling it is 1.
     const double sd_factor =
-        (mode == ScalingMode::ZSCORE && nrows > 1)
+        (mode == CTSolverScalingMode::ZSCORE && nrows > 1)
             ? std::sqrt(static_cast<double>(nrows - 1))
             : 1.0;
 

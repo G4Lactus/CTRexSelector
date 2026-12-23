@@ -100,7 +100,7 @@ CTRexSelector::CTRexSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     double tFDR,
-    CTRexControlParameter ctrl,
+    CTRexControl ctrl,
     std::int64_t seed,
     bool verbose
     )
@@ -417,7 +417,7 @@ StepEvaluation CTRexSelector::evaluateExperiment(
 // Main selection algorithm
 // ============================================================================
 
-SelectionResult CTRexSelector::select() {
+CTRexResult CTRexSelector::select() {
     // X is normalized at construction and restored at the end of select();
     // a second run would silently operate on raw data.
     if (!X_is_normalized_) {
@@ -585,7 +585,7 @@ SelectionResult CTRexSelector::select() {
         p_, tFDR_, static_cast<Eigen::Index>(T_stop),
         FDP_hat_mat, Phi_mat, V);
 
-    SelectionResult result;
+    CTRexResult result;
     result.selected_var = sel.selected_var;
     result.v_thresh = sel.v_thresh;
     result.R_mat = sel.R_mat;

@@ -23,7 +23,7 @@
  *   - joining rates: a_j = x_j^H u + (lambda2/p_m) tau_{m(j)} with the
  *     COMPLEX group direction sums tau_m = sum of w_A over group m
  *   - sigma drift along the step: sigma_m += gamma * tau_m
- * Exactly equivalent to the CTIENETAug_Solver row-augmented path (the
+ * Exactly equivalent to the CTSolverIENETAug row-augmented path (the
  * same equivalence the real-valued reference proves for TIENET vs
  * TIENETAug).
  *
@@ -59,7 +59,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
  * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver via
  * the native pathwise CT-LARS-IEN algorithm with dummy variables.
  */
-class CTIENET_Solver : public CTLARS_Solver {
+class CTSolverIENET : public CTSolverLARS {
 
 protected:
     // ============================================================================
@@ -102,7 +102,7 @@ public:
      * @param verbose   If true, print detailed status.
      * @param scaling_mode Column-scaling convention. Default ZSCORE.
      */
-    CTIENET_Solver(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverIENET(Eigen::Map<Eigen::MatrixXcd>& X,
                    Eigen::Map<Eigen::MatrixXcd>& D,
                    Eigen::Map<Eigen::VectorXcd>& y,
                    double lambda2,
@@ -110,25 +110,25 @@ public:
                    bool normalize = true,
                    bool intercept = false,
                    bool verbose = false,
-                   ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                   CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
     /** @brief Default constructor for Cereal deserialization. */
-    CTIENET_Solver() : CTLARS_Solver() {}
+    CTSolverIENET() : CTSolverLARS() {}
 
     /** @brief Deleted copy constructor. */
-    CTIENET_Solver(const CTIENET_Solver&) = delete;
+    CTSolverIENET(const CTSolverIENET&) = delete;
 
     /** @brief Deleted copy assignment. */
-    CTIENET_Solver& operator=(const CTIENET_Solver&) = delete;
+    CTSolverIENET& operator=(const CTSolverIENET&) = delete;
 
     /** @brief Default move constructor. */
-    CTIENET_Solver(CTIENET_Solver&&) = default;
+    CTSolverIENET(CTSolverIENET&&) = default;
 
     /** @brief Deleted move assignment. */
-    CTIENET_Solver& operator=(CTIENET_Solver&&) = delete;
+    CTSolverIENET& operator=(CTSolverIENET&&) = delete;
 
     /** @brief Virtual destructor. */
-    ~CTIENET_Solver() override = default;
+    ~CTSolverIENET() override = default;
 
     // ============================================================================
     // Core Algorithm Execution
@@ -168,7 +168,7 @@ public:
     template<class Archive>
     void serialize(Archive& archive) {
         archive(
-            cereal::base_class<CTLARS_Solver>(this),
+            cereal::base_class<CTSolverLARS>(this),
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(groups_),
             CEREAL_NVP(M_),
@@ -185,7 +185,7 @@ public:
     void save(const std::string& filename) const override;
 
     /** @brief Load solver state from file (binary serialization). */
-    static CTIENET_Solver load(const std::string& filename,
+    static CTSolverIENET load(const std::string& filename,
                                Eigen::Map<Eigen::MatrixXcd>& X,
                                Eigen::Map<Eigen::MatrixXcd>& D);
 

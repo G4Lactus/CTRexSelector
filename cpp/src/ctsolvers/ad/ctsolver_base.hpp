@@ -7,10 +7,10 @@
 /**
  * @file ctsolver_base.hpp
  *
- * @brief Abstract base class CTSolver_Base as template for all terminating
+ * @brief Abstract base class CTSolverBase as template for all terminating
  * variable selection solvers on complex-valued data.
  *
- * @details Complex port of the real-valued TRexSelector CTSolver_Base:
+ * @details Complex port of the real-valued TRexSelector CTSolverBase:
  * - Design matrices, response, residual, correlations, Cholesky factor, and
  *   coefficient paths are complex (Eigen::MatrixXcd / VectorXcd).
  * - "Correlations" are Hermitian inner products c_j = x_j^H r; their MODULUS
@@ -66,7 +66,7 @@ namespace ctrex::ctsolvers::ad {
 /** @brief Column-scaling convention used by all solvers (unit-L2 or z-score).
  *  Aliased from the preprocessing utility so derived solvers in nested
  *  namespaces can refer to it unqualified as `ScalingMode`. */
-using ScalingMode = solver_utils::preprocessing::ScalingMode;
+using CTSolverScalingMode = solver_utils::preprocessing::CTSolverScalingMode;
 
 /** @brief Complex scalar type shared by all solvers. */
 using Scalar = ctrex::cutils::types::Scalar;
@@ -152,7 +152,7 @@ struct SparseBetaPath {
  * matrix (Original Predictors X + Dummy Predictors D) via a unified index
  * space.
  */
-class CTSolver_Base {
+class CTSolverBase {
 protected:
     // ==========================================================================
     // Data Members
@@ -237,7 +237,7 @@ protected:
     /** @brief Column-scaling convention applied when normalize_ is true.
      *  Default ZSCORE (magnitude-based sample SD, ctlars R convention);
      *  L2 divides by the column L2-norm instead. */
-    ScalingMode scaling_mode_{ScalingMode::ZSCORE};
+    CTSolverScalingMode scaling_mode_{CTSolverScalingMode::ZSCORE};
 
     /** @brief Intercept flag: reduces effective_n_ by one and enters the DoF
      *  bookkeeping (does NOT control centering; see class note). Default true. */
@@ -323,10 +323,10 @@ protected:
     // Constructors
     // ==========================================================================
     /** @brief Default constructor. */
-    CTSolver_Base() = default;
+    CTSolverBase() = default;
 
     /**
-     * @brief Constructor of a CTSolver_Base object using data and configuration parameters.
+     * @brief Constructor of a CTSolverBase object using data and configuration parameters.
      *
      * @param X Complex design matrix (n x p).
      * @param D Complex dummy design matrix (n x num_dummies).
@@ -343,30 +343,30 @@ protected:
      * active if normalize is true. Otherwise ensure that you exclude collinear columns a priori
      * before passing X or use an external preprocessing step for centering and normalization.
      */
-    CTSolver_Base(Eigen::Map<Eigen::MatrixXcd>& X,
+    CTSolverBase(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,
                  bool normalize,
                  bool intercept,
                  bool verbose,
-                 ScalingMode scaling_mode = ScalingMode::ZSCORE);
+                 CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
     /** @brief Virtual default destructor. (X_, D_ are non-owning views). */
-    virtual ~CTSolver_Base() = default;
+    virtual ~CTSolverBase() = default;
 
     /** @brief Deleted copy constructor. */
-    CTSolver_Base(const CTSolver_Base&) = delete;
+    CTSolverBase(const CTSolverBase&) = delete;
 
     /** @brief Deleted copy assignment operator. */
-    CTSolver_Base& operator=(const CTSolver_Base&) = delete;
+    CTSolverBase& operator=(const CTSolverBase&) = delete;
 
     /** @brief Defaulted move constructor. */
-    CTSolver_Base(CTSolver_Base&&) = default;
+    CTSolverBase(CTSolverBase&&) = default;
 
     /**
      * @brief Sets the numerical tolerance of the internal comparisons. Virtual: the augmented wrappers
-     * forward it to their inner solver, also through a CTSolver_Base pointer or reference.
+     * forward it to their inner solver, also through a CTSolverBase pointer or reference.
      *
      * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
      */
@@ -818,7 +818,7 @@ protected:
 
     /** @brief Exchangeable-tie band width in pairwise-noise sd units
      *  (0 = off; see setExchangeableTie()). Not serialized: the dispatch
-     *  factory re-applies it from SolverHyperparameters on construction. */
+     *  factory re-applies it from CTSolverParams on construction. */
     double exch_tie_alpha_{0.0};
 
     /** @brief Minimum |correlation| for exchangeable-tie candidates. */
@@ -994,7 +994,7 @@ protected:
             CEREAL_NVP(dummies_at_step_)
         );
 
-        scaling_mode_ = static_cast<ScalingMode>(scaling_mode);
+        scaling_mode_ = static_cast<CTSolverScalingMode>(scaling_mode);
         std::istringstream rng_in(rng_state);
         rng_in >> rng_;
 

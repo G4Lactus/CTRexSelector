@@ -54,7 +54,7 @@ TEST_F(MlMethodsRFixtureTest, CorrDistMatchesR) {
 TEST_F(MlMethodsRFixtureTest, RidgeMatchesR) {
     const double lambda = fx::readRealVector("ridge_lambda")(0);
     const auto expected = fx::readComplexVector("ridge_beta");
-    const ct::VectorXcd beta = ridge::RidgeSolver::solve(X_, y_, lambda);
+    const ct::VectorXcd beta = ridge::Ridge::solve(X_, y_, lambda);
     EXPECT_LT((beta - expected).norm(), 1e-9 * std::max(1.0, expected.norm()));
 }
 

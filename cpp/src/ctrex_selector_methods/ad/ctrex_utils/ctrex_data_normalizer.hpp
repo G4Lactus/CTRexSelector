@@ -22,7 +22,7 @@
  * Fourier dictionaries) have no intercept, and centering annihilates any
  * constant atom (e.g. the broadside steering vector), leaving zero or rounding
  * residue, which normalizeX() refuses. Centering is therefore an explicit opt-in
- * (CTRexControlParameter::center), applied to X and y together or not at all.
+ * (CTRexControl::center), applied to X and y together or not at all.
  */
 // ===================================================================================
 

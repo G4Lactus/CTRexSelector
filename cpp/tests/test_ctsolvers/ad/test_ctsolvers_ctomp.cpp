@@ -79,11 +79,11 @@ protected:
         scaler::centerYInPlace(y_);
     }
 
-    omp_ns::CTOMP_Solver makeSolver() {
+    omp_ns::CTSolverOMP makeSolver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return omp_ns::CTOMP_Solver(Xm, Dm, ym, /*normalize=*/false,
+        return omp_ns::CTSolverOMP(Xm, Dm, ym, /*normalize=*/false,
                                     /*intercept=*/false, /*verbose=*/false);
     }
 
@@ -315,7 +315,7 @@ TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    auto loaded = omp_ns::CTOMP_Solver::load(path, Xm, Dm);
+    auto loaded = omp_ns::CTSolverOMP::load(path, Xm, Dm);
     loaded.executeStep(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(loaded.getNumSteps(), cold.getNumSteps());

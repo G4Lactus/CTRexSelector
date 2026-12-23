@@ -29,7 +29,7 @@ protected:
 
 TEST_F(ComplexRidgeTest, PrimalSolvesNormalEquations) {
     const double lambda = 0.5;
-    const ct::VectorXcd beta = ridge::RidgeSolver::solve(tall_.X, tall_.y, lambda);
+    const ct::VectorXcd beta = ridge::Ridge::solve(tall_.X, tall_.y, lambda);
 
     // Check (X^H X + lambda I) beta == X^H y
     ct::MatrixXcd A = tall_.X.adjoint() * tall_.X;
@@ -43,7 +43,7 @@ TEST_F(ComplexRidgeTest, DualMatchesPrimalInWideRegime) {
     const double lambda = 0.3;
     // Dual path (n < p) taken by solve(); compare against explicit primal
     const ct::VectorXcd beta_dual =
-        ridge::RidgeSolver::solve(wide_.X, wide_.y, lambda);
+        ridge::Ridge::solve(wide_.X, wide_.y, lambda);
 
     ct::MatrixXcd A = wide_.X.adjoint() * wide_.X;
     A.diagonal().array() += ct::Scalar(lambda, 0.0);
@@ -55,7 +55,7 @@ TEST_F(ComplexRidgeTest, DualMatchesPrimalInWideRegime) {
 
 TEST_F(ComplexRidgeTest, LargeLambdaShrinksToZero) {
     const ct::VectorXcd beta =
-        ridge::RidgeSolver::solve(tall_.X, tall_.y, 1e9);
+        ridge::Ridge::solve(tall_.X, tall_.y, 1e9);
     EXPECT_LT(beta.cwiseAbs().maxCoeff(), 1e-4);
 }
 
