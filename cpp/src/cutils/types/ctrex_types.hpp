@@ -68,7 +68,7 @@ using MapMatrixXcd = Eigen::Map<MatrixXcd>;
 using MapVectorXcd = Eigen::Map<VectorXcd>;
 
 /** @brief Machine epsilon of the Real type (default numerical tolerance). */
-inline constexpr Real kEps = std::numeric_limits<Real>::epsilon();
+inline constexpr Real epsilon = std::numeric_limits<Real>::epsilon();
 
 /**
  * @brief Complex signum: `sgn_C(z) = z / |z|`, and 0 for z == 0.

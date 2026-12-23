@@ -50,14 +50,14 @@ CTSolverOMP::CTSolverOMP(
     // 2. State limits
     std::size_t p_tot = p_original_ + num_dummies_;
     max_actives_ = std::min(p_tot - dropped_indices_.size(), effective_n_);
-    maxSteps_ = 8 * std::min(max_actives_, effective_n_);
+    max_steps_ = 8 * std::min(max_actives_, effective_n_);
 
     log_info(concat_msg(
             solver_type_to_string(), " sequence\n",
             "  Samples (n): ", X.rows(), "\n",
             "  Features (p): ", p_tot, " (", p_original_, " real + ",
             num_dummies_, " dummies)\n",
-            "  Max steps: ", maxSteps_, "\n"
+            "  Max steps: ", max_steps_, "\n"
     ));
 
     // 3. Initialize state
@@ -65,10 +65,10 @@ CTSolverOMP::CTSolverOMP(
     init_beta_path_storage();
 
     double rss = y_.squaredNorm();
-    RSS_.emplace_back(rss);
-    R2_.emplace_back(0.0);
-    DoF_.emplace_back(intercept_ ? 1 : 0);
-    dummies_at_step_.reserve(maxSteps_ + 1);
+    rss_.emplace_back(rss);
+    r2_.emplace_back(0.0);
+    dof_.emplace_back(intercept_ ? 1 : 0);
+    dummies_at_step_.reserve(max_steps_ + 1);
     dummies_at_step_.push_back(0);
 
     // 4. Initial correlations (c_j = x_j^H y). No Kahan compensation —
@@ -92,9 +92,9 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
 
-    while (currentStep_ < maxSteps_ && !inactives_.empty() &&
+    while (current_step_ < max_steps_ && !inactives_.empty() &&
            actives_.size() < effective_n_ &&
-           (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)) {
+           (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
         // STEP 1: Max correlation modulus among inactives
@@ -128,15 +128,15 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 3: Beta path and residuals
         // ========================================================
-        currentStep_++;
+        current_step_++;
         update_beta_path();
         update_residuals();
 
         double rss = r_.squaredNorm();
-        RSS_.push_back(rss);
-        R2_.push_back(1.0 - rss / RSS_[0]);
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
         update_dummy_tracking();
-        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 4: Inactives and correlations update
@@ -164,13 +164,13 @@ std::vector<int> CTSolverOMP::update_active_set(
         // update_R never mutates R_, so only the rank needs restoring on
         // rejection (CTLARS pattern; the reference TOMP's R_ backup is
         // unnecessary here).
-        int rankR_backup = last_updateR_rank_;
+        int rankR_backup = last_update_R_rank_;
         std::size_t active_size_backup = actives_.size();
 
         Eigen::MatrixXcd newR = update_R(get_column(j_new), eps_);
 
-        if (last_updateR_rank_ == static_cast<int>(active_size_backup)) {
-            last_updateR_rank_ = rankR_backup;
+        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
+            last_update_R_rank_ = rankR_backup;
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
@@ -181,7 +181,7 @@ std::vector<int> CTSolverOMP::update_active_set(
             actions_this_step.push_back(action_add(j_new));
             num_additions_++;
             std::erase(inactives_, j_new);
-            if (j_new >= dummy_start_idx_) count_active_dummies_++;
+            if (j_new >= dummy_start_index_) num_active_dummies_++;
         }
     }
     return actions_this_step;

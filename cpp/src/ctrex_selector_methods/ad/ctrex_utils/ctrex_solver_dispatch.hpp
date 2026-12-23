@@ -90,7 +90,7 @@ struct CTSolverParams {
 
     /** @brief AUG wrappers: use a pure CT-LARS inner solver instead of
      *  the default CT-LASSO. */
-    bool use_lars_inner = false;
+    bool aug_use_lars = false;
 
     /** @brief Exchangeable tie-break band width (greedy solvers under
      *  CT-Rex DA; recommended 0.25 there). 0 = off. Applied to every
@@ -155,7 +155,7 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2, cfg.normalize,
             cfg.intercept, cfg.verbose, cfg.scaling_mode,
-            cfg.hyperparams.use_lars_inner);
+            cfg.hyperparams.aug_use_lars);
     } else if constexpr (std::is_same_v<TSolver, lars::CTSolverIENET>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2,
@@ -166,7 +166,7 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
             cfg.X, cfg.D, cfg.y, cfg.hyperparams.lambda2,
             cfg.hyperparams.groups, cfg.normalize, cfg.intercept,
             cfg.verbose, cfg.scaling_mode,
-            cfg.hyperparams.use_lars_inner);
+            cfg.hyperparams.aug_use_lars);
     } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP>) {
         solver = std::make_unique<TSolver>(
             cfg.X, cfg.D, cfg.y, cfg.normalize, cfg.intercept, cfg.verbose,

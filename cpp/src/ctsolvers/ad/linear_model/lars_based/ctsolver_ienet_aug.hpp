@@ -229,7 +229,7 @@ public:
                 CEREAL_NVP(eps_),
                 CEREAL_NVP(use_lars_inner_),
                 CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
-                CEREAL_NVP(dummy_start_idx_), CEREAL_NVP(effective_n_),
+                CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
                 CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
                 CEREAL_NVP(verbose_),
                 CEREAL_NVP(X_aug_owned_),

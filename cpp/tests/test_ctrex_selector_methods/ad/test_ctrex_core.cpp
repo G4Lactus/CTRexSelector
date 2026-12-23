@@ -78,7 +78,7 @@ TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
     EXPECT_EQ(result.selected_var.size(), p_);
     EXPECT_GE(result.T_stop, 1u);
     EXPECT_EQ(result.num_dummies % p_, 0);
-    EXPECT_EQ(result.dummy_factor_L,
+    EXPECT_EQ(result.dummy_multiplier_L,
               static_cast<int>(result.num_dummies / p_));
     EXPECT_EQ(result.Phi_mat.rows(),
               static_cast<Eigen::Index>(result.T_stop));
@@ -116,7 +116,7 @@ TEST_F(CTRexCoreTest, AllStrategiesRecoverTheSupport) {
 
 TEST_F(CTRexCoreTest, SkipLUsesMaximumDummies) {
     const auto result = runSelector(tc::LLoopStrategy::SKIPL);
-    EXPECT_EQ(result.dummy_factor_L, 5);
+    EXPECT_EQ(result.dummy_multiplier_L, 5);
     EXPECT_EQ(result.num_dummies, 5 * p_);
 }
 
@@ -490,13 +490,13 @@ TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
 }
 
 TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold) {
-    // The L-loop reads FDP_hat at the last grid point <= opt_threshold. For K
+    // The L-loop reads FDP_hat at the last grid point <= opt_thresh. For K
     // divisible by 4 that is 0.75 itself, bitwise (a running-sum grid held
     // 0.7500000000000002 at K = 20, 40, 48, 100, and the L-loop read 0.70).
     auto referenceLevel = [&](int K, double threshold) {
         tc::CTRexControl ctrl;
         ctrl.K = K;
-        ctrl.opt_threshold = threshold;
+        ctrl.opt_thresh = threshold;
         Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl, 7, false);

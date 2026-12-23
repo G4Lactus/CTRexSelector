@@ -68,7 +68,7 @@ struct ColumnCheck {
 
 /** @brief Returns the dead-column test of a finite column: its squared norm
  *  must be positive and finite (else zero, underflow or overflow), and with
- *  centering the centered norm must exceed constantColumnRatio times the raw
+ *  centering the centered norm must exceed constant_column_ratio times the raw
  *  norm (else constant). Scale invariant: no absolute tolerance. */
 template <typename Column>
 ColumnCheck check_column(const Column& col, bool center) {
@@ -91,15 +91,15 @@ ColumnCheck check_column(const Column& col, bool center) {
         const double centered_norm = std::sqrt((col.array() - mean).abs2().sum());
         check.ratio = centered_norm / raw_norm;
         check.working_norm = centered_norm;
-        if (centered_norm <= constantColumnRatio * raw_norm) { check.defect = ColumnDefect::CONSTANT; }
+        if (centered_norm <= constant_column_ratio * raw_norm) { check.defect = ColumnDefect::CONSTANT; }
     }
     return check;
 }
 
 } // namespace
 
-static_assert(constantColumnRatio * constantColumnRatio == std::numeric_limits<double>::epsilon(),
-              "constantColumnRatio is sqrt(machine epsilon)");
+static_assert(constant_column_ratio * constant_column_ratio == std::numeric_limits<double>::epsilon(),
+              "constant_column_ratio is sqrt(machine epsilon)");
 
 
 Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
@@ -156,7 +156,7 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>&
             case ColumnDefect::CONSTANT:
                 msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
                        "(ctrl.center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
-                    << ", at most sqrt(machine epsilon) = " << constantColumnRatio << "), and a constant "
+                    << ", at most sqrt(machine epsilon) = " << constant_column_ratio << "), and a constant "
                        "column cannot be selected after centering. Remove it from X, or keep ctrl.center = "
                        "false for an intercept-free model, where a constant atom is a legitimate column.";
                 break;

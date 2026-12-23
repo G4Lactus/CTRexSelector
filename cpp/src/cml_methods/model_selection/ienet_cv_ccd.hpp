@@ -232,21 +232,21 @@ public:
     const VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief True if every lambda1 reached the convergence tolerance. */
-    bool get_converged() const noexcept { return n_nonconverged_ == 0; }
+    bool get_converged() const noexcept { return num_nonconverged_ == 0; }
 
     /** @brief Number of lambda1 points that hit `max_iter`. */
-    int get_num_nonconverged() const noexcept { return n_nonconverged_; }
+    int get_num_nonconverged() const noexcept { return num_nonconverged_; }
 
     /** @brief Fraction of null deviance explained per lambda1 point (full
      *  grid length; constant past a truncation). */
     const VectorXd& get_dev_ratios() const noexcept { return dev_ratio_; }
 
     /** @brief Total CD sweeps of the last fit (diagnostic). */
-    long get_num_sweeps() const noexcept { return n_sweeps_total_; }
+    long get_num_sweeps() const noexcept { return num_sweeps_; }
 
     /** @brief Number of lambda1 points genuinely fitted (== grid size unless
      *  the fdev/devmax/dfmax rules truncated the path). */
-    Eigen::Index get_num_computed() const noexcept { return n_computed_; }
+    Eigen::Index get_num_computed() const noexcept { return num_computed_; }
 
     /** @brief True if the fitted prefix ended on the `dfmax` support cap
      *  rather than on a deviance rule or the end of the grid. */
@@ -306,7 +306,7 @@ private:
         use_group_ = false;
         K_ = K;
         K_.makeCompressed();
-        Kdiag_.resize(p);
+        K_diag_.resize(p);
         for (Eigen::Index j = 0; j < p; ++j) {
             const Scalar kjj = K_.coeff(j, j);
             // Hermitian PSD: the diagonal must be real and nonnegative.
@@ -315,9 +315,9 @@ private:
                     "InformedElasticNet: K has a non-real diagonal (not "
                     "Hermitian)");
             }
-            Kdiag_(j) = kjj.real();
+            K_diag_(j) = kjj.real();
         }
-        if (Kdiag_.minCoeff() < -1e-12) {
+        if (K_diag_.minCoeff() < -1e-12) {
             throw std::invalid_argument(
                 "InformedElasticNet: K has negative diagonal (not PSD)");
         }
@@ -335,15 +335,15 @@ private:
         n_ = X.rows();
         p_ = X.cols();
 
-        x_mean_ = X.colwise().mean().transpose().eval();
+        X_means_ = X.colwise().mean().transpose().eval();
         y_mean_ = y.mean();
 
-        Xs_ = X.rowwise() - x_mean_.transpose();
-        x_scale_.resize(p_);
+        Xs_ = X.rowwise() - X_means_.transpose();
+        X_scales_.resize(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
             const double nrm = Xs_.col(j).norm();
-            x_scale_(j) = (nrm > 1e-10) ? nrm : 1.0;
-            Xs_.col(j) /= x_scale_(j);
+            X_scales_(j) = (nrm > 1e-10) ? nrm : 1.0;
+            Xs_.col(j) /= X_scales_(j);
         }
 
         yc_ = y.array() - y_mean_;
@@ -369,10 +369,10 @@ private:
         VectorXcd beta = VectorXcd::Zero(p_);  // internal scale
         VectorXcd r = yc_;
         beta_std_.setZero(p_, K1);
-        n_nonconverged_ = 0;
+        num_nonconverged_ = 0;
         dev_ratio_.setZero(K1);
-        n_sweeps_total_ = 0;
-        n_computed_ = K1;
+        num_sweeps_ = 0;
+        num_computed_ = K1;
         stopped_on_dfmax_ = false;
         const bool allow_early_stop = (fdev > 0.0) || (devmax < 1.0);
         const bool allow_dfmax_stop = (dfmax >= 0);
@@ -399,7 +399,7 @@ private:
                     group_of_[static_cast<std::size_t>(j)]);
                 return lambda2 * (sigma[m] - beta(j)) * inv_pm_[m];
             }
-            return lambda2 * (Kbeta(j) - Kdiag_(j) * beta(j));
+            return lambda2 * (Kbeta(j) - K_diag_(j) * beta(j));
         };
         const auto pen_diag = [&](Eigen::Index j) -> double {
             if (use_group_) {
@@ -407,7 +407,7 @@ private:
                     group_of_[static_cast<std::size_t>(j)]);
                 return lambda2 * inv_pm_[m];
             }
-            return lambda2 * Kdiag_(j);
+            return lambda2 * K_diag_(j);
         };
         const auto pen_update = [&](Eigen::Index j, Scalar delta) {
             if (use_group_) {
@@ -507,8 +507,8 @@ private:
                     if (mc < tol) { break; }
                 }
             }
-            if (!converged && it >= max_iter) { ++n_nonconverged_; }
-            n_sweeps_total_ += it;
+            if (!converged && it >= max_iter) { ++num_nonconverged_; }
+            num_sweeps_ += it;
 
             beta_std_.col(l) = beta * y_scale_;  // solver (unscaled-y) scale
 
@@ -522,7 +522,7 @@ private:
             const bool df_stop = allow_dfmax_stop &&
                 (beta.array().abs() != 0.0).count() > dfmax;
             if (dev_stop || df_stop) {
-                n_computed_ = l + 1;
+                num_computed_ = l + 1;
                 stopped_on_dfmax_ = df_stop && !dev_stop;
                 for (Eigen::Index ll = l + 1; ll < K1; ++ll) {
                     beta_std_.col(ll) = beta_std_.col(l);
@@ -538,14 +538,14 @@ private:
         // back-scale to original predictor space + intercepts
         beta_.resize(p_, K1);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            beta_.row(j) = beta_std_.row(j) / x_scale_(j);
+            beta_.row(j) = beta_std_.row(j) / X_scales_(j);
         }
         a0_.resize(K1);
         for (Eigen::Index l = 0; l < K1; ++l) {
             // a0 = y_mean - sum_j x_mean_j * beta_j (NON-conjugated: plain
             // column-mean times coefficient, so predict() re-centers
             // correctly; Eigen's .dot() would conjugate).
-            const Scalar mb = (x_mean_.transpose() * beta_.col(l)).value();
+            const Scalar mb = (X_means_.transpose() * beta_.col(l)).value();
             a0_(l) = y_mean_ - mb;
         }
     }
@@ -588,8 +588,8 @@ private:
     Eigen::Index p_ = 0;
     MatrixXcd Xs_;
     VectorXcd yc_;
-    VectorXcd x_mean_;
-    VectorXd x_scale_;
+    VectorXcd X_means_;
+    VectorXd X_scales_;
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;
 
@@ -597,16 +597,16 @@ private:
     std::vector<int> group_of_;
     std::vector<double> inv_pm_;
     SparseK K_;
-    VectorXd Kdiag_;  ///< real Hermitian diagonal
+    VectorXd K_diag_;  ///< real Hermitian diagonal
 
     VectorXd lambda1s_;
     MatrixXcd beta_;      ///< original scale (p x K1)
     MatrixXcd beta_std_;  ///< standardized/solver scale (p x K1)
     VectorXcd a0_;
     VectorXd dev_ratio_;  ///< deviance ratio per lambda1 point
-    Eigen::Index n_computed_ = 0;  ///< genuinely fitted path length
-    long n_sweeps_total_ = 0;
-    int n_nonconverged_ = 0;
+    Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
+    long num_sweeps_ = 0;
+    int num_nonconverged_ = 0;
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
@@ -730,16 +730,16 @@ public:
 
     /** @brief lambda2 minimising the profiled CV-MSE (`lambda.min`),
      *  directly consumable by CTSolverIENET / CTSolverIENETAug. */
-    double get_cv_min() const { check_fitted(); return lambdas_(idx_min_); }
+    double get_cv_min() const { check_fitted(); return lambdas_(index_min_); }
 
     /** @brief Largest lambda2 within one SE of the CV-min (`lambda.1se`). */
-    double get_cv_1se() const { check_fitted(); return lambdas_(idx_1se_); }
+    double get_cv_1se() const { check_fitted(); return lambdas_(index_1se_); }
 
     /** @brief Index of the lambda2 minimising the profiled CV-MSE. */
-    Eigen::Index get_index_min() const noexcept { return idx_min_; }
+    Eigen::Index get_index_min() const noexcept { return index_min_; }
 
     /** @brief Index of the largest lambda2 within one SE of the minimum. */
-    Eigen::Index get_index_1se() const noexcept { return idx_1se_; }
+    Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
     /** @brief Shared lambda1 path (descending, solver scale). */
     const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
@@ -752,11 +752,11 @@ public:
     /** @brief Profiled lambda1 at `lambda.min` / `lambda.1se`. */
     double get_lambda1_at_min() const {
         check_fitted();
-        return lambda1_profile_(idx_min_);
+        return lambda1_profile_(index_min_);
     }
     double get_lambda1_at_1se() const {
         check_fitted();
-        return lambda1_profile_(idx_1se_);
+        return lambda1_profile_(index_1se_);
     }
 
     /** @brief Full mean CV-MSE surface (n_lambda2 x n_lambda1). */
@@ -791,7 +791,7 @@ public:
      *  binding — the tuner's answer there is a boundary solution. Raise
      *  `dfmax_ratio` or lower `lambda1_min_ratio` if it is not zero. */
     Eigen::Index get_num_profile_at_edge() const noexcept {
-        return n_profile_at_edge_;
+        return num_profile_at_edge_;
     }
 
     /** @brief The structural half of the tuner health record; `seconds` is
@@ -799,7 +799,7 @@ public:
     Lambda2CVDiagnostics get_diagnostics() const {
         Lambda2CVDiagnostics d;
         d.ran = true;
-        d.n_profile_at_edge = n_profile_at_edge_;
+        d.num_profile_at_edge = num_profile_at_edge_;
         d.support_cap = support_cap_;
         d.low_dimensional = low_dimensional_;
         return d;
@@ -914,7 +914,7 @@ private:
         // the class doc; the reference's measurements found the deep range
         // slower AND less accurate at fixed grid size).
         const double l1mr =
-            (lambda1_min_ratio > 0.0) ? lambda1_min_ratio : kLambda1MinRatio;
+            (lambda1_min_ratio > 0.0) ? lambda1_min_ratio : default_lambda1_min_ratio;
 
         lambda1s_.resize(n_lambda1);
         {
@@ -961,10 +961,10 @@ private:
                 if (k2 > 0) { ref.set_warm_start(&warm_ref); }
                 if (use_group_) {
                     ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
-                            tol, kPathFdev, kPathDevMax, dfmax);
+                            tol, path_fdev, path_dev_max, dfmax);
                 } else {
                     ref.fit(X, y, lambdas_(k2), K_, lambda1s_, max_iter,
-                            tol, kPathFdev, kPathDevMax, dfmax);
+                            tol, path_fdev, path_dev_max, dfmax);
                 }
                 k1_len[static_cast<std::size_t>(k2)] = ref.get_num_computed();
                 path_lengths_(k2) = static_cast<int>(ref.get_num_computed());
@@ -1061,7 +1061,7 @@ private:
         cv_mse_.resize(K2);
         cv_sem_.resize(K2);
         lambda1_profile_.resize(K2);
-        n_profile_at_edge_ = 0;
+        num_profile_at_edge_ = 0;
         for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
             Eigen::Index k1_best = 0;
             double best = std::numeric_limits<double>::max();
@@ -1075,7 +1075,7 @@ private:
             cv_sem_(k2) = sem_full(k2, k1_best);
             lambda1_profile_(k2) = lambda1s_(k1_best);
             if (k1_best == k1_len[static_cast<std::size_t>(k2)] - 1) {
-                ++n_profile_at_edge_;
+                ++num_profile_at_edge_;
             }
         }
 
@@ -1085,7 +1085,7 @@ private:
         for (Eigen::Index k = 0; k < K2; ++k) {
             if (cv_mse_(k) < best) { best = cv_mse_(k); k_min = k; }
         }
-        idx_min_ = k_min;
+        index_min_ = k_min;
 
         const double threshold = cv_mse_(k_min) + cv_sem_(k_min);
         Eigen::Index k_1se = k_min;
@@ -1093,7 +1093,7 @@ private:
             if (cv_mse_(k) <= threshold) { k_1se = k; break; }
             if (k == 0) { break; }
         }
-        idx_1se_ = k_1se;
+        index_1se_ = k_1se;
 
         fitted_ = true;
     }
@@ -1115,9 +1115,9 @@ private:
         lambda1_profile_.resize(0);
         cv_mse_full_.resize(0, 0);
         path_lengths_.resize(0);
-        idx_min_ = 0;
-        idx_1se_ = 0;
-        n_profile_at_edge_ = 0;
+        index_min_ = 0;
+        index_1se_ = 0;
+        num_profile_at_edge_ = 0;
         support_cap_ = -1;
         low_dimensional_ = false;
     }
@@ -1125,14 +1125,14 @@ private:
     // glmnet factory truncation constants for the full-data reference scan
     // (glmnet.control: fdev = 1e-5, devmax = 0.999). Folds never truncate —
     // they inherit the reference scan's per-lambda2 path lengths.
-    static constexpr double kPathFdev = 1.0e-5;
-    static constexpr double kPathDevMax = 0.999;
+    static constexpr double path_fdev = 1.0e-5;
+    static constexpr double path_dev_max = 0.999;
 
     /// Auto lambda1_min_ratio for BOTH dimensional regimes — not glmnet's
     /// n-vs-p rule: lambda1 is profiled out here, so the deep tail only
     /// wastes grid points (and in the low-dimensional regime nothing
     /// truncates it, because the support cap is inert once p <= dfmax).
-    static constexpr double kLambda1MinRatio = 1.0e-2;
+    static constexpr double default_lambda1_min_ratio = 1.0e-2;
 
     // --- members ------------------------------------------------------------
     bool fitted_ = false;
@@ -1147,9 +1147,9 @@ private:
     VectorXd lambda1_profile_;
     Eigen::MatrixXd cv_mse_full_;   ///< K2 x K1 surface
     Eigen::VectorXi path_lengths_;  ///< fitted lambda1 prefix per lambda2
-    Eigen::Index idx_min_ = 0;
-    Eigen::Index idx_1se_ = 0;
-    Eigen::Index n_profile_at_edge_ = 0;
+    Eigen::Index index_min_ = 0;
+    Eigen::Index index_1se_ = 0;
+    Eigen::Index num_profile_at_edge_ = 0;
     Eigen::Index support_cap_ = -1;
     bool low_dimensional_ = false;
 };

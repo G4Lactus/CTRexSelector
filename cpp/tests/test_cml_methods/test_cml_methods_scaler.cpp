@@ -43,7 +43,7 @@ TEST_F(ComplexScalerTest, NearConstantColumnIsProtected) {
     scaler::scale_X_in_place(X_);
 
     // R behavior: the near-constant column becomes the constant eps * sqrt(n)
-    const double expected = ct::kEps * std::sqrt(double(n_));
+    const double expected = ct::epsilon * std::sqrt(double(n_));
     for (Eigen::Index i = 0; i < n_; ++i) {
         EXPECT_DOUBLE_EQ(X_(i, 2).real(), expected);
         EXPECT_DOUBLE_EQ(X_(i, 2).imag(), 0.0);

@@ -138,7 +138,7 @@ public:
      * @brief Execute the CT-IENET solution path.
      *
      * @param T_stop     Number of dummies for early stopping (0 = full path).
-     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      */
     void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 

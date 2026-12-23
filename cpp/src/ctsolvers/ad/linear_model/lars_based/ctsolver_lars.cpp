@@ -60,7 +60,7 @@ CTSolverLARS::CTSolverLARS(
     // 2. State Limit (Hastie rule of thumb, as in the ctlars R reference)
     std::size_t p_total = p_original_ + num_dummies_;
     max_actives_ = std::min(p_total - dropped_indices_.size(), effective_n_);
-    maxSteps_ = 8 * std::min(max_actives_, effective_n_);
+    max_steps_ = 8 * std::min(max_actives_, effective_n_);
 
     log_info(concat_msg(
             solver_type_to_string(), " sequence\n",
@@ -68,7 +68,7 @@ CTSolverLARS::CTSolverLARS(
             "  Features (p): ", p_total, " (",
             p_original_, " real + ",
             num_dummies_, " dummies)\n",
-            "  Max steps: ", maxSteps_, "\n"
+            "  Max steps: ", max_steps_, "\n"
     ));
 
     // 3. Initialize shared path state variables
@@ -76,14 +76,14 @@ CTSolverLARS::CTSolverLARS(
     init_beta_path_storage();
 
     double rss = y_.squaredNorm();  // sum |y|^2 (real)
-    RSS_.emplace_back(rss);
-    R2_.emplace_back(0.0);
-    DoF_.emplace_back(intercept ? 1 : 0);
-    dummies_at_step_.reserve(maxSteps_ + 1);
+    rss_.emplace_back(rss);
+    r2_.emplace_back(0.0);
+    dof_.emplace_back(intercept ? 1 : 0);
+    dummies_at_step_.reserve(max_steps_ + 1);
     dummies_at_step_.push_back(0);
 
     // 4. Initialize CT-LARS specific states
-    lambda_.reserve(maxSteps_ + 1);
+    lambda_.reserve(max_steps_ + 1);
     correlation_compensation_ =
         Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(p_total));
     initialize_correlations();
@@ -105,9 +105,9 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
 
     // Main CT-LARS loop with early stopping based on dummy variable count
     while (
-        currentStep_ < maxSteps_ && !inactives_.empty() &&
+        current_step_ < max_steps_ && !inactives_.empty() &&
         actives_.size() < effective_n_ &&
-        (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)
+        (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
 
         // ========================================================
@@ -126,7 +126,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         if (new_vars.size() > 1) { new_vars.resize(1); }
 
         // Increment step counter and record lambdas
-        currentStep_++;
+        current_step_++;
         lambda_.push_back(Cmax);
 
         // ========================================================
@@ -141,7 +141,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
             // cannot be re-selected.
             actions_.pop_back();
             lambda_.pop_back();
-            currentStep_--;
+            current_step_--;
             update_inactive_set();
             break;
         }
@@ -165,10 +165,10 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 5: Update diagnostics
         // ========================================================
         double rss = r_.squaredNorm();
-        RSS_.push_back(rss);
-        R2_.push_back(1.0 - rss / RSS_[0]);
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
         update_dummy_tracking();
-        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 6: Update inactives and correlations
@@ -188,7 +188,7 @@ void CTSolverLARS::update_correlations(
 ) {
     std::size_t num_inactives = inactives_.size();
 
-    if ((currentStep_ % kahan_refresh_interval_) == 0) {
+    if ((current_step_ % kahan_refresh_interval_) == 0) {
         #pragma omp parallel for schedule(static)
         for (std::size_t i = 0; i < num_inactives; ++i) {
             Eigen::Index j = static_cast<Eigen::Index>(inactives_[i]);
@@ -215,13 +215,13 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
 
     for (auto j_new : new_vars) {
         // update_R never mutates R_, so only the rank needs restoring on rejection
-        int rankR_backup = last_updateR_rank_;
+        int rankR_backup = last_update_R_rank_;
         std::size_t active_size_backup = actives_.size();
 
         Eigen::MatrixXcd newR = update_R(get_column(j_new), eps_);
 
-        if (last_updateR_rank_ == static_cast<int>(active_size_backup)) {
-            last_updateR_rank_ = rankR_backup;
+        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
+            last_update_R_rank_ = rankR_backup;
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
@@ -233,7 +233,7 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
             num_additions_++;
             std::erase(inactives_, j_new);
 
-            if (j_new >= dummy_start_idx_) count_active_dummies_++;
+            if (j_new >= dummy_start_index_) num_active_dummies_++;
         }
     }
     return actions_this_step;
@@ -421,11 +421,11 @@ void CTSolverLARS::process_lasso_drops(std::vector<bool>& drops) {
         last_dropped_vars_.push_back(dropped_var);
 
         // Track if dropping a dummy (inverts the update_active_set increment)
-        if (dropped_var >= dummy_start_idx_ && count_active_dummies_ > 0) {
-            count_active_dummies_--;
+        if (dropped_var >= dummy_start_index_ && num_active_dummies_ > 0) {
+            num_active_dummies_--;
             log_info(concat_msg("Dummy variable ", dropped_var,
                               " removed from active set (count: ",
-                              count_active_dummies_, ")"));
+                              num_active_dummies_, ")"));
         }
 
         // Downdate Cholesky factor and zero the coefficient at this step

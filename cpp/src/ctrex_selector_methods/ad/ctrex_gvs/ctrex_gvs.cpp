@@ -78,7 +78,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     bool verbose
     )
     : CTRexSelector(X, y, tFDR, gvs_ctrl.ctrex_ctrl, seed, verbose),
-      gvs_ctrl_(gvs_ctrl) {
+      gvs_control_(gvs_ctrl) {
 
     // The base has normalized X already; a refusal here gives X back through
     // the base destructor
@@ -88,8 +88,8 @@ CTRexGVSSelector::CTRexGVSSelector(
     // mix_seed from the USER seed while dummy block seeds live in the 64-bit
     // mix_seed64 domain of seed_base_, so the two derivation domains cannot
     // produce equal engine seeds by construction.
-    if (gvs_ctrl_.cv_seed >= 0) {
-        resolved_cv_seed_ = static_cast<unsigned int>(gvs_ctrl_.cv_seed);
+    if (gvs_control_.cv_seed >= 0) {
+        resolved_cv_seed_ = static_cast<unsigned int>(gvs_control_.cv_seed);
     } else if (user_seed_ >= 0) {
         resolved_cv_seed_ =
             dg::mix_seed(static_cast<std::uint32_t>(user_seed_), 1u);
@@ -106,51 +106,51 @@ CTRexGVSSelector::CTRexGVSSelector(
 void CTRexGVSSelector::validate_gvs_parameters() const {
     const std::string who = "CTRexGVSSelector: ";
 
-    if (fpc::isnan(gvs_ctrl_.corr_max) || gvs_ctrl_.corr_max <= 0.0 ||
-        gvs_ctrl_.corr_max >= 1.0) {
+    if (fpc::isnan(gvs_control_.corr_max) || gvs_control_.corr_max <= 0.0 ||
+        gvs_control_.corr_max >= 1.0) {
         throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
-                                    number_text(gvs_ctrl_.corr_max));
+                                    number_text(gvs_control_.corr_max));
     }
 
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
-    if (!fpc::isfinite(gvs_ctrl_.lambda_2)) {
+    if (!fpc::isfinite(gvs_control_.lambda2)) {
         throw std::invalid_argument(
-            who + "lambda_2 must be finite. A value >= 0 is used as it is, a "
-            "negative value lets lambda_method choose it. Got: " +
-            number_text(gvs_ctrl_.lambda_2));
+            who + "lambda2 must be finite. A value >= 0 is used as it is, a "
+            "negative value lets lambda2_method choose it. Got: " +
+            number_text(gvs_control_.lambda2));
     }
 
-    // The sizes of the cross-validation that will choose lambda_2, so that
+    // The sizes of the cross-validation that will choose lambda2, so that
     // the refusal does not come from a tuner in the middle of select()
-    if (gvs_ctrl_.lambda_2 < 0.0) {
-        if (gvs_ctrl_.cv_nfolds < 2 ||
-            static_cast<Eigen::Index>(gvs_ctrl_.cv_nfolds) > n_) {
+    if (gvs_control_.lambda2 < 0.0) {
+        if (gvs_control_.cv_n_folds < 2 ||
+            static_cast<Eigen::Index>(gvs_control_.cv_n_folds) > n_) {
             throw std::invalid_argument(
-                who + "cv_nfolds must be in [2, n]. Got: cv_nfolds = " +
-                std::to_string(gvs_ctrl_.cv_nfolds) + ", n = " +
+                who + "cv_n_folds must be in [2, n]. Got: cv_n_folds = " +
+                std::to_string(gvs_control_.cv_n_folds) + ", n = " +
                 std::to_string(n_));
         }
         const GVSLambda2Method method = resolved_lambda2_method();
         if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
             method == GVSLambda2Method::CV_MIN_IEN_CCD) {
-            if (gvs_ctrl_.cv_n_lambda2 < 1 || gvs_ctrl_.cv_n_lambda1 < 1) {
+            if (gvs_control_.cv_n_lambda2 < 1 || gvs_control_.cv_n_lambda1 < 1) {
                 throw std::invalid_argument(
                     who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
                     "rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. Got: cv_n_lambda2 = " +
-                    std::to_string(gvs_ctrl_.cv_n_lambda2) +
+                    std::to_string(gvs_control_.cv_n_lambda2) +
                     ", cv_n_lambda1 = " +
-                    std::to_string(gvs_ctrl_.cv_n_lambda1));
+                    std::to_string(gvs_control_.cv_n_lambda1));
             }
-        } else if (gvs_ctrl_.cv_L < 1) {
+        } else if (gvs_control_.cv_n_lambda < 1) {
             throw std::invalid_argument(
-                who + "cv_L must be >= 1 for the rules RIDGE_CV_1SE, "
-                "CV_1SE_CCD and CV_MIN_CCD. Got: cv_L = " +
-                std::to_string(gvs_ctrl_.cv_L));
+                who + "cv_n_lambda must be >= 1 for the rules RIDGE_CV_1SE, "
+                "CV_1SE_CCD and CV_MIN_CCD. Got: cv_n_lambda = " +
+                std::to_string(gvs_control_.cv_n_lambda));
         }
     }
 
     // Without prior_groups the selector clusters the columns
-    if (gvs_ctrl_.prior_groups.empty()) {
+    if (gvs_control_.prior_groups.empty()) {
         if (p_ < 2) {
             throw std::invalid_argument(
                 who + "without prior_groups the selector clusters the "
@@ -162,7 +162,7 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
 
     // prior_groups: one id per column. p ids fill at most the ids 0 to
     // p - 1, so every id is bounded by p before the ids are counted.
-    const auto num_ids = static_cast<Eigen::Index>(gvs_ctrl_.prior_groups.size());
+    const auto num_ids = static_cast<Eigen::Index>(gvs_control_.prior_groups.size());
     if (num_ids != p_) {
         throw std::invalid_argument(
             who + "prior_groups must have one id per column of X. Got: " +
@@ -170,7 +170,7 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < num_ids; ++j) {
-        const Eigen::Index id = gvs_ctrl_.prior_groups[static_cast<std::size_t>(j)];
+        const Eigen::Index id = gvs_control_.prior_groups[static_cast<std::size_t>(j)];
         if (id < 0 || id >= p_) {
             throw std::invalid_argument(
                 who + "the ids of prior_groups must lie in [0, p - 1] and "
@@ -181,7 +181,7 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
         max_id = std::max(max_id, id);
     }
     std::vector<bool> seen(static_cast<std::size_t>(max_id + 1), false);
-    for (const Eigen::Index id : gvs_ctrl_.prior_groups) {
+    for (const Eigen::Index id : gvs_control_.prior_groups) {
         seen[static_cast<std::size_t>(id)] = true;
     }
     for (std::size_t m = 0; m < seen.size(); ++m) {
@@ -196,17 +196,17 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
 
 
 GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method() const {
-    if (gvs_ctrl_.lambda_method != GVSLambda2Method::AUTO) {
-        return gvs_ctrl_.lambda_method;
+    if (gvs_control_.lambda2_method != GVSLambda2Method::AUTO) {
+        return gvs_control_.lambda2_method;
     }
-    return (gvs_ctrl_.gvs_type == GVSType::IEN)
+    return (gvs_control_.gvs_type == GVSType::IEN)
         ? GVSLambda2Method::CV_1SE_IEN_CCD
         : GVSLambda2Method::CV_1SE_CCD;
 }
 
 
 // ============================================================================
-// on_select_begin: clustering, Cholesky factors, lambda_2
+// on_select_begin: clustering, Cholesky factors, lambda2
 // ============================================================================
 
 void CTRexGVSSelector::on_select_begin() {
@@ -215,13 +215,13 @@ void CTRexGVSSelector::on_select_begin() {
     //    clustering is skipped entirely. Route 2 (default): hierarchical
     //    clustering on the coherence distance of the raw column directions,
     //    fixed cut at height 1 - corr_max.
-    if (!gvs_ctrl_.prior_groups.empty()) {
+    if (!gvs_control_.prior_groups.empty()) {
         // Public label convention is 1-based (HAC cutree parity)
         gvs_info_.cluster_labels.assign(static_cast<std::size_t>(p_), 0);
         for (Eigen::Index j = 0; j < p_; ++j) {
             gvs_info_.cluster_labels[static_cast<std::size_t>(j)] =
                 static_cast<int>(
-                    gvs_ctrl_.prior_groups[static_cast<std::size_t>(j)]) + 1;
+                    gvs_control_.prior_groups[static_cast<std::size_t>(j)]) + 1;
         }
     } else {
         // Cluster on the coherence of the RAW column directions: correlation
@@ -231,13 +231,13 @@ void CTRexGVSSelector::on_select_begin() {
         // rank-2 Gram correction — no raw-matrix copy; the working matrix
         // *X_ stays untouched and the solvers see the preprocessed design.
         const ct::MatrixXd dist = raw_coherence_distance_matrix();
-        const auto merges = hc::hclust(dist, gvs_ctrl_.hc_linkage);
+        const auto merges = hc::hclust(dist, gvs_control_.hc_linkage);
         gvs_info_.cluster_labels =
-            hc::cut_tree_by_height(merges, p_, 1.0 - gvs_ctrl_.corr_max);
+            hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max);
     }
     clusters_ = hc::clusters_from_labels(gvs_info_.cluster_labels);
 
-    gvs_info_.max_clusters = static_cast<int>(clusters_.size());
+    gvs_info_.num_groups = static_cast<int>(clusters_.size());
     gvs_info_.cluster_sizes.clear();
     for (const auto& cluster : clusters_) {
         gvs_info_.cluster_sizes.push_back(
@@ -276,13 +276,13 @@ void CTRexGVSSelector::on_select_begin() {
         cluster_chol_.push_back(llt.matrixL());
     }
 
-    // 3. lambda_2: given (working-scale units, see the control parameter
+    // 3. lambda2: given (working-scale units, see the control parameter
     //    doc), or auto via the configured oracle with seed-deterministic
     //    folds. Auto-computed lambdas are calibrated on a FIXED column scale
     //    and then converted to the working scale: the ridge penalty balances
     //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
     //    lambda transfers between the scales by the factor (n - 1). With
-    //    that conversion the augmented system [c X; sqrt(lambda_2) I] is a
+    //    that conversion the augmented system [c X; sqrt(lambda2) I] is a
     //    global scalar multiple across scaling modes, LARS paths are
     //    invariant under global column scaling, and the GVS selection is
     //    scaling-mode invariant (pinned by the ScalingModeParity test).
@@ -293,7 +293,7 @@ void CTRexGVSSelector::on_select_begin() {
     //    2026-08-17).
     const double sd2 = (n_ > 1) ? static_cast<double>(n_ - 1) : 1.0;
     bool working_unit_l2 = false;
-    switch (ctrl_.scaling_mode) {
+    switch (ctrex_control_.scaling_mode) {
         case dn::ScalingMode::L2:
         case dn::ScalingMode::NONE:   working_unit_l2 = true;  break;
         case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
@@ -308,26 +308,26 @@ void CTRexGVSSelector::on_select_begin() {
     const GVSLambda2Method method = resolved_lambda2_method();
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
-    if (ien_method && gvs_ctrl_.gvs_type != GVSType::IEN) {
+    if (ien_method && gvs_control_.gvs_type != GVSType::IEN) {
         throw std::invalid_argument(
-            "CTRexGVSSelector: the IEN-geometry lambda_2 oracles "
+            "CTRexGVSSelector: the IEN-geometry lambda2 oracles "
             "(IenetCCD_*) require gvs_type = IEN (they consume the group "
             "structure).");
     }
 
-    lambda2_cv_diag_ = ms::Lambda2CVDiagnostics{};
+    lambda2_cv_diagnostics_ = ms::Lambda2CVDiagnostics{};
     const auto tuner_t0 = std::chrono::steady_clock::now();
-    if (gvs_ctrl_.lambda_2 >= 0.0) {
-        gvs_info_.lambda2_used = gvs_ctrl_.lambda_2;
+    if (gvs_control_.lambda2 >= 0.0) {
+        gvs_info_.lambda2_used = gvs_control_.lambda2;
     } else if (ien_method) {
-        // IEN-geometry 2D (lambda_2 x lambda_1) CV with lambda_1 profiled
+        // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
         // out; well-posed in any p/n regime. The tuner standardizes
         // internally to the solver scale (centered, unit-L2 columns), so its
         // pick is on the solver scale directly — NO p/2 conversion, only the
-        // ZSCORE working-scale factor. The lambda_2 grid size is
-        // cv_n_lambda2 (NOT cv_L — the scan is a 2D surface); the nuisance
+        // ZSCORE working-scale factor. The lambda2 grid size is
+        // cv_n_lambda2 (NOT cv_n_lambda — the scan is a 2D surface); the nuisance
         // lambda_1 path length is cv_n_lambda1. Warm-started across
-        // lambda_2 with the glmnet fdev/devmax/dfmax truncation of a
+        // lambda2 with the glmnet fdev/devmax/dfmax truncation of a
         // full-data reference scan (cv.glmnet grid-once semantics).
         Eigen::VectorXi groups0(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
@@ -335,11 +335,11 @@ void CTRexGVSSelector::on_select_begin() {
                 gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
         }
         ms::InformedElasticNetCV cv;
-        cv.fit(*X_, y_centered_, groups0, gvs_ctrl_.cv_nfolds,
-               gvs_ctrl_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
-               gvs_ctrl_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
+        cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
+               gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
+               gvs_control_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_);
-        lambda2_cv_diag_ = cv.get_diagnostics();
+        lambda2_cv_diagnostics_ = cv.get_diagnostics();
         const double l2 = (method == GVSLambda2Method::CV_MIN_IEN_CCD)
             ? cv.get_cv_min()
             : cv.get_cv_1se();
@@ -352,17 +352,17 @@ void CTRexGVSSelector::on_select_begin() {
         // only by the uniform factor sqrt(n - 1), and the resulting lambda
         // converts back by 1/(n - 1).
         const auto folds = ms::make_fold_assignment(
-            n_, gvs_ctrl_.cv_nfolds, resolved_cv_seed_);
+            n_, gvs_control_.cv_n_folds, resolved_cv_seed_);
         double lambda_zscore = 0.0;
         if (working_unit_l2) {
             const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
             lambda_zscore = ms::lambda_cv(X_zscore, y_centered_, folds,
-                                         gvs_ctrl_.cv_epsilon,
-                                         gvs_ctrl_.cv_L).lambda_1se;
+                                         gvs_control_.cv_epsilon,
+                                         gvs_control_.cv_n_lambda).lambda_1se;
         } else {
             lambda_zscore = ms::lambda_cv(*X_, y_centered_, folds,
-                                         gvs_ctrl_.cv_epsilon,
-                                         gvs_ctrl_.cv_L).lambda_1se;
+                                         gvs_control_.cv_epsilon,
+                                         gvs_control_.cv_n_lambda).lambda_1se;
         }
         gvs_info_.lambda2_used =
             working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
@@ -373,9 +373,9 @@ void CTRexGVSSelector::on_select_begin() {
         // lm_dummy convention), and the (n - 1) factor converts to the
         // working scale under ZSCORE (TRexSelector scale_adjust).
         ms::ElasticNetCV cv;
-        cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_ctrl_.cv_nfolds,
-               /*n_lambda=*/gvs_ctrl_.cv_L,
-               /*lambda_min_ratio=*/gvs_ctrl_.cv_epsilon,
+        cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_control_.cv_n_folds,
+               /*n_lambda=*/gvs_control_.cv_n_lambda,
+               /*lambda_min_ratio=*/gvs_control_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
         const double lam = (method == GVSLambda2Method::CV_1SE_CCD)
             ? cv.get_cv_1se()
@@ -387,15 +387,15 @@ void CTRexGVSSelector::on_select_begin() {
 
     // Tuner health record: ran + wall-clock for every auto oracle (the
     // IenetCCD_* branch already filled the structural fields).
-    if (gvs_ctrl_.lambda_2 < 0.0) {
-        lambda2_cv_diag_.ran = true;
-        lambda2_cv_diag_.seconds = std::chrono::duration<double>(
+    if (gvs_control_.lambda2 < 0.0) {
+        lambda2_cv_diagnostics_.ran = true;
+        lambda2_cv_diagnostics_.seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - tuner_t0).count();
     }
 
     if (verbose_) {
-        CTREX_INFO("[CTRexGVS] " << gvs_info_.max_clusters
-                   << " clusters, lambda_2 = " << gvs_info_.lambda2_used);
+        CTREX_INFO("[CTRexGVS] " << gvs_info_.num_groups
+                   << " clusters, lambda2 = " << gvs_info_.lambda2_used);
     }
 }
 
@@ -449,11 +449,11 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     const Eigen::Index w_max = num_dummies / p_;
 
     // 1. Raw n-row dummy draws per experiment (HCONCAT retains earlier blocks)
-    std::vector<ct::MatrixXcd> raw(static_cast<std::size_t>(ctrl_.K));
-    const bool hconcat = (ctrl_.lloop_strategy ==
+    std::vector<ct::MatrixXcd> raw(static_cast<std::size_t>(ctrex_control_.K));
+    const bool hconcat = (ctrex_control_.lloop_strategy ==
                           ctrex_core::LLoopStrategy::HCONCAT) &&
                          !retained_raw_dummies_.empty();
-    for (int k = 0; k < ctrl_.K; ++k) {
+    for (int k = 0; k < ctrex_control_.K; ++k) {
         const Eigen::Index old_cols = hconcat
             ? retained_raw_dummies_[static_cast<std::size_t>(k)].cols()
             : 0;
@@ -485,7 +485,7 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         }
         raw[static_cast<std::size_t>(k)] = std::move(D_raw);
     }
-    if (ctrl_.lloop_strategy == ctrex_core::LLoopStrategy::HCONCAT) {
+    if (ctrex_control_.lloop_strategy == ctrex_core::LLoopStrategy::HCONCAT) {
         retained_raw_dummies_ = raw;
     }
 
@@ -493,8 +493,8 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     //    KEEP the realized column norms — the chi fluctuation of a dummy
     //    draw is part of the dummy null (reference convention; the old
     //    R-style re-normalization is gone with the row augmentation).
-    std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrl_.K));
-    for (int k = 0; k < ctrl_.K; ++k) {
+    std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrex_control_.K));
+    for (int k = 0; k < ctrex_control_.K; ++k) {
         ct::MatrixXcd block = std::move(raw[static_cast<std::size_t>(k)]);
         for (Eigen::Index j = 0; j < block.cols(); ++j) {
             block.col(j).array() -= block.col(j).mean();
@@ -509,15 +509,15 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     namespace sdisp = ctrex_core::sd;
     sdisp::CTSolverParams hp;
     hp.lambda2 = gvs_info_.lambda2_used;
-    hp.use_lars_inner = gvs_ctrl_.aug_use_lars_inner;
+    hp.aug_use_lars = gvs_control_.aug_use_lars;
 
     sdisp::CTSolverType type;
-    if (gvs_ctrl_.gvs_type == GVSType::EN) {
-        type = (gvs_ctrl_.en_solver == ENSolverType::CTENET)
+    if (gvs_control_.gvs_type == GVSType::EN) {
+        type = (gvs_control_.en_solver == ENSolverType::CTENET)
             ? sdisp::CTSolverType::CTENET
             : sdisp::CTSolverType::CTENET_AUG;
     } else {
-        type = (gvs_ctrl_.ien_solver == IENSolverType::CTIENET)
+        type = (gvs_control_.ien_solver == IENSolverType::CTIENET)
             ? sdisp::CTSolverType::CTIENET
             : sdisp::CTSolverType::CTIENET_AUG;
         // 0-based contiguous group labels (public convention is 1-based)

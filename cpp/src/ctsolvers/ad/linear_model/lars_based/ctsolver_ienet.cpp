@@ -82,7 +82,7 @@ CTSolverIENET::CTSolverIENET(
     } else {
         max_actives_ = std::min(pcols_available, effective_n_);
     }
-    maxSteps_ = 8 * max_actives_;
+    max_steps_ = 8 * max_actives_;
 
     // The CTLARS base constructor already computed correlations_ = X^H y
     // over all inactive columns; at initialization sigma = 0, so the
@@ -150,10 +150,10 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
 
-    while (currentStep_ < maxSteps_ &&
+    while (current_step_ < max_steps_ &&
            !inactives_.empty() &&
            actives_.size() < max_actives_ &&
-           (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)) {
+           (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
@@ -178,7 +178,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
                 break;
             }
 
-            currentStep_++;
+            current_step_++;
             lambda_.push_back(Cmax_active);
             actions_.emplace_back();  // no ADD; cascading drops append
 
@@ -235,10 +235,10 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             double rss_rec = r_.squaredNorm();
-            RSS_.push_back(rss_rec);
-            R2_.push_back(1.0 - rss_rec / RSS_[0]);
+            rss_.push_back(rss_rec);
+            r2_.push_back(1.0 - rss_rec / rss_[0]);
             update_dummy_tracking();
-            DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
             update_inactive_set();
             continue;
         }
@@ -261,7 +261,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 2: Increment step counter and record lambda
         // ========================================================
-        currentStep_++;
+        current_step_++;
         lambda_.push_back(Cmax);
 
         // ========================================================
@@ -275,7 +275,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
             // with the diagnostics arrays and rebuild inactives_.
             actions_.pop_back();
             lambda_.pop_back();
-            currentStep_--;
+            current_step_--;
             update_inactive_set();
             break;
         }
@@ -328,11 +328,11 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 10: Update diagnostics and tracking
         // ========================================================
         double rss = r_.squaredNorm();
-        RSS_.push_back(rss);
-        R2_.push_back(1.0 - rss / RSS_[0]);
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
 
         update_dummy_tracking();
-        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 11: Update inactive set for next iteration (collinearity)
@@ -355,13 +355,13 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
     for (auto j_new : new_vars) {
         // update_R_ienet never mutates R_, so only the rank needs restoring on
         // rejection (mirror of CTSolverLARS::update_active_set).
-        int rankR_backup = last_updateR_rank_;
+        int rankR_backup = last_update_R_rank_;
         std::size_t active_size_backup = actives_.size();
 
         Eigen::MatrixXcd newR = update_R_ienet(j_new, eps_);
 
-        if (last_updateR_rank_ == static_cast<int>(active_size_backup)) {
-            last_updateR_rank_ = rankR_backup;
+        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
+            last_update_R_rank_ = rankR_backup;
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
@@ -373,7 +373,7 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
             num_additions_++;
             std::erase(inactives_, j_new);
 
-            if (j_new >= dummy_start_idx_) count_active_dummies_++;
+            if (j_new >= dummy_start_index_) num_active_dummies_++;
         }
     }
     return actions_this_step;
@@ -392,7 +392,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     if (R_.size() == 0 || m == 0) {
         Eigen::MatrixXcd newR(1, 1);
         newR(0, 0) = Scalar(std::sqrt(xtx), 0.0);
-        last_updateR_rank_ = 1;
+        last_update_R_rank_ = 1;
         return newR;
     }
 
@@ -426,7 +426,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     }
     newR(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
 
-    last_updateR_rank_ = new_rank;
+    last_update_R_rank_ = new_rank;
     return newR;
 }
 
@@ -529,7 +529,7 @@ void CTSolverIENET::update_correlations_ienet(
 
     std::size_t num_inactives = inactives_.size();
 
-    if ((currentStep_ % kahan_refresh_interval_) == 0) {
+    if ((current_step_ % kahan_refresh_interval_) == 0) {
         // Full refresh: recompute the complex group sums from the running
         // sparse coefficients first (removes incremental fp drift in
         // sigma), then the modified correlations

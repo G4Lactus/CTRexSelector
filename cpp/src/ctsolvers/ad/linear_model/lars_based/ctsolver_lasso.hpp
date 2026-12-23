@@ -136,7 +136,7 @@ public:
      *
      * @param T_stop Number of dummies for early stopping threshold
      *               (0 = full solution path, default).
-     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      *
      * @note Overrides the CT-LARS execute_step() with variable-removal logic.
      */

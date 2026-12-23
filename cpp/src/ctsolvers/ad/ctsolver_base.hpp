@@ -179,14 +179,14 @@ protected:
     Eigen::MatrixXcd R_{};
 
     /** @brief Rank of the last update to R. */
-    int last_updateR_rank_{0};
+    int last_update_R_rank_{0};
 
     // ==========================================================================
     // Path and Diagnostics
     // ==========================================================================
     /** @brief Recorded sparse coefficient path (solver working scale);
      *  entry 0 is the all-zero start. */
-    std::vector<SparseBetaStep> betaPathSparse_{};
+    std::vector<SparseBetaStep> beta_path_sparse_{};
 
     /** @brief Running sparse coefficient vector — support indices
      *  (beta_idx_/beta_val_ aligned; beta_pos_ maps global index -> slot).
@@ -201,16 +201,16 @@ protected:
     std::unordered_map<std::size_t, std::size_t> beta_pos_{};
 
     /** @brief Residual sum of squares (sum |r|^2, real) at each step. */
-    std::vector<double> RSS_{};
+    std::vector<double> rss_{};
 
     /** @brief Coefficient of determination (R^2, real) at each step. */
-    std::vector<double> R2_{};
+    std::vector<double> r2_{};
 
     /** @brief Actions taken at each step. */
     std::vector<std::vector<int>> actions_{};
 
     /** @brief Degrees of freedom at each step. */
-    std::vector<std::size_t> DoF_{};
+    std::vector<std::size_t> dof_{};
 
     /** @brief Number of variable additions at each step. */
     std::size_t num_additions_{0};
@@ -247,19 +247,19 @@ protected:
     bool verbose_{false};
 
     /** @brief Complex means of the original predictors X. */
-    Eigen::VectorXcd meansx_{};
+    Eigen::VectorXcd X_means_{};
 
     /** @brief Real norms of the original predictors X. */
-    Eigen::VectorXd normsx_{};
+    Eigen::VectorXd X_scales_{};
 
     /** @brief Complex means of the dummy predictors D. */
-    Eigen::VectorXcd meansd_{};
+    Eigen::VectorXcd D_means_{};
 
     /** @brief Real norms of the dummy predictors D. */
-    Eigen::VectorXd normsd_{};
+    Eigen::VectorXd D_scales_{};
 
     /** @brief Complex mean of the response variable y. Default is 0. */
-    Scalar mu_y_{0.0, 0.0};
+    Scalar y_mean_{0.0, 0.0};
 
     /** @brief Boolean that a move hands over: the moved-from object reads false afterwards. */
     struct MoveResetFlag {
@@ -281,10 +281,10 @@ protected:
     mutable MoveResetFlag holds_preprocessed_{};
 
     /** @brief Maximum number of steps allowed. Default is 0. */
-    std::size_t maxSteps_{0};
+    std::size_t max_steps_{0};
 
     /** @brief Current step in the algorithm. Default is 0. */
-    std::size_t currentStep_{0};
+    std::size_t current_step_{0};
 
     /** @brief Effective number of samples. Default is 0. */
     std::size_t effective_n_{0};
@@ -308,13 +308,13 @@ protected:
     std::size_t num_dummies_{0};
 
     /** @brief Number of active dummy variables. Default is 0. */
-    std::size_t count_active_dummies_{0};
+    std::size_t num_active_dummies_{0};
 
     /** @brief Number of original predictors. Default is 0. */
     std::size_t p_original_{0};
 
     /** @brief Start index of dummy variables. Default is 0. */
-    std::size_t dummy_start_idx_{0};
+    std::size_t dummy_start_index_{0};
 
     /** @brief Indices of dummy variables at each step. */
     std::vector<std::size_t> dummies_at_step_{};
@@ -498,13 +498,13 @@ public:
 
     // --- Inline Getters (no explicit inline attribute necessary) ---
     /** @brief Return the residual sum of squares at each step. */
-    const std::vector<double>& get_rss() const noexcept { return RSS_; }
+    const std::vector<double>& get_rss() const noexcept { return rss_; }
 
     /** @brief Return the R-squared values at each step. */
-    const std::vector<double>& get_r2() const noexcept { return R2_; }
+    const std::vector<double>& get_r2() const noexcept { return r2_; }
 
     /** @brief Return the degrees of freedom at each step. */
-    const std::vector<std::size_t>& get_dof() const noexcept { return DoF_; }
+    const std::vector<std::size_t>& get_dof() const noexcept { return dof_; }
 
     /** @brief Return the complex residuals at the current step. */
     Eigen::VectorXcd get_residuals() const { return r_; }
@@ -533,13 +533,13 @@ public:
     std::size_t get_num_actives() const noexcept { return actives_.size(); }
 
     /** @brief Return the starting index of dummy variables. */
-    std::size_t get_dummy_start_index() const noexcept { return dummy_start_idx_; }
+    std::size_t get_dummy_start_index() const noexcept { return dummy_start_index_; }
 
     /** @brief Return the number of active dummy variables at the current step. */
-    std::size_t get_num_active_dummies() const noexcept { return count_active_dummies_; }
+    std::size_t get_num_active_dummies() const noexcept { return num_active_dummies_; }
 
     /** @brief Return the number of steps taken so far. */
-    std::size_t get_num_steps() const noexcept { return currentStep_; }
+    std::size_t get_num_steps() const noexcept { return current_step_; }
 
     /** @brief Return whether the solver is currently connected to data. */
     bool is_connected() const noexcept { return is_connected_; }
@@ -804,7 +804,7 @@ protected:
      * @brief Prune tied dummy candidates to respect T_stop budget.
      *
      * @details If new_vars contains more dummy entries than the remaining budget
-     * (T_stop - count_active_dummies_), a random subset of size `budget` is retained.
+     * (T_stop - num_active_dummies_), a random subset of size `budget` is retained.
      * Real predictor ties are never pruned.
      * No-op if early_stop is false, T_stop is 0, or new_vars has <= 1 entry.
      *
@@ -958,13 +958,13 @@ protected:
 
         archive(
             // Step tracking
-            CEREAL_NVP(currentStep_), CEREAL_NVP(maxSteps_),
+            CEREAL_NVP(current_step_), CEREAL_NVP(max_steps_),
 
             // Solution path (sparse; beta_pos_ is rebuilt below)
-            CEREAL_NVP(betaPathSparse_),
+            CEREAL_NVP(beta_path_sparse_),
             CEREAL_NVP(beta_idx_), CEREAL_NVP(beta_val_),
             CEREAL_NVP(actions_),
-            CEREAL_NVP(RSS_), CEREAL_NVP(R2_), CEREAL_NVP(DoF_),
+            CEREAL_NVP(rss_), CEREAL_NVP(r2_), CEREAL_NVP(dof_),
 
             // Active set
             CEREAL_NVP(actives_), CEREAL_NVP(inactives_),
@@ -972,7 +972,7 @@ protected:
             CEREAL_NVP(num_additions_), CEREAL_NVP(any_dropped_),
 
             // Cholesky Factor
-            CEREAL_NVP(R_), CEREAL_NVP(last_updateR_rank_),
+            CEREAL_NVP(R_), CEREAL_NVP(last_update_R_rank_),
 
             // Residuals and correlations
             CEREAL_NVP(y_), CEREAL_NVP(r_), CEREAL_NVP(correlations_),
@@ -980,17 +980,17 @@ protected:
             // Preprocessing
             CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
             CEREAL_NVP(verbose_), cereal::make_nvp("scaling_mode", scaling_mode),
-            CEREAL_NVP(meansx_), CEREAL_NVP(normsx_),
-            CEREAL_NVP(meansd_), CEREAL_NVP(normsd_),
-            CEREAL_NVP(mu_y_), CEREAL_NVP(effective_n_),
+            CEREAL_NVP(X_means_), CEREAL_NVP(X_scales_),
+            CEREAL_NVP(D_means_), CEREAL_NVP(D_scales_),
+            CEREAL_NVP(y_mean_), CEREAL_NVP(effective_n_),
 
             // Numerics, tie-breaking, and diagnostics
             CEREAL_NVP(eps_), cereal::make_nvp("rng_state", rng_state),
             CEREAL_NVP(warnings_),
 
             // T-Solver specific
-            CEREAL_NVP(num_dummies_), CEREAL_NVP(count_active_dummies_),
-            CEREAL_NVP(p_original_), CEREAL_NVP(dummy_start_idx_),
+            CEREAL_NVP(num_dummies_), CEREAL_NVP(num_active_dummies_),
+            CEREAL_NVP(p_original_), CEREAL_NVP(dummy_start_index_),
             CEREAL_NVP(dummies_at_step_)
         );
 

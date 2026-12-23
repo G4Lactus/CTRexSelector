@@ -113,10 +113,10 @@ inline std::uint64_t draw64(Engine& g) {
 // ============================================
 
 /** @brief 2^-53: the spacing of the 53-bit uniform grid. */
-inline constexpr double twoPowMinus53 = 1.0 / 9007199254740992.0;
+inline constexpr double two_pow_minus_53 = 1.0 / 9007199254740992.0;
 
 /** @brief 2^26: weight of the high 27-bit word in the two-draw combination. */
-inline constexpr double twoPow26 = 67108864.0;
+inline constexpr double two_pow_26 = 67108864.0;
 
 
 /**
@@ -136,11 +136,11 @@ inline double uniform01(Engine& g) {
     detail::check_engine<Engine>();
     if constexpr (detail::is_64bit_engine<Engine>()) {
         const std::uint64_t top53 = static_cast<std::uint64_t>(g()) >> 11;
-        return static_cast<double>(top53) * twoPowMinus53;
+        return static_cast<double>(top53) * two_pow_minus_53;
     } else {
         const double a = static_cast<double>(static_cast<std::uint32_t>(g()) >> 5);
         const double b = static_cast<double>(static_cast<std::uint32_t>(g()) >> 6);
-        return (a * twoPow26 + b) * twoPowMinus53;
+        return (a * two_pow_26 + b) * two_pow_minus_53;
     }
 }
 

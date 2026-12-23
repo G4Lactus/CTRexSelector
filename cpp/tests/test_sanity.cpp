@@ -22,9 +22,9 @@ TEST(SanityCheck, ComplexTypes) {
     EXPECT_DOUBLE_EQ(std::abs(z), 5.0);
 
     const ct::Scalar s = ct::complex_signum(z);
-    EXPECT_NEAR(std::abs(s), 1.0, 10 * ct::kEps);
-    EXPECT_NEAR(s.real(), 0.6, 10 * ct::kEps);
-    EXPECT_NEAR(s.imag(), 0.8, 10 * ct::kEps);
+    EXPECT_NEAR(std::abs(s), 1.0, 10 * ct::epsilon);
+    EXPECT_NEAR(s.real(), 0.6, 10 * ct::epsilon);
+    EXPECT_NEAR(s.imag(), 0.8, 10 * ct::epsilon);
 
     // Zero maps to zero (not NaN)
     const ct::Scalar s0 = ct::complex_signum(ct::Scalar(0.0, 0.0));
@@ -35,6 +35,6 @@ TEST(SanityCheck, ComplexTypes) {
     p << ct::Scalar(1.0, 1.0), ct::Scalar(0.0, -2.0);
     q << ct::Scalar(2.0, 0.0), ct::Scalar(1.0, 1.0);
     const ct::Scalar ip = p.dot(q);  // Eigen's dot() conjugates the left factor
-    EXPECT_NEAR(ip.real(), 0.0, 10 * ct::kEps);   // (1-1i)*2 + (0+2i)*(1+1i) = 2-2i + 2i-2 = 0
-    EXPECT_NEAR(ip.imag(), 0.0, 10 * ct::kEps);
+    EXPECT_NEAR(ip.real(), 0.0, 10 * ct::epsilon);   // (1-1i)*2 + (0+2i)*(1+1i) = 2-2i + 2i-2 = 0
+    EXPECT_NEAR(ip.imag(), 0.0, 10 * ct::epsilon);
 }

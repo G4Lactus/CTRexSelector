@@ -162,7 +162,7 @@ CTSolverENETAug::CTSolverENETAug(
     // synced diagnostics operate in the original (p + L) index space.
     p_original_ = p;
     num_dummies_ = L;
-    dummy_start_idx_ = p;
+    dummy_start_index_ = p;
     normalize_ = normalize;
     intercept_ = intercept;
     verbose_ = verbose;
@@ -219,16 +219,16 @@ void CTSolverENETAug::execute_step(std::size_t T_stop, bool early_stop) {
 void CTSolverENETAug::sync_diagnostics_from_inner() {
     if (!inner_) { return; }
 
-    RSS_             = inner_->get_rss();
-    R2_              = inner_->get_r2();
-    DoF_             = inner_->get_dof();
+    rss_             = inner_->get_rss();
+    r2_              = inner_->get_r2();
+    dof_             = inner_->get_dof();
     actions_         = inner_->get_actions();
     actives_         = inner_->get_actives();
     inactives_       = inner_->get_inactives();
     dropped_indices_ = inner_->get_dropped_indices();
     r_               = inner_->get_residuals();
-    currentStep_     = inner_->get_num_steps();
-    count_active_dummies_ = inner_->get_active_dummy_indices().size();
+    current_step_     = inner_->get_num_steps();
+    num_active_dummies_ = inner_->get_active_dummy_indices().size();
     is_connected_    = inner_->is_connected();
     warnings_        = inner_->get_warnings();
 }

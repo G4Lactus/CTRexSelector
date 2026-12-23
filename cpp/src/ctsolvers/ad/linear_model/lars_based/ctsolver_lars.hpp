@@ -37,7 +37,7 @@
  * Behavioral parity with the ctlars R reference:
  * - Active phases are recomputed from the CURRENT correlations each step.
  * - Exactly one variable joins the active set per step.
- * - Dummy-count termination: stop when count_active_dummies_ >= T_stop.
+ * - Dummy-count termination: stop when num_active_dummies_ >= T_stop.
  * - No LASSO drop step in CT-LARS itself (pure additive LARS), no lambda
  *   path storage beyond the per-step C_max sequence.
  *
@@ -201,7 +201,7 @@ public:
      *
      * @param T_stop Number of dummies for early stopping threshold,
      * (0 = full solution path, default).
-     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      *
      * @note Internal state is updated in-place; supports warm-starts (repeated
      * calls with growing T_stop continue the path) and serialization.

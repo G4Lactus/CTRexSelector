@@ -169,7 +169,7 @@ SelectorRun runDA(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t se
     const auto start = std::chrono::steady_clock::now();
     da::CTRexDAControl ctrl;
     ctrl.ctrex_ctrl.K = numExperiments;
-    ctrl.method = da::DAMethod::BT;
+    ctrl.da_method = da::DAMethod::BT;
     if (omp) {
         ctrl.ctrex_ctrl.solver_type = sd::CTSolverType::CTOMP;
         ctrl.ctrex_ctrl.solver_params.exch_tie_alpha = exchangeableTieBand;

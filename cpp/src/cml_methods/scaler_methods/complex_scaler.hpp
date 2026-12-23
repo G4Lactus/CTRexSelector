@@ -55,7 +55,7 @@ namespace ctrex::cml_methods::scaler_methods {
 template <typename Derived>
 inline ctrex::cutils::types::VectorXd scale_X_in_place(
     Eigen::MatrixBase<Derived>& x,
-    double eps = ctrex::cutils::types::kEps
+    double eps = ctrex::cutils::types::epsilon
 ) {
     using ctrex::cutils::types::Scalar;
     using ctrex::cutils::types::VectorXd;

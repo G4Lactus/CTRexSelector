@@ -73,7 +73,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_da {
 // ===================================================================================
 
 /** @brief Sentinel: estimate the correlation coefficient from the data. */
-inline constexpr double kAutoEstimateCorrelation = -2.0;
+inline constexpr double AUTO_ESTIMATE_CORRELATION = -2.0;
 
 
 /**
@@ -117,16 +117,16 @@ struct CTRexDAControl {
 
     /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
      *  needs at least 2 columns. */
-    DAMethod method = DAMethod::BT;
+    DAMethod da_method = DAMethod::BT;
 
     /** @brief AR1/EQUI correlation coefficient in [-1, 1] (AR1 uses its
-     *  magnitude). kAutoEstimateCorrelation requests the estimate; any other
+     *  magnitude). AUTO_ESTIMATE_CORRELATION requests the estimate; any other
      *  value outside [-1, 1] or NaN is replaced by the estimate with a warning. */
-    double cor_coef = kAutoEstimateCorrelation;
+    double corr_coef = AUTO_ESTIMATE_CORRELATION;
 
     /** @brief Correlation threshold in [0, 1]: EQUI deflates only when
      *  |cor_coef| exceeds it; AR1 sets its window with it and needs [0, 1). */
-    double rho_thr_DA = 0.02;
+    double rho_thresh_da = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
      *  Supported: Single, Complete, Average — WARD_D2 is rejected because its
@@ -164,20 +164,20 @@ struct CTRexDAResult : ctrex_core::CTRexResult {
     std::vector<double> rho_grid;
 
     /** @brief The neighbor-definition method used. */
-    DAMethod method{};
+    DAMethod da_method_used{};
 
     /** @brief The correlation coefficient used (AR1/EQUI): as supplied, or the
      *  estimate (AR1: a magnitude). */
-    double cor_coef{};
+    double corr_coef_used{};
 
     /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> FDP_hat_array_BT;
+    std::vector<ctrex::cutils::types::MatrixXd> FDP_hat_array_bt;
 
     /** @brief Per-rho relative-occurrence arrays (each T_rows x p); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> Phi_array_BT;
+    std::vector<ctrex::cutils::types::MatrixXd> Phi_array_bt;
 
     /** @brief Per-rho selection-count arrays (each T_rows x V_len); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> R_array_BT;
+    std::vector<ctrex::cutils::types::MatrixXd> R_array_bt;
 };
 
 
@@ -270,7 +270,7 @@ protected:
      * @details One penalty per variable from the last step, delta_j =
      * 2 - min |Phi_j - Phi_k| over the window (AR1) or all other variables
      * (EQUI), divides row j of every step and Phi_j. EQUI with |cor_coef| at
-     * or below rho_thr_DA leaves both unchanged.
+     * or below rho_thresh_da leaves both unchanged.
      */
     void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,
                      ctrex::cutils::types::VectorXd& Phi) const;
@@ -309,10 +309,10 @@ private:
     // ==========================================================================
 
 protected:
-    CTRexDAControl da_ctrl_;
+    CTRexDAControl da_control_;
 
     /** @brief True for BT / NN / PRIOR_GROUPS (3-D calibration). */
-    bool use_BT_style_ = false;
+    bool use_bt_style_ = false;
 
     /** @brief Neighbor indices per variable per rho level (BT-style). */
     std::vector<std::vector<std::vector<Eigen::Index>>> gr_j_list_;
@@ -324,10 +324,10 @@ protected:
     std::size_t rho_grid_len_ = 0;
 
     /** @brief 0-based 75%-operating-point index into the rho grid. */
-    std::size_t opt_point_BT_ = 0;
+    std::size_t opt_point_bt_ = 0;
 
     /** @brief Estimated/given correlation coefficient (AR1/EQUI). */
-    double cor_coef_ = 0.0;
+    double corr_coef_used_ = 0.0;
 
     /** @brief AR1 window half-width. */
     std::size_t kap_ = 0;
@@ -344,13 +344,13 @@ private:
 
     // --- BT stash from the most recent evaluate_experiment() -----------------
     /** @brief Deflated occurrences per rho (p x rho_len). */
-    ctrex::cutils::types::MatrixXd Phi_BT_last_;
+    ctrex::cutils::types::MatrixXd Phi_bt_last_;
 
     /** @brief Estimated FDP per rho (V_len x rho_len). */
-    ctrex::cutils::types::MatrixXd FDP_hat_BT_last_;
+    ctrex::cutils::types::MatrixXd FDP_hat_bt_last_;
 
     /** @brief Deflated Phi_prime per rho (p x rho_len). */
-    ctrex::cutils::types::MatrixXd Phi_prime_BT_last_;
+    ctrex::cutils::types::MatrixXd Phi_prime_bt_last_;
 };
 
 // ===================================================================================

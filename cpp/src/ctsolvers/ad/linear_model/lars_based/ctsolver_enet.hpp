@@ -76,7 +76,7 @@ protected:
     double lambda2_{0.0}; ///< L2 regularization parameter
     double d1_{0.0};      ///< Derived parameter: sqrt(lambda2)
     double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2)
-    double l1norm_{0.0};  ///< L1 norm (sum of moduli) of active coefficients, /d2
+    double l1_norm_{0.0};  ///< L1 norm (sum of moduli) of active coefficients, /d2
 
 public:
     // ============================================================================
@@ -134,7 +134,7 @@ public:
      *
      * @param T_stop     Number of dummies for early stopping threshold
      *                   (0 = full path).
-     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      */
     void execute_step(std::size_t T_stop = 0, bool early_stop = true) override;
 
@@ -183,7 +183,7 @@ public:
 
     /** @brief Get the running L1 norm (sum of moduli) of the active
      *  coefficients on the original scale (already divided by d2). */
-    double get_l1_norm() const noexcept { return l1norm_; }
+    double get_l1_norm() const noexcept { return l1_norm_; }
 
     // ============================================================================
     // Serialization & State Management
@@ -202,7 +202,7 @@ public:
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(d1_),
             CEREAL_NVP(d2_),
-            CEREAL_NVP(l1norm_)
+            CEREAL_NVP(l1_norm_)
         );
     }
 

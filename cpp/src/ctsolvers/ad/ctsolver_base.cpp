@@ -71,7 +71,7 @@ CTSolverBase::CTSolverBase(
 
     p_original_ = static_cast<std::size_t>(X.cols());
     num_dummies_ = static_cast<std::size_t>(D.cols());
-    dummy_start_idx_ = p_original_;
+    dummy_start_index_ = p_original_;
 
     // Validation
     validate_design(X, D, y, intercept_, "CTSolverBase");
@@ -155,22 +155,22 @@ void CTSolverBase::preprocess() {
 
     // 1. Preprocess original predictors X
     su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
-        eps_, meansx_, normsx_, dropped_indices_, scaling_mode_);
+        eps_, X_means_, X_scales_, dropped_indices_, scaling_mode_);
 
     // 2. Preprocess dummy predictors D (Offset dropped indices)
     if (D_.has_value() && num_dummies_ > 0) {
         std::vector<std::size_t> d_dropped;
         su_preproc::preprocess_mat_statistics(*D_, center, normalize_,
-            eps_, meansd_, normsd_, d_dropped, scaling_mode_);
+            eps_, D_means_, D_scales_, d_dropped, scaling_mode_);
 
         // Map D drops into the unified index space
         for (std::size_t j : d_dropped) {
-            dropped_indices_.push_back(j + dummy_start_idx_);
+            dropped_indices_.push_back(j + dummy_start_index_);
         }
     }
 
     // 3. Center Response (mean-centered only, never scaled — R reference)
-    if (center) { su_preproc::center_response(y_, mu_y_); }
+    if (center) { su_preproc::center_response(y_, y_mean_); }
 
     // 4. From here on this object's preprocessing is in effect on the
     //    caller's X and D: restore() writes back, once.
@@ -226,22 +226,22 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
 
     const bool centered = normalize_;
     su_preproc::restore_mat_statistics(
-        X, centered, meansx_, normalize_, normsx_);
+        X, centered, X_means_, normalize_, X_scales_);
 
     if (num_dummies_ > 0) {
         su_preproc::restore_mat_statistics(
-            D, centered, meansd_, normalize_, normsd_);
+            D, centered, D_means_, normalize_, D_scales_);
     }
     holds_preprocessed_.value = false;
 
     // NOTE: y is NOT modified. The constructor copies the response into y_
     // and centers only the internal copy, so the caller's y buffer was never
-    // preprocessed in place — adding mu_y_ back would corrupt it.
+    // preprocessed in place — adding y_mean_ back would corrupt it.
 }
 
 
 void CTSolverBase::update_dummy_tracking() {
-    dummies_at_step_.push_back(count_active_dummies_);
+    dummies_at_step_.push_back(num_active_dummies_);
 }
 
 
@@ -249,9 +249,9 @@ void CTSolverBase::initialize_inactives() {
     inactives_.clear();
     std::size_t p_tot = p_original_ + num_dummies_;
     inactives_.reserve(p_tot - dropped_indices_.size());
-    constexpr std::size_t HASH_THRESHOLD{10};
+    constexpr std::size_t hash_thresh{10};
 
-    if (dropped_indices_.size() < HASH_THRESHOLD) {
+    if (dropped_indices_.size() < hash_thresh) {
         for (std::size_t j = 0; j < p_tot; ++j) {
             if (std::ranges::find(dropped_indices_, j) == dropped_indices_.end())
                 inactives_.push_back(j);
@@ -291,8 +291,8 @@ void CTSolverBase::update_inactive_set() {
 
 void CTSolverBase::init_beta_path_storage() {
     clear_running_beta();
-    betaPathSparse_.clear();
-    betaPathSparse_.emplace_back();  // all-zero step 0
+    beta_path_sparse_.clear();
+    beta_path_sparse_.emplace_back();  // all-zero step 0
 }
 
 
@@ -354,14 +354,14 @@ void CTSolverBase::record_beta_step() {
     SparseBetaStep step;
     step.idx = beta_idx_;
     step.val = beta_val_;
-    betaPathSparse_.push_back(std::move(step));
+    beta_path_sparse_.push_back(std::move(step));
 }
 
 
 SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
     SparseBetaPath out;
     out.p_total = p_original_ + num_dummies_;
-    out.steps = betaPathSparse_;
+    out.steps = beta_path_sparse_;
 
     for (SparseBetaStep& step : out.steps) {
         for (std::size_t k = 0; k < step.idx.size(); ++k) {
@@ -372,11 +372,11 @@ SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
             if (normalize_) {
                 std::size_t j = step.idx[k];
                 if (j < p_original_) {
-                    if (normsx_.size() > 0) {
-                        v /= normsx_(static_cast<Eigen::Index>(j));
+                    if (X_scales_.size() > 0) {
+                        v /= X_scales_(static_cast<Eigen::Index>(j));
                     }
-                } else if (normsd_.size() > 0) {
-                    v /= normsd_(static_cast<Eigen::Index>(j - p_original_));
+                } else if (D_scales_.size() > 0) {
+                    v /= D_scales_(static_cast<Eigen::Index>(j - p_original_));
                 }
             }
             step.val[k] = v;
@@ -443,7 +443,7 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
     if (R_.size() == 0 || m == 0) {
         Eigen::MatrixXcd newR(1, 1);
         newR(0, 0) = Scalar(std::sqrt(xtx), 0.0);
-        last_updateR_rank_ = 1;
+        last_update_R_rank_ = 1;
         return newR;
     }
 
@@ -475,7 +475,7 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
     }
     newR(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
 
-    last_updateR_rank_ = new_rank;
+    last_update_R_rank_ = new_rank;
     return newR;
 }
 
@@ -569,16 +569,16 @@ void CTSolverBase::prune_tied_dummies(std::vector<std::size_t>& new_vars,
 
     // Check before subtracting: the unsigned difference would wrap if the
     // budget were already exhausted, silently disabling the pruning below.
-    if (count_active_dummies_ >= T_stop) {
+    if (num_active_dummies_ >= T_stop) {
         throw std::logic_error(
             "CTSolverBase::prune_tied_dummies: dummy budget already exhausted "
-            "(count_active_dummies_ >= T_stop)");
+            "(num_active_dummies_ >= T_stop)");
     }
-    std::size_t budget = T_stop - count_active_dummies_;
+    std::size_t budget = T_stop - num_active_dummies_;
 
     std::vector<std::size_t> real_vars, dummy_vars;
     for (std::size_t j : new_vars) {
-        (j >= dummy_start_idx_ ? dummy_vars : real_vars).push_back(j);
+        (j >= dummy_start_index_ ? dummy_vars : real_vars).push_back(j);
     }
 
     if (dummy_vars.size() > budget) {
@@ -602,7 +602,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
         const double a = std::abs(correlations_(static_cast<Eigen::Index>(j)));
         if (a > cmax) { cmax = a; jstar = j; }
     }
-    if (jstar >= dummy_start_idx_) { return; }  // dummy pick stays deterministic
+    if (jstar >= dummy_start_index_) { return; }  // dummy pick stays deterministic
 
     // Pairwise ranking-noise scale: the gap |c_j*| - |c_k| has
     // sd ~ ||x_j* -/+ x_k|| * ||r|| / sqrt(n) under exchangeability. The
@@ -616,7 +616,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
 
     std::vector<std::size_t> tie_set{jstar};
     for (std::size_t k : inactives_) {
-        if (k == jstar || k >= dummy_start_idx_) { continue; }
+        if (k == jstar || k >= dummy_start_index_) { continue; }
         const auto xk = get_column(k);
         const double nk2   = xk.squaredNorm();
         const double dot   = std::abs(xj.dot(xk));  // |x_j^H x_k|, modulus
@@ -644,30 +644,30 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
 // ============================================================================
 
 Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
-    if (betaPathSparse_.empty()) {
+    if (beta_path_sparse_.empty()) {
         throw std::runtime_error(
             concat_msg(solver_type_to_string(), "::get_beta: No path available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
-    std::size_t use_step = (step < 0) ? betaPathSparse_.size() - 1
+    std::size_t use_step = (step < 0) ? beta_path_sparse_.size() - 1
                                       : static_cast<std::size_t>(step);
-    if (step < -1 || use_step >= betaPathSparse_.size()) {
+    if (step < -1 || use_step >= beta_path_sparse_.size()) {
         throw std::invalid_argument(
             concat_msg(solver_type_to_string(), "::get_beta: step ", step,
-                      " out of range [0, ", betaPathSparse_.size() - 1, "] (-1 reads the last step).")
+                      " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
         );
     }
 
     Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
-    const SparseBetaStep& s = betaPathSparse_[use_step];
+    const SparseBetaStep& s = beta_path_sparse_[use_step];
     for (std::size_t k = 0; k < s.idx.size(); ++k) {
         coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
     }
     if (normalize_) {
-        if (normsx_.size() > 0) coef.head(p_original_).array() /= normsx_.array();
-        if (normsd_.size() > 0) coef.tail(num_dummies_).array() /= normsd_.array();
+        if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
+        if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
     }
     return coef;
 }
@@ -679,12 +679,12 @@ Scalar CTSolverBase::get_intercept(int step) const {
 
     // Intercept = mu_y - sum_j mean_j * beta_j (plain product, no conjugate:
     // the prediction model is y_hat = X beta + intercept)
-    Scalar intercept = mu_y_;
-    if (meansx_.size() > 0) {
-        intercept -= (meansx_.transpose() * beta_orig.head(p_original_))(0);
+    Scalar intercept = y_mean_;
+    if (X_means_.size() > 0) {
+        intercept -= (X_means_.transpose() * beta_orig.head(p_original_))(0);
     }
-    if (meansd_.size() > 0) {
-        intercept -= (meansd_.transpose() * beta_orig.tail(num_dummies_))(0);
+    if (D_means_.size() > 0) {
+        intercept -= (D_means_.transpose() * beta_orig.tail(num_dummies_))(0);
     }
     return intercept;
 }
@@ -697,25 +697,25 @@ SparseBetaPath CTSolverBase::get_beta_path() const {
 
 std::vector<double> CTSolverBase::get_cp() const {
     std::vector<double> cp_out;
-    if (RSS_.empty() || DoF_.empty()) return cp_out;
+    if (rss_.empty() || dof_.empty()) return cp_out;
 
     // Derive n from serialized state so Cp is available on disconnected solvers
     std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
     double resvar = fpc::quiet_nan();
 
-    for (int i = static_cast<int>(RSS_.size()) - 1; i >= 0; --i) {
-        if (DoF_[i] < n && RSS_[i] > 0) {
-            resvar = RSS_[i] / static_cast<double>(n - DoF_[i]);
+    for (int i = static_cast<int>(rss_.size()) - 1; i >= 0; --i) {
+        if (dof_[i] < n && rss_[i] > 0) {
+            resvar = rss_[i] / static_cast<double>(n - dof_[i]);
             break;
         }
     }
 
     if (!fpc::isfinite(resvar)) return std::vector<double>(
-        RSS_.size(), fpc::quiet_nan());
+        rss_.size(), fpc::quiet_nan());
 
-    for (std::size_t k = 0; k < RSS_.size(); ++k) {
-        cp_out.push_back((DoF_[k] < n && resvar > 0) ?
-            (RSS_[k] / resvar - static_cast<double>(n) + 2.0 * static_cast<double>(DoF_[k])) :
+    for (std::size_t k = 0; k < rss_.size(); ++k) {
+        cp_out.push_back((dof_[k] < n && resvar > 0) ?
+            (rss_[k] / resvar - static_cast<double>(n) + 2.0 * static_cast<double>(dof_[k])) :
             fpc::quiet_nan());
     }
     return cp_out;
@@ -724,14 +724,14 @@ std::vector<double> CTSolverBase::get_cp() const {
 
 std::vector<double> CTSolverBase::get_cp(double sigma_hat_sq) const {
     std::vector<double> cp_out;
-    cp_out.reserve(RSS_.size());
+    cp_out.reserve(rss_.size());
 
     // Derive n from serialized state so Cp is available on disconnected solvers
     std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
     bool valid = fpc::isfinite(sigma_hat_sq) && sigma_hat_sq > 0;
-    for (std::size_t k = 0; k < RSS_.size(); ++k) {
-        cp_out.push_back((DoF_[k] < n && valid) ? (RSS_[k] / sigma_hat_sq -
-            static_cast<double>(n) + 2.0 * static_cast<double>(DoF_[k])) :
+    for (std::size_t k = 0; k < rss_.size(); ++k) {
+        cp_out.push_back((dof_[k] < n && valid) ? (rss_[k] / sigma_hat_sq -
+            static_cast<double>(n) + 2.0 * static_cast<double>(dof_[k])) :
             fpc::quiet_nan());
     }
     return cp_out;
@@ -740,16 +740,16 @@ std::vector<double> CTSolverBase::get_cp(double sigma_hat_sq) const {
 
 std::vector<std::size_t> CTSolverBase::get_active_predictor_indices() const {
     std::vector<std::size_t> res;
-    res.reserve(actives_.size() - count_active_dummies_);
-    for (std::size_t j : actives_) if (j < dummy_start_idx_) res.push_back(j);
+    res.reserve(actives_.size() - num_active_dummies_);
+    for (std::size_t j : actives_) if (j < dummy_start_index_) res.push_back(j);
     return res;
 }
 
 
 std::vector<std::size_t> CTSolverBase::get_active_dummy_indices() const {
     std::vector<std::size_t> res;
-    res.reserve(count_active_dummies_);
-    for (std::size_t j : actives_) if (j >= dummy_start_idx_) res.push_back(j);
+    res.reserve(num_active_dummies_);
+    for (std::size_t j : actives_) if (j >= dummy_start_index_) res.push_back(j);
     return res;
 }
 

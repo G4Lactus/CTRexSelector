@@ -49,7 +49,7 @@ CTSolverENET::CTSolverENET(
       lambda2_(lambda2),
       d1_(std::sqrt(lambda2)),
       d2_(1.0 / std::sqrt(1.0 + lambda2)),
-      l1norm_(0.0) {
+      l1_norm_(0.0) {
 
     std::size_t p_total = p_original_ + num_dummies_;
 
@@ -64,7 +64,7 @@ CTSolverENET::CTSolverENET(
     }
 
     // Max steps setup (8x is the Hastie rule supporting variable cycling)
-    maxSteps_ = 8 * max_actives_;
+    max_steps_ = 8 * max_actives_;
 
     // EN-specific: initialize augmented residuals r = [y; 0_{p_total}]
     r_.resize(static_cast<Eigen::Index>(y_.size()) +
@@ -100,10 +100,10 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
     EigenSingleThreadGuard eigen_single_thread_guard;
 
     while (
-        currentStep_ < maxSteps_ &&
+        current_step_ < max_steps_ &&
         !inactives_.empty() &&
         actives_.size() < max_actives_ &&
-        (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)
+        (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
 
         // ========================================================
@@ -132,7 +132,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
                 break;
             }
 
-            currentStep_++;
+            current_step_++;
             actions_.emplace_back();  // no ADD; cascading drops append
 
             // Exclude the just-dropped variables from candidacy for THIS
@@ -177,14 +177,14 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
             lambda_.push_back(std::max(0.0, next_lambda));
 
             double rss_rec = r_.head(y_.size()).squaredNorm();
-            RSS_.push_back(rss_rec);
-            R2_.push_back(1.0 - rss_rec / RSS_[0]);
+            rss_.push_back(rss_rec);
+            r2_.push_back(1.0 - rss_rec / rss_[0]);
 
-            l1norm_ = 0.0;
+            l1_norm_ = 0.0;
             for (std::size_t j : actives_) {
-                l1norm_ += std::abs(running_beta(j));
+                l1_norm_ += std::abs(running_beta(j));
             }
-            l1norm_ /= d2_;
+            l1_norm_ /= d2_;
 
             // Re-admit the excluded variables; the full EN recompute
             // below refreshes their correlations exactly.
@@ -197,7 +197,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             update_dummy_tracking();
-            DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
             update_inactive_set();
             continue;
         }
@@ -223,11 +223,11 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         // Exact L1 tracking: initialize at step 0
         // (matches R: penalty <- max(abs(Cvec)))
-        if (currentStep_ == 0 && lambda_.empty()) {
+        if (current_step_ == 0 && lambda_.empty()) {
             lambda_.push_back(Cmax);
         }
 
-        currentStep_++;
+        current_step_++;
         actions_.emplace_back(update_active_set(new_vars));
 
         if (actives_.empty() || R_.size() == 0) {
@@ -236,7 +236,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
             // kept; rejections remain recorded in dropped_indices_) and
             // rebuild inactives_ so dropped columns cannot be re-selected.
             actions_.pop_back();
-            currentStep_--;
+            current_step_--;
             update_inactive_set();
             break;
         }
@@ -290,16 +290,16 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         // Update diagnostics (observation part only)
         double rss = r_.head(y_.size()).squaredNorm();
-        RSS_.push_back(rss);
-        R2_.push_back(1.0 - rss / RSS_[0]);
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
 
         // L1 norm (sum of moduli) of the active coefficients (running
         // state holds this step's values; drops below zero their entries)
-        l1norm_ = 0.0;
+        l1_norm_ = 0.0;
         for (std::size_t j : actives_) {
-            l1norm_ += std::abs(running_beta(j));
+            l1_norm_ += std::abs(running_beta(j));
         }
-        l1norm_ /= d2_;
+        l1_norm_ /= d2_;
 
         // ========================================================
         // STEP 8: EN correlation refresh, drops, snapshot
@@ -316,7 +316,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         // CT-ENET: record dummy count and DoF after all adds/removes
         update_dummy_tracking();
-        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 9: Update inactive set (collinearity rebuild)
@@ -367,7 +367,7 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     if (R_.size() == 0 || m == 0) {
         Eigen::MatrixXcd newR(1, 1);
         newR(0, 0) = Scalar(norm_xnew, 0.0);
-        last_updateR_rank_ = 1;
+        last_update_R_rank_ = 1;
         return newR;
     }
 
@@ -402,7 +402,7 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     newR(static_cast<Eigen::Index>(m), static_cast<Eigen::Index>(m)) =
         Scalar(rpp, 0.0);
 
-    last_updateR_rank_ = new_rank;
+    last_update_R_rank_ = new_rank;
     return newR;
 }
 
@@ -499,16 +499,16 @@ std::vector<double> CTSolverENET::get_cp() const {
     std::vector<double> cp_out;
 
     // If no RSS or DoF information, return empty
-    if (RSS_.empty() || DoF_.empty()) { return cp_out; }
+    if (rss_.empty() || dof_.empty()) { return cp_out; }
 
     // Derive n from serialized state so Cp is available on disconnected
     // solvers
     std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
-    double rss_final = RSS_.back();
+    double rss_final = rss_.back();
     double p_total = static_cast<double>(p_original_ + num_dummies_);
 
     if (!fpc::isfinite(rss_final) || rss_final <= 0) {
-        cp_out.assign(RSS_.size(), fpc::quiet_nan());
+        cp_out.assign(rss_.size(), fpc::quiet_nan());
         return cp_out;
     }
 
@@ -516,18 +516,18 @@ std::vector<double> CTSolverENET::get_cp() const {
     // requires n > p_total + 1; in the high-dimensional regime (typical
     // for CT-Rex) Cp is undefined — return NaN instead of garbage.
     if (static_cast<double>(n) - p_total - 1.0 <= 0.0) {
-        cp_out.assign(RSS_.size(), fpc::quiet_nan());
+        cp_out.assign(rss_.size(), fpc::quiet_nan());
         return cp_out;
     }
 
-    cp_out.reserve(RSS_.size());
-    for (std::size_t k = 0; k < RSS_.size(); ++k) {
-        double dof = static_cast<double>(DoF_[k]);
+    cp_out.reserve(rss_.size());
+    for (std::size_t k = 0; k < rss_.size(); ++k) {
+        double dof = static_cast<double>(dof_[k]);
 
-        if (DoF_[k] < n && RSS_[k] > 0 && fpc::isfinite(RSS_[k])) {
+        if (dof_[k] < n && rss_[k] > 0 && fpc::isfinite(rss_[k])) {
             // Matches R enet: ((n - m - 1) * RSS) / RSS_final - n + 2 * df
             double cp_val =
-                ((static_cast<double>(n) - p_total - 1.0) * RSS_[k]) /
+                ((static_cast<double>(n) - p_total - 1.0) * rss_[k]) /
                     rss_final -
                 static_cast<double>(n) + 2.0 * dof;
             cp_out.push_back(cp_val);
@@ -541,18 +541,18 @@ std::vector<double> CTSolverENET::get_cp() const {
 
 
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
-    if (betaPathSparse_.empty()) {
+    if (beta_path_sparse_.empty()) {
         throw std::runtime_error(
             concat_msg(solver_type_to_string(), "::get_beta: No path available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
-    std::size_t use_step = (step < 0) ? betaPathSparse_.size() - 1
+    std::size_t use_step = (step < 0) ? beta_path_sparse_.size() - 1
                                       : static_cast<std::size_t>(step);
-    if (step < -1 || use_step >= betaPathSparse_.size()) {
+    if (step < -1 || use_step >= beta_path_sparse_.size()) {
         throw std::invalid_argument(
             concat_msg(solver_type_to_string(), "::get_beta: step ", step,
-                      " out of range [0, ", betaPathSparse_.size() - 1, "] (-1 reads the last step).")
+                      " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
         );
     }
 
@@ -560,15 +560,15 @@ Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     // BEFORE de-normalization — the order is load-bearing.
     Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
-    const SparseBetaStep& s = betaPathSparse_[use_step];
+    const SparseBetaStep& s = beta_path_sparse_[use_step];
     for (std::size_t k = 0; k < s.idx.size(); ++k) {
         coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
     }
     coef /= d2_;
 
     if (normalize_) {
-        if (normsx_.size() > 0) coef.head(p_original_).array() /= normsx_.array();
-        if (normsd_.size() > 0) coef.tail(num_dummies_).array() /= normsd_.array();
+        if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
+        if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
     }
     return coef;
 }
@@ -587,8 +587,8 @@ double CTSolverENET::get_alpha() const {
     if (lambda_.empty()) { return 1.0; }
 
     // lambda_ holds the initial penalty plus one entry per step; the
-    // current value lives at index currentStep_.
-    std::size_t idx = std::min(currentStep_, lambda_.size() - 1);
+    // current value lives at index current_step_.
+    std::size_t idx = std::min(current_step_, lambda_.size() - 1);
 
     double lambda1 = lambda_[idx];
     double total = lambda1 + lambda2_;

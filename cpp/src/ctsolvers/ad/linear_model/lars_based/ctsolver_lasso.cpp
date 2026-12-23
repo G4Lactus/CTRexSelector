@@ -34,10 +34,10 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
     // Set openMP dominance for the entire algorithm
     EigenSingleThreadGuard eigen_single_thread_guard;
 
-    while (currentStep_ < maxSteps_ &&
+    while (current_step_ < max_steps_ &&
            !inactives_.empty() &&
            actives_.size() < effective_n_ &&
-           (!early_stop || T_stop == 0 || count_active_dummies_ < T_stop)) {
+           (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
         // STEP 0: Drop-recovery step (R-lars drop-breakpoint
@@ -62,7 +62,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
                 break;
             }
 
-            currentStep_++;
+            current_step_++;
             lambda_.push_back(Cmax_active);
             actions_.emplace_back();  // no ADD; cascading drops append
 
@@ -114,10 +114,10 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             double rss_rec = r_.squaredNorm();
-            RSS_.push_back(rss_rec);
-            R2_.push_back(1.0 - rss_rec / RSS_[0]);
+            rss_.push_back(rss_rec);
+            r2_.push_back(1.0 - rss_rec / rss_[0]);
             update_dummy_tracking();
-            DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
             update_inactive_set();
             continue;
         }
@@ -141,7 +141,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 2: Increment step counter and record lambda
         // ========================================================
-        currentStep_++;
+        current_step_++;
         lambda_.push_back(Cmax);
 
         // ========================================================
@@ -156,7 +156,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
             // cannot be re-selected.
             actions_.pop_back();
             lambda_.pop_back();
-            currentStep_--;
+            current_step_--;
             update_inactive_set();
             break;
         }
@@ -208,11 +208,11 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 10: Update diagnostics and tracking
         // ========================================================
         double rss = r_.squaredNorm();
-        RSS_.push_back(rss);
-        R2_.push_back(1.0 - rss / RSS_[0]);
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
 
         update_dummy_tracking();
-        DoF_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
 
         // ========================================================
         // STEP 11: Update inactive set for next iteration (collinearity)

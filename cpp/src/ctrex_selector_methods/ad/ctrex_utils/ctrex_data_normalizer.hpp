@@ -82,7 +82,7 @@ struct NormalizationParams {
  *  epsilon) = 2^-26. A centered norm at most this fraction of the raw norm
  *  keeps less than half of the significant digits; the rest is rounding
  *  residue of the mean. */
-inline constexpr double constantColumnRatio = 0x1p-26;
+inline constexpr double constant_column_ratio = 0x1p-26;
 
 /**
  * @brief Checks a design matrix before anything is written to it.
@@ -90,7 +90,7 @@ inline constexpr double constantColumnRatio = 0x1p-26;
  * @details Refuses, with std::invalid_argument, the lowest failing column
  * (0-based): a non-finite entry (real or imaginary part, first row named); a
  * zero column; a squared norm that underflows to 0 or overflows; with center,
- * a constant column (centered norm <= constantColumnRatio * raw norm). The
+ * a constant column (centered norm <= constant_column_ratio * raw norm). The
  * test is relative, so it does not depend on the units of the data. Reads X only.
  *
  * @param X Complex design matrix (n x p).

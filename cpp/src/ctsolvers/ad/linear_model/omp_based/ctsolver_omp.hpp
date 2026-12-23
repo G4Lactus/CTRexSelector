@@ -138,7 +138,7 @@ public:
      *
      * @param T_stop Number of dummies for early stopping threshold
      *        (0 = full path, default).
-     * @param early_stop If true, stop when count_active_dummies_ >= T_stop.
+     * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      *
      * @note Warm starts are supported: correlations are refreshed at the
      * end of every step, so a resumed run continues exactly where the

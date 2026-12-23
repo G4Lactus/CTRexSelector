@@ -121,12 +121,12 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
 
     // Loud degeneracy guard (relative floor; 0 for an all-zero matrix so the
     // vars <= 0 test still fires).
-    constexpr double kVarFloorRel = 1e-12;
+    constexpr double relative_var_floor = 1e-12;
     double max_var = 0.0;
     for (Eigen::Index j = 0; j < p; ++j) {
         if (fpc::isfinite(vars(j)) && vars(j) > max_var) { max_var = vars(j); }
     }
-    const double var_floor = kVarFloorRel * max_var;
+    const double var_floor = relative_var_floor * max_var;
     for (Eigen::Index j = 0; j < p; ++j) {
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
             throw std::invalid_argument(

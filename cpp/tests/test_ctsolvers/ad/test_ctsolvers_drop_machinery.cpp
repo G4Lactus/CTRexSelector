@@ -36,8 +36,8 @@ public:
     using lars::CTSolverLARS::correlations_;
     using lars::CTSolverLARS::r_;
     using lars::CTSolverLARS::R_;
-    using lars::CTSolverLARS::count_active_dummies_;
-    using lars::CTSolverLARS::dummy_start_idx_;
+    using lars::CTSolverLARS::num_active_dummies_;
+    using lars::CTSolverLARS::dummy_start_index_;
 };
 
 /**
@@ -237,7 +237,7 @@ TEST_F(DropMachineryTest, ProcessLassoDropsBookkeeping) {
 
     // Locate the active dummy
     auto it = std::find_if(probe.actives_.begin(), probe.actives_.end(),
-                           [&](std::size_t j) { return j >= probe.dummy_start_idx_; });
+                           [&](std::size_t j) { return j >= probe.dummy_start_index_; });
     ASSERT_NE(it, probe.actives_.end());
     const std::size_t dummy_var = *it;
     const auto slot =

@@ -86,7 +86,7 @@ protected:
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
         ctrl.ctrex_ctrl.scaling_mode = scaling_mode;
-        ctrl.method = method;
+        ctrl.da_method = method;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
@@ -99,23 +99,23 @@ protected:
 
 TEST_F(CTRexDATest, AR1RunsAndStays2D) {
     const auto res = runDA(da::DAMethod::AR1);
-    EXPECT_EQ(res.method, da::DAMethod::AR1);
+    EXPECT_EQ(res.da_method_used, da::DAMethod::AR1);
     EXPECT_TRUE(res.rho_grid.empty());  // AR1 is 2-D
     EXPECT_EQ(res.selected_var.size(), p_);
 }
 
 TEST_F(CTRexDATest, EquiRunsAndStays2D) {
     const auto res = runDA(da::DAMethod::EQUI);
-    EXPECT_EQ(res.method, da::DAMethod::EQUI);
+    EXPECT_EQ(res.da_method_used, da::DAMethod::EQUI);
     EXPECT_TRUE(res.rho_grid.empty());
 }
 
 TEST_F(CTRexDATest, BTIs3DAndSelects) {
     const auto res = runDA(da::DAMethod::BT);
-    EXPECT_EQ(res.method, da::DAMethod::BT);
+    EXPECT_EQ(res.da_method_used, da::DAMethod::BT);
     EXPECT_FALSE(res.rho_grid.empty());  // BT-style is 3-D
-    EXPECT_FALSE(res.Phi_array_BT.empty());
-    EXPECT_FALSE(res.R_array_BT.empty());
+    EXPECT_FALSE(res.Phi_array_bt.empty());
+    EXPECT_FALSE(res.R_array_bt.empty());
     EXPECT_EQ(res.selected_var.size(), p_);
     // The winning rho threshold is drawn from the rho grid.
     const double lo = res.rho_grid.front();
@@ -126,7 +126,7 @@ TEST_F(CTRexDATest, BTIs3DAndSelects) {
 
 TEST_F(CTRexDATest, NNIs3DAndSelects) {
     const auto res = runDA(da::DAMethod::NN);
-    EXPECT_EQ(res.method, da::DAMethod::NN);
+    EXPECT_EQ(res.da_method_used, da::DAMethod::NN);
     EXPECT_FALSE(res.rho_grid.empty());
     EXPECT_EQ(res.selected_var.size(), p_);
 }
@@ -168,7 +168,7 @@ TEST_F(CTRexDATest, ScalingModeParity) {
         ctrl.ctrex_ctrl.K = 20;
         ctrl.ctrex_ctrl.max_dummy_multiplier = 5;
         ctrl.ctrex_ctrl.scaling_mode = mode;
-        ctrl.method = method;
+        ctrl.da_method = method;
         if (prior_groups) { ctrl.prior_groups = {level}; }
 
         ct::MatrixXcd X = X_;
@@ -213,7 +213,7 @@ TEST_F(CTRexDATest, ValidationThrows) {
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
 
     da::CTRexDAControl bad_thr;
-    bad_thr.rho_thr_DA = 1.5;
+    bad_thr.rho_thresh_da = 1.5;
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_thr, 11, false),
                  std::invalid_argument);
 
@@ -255,7 +255,7 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     selector.select();
     const auto res = selector.get_result();
-    EXPECT_EQ(res.method, da::DAMethod::PRIOR_GROUPS);
+    EXPECT_EQ(res.da_method_used, da::DAMethod::PRIOR_GROUPS);
     EXPECT_EQ(res.rho_grid.size(), 20u);
     EXPECT_DOUBLE_EQ(res.rho_grid.back(), 1.0);
 }
@@ -296,7 +296,7 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
     da::CTRexDAControl ctrl;
-    ctrl.method = da::DAMethod::AR1;
+    ctrl.da_method = da::DAMethod::AR1;
     DAProbe probe(Xm, ym, 0.2, ctrl, 1, false);
 
     EXPECT_NEAR(probe.ar1(), rho, 0.08);
@@ -312,12 +312,12 @@ public:
     using da::CTRexDASelector::setup_da;
     using da::CTRexDASelector::da_correct_2d;
     using da::CTRexDASelector::evaluate_experiment;
-    using da::CTRexDASelector::use_BT_style_;
+    using da::CTRexDASelector::use_bt_style_;
     using da::CTRexDASelector::gr_j_list_;
     using da::CTRexDASelector::rho_grid_;
     using da::CTRexDASelector::rho_grid_len_;
-    using da::CTRexDASelector::opt_point_BT_;
-    using da::CTRexDASelector::cor_coef_;
+    using da::CTRexDASelector::opt_point_bt_;
+    using da::CTRexDASelector::corr_coef_used_;
     using da::CTRexDASelector::kap_;
     using da::CTRexDASelector::phi_acc_bt_;
     using da::CTRexDASelector::fdp_acc_bt_;
@@ -358,7 +358,7 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
     DASetupProbe probe(Xm, ym, 0.2, ctrl, 42, false);
     probe.setup_da();
 
-    ASSERT_TRUE(probe.use_BT_style_);
+    ASSERT_TRUE(probe.use_bt_style_);
     const std::size_t grid_len = probe.rho_grid_len_;
     ASSERT_EQ(grid_len, std::min<std::size_t>(20, static_cast<std::size_t>(p_)));
     ASSERT_EQ(probe.rho_grid_.size(), grid_len);
@@ -500,7 +500,7 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     const ct::MatrixXcd X = daCutEdgeDesign().leftCols(3);
     const ct::VectorXcd y = X.rowwise().sum();
     da::CTRexDAControl ctrl;
-    ctrl.method = da::DAMethod::BT;
+    ctrl.da_method = da::DAMethod::BT;
     ctrl.hc_linkage = hac::LinkageMethod::AVERAGE;
     ctrl.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     DAProbeRun run(X, y, ctrl);
@@ -554,7 +554,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
 
     for (const bool prior_groups : {false, true}) {
         da::CTRexDAControl ctrl_l2;
-        ctrl_l2.method = da::DAMethod::BT;
+        ctrl_l2.da_method = da::DAMethod::BT;
         if (prior_groups) { ctrl_l2.prior_groups = {level}; }
         da::CTRexDAControl ctrl_z = ctrl_l2;
         ctrl_z.ctrex_ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
@@ -651,7 +651,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
 
     auto control = [](da::DAMethod method) {
         da::CTRexDAControl ctrl;
-        ctrl.method = method;
+        ctrl.da_method = method;
         return ctrl;
     };
     // AR1 and EQUI through da_correct_2d: the history and Phi, deflated in place.
@@ -678,14 +678,14 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
 
     // EQUI: all other variables.
     const auto [equi, equi_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
-        probe.cor_coef_ = 0.5;
+        probe.corr_coef_used_ = 0.5;
     });
     expectLastStep(equi, {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}}, "EQUI");
     EXPECT_TRUE(equi_Phi == equi.col(T - 1));
 
     // EQUI at or below the correlation threshold is skipped.
     const auto [equi_off, equi_off_Phi] = deflate2D(da::DAMethod::EQUI, [](DASetupProbe& probe) {
-        probe.cor_coef_ = 0.01;
+        probe.corr_coef_used_ = 0.01;
     });
     EXPECT_TRUE(equi_off == phi);
     EXPECT_TRUE(equi_off_Phi == phi_last);
@@ -702,10 +702,10 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         {{{}, {}, {}, {}}, "BT, singleton level"}};
     for (std::size_t r = 0; r < levels.size(); ++r) {
         DAProbeRun run(X, y, control(da::DAMethod::BT));
-        run.probe.use_BT_style_ = true;
+        run.probe.use_bt_style_ = true;
         run.probe.rho_grid_len_ = 2;
         run.probe.gr_j_list_ = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
-        run.probe.opt_point_BT_ = r;
+        run.probe.opt_point_bt_ = r;
         const auto eval = run.probe.evaluate_experiment(rand_exp, T, num_dummies, V);
 
         const auto& [sets, what] = levels[r];
@@ -752,7 +752,7 @@ TEST(CTRexDAWindow, AR1HalfWidthFormulaLimitsAndRejections) {
     for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
         EXPECT_TRUE(da::is_corr_coef(usable)) << usable;
     }
-    for (const double unusable : {-1.5, 1.0000001, da::kAutoEstimateCorrelation, nan}) {
+    for (const double unusable : {-1.5, 1.0000001, da::AUTO_ESTIMATE_CORRELATION, nan}) {
         EXPECT_FALSE(da::is_corr_coef(unusable)) << unusable;
     }
 }
@@ -766,12 +766,12 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
 
     auto setup = [&](double cor_coef, double rho_thr) {
         da::CTRexDAControl ctrl;
-        ctrl.method = da::DAMethod::AR1;
-        ctrl.cor_coef = cor_coef;
-        ctrl.rho_thr_DA = rho_thr;
+        ctrl.da_method = da::DAMethod::AR1;
+        ctrl.corr_coef = cor_coef;
+        ctrl.rho_thresh_da = rho_thr;
         DAProbeRun run(X, y, ctrl);
         run.probe.setup_da();
-        return std::pair{run.probe.kap_, run.probe.cor_coef_};
+        return std::pair{run.probe.kap_, run.probe.corr_coef_used_};
     };
     const auto full = static_cast<std::size_t>(p);
 
@@ -798,20 +798,20 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
 
     auto coefficient = [&](da::DAMethod method, double cor_coef, std::string& warning) {
         da::CTRexDAControl ctrl;
-        ctrl.method = method;
-        ctrl.cor_coef = cor_coef;
+        ctrl.da_method = method;
+        ctrl.corr_coef = cor_coef;
         DAProbeRun run(X, y, ctrl);
         testing::internal::CaptureStderr();
         run.probe.setup_da();
         warning = testing::internal::GetCapturedStderr();
-        return run.probe.cor_coef_;
+        return run.probe.corr_coef_used_;
     };
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
     for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI}) {
         const std::string name = (method == da::DAMethod::AR1) ? "AR1" : "EQUI";
         std::string warning;
-        const double estimated = coefficient(method, da::kAutoEstimateCorrelation, warning);
+        const double estimated = coefficient(method, da::AUTO_ESTIMATE_CORRELATION, warning);
         EXPECT_TRUE(warning.empty()) << name << ": the sentinel requests the estimate silently.";
 
         for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
@@ -831,14 +831,14 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
 TEST_F(CTRexDATest, ResultReportsTheCoefficientAsSupplied) {
     da::CTRexDAControl ctrl;
     ctrl.ctrex_ctrl.K = 20;
-    ctrl.method = da::DAMethod::AR1;
-    ctrl.cor_coef = -0.5;
+    ctrl.da_method = da::DAMethod::AR1;
+    ctrl.corr_coef = -0.5;
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     selector.select();
-    EXPECT_EQ(selector.get_result().cor_coef, -0.5);
+    EXPECT_EQ(selector.get_result().corr_coef_used, -0.5);
 }
 
 TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
@@ -846,8 +846,8 @@ TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     auto construct = [&](da::DAMethod method, double rho_thr) {
         da::CTRexDAControl ctrl;
-        ctrl.method = method;
-        ctrl.rho_thr_DA = rho_thr;
+        ctrl.da_method = method;
+        ctrl.rho_thresh_da = rho_thr;
         const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
     };
 
@@ -865,10 +865,10 @@ TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
     EXPECT_NO_THROW(construct(da::DAMethod::EQUI, 1.0));
     try {
         construct(da::DAMethod::AR1, 1.0);
-        FAIL() << "AR1 accepted rho_thr_DA = 1.";
+        FAIL() << "AR1 accepted rho_thresh_da = 1.";
     } catch (const std::invalid_argument& error) {
         const std::string text = error.what();
-        EXPECT_NE(text.find("CTRexDASelector: rho_thr_DA"), std::string::npos) << text;
+        EXPECT_NE(text.find("CTRexDASelector: rho_thresh_da"), std::string::npos) << text;
         EXPECT_NE(text.find("Got: 1"), std::string::npos) << text;
     }
 }
@@ -915,12 +915,12 @@ protected:
     DASetupProbe::BTSelection select(const std::vector<ct::MatrixXd>& phi,
                                       const std::vector<ct::MatrixXd>& fdp) const {
         da::CTRexDAControl ctrl;
-        ctrl.method = da::DAMethod::BT;
+        ctrl.da_method = da::DAMethod::BT;
         DAProbeRun run(X_, y_, ctrl);
-        run.probe.use_BT_style_ = true;
+        run.probe.use_bt_style_ = true;
         run.probe.rho_grid_ = {0.4, 0.9};
         run.probe.rho_grid_len_ = 2;
-        run.probe.opt_point_BT_ = 1;
+        run.probe.opt_point_bt_ = 1;
         run.probe.phi_acc_bt_ = phi;
         run.probe.fdp_acc_bt_ = fdp;
         return run.probe.select_variables_bt(V_, T_stop_);
@@ -1004,7 +1004,7 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
     da::CTRexDAControl ctrl;
     ctrl.ctrex_ctrl.K = 20;
     ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
-    ctrl.method = da::DAMethod::NN;
+    ctrl.da_method = da::DAMethod::NN;
     ctrl.hc_grid_length = 1;
     const double tFDR = 0.1;
 
@@ -1016,10 +1016,10 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
 
     // The branch is reached: every cell selects and lies above the target.
     ASSERT_EQ(res.rho_grid.size(), 1U);
-    ASSERT_EQ(res.FDP_hat_array_BT.size(), 1U);
-    ASSERT_EQ(res.R_array_BT.size(), 1U);
-    ASSERT_TRUE((res.FDP_hat_array_BT[0].array() > tFDR).all());
-    ASSERT_GE(res.R_array_BT[0].minCoeff(), 1.0);
+    ASSERT_EQ(res.FDP_hat_array_bt.size(), 1U);
+    ASSERT_EQ(res.R_array_bt.size(), 1U);
+    ASSERT_TRUE((res.FDP_hat_array_bt[0].array() > tFDR).all());
+    ASSERT_GE(res.R_array_bt[0].minCoeff(), 1.0);
 
     EXPECT_EQ(res.selected_var.sum(), 0);
     EXPECT_EQ(res.v_thresh, 1.0);
@@ -1042,7 +1042,7 @@ TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
     using Lists = std::vector<std::vector<std::vector<Eigen::Index>>>;
     auto neighbors = [&](bool center) {
         da::CTRexDAControl ctrl;
-        ctrl.method = da::DAMethod::NN;
+        ctrl.da_method = da::DAMethod::NN;
         ctrl.ctrex_ctrl.center = center;
         DAProbeRun run(X, y, ctrl);
         run.probe.setup_da();
@@ -1086,7 +1086,7 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
     for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
     auto control = [&](da::DAMethod method, std::size_t grid_length) {
         da::CTRexDAControl ctrl;
-        ctrl.method = method;
+        ctrl.da_method = method;
         ctrl.hc_grid_length = grid_length;
         if (method == da::DAMethod::PRIOR_GROUPS) { ctrl.prior_groups = {level}; }
         return ctrl;
@@ -1134,7 +1134,7 @@ TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
 
     da::CTRexDAControl ctrl;
-    ctrl.method = da::DAMethod::BT;
+    ctrl.da_method = da::DAMethod::BT;
     try {
         const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl, 11, false);
         FAIL() << "BT accepted a design with one column.";
@@ -1145,7 +1145,7 @@ TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
     }
 
     // NN and PRIOR_GROUPS run on one column (a grid of one point).
-    ctrl.method = da::DAMethod::NN;
+    ctrl.da_method = da::DAMethod::NN;
     EXPECT_NO_THROW(da::CTRexDASelector(Xm, ym, 0.2, ctrl, 11, false));
     ctrl.prior_groups = {{0}};
     EXPECT_NO_THROW(da::CTRexDASelector(Xm, ym, 0.2, ctrl, 11, false));
@@ -1168,7 +1168,7 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
         ctrl.ctrex_ctrl.max_dummy_multiplier = 3;
         ctrl.ctrex_ctrl.solver_type = sd::CTSolverType::CTOMP;
         ctrl.ctrex_ctrl.solver_params.exch_tie_alpha = alpha;
-        ctrl.method = da::DAMethod::AR1;
+        ctrl.da_method = da::DAMethod::AR1;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);

@@ -36,12 +36,12 @@
  *    - IEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
  *            wrapper, default, reference-demo-faithful) or the native
  *            pathwise CTIENET; equivalent paths.
- * 4. lambda_2, unless given explicitly, from the rule lambda_method: by
+ * 4. lambda2, unless given explicitly, from the rule lambda2_method: by
  *    default (AUTO) CV_1SE_CCD on the EN track and CV_1SE_IEN_CCD on the
  *    IEN track; the complex ridge CV of the R code (RIDGE_CV_1SE) stays
  *    selectable.
  *
- * @note Deviations from R (documented): lambda_2 is computed ONCE at
+ * @note Deviations from R (documented): lambda2 is computed ONCE at
  * select() start with seed-deterministic folds (R re-runs the CV with
  * fresh random folds at every L iteration — a fold-noise artifact); the
  * dynamic tree cut is not ported; the R reference's re-standardization of
@@ -109,16 +109,16 @@ enum class IENSolverType {
 
 
 /**
- * @brief Oracle for the auto-selected L2 penalty lambda_2.
+ * @brief Oracle for the auto-selected L2 penalty lambda2.
  *
- * @details EN-shaped oracles (RIDGE_CV_1SE, EnetCCD_*) calibrate lambda_2 in
+ * @details EN-shaped oracles (RIDGE_CV_1SE, EnetCCD_*) calibrate lambda2 in
  * the identity-ridge geometry; for the IEN track that geometry is WRONG
  * (the CTIENET penalty is the group-mean K, and with EN-shaped calibration
  * better groups make IEN worse — the reference's demo-08 finding). The
- * IenetCCD_* oracles run the 2D (lambda_2 x lambda_1) CV in the exact IEN
+ * IenetCCD_* oracles run the 2D (lambda2 x lambda_1) CV in the exact IEN
  * solver objective with lambda_1 profiled out and return SOLVER-SCALE
- * lambda_2 (no p/2 conversion; only the ZSCORE working-scale factor).
- * Prediction-CV is biased toward small lambda_2 for terminating selectors
+ * lambda2 (no p/2 conversion; only the ZSCORE working-scale factor).
+ * Prediction-CV is biased toward small lambda2 for terminating selectors
  * (it validates shrinkage, not support recovery) — the *_min rules can pin
  * to the lower grid edge; prefer the 1SE rules.
  *
@@ -155,7 +155,7 @@ struct CTRexGVSControl {
 
     /** @brief AUG wrappers only: use a pure CT-LARS inner solver instead
      *  of the default CT-LASSO (diagnostic / parity option). */
-    bool aug_use_lars_inner = false;
+    bool aug_use_lars = false;
 
     /** @brief Optional prior cluster assignment (length p, ids from 0 to
      *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2
@@ -182,26 +182,26 @@ struct CTRexGVSControl {
      *  auto-computed values are treated exactly as under L2). Auto-computed
      *  values are converted to the working scale internally (GVS selection
      *  is scaling-mode invariant). */
-    double lambda_2 = -1.0;
+    double lambda2 = -1.0;
 
-    /** @brief Oracle used when lambda_2 < 0. Default AUTO resolves by track:
+    /** @brief Oracle used when lambda2 < 0. Default AUTO resolves by track:
      *  EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (the IEN-geometry tuner;
      *  see the GVSLambda2Method doc). IenetCCD_* with gvs_type == EN
      *  throws (they consume the group structure). */
-    GVSLambda2Method lambda_method = GVSLambda2Method::AUTO;
+    GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
     /** @brief Grid ratio of RIDGE_CV_1SE and EnetCCD_* (the lambda_min_ratio
      *  of EnetCCD_*; R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
     /** @brief Grid size of RIDGE_CV_1SE and EnetCCD_* (R call site: 100). */
-    int cv_L = 100;
+    int cv_n_lambda = 100;
 
-    /** @brief Folds of every lambda_2 rule, in [2, n] (R call site: 10). */
-    int cv_nfolds = 10;
+    /** @brief Folds of every lambda2 rule, in [2, n] (R call site: 10). */
+    int cv_n_folds = 10;
 
-    /** @brief IenetCCD_* only: lambda_2 grid size of the 2D scan (NOT cv_L —
-     *  the scan is a 2D surface; warm-started across lambda_2, so cost grows
+    /** @brief IenetCCD_* only: lambda2 grid size of the 2D scan (NOT cv_n_lambda —
+     *  the scan is a 2D surface; warm-started across lambda2, so cost grows
      *  sublinearly; reference default 100). */
     Eigen::Index cv_n_lambda2 = 100;
 
@@ -226,7 +226,7 @@ struct GVSInfo {
     double lambda2_used{};
 
     /** @brief Number of clusters at the cut. */
-    int max_clusters{};
+    int num_groups{};
 
     /** @brief Cluster sizes (cluster order). */
     std::vector<Eigen::Index> cluster_sizes;
@@ -255,7 +255,7 @@ public:
      * @param verbose Verbose progress output.
      *
      * @throws std::invalid_argument, with X given back, for a corr_max
-     * outside (0, 1), a lambda_2 that is not finite, a size of the lambda_2
+     * outside (0, 1), a lambda2 that is not finite, a size of the lambda2
      * cross-validation out of range, p < 2 without prior_groups, and
      * malformed prior_groups.
      */
@@ -269,15 +269,15 @@ public:
     /** @brief GVS diagnostics (valid after select()). */
     const GVSInfo& getGVSInfo() const noexcept { return gvs_info_; }
 
-    /** @brief Health record of the lambda_2 CV tuner run (valid after
-     *  select(); `ran == false` when lambda_2 was user-supplied). The
+    /** @brief Health record of the lambda2 CV tuner run (valid after
+     *  select(); `ran == false` when lambda2 was user-supplied). The
      *  structural fields are filled by the IenetCCD_* oracles only. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
-    get_lambda2_cv_diagnostics() const noexcept { return lambda2_cv_diag_; }
+    get_lambda2_cv_diagnostics() const noexcept { return lambda2_cv_diagnostics_; }
 
 protected:
     /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
-     *  Cholesky factors, and lambda_2 CV. */
+     *  Cholesky factors, and lambda2 CV. */
     void on_select_begin() override;
 
     /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
@@ -297,13 +297,13 @@ private:
      * @brief Checks the GVS control against the design at construction.
      *
      * @throws std::invalid_argument, with the selector's name, the bound and
-     * the value, for a corr_max outside (0, 1) or NaN, a lambda_2 that is not
+     * the value, for a corr_max outside (0, 1) or NaN, a lambda2 that is not
      * finite, a cross-validation size of the rule that will run out of range,
      * a clustering of fewer than two columns, and malformed prior_groups.
      */
     void validate_gvs_parameters() const;
 
-    /** @brief Returns the lambda_2 rule of the control, AUTO resolved by
+    /** @brief Returns the lambda2 rule of the control, AUTO resolved by
      *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
     GVSLambda2Method resolved_lambda2_method() const;
 
@@ -313,12 +313,12 @@ private:
     ctrex::cutils::types::MatrixXcd draw_cluster_dummy_block(
         std::mt19937& rng) const;
 
-    CTRexGVSControl gvs_ctrl_;
+    CTRexGVSControl gvs_control_;
     GVSInfo gvs_info_{};
 
-    /** @brief lambda_2 tuner health record (see get_lambda2_cv_diagnostics). */
+    /** @brief lambda2 tuner health record (see get_lambda2_cv_diagnostics). */
     ctrex::cml_methods::model_selection::Lambda2CVDiagnostics
-        lambda2_cv_diag_{};
+        lambda2_cv_diagnostics_{};
 
     /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
      *  derived from the selector seed, else hardware entropy). */

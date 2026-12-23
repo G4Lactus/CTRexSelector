@@ -24,7 +24,7 @@
  *   (a plain column-mean · coefficient sum), NOT Eigen's conjugating `.dot()`.
  *
  * @note In both the R CTrex reference and the real-valued C++ reference the CCD
- * engine is used only as a lambda_2 oracle (ridge CV), not as a T-Rex path
+ * engine is used only as a lambda2 oracle (ridge CV), not as a T-Rex path
  * solver — it carries no dummy counting / T_stop machinery.
  */
 // ===================================================================================
@@ -168,10 +168,10 @@ public:
     const VectorXd& get_dev_ratio() const noexcept { return dev_ratio_; }
 
     /** @brief True if every lambda reached the convergence tolerance. */
-    bool get_converged() const noexcept { return n_nonconverged_ == 0; }
+    bool get_converged() const noexcept { return num_nonconverged_ == 0; }
 
     /** @brief Number of lambda points that hit max_iter without converging. */
-    int get_num_nonconverged() const noexcept { return n_nonconverged_; }
+    int get_num_nonconverged() const noexcept { return num_nonconverged_; }
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
@@ -195,8 +195,8 @@ private:
     // beta_ / a0_. Early-stop (auto grid only) uses glmnet's devmax/fdev rules.
     void solve(double alpha, bool use_strong_rule, int max_iter, double tol,
                bool allow_early_stop = false) {
-        constexpr double kFdev = 1.0e-5;   // fractional deviance change
-        constexpr double kDevMax = 0.999;  // max deviance ratio
+        constexpr double fdev = 1.0e-5;   // fractional deviance change
+        constexpr double dev_max = 0.999;  // max deviance ratio
 
         const Eigen::Index K = lambdas_.size();
         const double invN = 1.0 / static_cast<double>(n_);
@@ -212,7 +212,7 @@ private:
         VectorXcd beta = VectorXcd::Zero(p_);   // warm-started across lambda
         VectorXcd r = yc_;                      // working residual (unit-SD y)
         std::vector<char> active(static_cast<std::size_t>(p_), 0);
-        n_nonconverged_ = 0;
+        num_nonconverged_ = 0;
 
         // Deviance ratio per fitted lambda; null deviance == n_ (yc_ unit-SD).
         dev_ratio_ = VectorXd::Zero(K);
@@ -272,7 +272,7 @@ private:
                     }
                     if (max_change < tol) { converged = true; break; }
                 }
-                if (!converged) ++n_nonconverged_;
+                if (!converged) ++num_nonconverged_;
 
                 if (!use_strong_rule || is_ridge) { kkt_ok = true; break; }
 
@@ -294,7 +294,7 @@ private:
             const double rsq = 1.0 - r.squaredNorm() * invN;  // 1 - RSS/nulldev
             dev_ratio_(l) = rsq;
             if (allow_early_stop && l > 0) {
-                if (rsq > kDevMax || (rsq - rsq_prev) < kFdev * rsq) {
+                if (rsq > dev_max || (rsq - rsq_prev) < fdev * rsq) {
                     n_fit = l + 1;
                     break;
                 }
@@ -312,13 +312,13 @@ private:
         // --- back-scale to original predictor space + intercepts ------------
         beta_.resize(p_, Kfit);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            beta_.row(j) = Bs.row(j).head(Kfit) * (y_scale_ / x_scale_(j));
+            beta_.row(j) = Bs.row(j).head(Kfit) * (y_scale_ / X_scales_(j));
         }
         a0_.resize(Kfit);
         for (Eigen::Index l = 0; l < Kfit; ++l) {
             // a0 = y_mean - sum_j x_mean_j * beta_j (NON-conjugated: plain
             // column-mean times coefficient, so predict() re-centers correctly).
-            const Scalar mb = (x_mean_.transpose() * beta_.col(l)).value();
+            const Scalar mb = (X_means_.transpose() * beta_.col(l)).value();
             a0_(l) = y_mean_ - mb;
         }
     }
@@ -330,11 +330,11 @@ private:
         n_ = X.rows();
         p_ = X.cols();
 
-        x_mean_ = intercept ? X.colwise().mean().transpose().eval()
+        X_means_ = intercept ? X.colwise().mean().transpose().eval()
                             : VectorXcd::Zero(p_);
         y_mean_ = intercept ? y.mean() : Scalar(0.0, 0.0);
 
-        Xs_ = X.rowwise() - x_mean_.transpose();
+        Xs_ = X.rowwise() - X_means_.transpose();
         yc_ = y.array() - y_mean_;
 
         // glmnet standardizes the response to unit population SD internally
@@ -343,12 +343,12 @@ private:
         y_scale_ = std::sqrt(yc_.squaredNorm() / static_cast<double>(n_));
         if (y_scale_ > 1e-12) { yc_ /= y_scale_; } else { y_scale_ = 1.0; }
 
-        x_scale_ = VectorXd::Ones(p_);
+        X_scales_ = VectorXd::Ones(p_);
         if (standardize) {
             const double invN = 1.0 / static_cast<double>(n_);
             for (Eigen::Index j = 0; j < p_; ++j) {
                 const double sd = std::sqrt(Xs_.col(j).squaredNorm() * invN);
-                if (sd > 1e-12) { x_scale_(j) = sd; Xs_.col(j) /= sd; }
+                if (sd > 1e-12) { X_scales_(j) = sd; Xs_.col(j) /= sd; }
             }
         }
     }
@@ -396,8 +396,8 @@ private:
     Eigen::Index p_ = 0;
     MatrixXcd Xs_;       ///< centered (+ standardized) predictors
     VectorXcd yc_;       ///< centered (+ y-standardized) response
-    VectorXcd x_mean_;   ///< column means (zero if intercept=false)
-    VectorXd x_scale_;   ///< column SDs (ones if standardize=false)
+    VectorXcd X_means_;   ///< column means (zero if intercept=false)
+    VectorXd X_scales_;   ///< column SDs (ones if standardize=false)
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;  ///< response population SD (glmnet scaling)
 
@@ -405,7 +405,7 @@ private:
     MatrixXcd beta_;      ///< original-scale coefficients (p x n_lambda)
     VectorXcd a0_;        ///< intercepts (n_lambda)
     VectorXd dev_ratio_;  ///< fraction of null deviance explained per lambda
-    int n_nonconverged_ = 0;
+    int num_nonconverged_ = 0;
 };
 
 // ===================================================================================
@@ -570,7 +570,7 @@ public:
         for (Eigen::Index k = 0; k < K; ++k) {
             if (cv_mse_(k) < best) { best = cv_mse_(k); k_min = k; }
         }
-        idx_min_ = k_min;
+        index_min_ = k_min;
 
         const double threshold = cv_mse_(k_min) + cv_sem_(k_min);
         // Largest lambda whose mean MSE <= threshold == smallest index here.
@@ -578,7 +578,7 @@ public:
         for (Eigen::Index k = 0; k < K; ++k) {
             if (cv_mse_(k) <= threshold) { k_1se = k; break; }
         }
-        idx_1se_ = k_1se;
+        index_1se_ = k_1se;
 
         fitted_ = true;
     }
@@ -588,11 +588,11 @@ public:
     const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
     const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
-    double get_cv_min() const { check_fitted(); return lambdas_(idx_min_); }
-    double get_cv_1se() const { check_fitted(); return lambdas_(idx_1se_); }
+    double get_cv_min() const { check_fitted(); return lambdas_(index_min_); }
+    double get_cv_1se() const { check_fitted(); return lambdas_(index_1se_); }
 
-    Eigen::Index get_index_min() const noexcept { return idx_min_; }
-    Eigen::Index get_index_1se() const noexcept { return idx_1se_; }
+    Eigen::Index get_index_min() const noexcept { return index_min_; }
+    Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
 private:
     void check_fitted() const {
@@ -607,16 +607,16 @@ private:
         lambdas_.resize(0);
         cv_mse_.resize(0);
         cv_sem_.resize(0);
-        idx_min_ = 0;
-        idx_1se_ = 0;
+        index_min_ = 0;
+        index_1se_ = 0;
     }
 
     bool fitted_ = false;
     VectorXd lambdas_;
     VectorXd cv_mse_;
     VectorXd cv_sem_;
-    Eigen::Index idx_min_ = 0;
-    Eigen::Index idx_1se_ = 0;
+    Eigen::Index index_min_ = 0;
+    Eigen::Index index_1se_ = 0;
 };
 
 // ===================================================================================

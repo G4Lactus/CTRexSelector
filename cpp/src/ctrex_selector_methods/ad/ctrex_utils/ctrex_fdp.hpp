@@ -59,7 +59,7 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     Eigen::Index num_dummies,
     const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& phi_T_mat,
     const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi,
-    double eps = ctrex::cutils::types::kEps
+    double eps = ctrex::cutils::types::epsilon
 ) {
     using ctrex::cutils::types::MatrixXd;
     using ctrex::cutils::types::VectorXd;

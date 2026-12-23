@@ -122,10 +122,10 @@ struct CTRexControl {
     bool use_max_T_stop = true;
 
     /** @brief Voting level of the L-loop FDP check (default 75%). The L-loop
-     *  reads the last grid point <= opt_threshold: 0.75 itself when K is
+     *  reads the last grid point <= opt_thresh: 0.75 itself when K is
      *  divisible by 4, 0.7 for K = 10; the first grid point for a threshold
      *  below the grid, the last one for a threshold >= 1. */
-    double opt_threshold = 0.75;
+    double opt_thresh = 0.75;
 
     /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
     ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
@@ -164,7 +164,7 @@ struct CTRexControl {
      *  test |beta| > eps of the random experiments, and the near-zero scale
      *  of the dummy normalization. The dead-column test of X does not read
      *  it: that test is relative (see dn::validate_X). */
-    double eps = ctrex::cutils::types::kEps;
+    double eps = ctrex::cutils::types::epsilon;
 
     /** @brief Solver used for the K random experiments (default CTLARS —
      *  the pre-dispatch behavior). CTIENET/CTIENET_AUG are GVS-only. */
@@ -213,7 +213,7 @@ struct CTRexResult {
     Eigen::Index num_dummies{};
 
     /** @brief Calibrated dummy factor L (num_dummies / p). */
-    int dummy_factor_L{};
+    int dummy_multiplier_L{};
 
     /** @brief Estimated FDP per (T, V) cell (T_stop x V_len). */
     ctrex::cutils::types::MatrixXd FDP_hat_mat;
@@ -310,7 +310,7 @@ public:
     /** @brief The RESOLVED stagnation-stop setting (AUTO already replaced
      *  by the solver-family default in the constructor). */
     bool get_tloop_stagnation_stop() const {
-        return ctrl_.tloop_stagnation_stop.value_or(false);
+        return ctrex_control_.tloop_stagnation_stop.value_or(false);
     }
 
 protected:
@@ -318,7 +318,7 @@ protected:
     // Extension hooks (used by the GVS variant)
     // ==========================================================================
 
-    /** @brief Called once at the start of select() (GVS: clustering, lambda_2 CV). */
+    /** @brief Called once at the start of select() (GVS: clustering, lambda2 CV). */
     virtual void on_select_begin() {}
 
     /**
@@ -381,7 +381,7 @@ protected:
     ctrex::cutils::types::VectorXd create_voting_grid() const;
 
     /** @brief Returns the index of the L-loop's reference level in the grid
-     *  V: the last point <= ctrl.opt_threshold; 0 when the threshold lies
+     *  V: the last point <= ctrl.opt_thresh; 0 when the threshold lies
      *  below the grid (or is NaN), the last index for a threshold >= 1.
      *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
     Eigen::Index optimization_point_index(const ctrex::cutils::types::VectorXd& V) const;
@@ -450,7 +450,7 @@ protected:
     double tFDR_{};
 
     /** @brief Control parameters. */
-    CTRexControl ctrl_{};
+    CTRexControl ctrex_control_{};
 
     /** @brief Resolved 64-bit base seed for dummy generation: the user seed
      *  when seed >= 0, else two packed hardware-entropy draws. */
