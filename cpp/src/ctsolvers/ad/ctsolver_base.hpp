@@ -927,7 +927,7 @@ protected:
         }
         cereal::PortableBinaryOutputArchive oarchive(ofs);
         oarchive(self);
-        log_info(concat_msg("[", solver_type_to_string(), "] saved to '", filename, "'\n"));
+        log_info(concat_msg("[", solver_type_to_string(), "] saved to '", filename, "'"));
     }
 
     /**
