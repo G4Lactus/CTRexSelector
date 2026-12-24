@@ -216,7 +216,7 @@ TEST(ElasticNetCVTest, ValidationThrows) {
     EXPECT_THROW(cv.fit(X, y_bad), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/1), std::invalid_argument);
     EXPECT_THROW(cv.fit(X, y, 0.0, /*n_folds=*/25), std::invalid_argument);
-    EXPECT_THROW(cv.get_cv_min(), std::runtime_error);  // not fitted
+    EXPECT_THROW(cv.get_cv_min(), std::logic_error);  // not fitted
 }
 
 // ---------------------------------------------------------------------------
@@ -281,8 +281,8 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     EXPECT_EQ(enet.get_index_min(), kept_index);
 
     EXPECT_THROW(enet.fit(X_orth, y_orth, 0.5, 2, 3), std::runtime_error);
-    EXPECT_THROW(enet.get_cv_min(), std::runtime_error);
-    EXPECT_THROW(enet.get_cv_1se(), std::runtime_error);
+    EXPECT_THROW(enet.get_cv_min(), std::logic_error);
+    EXPECT_THROW(enet.get_cv_1se(), std::logic_error);
     EXPECT_EQ(enet.get_lambdas().size(), 0);
     EXPECT_EQ(enet.get_cv_mse().size(), 0);
     EXPECT_EQ(enet.get_cv_sem().size(), 0);

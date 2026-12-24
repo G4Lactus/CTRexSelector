@@ -42,6 +42,7 @@ add_ctrex_test(test_cutils_serialization test_cutils/test_cutils_serialization.c
 add_ctrex_test(test_cutils_eval_metrics test_cutils/test_cutils_eval_metrics.cpp)
 add_ctrex_test(test_cutils_openmp test_cutils/test_cutils_openmp.cpp)
 add_ctrex_test(test_cutils_logging test_cutils/test_cutils_logging.cpp)
+add_ctrex_test(test_exception_classes test_cutils/test_exception_classes.cpp)
 
 # 3. Add tests for ML Methods
 add_ctrex_test(test_cml_methods_scaler test_cml_methods/test_cml_methods_scaler.cpp)

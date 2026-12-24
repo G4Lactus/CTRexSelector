@@ -443,7 +443,7 @@ public:
      *
      * @param step Path step in [0, number of steps]; -1 reads the last step.
      *
-     * @throws std::invalid_argument for any other step (another negative value included).
+     * @throws std::out_of_range for any other step, std::logic_error for a solver without a path.
      */
     virtual Eigen::VectorXcd get_beta(int step = -1) const;
 
@@ -492,7 +492,7 @@ public:
      *          response (any n for a solver without one, the augmented wrappers).
      * @param D Reference to the new dummy design matrix (n x num_dummies).
      *
-     * @throws std::runtime_error if a dimension differs (the solver stays bound to its matrices).
+     * @throws std::invalid_argument if a dimension differs (the solver stays bound to its matrices).
      */
     virtual void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D);
 

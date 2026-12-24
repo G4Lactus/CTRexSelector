@@ -205,7 +205,7 @@ public:
      */
     ExperimentResults run(std::size_t T_stop) {
         if (D_blocks_.empty()) {
-            throw std::runtime_error("ExperimentRunner::run: set_design() first.");
+            throw std::logic_error("ExperimentRunner::run: set_design() first.");
         }
 
         // An exception may not leave an OpenMP structured block — not even

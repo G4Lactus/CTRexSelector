@@ -645,7 +645,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
 
 Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
     if (beta_path_sparse_.empty()) {
-        throw std::runtime_error(
+        throw std::logic_error(
             concat_msg(solver_type_to_string(), "::get_beta: No path available.")
         );
     }
@@ -653,7 +653,7 @@ Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
     std::size_t use_step = (step < 0) ? beta_path_sparse_.size() - 1
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= beta_path_sparse_.size()) {
-        throw std::invalid_argument(
+        throw std::out_of_range(
             concat_msg(solver_type_to_string(), "::get_beta: step ", step,
                       " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
         );
@@ -776,13 +776,13 @@ void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + 
 
 void CTSolverBase::validate_connected() const {
     if (!is_connected_ || !X_.has_value()) {
-        throw std::runtime_error(
+        throw std::logic_error(
             concat_msg(solver_type_to_string(), " is not connected to design matrix. Call reconnect().")
         );
     }
 
     if (num_dummies_ > 0 && !D_.has_value()) {
-        throw std::runtime_error(
+        throw std::logic_error(
             concat_msg(solver_type_to_string(), " is not connected to dummy matrix. Call reconnect().")
         );
     }
@@ -794,14 +794,14 @@ void CTSolverBase::validate_connected() const {
 
 void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
     if (static_cast<std::size_t>(X.cols()) != p_original_ || X.rows() == 0) {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             concat_msg(
                 solver_type_to_string(), "::reconnect: X dimensions do not match serialized state."
             )
         );
     }
     if (static_cast<std::size_t>(D.cols()) != num_dummies_ || D.rows() != X.rows()) {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             concat_msg(
                 solver_type_to_string(), "::reconnect: D dimensions do not match serialized state."
             )
@@ -809,7 +809,7 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     }
     // The response of the state fixes n; a solver without one (a wrapper) takes any n
     if (y_.size() > 0 && y_.size() != X.rows()) {
-        throw std::runtime_error(
+        throw std::invalid_argument(
             concat_msg(
                 solver_type_to_string(), "::reconnect: X must have one row per entry of the saved response. Got: ",
                 X.rows(), " rows and ", y_.size(), " entries."

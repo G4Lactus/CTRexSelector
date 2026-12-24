@@ -1100,7 +1100,7 @@ private:
 
     void check_fitted() const {
         if (!fitted_) {
-            throw std::runtime_error(
+            throw std::logic_error(
                 "InformedElasticNetCV: call fit() before using this method");
         }
     }

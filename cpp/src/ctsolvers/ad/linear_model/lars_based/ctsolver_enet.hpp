@@ -163,7 +163,7 @@ public:
      *
      * @param step Path step index (-1 = last step).
      *
-     * @throws std::invalid_argument for a step outside [0, steps] other than -1.
+     * @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path.
      */
     Eigen::VectorXcd get_beta(int step = -1) const override;
 

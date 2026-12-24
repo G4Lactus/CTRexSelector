@@ -597,7 +597,7 @@ public:
 private:
     void check_fitted() const {
         if (!fitted_) {
-            throw std::runtime_error("ElasticNetCV: call fit() first");
+            throw std::logic_error("ElasticNetCV: call fit() first");
         }
     }
 

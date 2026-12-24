@@ -345,7 +345,7 @@ TEST(InformedElasticNetCVTest, ValidationThrows) {
                  std::invalid_argument);
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, /*lambda2_ratio=*/-1.0),
                  std::invalid_argument);
-    EXPECT_THROW(cv.get_cv_min(), std::runtime_error);  // not fitted
+    EXPECT_THROW(cv.get_cv_min(), std::logic_error);  // not fitted
 }
 
 // A fit drops the earlier fit first: a refit that throws, before or after its
@@ -368,14 +368,14 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
     const double kept = ien.get_cv_min();
     EXPECT_THROW(ien.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
-    EXPECT_THROW(ien.get_cv_min(), std::runtime_error);
+    EXPECT_THROW(ien.get_cv_min(), std::logic_error);
     EXPECT_EQ(ien.get_lambdas().size(), 0);
 
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
     EXPECT_EQ(ien.get_cv_min(), kept);
     EXPECT_THROW(ien.fit(X_orth, y_orth, groups_orth, 2, 3), std::runtime_error);
-    EXPECT_THROW(ien.get_cv_min(), std::runtime_error);
-    EXPECT_THROW(ien.get_lambda1_at_1se(), std::runtime_error);
+    EXPECT_THROW(ien.get_cv_min(), std::logic_error);
+    EXPECT_THROW(ien.get_lambda1_at_1se(), std::logic_error);
     EXPECT_EQ(ien.get_lambdas().size(), 0);
     EXPECT_EQ(ien.get_lambda1s().size(), 0);
     EXPECT_EQ(ien.get_cv_mse_full().size(), 0);

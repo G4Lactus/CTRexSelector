@@ -76,7 +76,7 @@ void claim_buffer_or_throw(const void* ptr) {
     if (ptr == nullptr) { return; }
     std::lock_guard<std::mutex> lock(buffer_registry_mutex());
     if (!buffer_registry().insert(ptr).second) {
-        throw std::runtime_error(
+        throw std::logic_error(
             "CTRexSelector: the input matrix X is already held by another "
             "live Complex T-Rex selector, which normalizes X in place. "
             "Constructing a second selector on the same matrix would corrupt "

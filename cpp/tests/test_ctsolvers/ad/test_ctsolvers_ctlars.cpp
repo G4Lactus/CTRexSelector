@@ -434,11 +434,11 @@ TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     ct::MatrixXcd X_short = X_.topRows(n_ - 1), D_short = D_.topRows(n_ - 1);
     Eigen::Map<Eigen::MatrixXcd> Xm_short(X_short.data(), X_short.rows(), X_short.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
-    EXPECT_THROW(reader.reconnect(Xm_short, Dm_short), std::runtime_error);
+    EXPECT_THROW(reader.reconnect(Xm_short, Dm_short), std::invalid_argument);
 
     const std::string path = ::testing::TempDir() + "ctlars_reconnect_rows.bin";
     reader.save(path);
-    EXPECT_THROW(lars::CTSolverLARS::load(path, Xm_short, Dm_short), std::runtime_error);
+    EXPECT_THROW(lars::CTSolverLARS::load(path, Xm_short, Dm_short), std::invalid_argument);
 
     // The refused reconnect kept the views on the own data
     reader.execute_step(/*T_stop=*/4, /*early_stop=*/true);
@@ -452,7 +452,7 @@ TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_TRUE(solver.get_beta(-1) == solver.get_beta(static_cast<int>(solver.get_num_steps())));
     for (const int bad : {-2, -5, std::numeric_limits<int>::min()}) {
-        EXPECT_THROW(solver.get_beta(bad), std::invalid_argument) << "step = " << bad;
+        EXPECT_THROW(solver.get_beta(bad), std::out_of_range) << "step = " << bad;
     }
 
     // CT-ENET's own get_beta() and a wrapper, which hands the step to its inner solver
@@ -462,11 +462,11 @@ TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     lars::CTSolverENET enet(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
     enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(enet.get_beta(-1));
-    EXPECT_THROW(enet.get_beta(-2), std::invalid_argument);
+    EXPECT_THROW(enet.get_beta(-2), std::out_of_range);
     lars::CTSolverENETAug aug(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
     aug.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(aug.get_beta(-1));
-    EXPECT_THROW(aug.get_beta(-2), std::invalid_argument);
+    EXPECT_THROW(aug.get_beta(-2), std::out_of_range);
 }
 
 // ============================================================================

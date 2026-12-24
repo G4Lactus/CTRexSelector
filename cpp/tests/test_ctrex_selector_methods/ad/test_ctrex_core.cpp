@@ -441,7 +441,7 @@ TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
     tc::CTRexSelector first(Xm, ym, fx::quiet_control(0.2, 7));
     // A second live selector on the SAME buffer would corrupt both.
     EXPECT_THROW(tc::CTRexSelector(Xm, ym, fx::quiet_control(0.2, 8)),
-                 std::runtime_error);
+                 std::logic_error);
 
     // After the first restores (select() end), the buffer is free again.
     first.select();

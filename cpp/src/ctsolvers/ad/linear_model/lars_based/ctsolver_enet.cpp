@@ -542,7 +542,7 @@ std::vector<double> CTSolverENET::get_cp() const {
 
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     if (beta_path_sparse_.empty()) {
-        throw std::runtime_error(
+        throw std::logic_error(
             concat_msg(solver_type_to_string(), "::get_beta: No path available.")
         );
     }
@@ -550,7 +550,7 @@ Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     std::size_t use_step = (step < 0) ? beta_path_sparse_.size() - 1
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= beta_path_sparse_.size()) {
-        throw std::invalid_argument(
+        throw std::out_of_range(
             concat_msg(solver_type_to_string(), "::get_beta: step ", step,
                       " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
         );
@@ -620,7 +620,7 @@ void CTSolverENET::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
     std::size_t expected_r_size = X.rows() + p_total;
     if (r_.size() > 0 &&
         static_cast<std::size_t>(r_.size()) != expected_r_size) {
-        throw std::runtime_error("Augmented residual dimension mismatch.");
+        throw std::invalid_argument("Augmented residual dimension mismatch.");
     }
 }
 
