@@ -100,26 +100,26 @@ protected:
 TEST_F(CTRexDATest, AR1RunsAndStays2D) {
     const auto res = run_da(da::DAMethod::AR1);
     EXPECT_EQ(res.da_method_used, da::DAMethod::AR1);
-    EXPECT_TRUE(res.rho_grid.empty());  // AR1 is 2-D
+    EXPECT_EQ(res.rho_grid.size(), 0);  // AR1 is 2-D
     EXPECT_EQ(res.selected_var.size(), p_);
 }
 
 TEST_F(CTRexDATest, EquiRunsAndStays2D) {
     const auto res = run_da(da::DAMethod::EQUI);
     EXPECT_EQ(res.da_method_used, da::DAMethod::EQUI);
-    EXPECT_TRUE(res.rho_grid.empty());
+    EXPECT_EQ(res.rho_grid.size(), 0);
 }
 
 TEST_F(CTRexDATest, BTIs3DAndSelects) {
     const auto res = run_da(da::DAMethod::BT);
     EXPECT_EQ(res.da_method_used, da::DAMethod::BT);
-    EXPECT_FALSE(res.rho_grid.empty());  // BT-style is 3-D
+    ASSERT_GT(res.rho_grid.size(), 0);  // BT-style is 3-D
     EXPECT_FALSE(res.Phi_array_bt.empty());
     EXPECT_FALSE(res.R_array_bt.empty());
     EXPECT_EQ(res.selected_var.size(), p_);
     // The winning rho threshold is drawn from the rho grid.
-    const double lo = res.rho_grid.front();
-    const double hi = res.rho_grid.back();
+    const double lo = res.rho_grid(0);
+    const double hi = res.rho_grid(res.rho_grid.size() - 1);
     EXPECT_GE(res.rho_thresh, std::min(lo, hi) - 1e-9);
     EXPECT_LE(res.rho_thresh, std::max(lo, hi) + 1e-9);
 }
@@ -127,8 +127,86 @@ TEST_F(CTRexDATest, BTIs3DAndSelects) {
 TEST_F(CTRexDATest, NNIs3DAndSelects) {
     const auto res = run_da(da::DAMethod::NN);
     EXPECT_EQ(res.da_method_used, da::DAMethod::NN);
-    EXPECT_FALSE(res.rho_grid.empty());
+    EXPECT_GT(res.rho_grid.size(), 0);
     EXPECT_EQ(res.selected_var.size(), p_);
+}
+
+// ---------------------------------------------------------------------------
+// The result of T-Rex+DA before a run, and its getters, which read one field
+// of get_result() each.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexDATest, TheResultHoldsItsDefaultsBeforeSelect) {
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    auto ctrl = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+    ctrl.da_method = da::DAMethod::EQUI;
+    const da::CTRexDASelector selector(Xm, ym, ctrl);
+
+    const da::CTRexDAResult& result = selector.get_result();
+    EXPECT_EQ(result.rho_thresh, da::NO_RHO_THRESH);
+    EXPECT_EQ(result.rho_grid.size(), 0);
+    EXPECT_EQ(result.da_method_used, da::DAMethod::BT) << "the default of the control, not the method of the run";
+    EXPECT_EQ(result.corr_coef_used, 0.0);
+    EXPECT_TRUE(result.FDP_hat_array_bt.empty());
+    EXPECT_TRUE(result.Phi_array_bt.empty());
+    EXPECT_TRUE(result.R_array_bt.empty());
+    EXPECT_EQ(result.T_stop, 0u) << "the base part is empty as well";
+    EXPECT_EQ(selector.get_rho_thresh(), da::NO_RHO_THRESH);
+    EXPECT_EQ(selector.get_rho_grid().size(), 0);
+    EXPECT_EQ(selector.get_da_method_used(), da::DAMethod::BT);
+    EXPECT_EQ(selector.get_corr_coef_used(), 0.0);
+}
+
+TEST_F(CTRexDATest, TheGettersReadTheResult) {
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI, da::DAMethod::BT, da::DAMethod::NN}) {
+        const std::string where = "method " + std::to_string(static_cast<int>(method));
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 3;
+        ctrl.da_method = method;
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, ctrl);
+        const tc::CTRexResult returned = selector.select();
+
+        const da::CTRexDAResult& result = selector.get_result();
+        EXPECT_EQ(selector.get_da_method_used(), method) << where;
+        EXPECT_EQ(result.da_method_used, method) << where;
+        EXPECT_EQ(selector.get_corr_coef_used(), result.corr_coef_used) << where;
+        EXPECT_EQ(selector.get_rho_thresh(), result.rho_thresh) << where;
+        EXPECT_EQ(selector.get_rho_grid(), result.rho_grid) << where;
+        EXPECT_EQ(selector.get_FDP_hat_array_bt(), result.FDP_hat_array_bt) << where;
+        EXPECT_EQ(selector.get_Phi_array_bt(), result.Phi_array_bt) << where;
+        EXPECT_EQ(selector.get_R_array_bt(), result.R_array_bt) << where;
+
+        // One matrix per point of the grid, and no grid for AR1 and EQUI
+        const bool has_grid = method == da::DAMethod::BT || method == da::DAMethod::NN;
+        const auto grid_len = static_cast<std::size_t>(result.rho_grid.size());
+        EXPECT_EQ(grid_len > 0, has_grid) << where;
+        EXPECT_EQ(result.FDP_hat_array_bt.size(), grid_len) << where;
+        EXPECT_EQ(result.Phi_array_bt.size(), grid_len) << where;
+        EXPECT_EQ(result.R_array_bt.size(), grid_len) << where;
+        for (Eigen::Index r = 1; r < result.rho_grid.size(); ++r) {
+            EXPECT_LE(result.rho_grid(r - 1), result.rho_grid(r)) << where << ": the grid is ascending";
+        }
+        if (has_grid) { EXPECT_EQ(result.corr_coef_used, 0.0) << where << ": no coefficient with a grid"; }
+
+        // rho_thresh is a point of the grid when a cell was selected, and NO_RHO_THRESH else
+        if (has_grid && result.T_star > 0) {
+            EXPECT_TRUE((result.rho_grid.array() == result.rho_thresh).any()) << where;
+        } else {
+            EXPECT_EQ(result.rho_thresh, da::NO_RHO_THRESH) << where;
+        }
+
+        // The base part is the result that select() returned
+        EXPECT_EQ(result.selected_indices, returned.selected_indices) << where;
+        EXPECT_EQ(result.T_star, returned.T_star) << where;
+        EXPECT_EQ(result.v_thresh, returned.v_thresh) << where;
+    }
 }
 
 // FDR control: the realized FDP on this correlated design should respect the
@@ -149,11 +227,12 @@ TEST_F(CTRexDATest, TheSelectionOfTheRhoMethodsIsTakenAtTStar) {
         }
         EXPECT_LE(res.T_star, res.T_stop > 1 ? res.T_stop - 1 : 1u) << where;
 
-        std::size_t win = res.rho_grid.size();
-        for (std::size_t r = 0; r < res.rho_grid.size(); ++r) {
-            if (res.rho_grid[r] == res.rho_thresh) { win = r; }
+        Eigen::Index grid_point = res.rho_grid.size();
+        for (Eigen::Index r = 0; r < res.rho_grid.size(); ++r) {
+            if (res.rho_grid(r) == res.rho_thresh) { grid_point = r; }
         }
-        ASSERT_LT(win, res.rho_grid.size()) << where << ": rho_thresh is a point of the rho grid";
+        ASSERT_LT(grid_point, res.rho_grid.size()) << where << ": rho_thresh is a point of the rho grid";
+        const auto win = static_cast<std::size_t>(grid_point);
         const auto row = static_cast<Eigen::Index>(res.T_star) - 1;
         ASSERT_LT(row, res.Phi_array_bt[win].rows()) << where;
         for (Eigen::Index j = 0; j < p_; ++j) {
@@ -305,8 +384,8 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     selector.select();
     const auto res = selector.get_result();
     EXPECT_EQ(res.da_method_used, da::DAMethod::PRIOR_GROUPS);
-    EXPECT_EQ(res.rho_grid.size(), 20u);
-    EXPECT_DOUBLE_EQ(res.rho_grid.back(), 1.0);
+    ASSERT_EQ(res.rho_grid.size(), 20);
+    EXPECT_DOUBLE_EQ(res.rho_grid(res.rho_grid.size() - 1), 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1040,7 +1119,8 @@ TEST_F(CTRexDASelection, NoFeasibleCellGivesAnEmptySelectionAtThresholdOne) {
     const auto sel = select({high, high}, {infeasible, infeasible});
     EXPECT_EQ(sel.selected_var, ct::VectorXi::Zero(3));
     EXPECT_EQ(sel.v_thresh, 1.0) << "The core reports exactly 1 without a feasible cell.";
-    EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.9) << "rho_thresh stays at the 75% point.";
+    EXPECT_EQ(sel.rho_thresh, da::NO_RHO_THRESH) << "No cell of the grid is selected.";
+    EXPECT_EQ(sel.T_star, 0u);
     EXPECT_EQ(sel.R_mat_index, -1);
 }
 
@@ -1073,7 +1153,7 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
     const auto& res = selector.get_result();
 
     // The branch is reached: every cell selects and lies above the target.
-    ASSERT_EQ(res.rho_grid.size(), 1U);
+    ASSERT_EQ(res.rho_grid.size(), 1);
     ASSERT_EQ(res.FDP_hat_array_bt.size(), 1U);
     ASSERT_EQ(res.R_array_bt.size(), 1U);
     ASSERT_TRUE((res.FDP_hat_array_bt[0].array() > tFDR).all());
@@ -1081,6 +1161,10 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
 
     EXPECT_EQ(res.selected_var.sum(), 0);
     EXPECT_EQ(res.v_thresh, 1.0);
+    EXPECT_EQ(res.T_star, 0u);
+    EXPECT_EQ(res.rho_thresh, da::NO_RHO_THRESH) << "No cell of the grid is selected.";
+    EXPECT_EQ(selector.get_rho_thresh(), da::NO_RHO_THRESH);
+    EXPECT_EQ(res.R_mat, res.R_array_bt[0]) << "R_mat holds the counts at the 75% point, here the one point.";
 }
 
 // ---------------------------------------------------------------------------

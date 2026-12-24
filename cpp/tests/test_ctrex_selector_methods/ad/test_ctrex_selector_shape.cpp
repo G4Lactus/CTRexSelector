@@ -195,6 +195,14 @@ static_assert(std::is_nothrow_move_constructible_v<da::CTRexDAResult>);
 static_assert(std::is_nothrow_move_constructible_v<tg::CTRexGVSResult>);
 static_assert(std::is_nothrow_move_assignable_v<tc::CTRexResult>);
 
+// The correlation grid of T-Rex+DA is an Eigen vector, as in the real-valued reference.
+static_assert(std::is_same_v<decltype(da::CTRexDAResult::rho_grid), Eigen::VectorXd>);
+static_assert(std::is_same_v<decltype(std::declval<const da::CTRexDASelector&>().get_rho_grid()),
+                             const Eigen::VectorXd&>);
+
+// rho_thresh without a selected cell is -2, as in the real-valued reference: a grid point is never negative.
+static_assert(da::NO_RHO_THRESH == -2.0);
+
 // The counts of the controls have the types of the real-valued reference, and the seeds are 64 bits wide.
 static_assert(std::is_same_v<decltype(tc::CTRexControl::K), std::size_t>);
 static_assert(std::is_same_v<decltype(tc::CTRexControl::max_dummy_multiplier), std::size_t>);

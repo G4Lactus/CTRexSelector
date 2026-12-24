@@ -723,9 +723,9 @@ CTRexDASelector::BTSelection CTRexDASelector::select_variables_bt(
     out.selected_var = ct::VectorXi::Zero(p_);
     if (!any_feasible) {
         // No feasible cell: an empty selection at the voting threshold 1, as
-        // in the core selection.
+        // in the core selection, and no threshold of the grid.
         out.v_thresh = 1.0;
-        out.rho_thresh = rho_grid_[static_cast<std::size_t>(opt_point_bt_)];
+        out.rho_thresh = NO_RHO_THRESH;
         return out;
     }
 
@@ -772,7 +772,8 @@ void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result)
             da_result_.FDP_hat_array_bt[r] = fdp_acc_bt_[r].topRows(T_rows);
         }
     } else {
-        da_result_.rho_thresh = corr_coef_used_;
+        // AR1 and EQUI have no grid, so no cell of it is selected
+        da_result_.rho_thresh = NO_RHO_THRESH;
         da_result_.Phi_array_bt.clear();
         da_result_.FDP_hat_array_bt.clear();
         da_result_.R_array_bt.clear();
@@ -780,7 +781,8 @@ void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result)
 
     // Widen the (now finalized) base result into the DA result.
     static_cast<ctrex_core::CTRexResult&>(da_result_) = result;
-    da_result_.rho_grid = rho_grid_;
+    da_result_.rho_grid =
+        Eigen::Map<const ct::VectorXd>(rho_grid_.data(), static_cast<Eigen::Index>(rho_grid_.size()));
     da_result_.da_method_used = da_control_.da_method;
     da_result_.corr_coef_used = corr_coef_used_;
 }

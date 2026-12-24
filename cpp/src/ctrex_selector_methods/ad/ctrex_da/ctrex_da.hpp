@@ -75,6 +75,9 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_da {
 /** @brief Sentinel: estimate the correlation coefficient from the data. */
 inline constexpr double AUTO_ESTIMATE_CORRELATION = -2.0;
 
+/** @brief Value of rho_thresh when no cell of the correlation grid was selected. */
+inline constexpr double NO_RHO_THRESH = -2.0;
+
 
 /**
  * @brief Returns whether a supplied value can serve as a correlation
@@ -151,22 +154,26 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
 };
 
 
-/**
- * @brief Dependency-aware selection result (widens the base CTRexResult).
- */
+/** @brief Result of the dependency-aware Complex T-Rex selection: the fields of
+ *  CTRexResult and the dependency-aware ones. For BT, NN and PRIOR_GROUPS,
+ *  FDP_hat_mat, Phi_mat and Phi_prime belong to the 75% point of the grid, and
+ *  R_mat to rho_thresh (to the 75% point when no cell meets the target). */
 struct CTRexDAResult : ctrex_core::CTRexResult {
-    /** @brief Winning rho threshold (for the 2-D methods AR1/EQUI: the
-     *  estimated/given correlation coefficient). */
-    double rho_thresh{};
+    /** @brief Correlation threshold of the selected cell of the grid (BT, NN
+     *  and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1 and EQUI, when no cell
+     *  meets the target, and before a run. */
+    double rho_thresh = NO_RHO_THRESH;
 
-    /** @brief The rho calibration grid (empty for AR1/EQUI). */
-    std::vector<double> rho_grid;
+    /** @brief Grid of correlation thresholds of BT, NN and PRIOR_GROUPS,
+     *  ascending. Empty for AR1 and EQUI and before a run. */
+    ctrex::cutils::types::VectorXd rho_grid;
 
-    /** @brief The neighbor-definition method used. */
-    DAMethod da_method_used{};
+    /** @brief Dependency-aware method of the run. PRIOR_GROUPS when prior
+     *  groups were supplied. */
+    DAMethod da_method_used = DAMethod::BT;
 
-    /** @brief The correlation coefficient used (AR1/EQUI): as supplied, or the
-     *  estimate (AR1: a magnitude). */
+    /** @brief Correlation coefficient of AR1 and EQUI: as supplied, or the
+     *  estimate (AR1: a magnitude). 0 for the other methods and before a run. */
     double corr_coef_used{};
 
     /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
@@ -201,8 +208,38 @@ public:
                     const Eigen::Map<Eigen::VectorXcd>& y,
                     CTRexDAControl da_control = CTRexDAControl());
 
-    /** @brief Dependency-aware diagnostics (valid after select()). */
+    /** @brief Returns the result of the run, as select() returned it and
+     *  widened by the dependency-aware fields. Before select() it holds the defaults. */
     const CTRexDAResult& get_result() const noexcept { return da_result_; }
+
+    // The getters below read one field of get_result() each
+
+    /** @brief Returns the dependency-aware method of the run. */
+    DAMethod get_da_method_used() const noexcept { return da_result_.da_method_used; }
+
+    /** @brief Returns the correlation coefficient of AR1 and EQUI (0 for the other methods). */
+    double get_corr_coef_used() const noexcept { return da_result_.corr_coef_used; }
+
+    /** @brief Returns the grid of correlation thresholds (empty for AR1 and EQUI). */
+    const ctrex::cutils::types::VectorXd& get_rho_grid() const noexcept { return da_result_.rho_grid; }
+
+    /** @brief Returns the correlation threshold of the selected cell, or NO_RHO_THRESH without one. */
+    double get_rho_thresh() const noexcept { return da_result_.rho_thresh; }
+
+    /** @brief Returns the FDP estimates of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
+    const std::vector<ctrex::cutils::types::MatrixXd>& get_FDP_hat_array_bt() const noexcept {
+        return da_result_.FDP_hat_array_bt;
+    }
+
+    /** @brief Returns the deflated relative occurrences of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
+    const std::vector<ctrex::cutils::types::MatrixXd>& get_Phi_array_bt() const noexcept {
+        return da_result_.Phi_array_bt;
+    }
+
+    /** @brief Returns the numbers of selected variables of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
+    const std::vector<ctrex::cutils::types::MatrixXd>& get_R_array_bt() const noexcept {
+        return da_result_.R_array_bt;
+    }
 
 protected:
     // ==========================================================================
@@ -278,7 +315,7 @@ protected:
     struct BTSelection {
         ctrex::cutils::types::VectorXi selected_var;
         double v_thresh{};
-        double rho_thresh{};
+        double rho_thresh = NO_RHO_THRESH;
         std::vector<ctrex::cutils::types::MatrixXd> R_array;
         Eigen::Index R_mat_index{-1};
         std::size_t T_star{};
@@ -287,7 +324,7 @@ protected:
     /** @brief Returns the BT-style selection over the per-rho accumulators:
      *  the largest count among the feasible cells (T, v, rho), with T_star as
      *  the 1-based T of the winning cell. Without a feasible cell it is empty,
-     *  v_thresh is 1, T_star is 0 and rho_thresh the 75% point. */
+     *  v_thresh is 1, T_star is 0 and rho_thresh is NO_RHO_THRESH. */
     BTSelection select_variables_bt(const ctrex::cutils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 
