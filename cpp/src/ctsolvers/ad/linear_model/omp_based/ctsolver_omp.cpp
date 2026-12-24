@@ -32,12 +32,9 @@ CTSolverOMP::CTSolverOMP(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    SolverTypeOMPBased algorithm_type,
-    CTSolverScalingMode scaling_mode)
-    : CTSolverBase(X, D, y, normalize, intercept, verbose, scaling_mode),
+    const CTSolverOptions& options,
+    SolverTypeOMPBased algorithm_type)
+    : CTSolverBase(X, D, y, options),
       algo_type_(algorithm_type) {
 
     // 1. Inherited preprocessing (CT convention: normalize controls

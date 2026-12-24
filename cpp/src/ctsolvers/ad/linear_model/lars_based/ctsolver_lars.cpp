@@ -45,12 +45,9 @@ CTSolverLARS::CTSolverLARS(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    CTSolverScalingMode scaling_mode
+    const CTSolverOptions& options
     )
-    : CTSolverBase(X, D, y, normalize, intercept, verbose, scaling_mode) {
+    : CTSolverBase(X, D, y, options) {
 
     // 1. Inherited preprocessing handles X, D, y centering and normalization
     dropped_indices_.clear();
@@ -78,7 +75,7 @@ CTSolverLARS::CTSolverLARS(
     double rss = y_.squaredNorm();  // sum |y|^2 (real)
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
-    dof_.emplace_back(intercept ? 1 : 0);
+    dof_.emplace_back(options.intercept ? 1 : 0);
     dummies_at_step_.reserve(max_steps_ + 1);
     dummies_at_step_.push_back(0);
 

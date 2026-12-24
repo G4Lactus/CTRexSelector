@@ -120,33 +120,14 @@ public:
     // Constructors / destructor
     // ========================================================================
 
-    /**
-     * @brief Construct a CTSolverIENETAug.
-     *
-     * @param X          Complex predictor matrix (n x p).
-     * @param D          Complex dummy matrix (n x L); when lambda2 > 0 the
-     *                   layer contract L % p == 0 must hold (dummy column
-     *                   li*p + j inherits variable j's group).
-     * @param y          Complex response vector (n).
-     * @param lambda2    Group-penalty parameter (>= 0).
-     * @param groups     0-based contiguous group ids, length p.
-     * @param normalize  Data-block scaling before augmentation (and the
-     *                   full preprocessing on the lambda2 == 0 path).
-     * @param intercept  Data-block centering before augmentation.
-     * @param verbose    Forwarded to the inner solver.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE.
-     * @param use_lars_inner If true, pure CT-LARS inner (never drops).
-     */
+    /** @brief Constructs a CT-IENET solver by row augmentation on the data and the groups (one 0-based id per
+     *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X or D. It
+     *  reads lambda2 (>= 0) and aug_use_lars of the options. */
     CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
-                      Eigen::Map<Eigen::MatrixXcd>& D,
-                      Eigen::Map<Eigen::VectorXcd>& y,
-                      double lambda2,
-                      const Eigen::VectorXi& groups,
-                      bool normalize = true,
-                      bool intercept = false,
-                      bool verbose = false,
-                      CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE,
-                      bool use_lars_inner = false);
+                     Eigen::Map<Eigen::MatrixXcd>& D,
+                     Eigen::Map<Eigen::VectorXcd>& y,
+                     const Eigen::VectorXi& groups,
+                     const CTSolverOptions& options = CTSolverOptions());
 
     /** @brief Default constructor for Cereal deserialization. */
     CTSolverIENETAug() = default;

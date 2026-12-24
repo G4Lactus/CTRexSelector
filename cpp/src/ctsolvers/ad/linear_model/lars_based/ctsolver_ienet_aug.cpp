@@ -110,14 +110,15 @@ void CTSolverIENETAug::build_maps() {
 void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept,
                                          bool verbose,
                                          CTSolverScalingMode scaling_mode) {
+    CTSolverOptions inner_options;
+    inner_options.normalize = normalize;
+    inner_options.intercept = intercept;
+    inner_options.verbose = verbose;
+    inner_options.scaling_mode = scaling_mode;
     if (use_lars_inner_) {
-        inner_ = std::make_unique<CTSolverLARS>(
-            *X_aug_map_, *D_aug_map_, *y_aug_map_,
-            normalize, intercept, verbose, scaling_mode);
+        inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
     } else {
-        inner_ = std::make_unique<CTSolverLASSO>(
-            *X_aug_map_, *D_aug_map_, *y_aug_map_,
-            normalize, intercept, verbose, scaling_mode);
+        inner_ = std::make_unique<CTSolverLASSO>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
     }
     // The inner solver speaks under the tag of this solver
     hand_over_message_tag(*inner_, solver_type_to_string());
@@ -131,14 +132,16 @@ CTSolverIENETAug::CTSolverIENETAug(
     MapMatXcd& X,
     MapMatXcd& D,
     MapVecXcd& y,
-    double lambda2,
     const Eigen::VectorXi& groups,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    CTSolverScalingMode scaling_mode,
-    bool use_lars_inner
+    const CTSolverOptions& options
 ) {
+    const double lambda2 = options.lambda2;
+    const bool normalize = options.normalize;
+    const bool intercept = options.intercept;
+    const bool verbose = options.verbose;
+    const CTSolverScalingMode scaling_mode = options.scaling_mode;
+    const bool use_lars_inner = options.aug_use_lars;
+
     validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
@@ -264,6 +267,11 @@ CTSolverIENETAug::CTSolverIENETAug(
     build_maps();
     build_inner_solver(inner_normalize, inner_intercept, verbose, scaling_mode);
     sync_diagnostics_from_inner();
+
+    // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one
+    set_tolerance(options.tol);
+    if (options.tie_seed >= 0) { set_tie_seed(tie_engine_seed(options.tie_seed)); }
+    set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 }
 
 // ============================================================================

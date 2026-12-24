@@ -73,8 +73,7 @@ Eigen::VectorXi two_groups() {
 /** @brief A solver names itself by its tag, and the checks that run before the tag is known name "CT-solver". */
 TEST(CTSolverMessageTexts, ASolverSpeaksUnderItsTag) {
     Data d;
-    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, /*normalize=*/false, /*intercept=*/false,
-                              /*verbose=*/false);
+    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false});
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(solver.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)solver.get_beta(999); }),
@@ -97,9 +96,9 @@ TEST(CTSolverMessageTexts, ASolverSpeaksUnderItsTag) {
 
     // The shape checks of a constructor run in the base, before the solver knows its tag
     Data shorter(39, 8);
-    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, d.D_map, shorter.y_map, false, false, false); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, d.D_map, shorter.y_map, {.normalize = false}); }),
               "CT-solver: y must have one entry per row of X. Got: 39 entries and 40 rows.");
-    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, shorter.D_map, d.y_map, false, false, false); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, shorter.D_map, d.y_map, {.normalize = false}); }),
               "CT-solver: D must have the rows of X. Got: 39 rows of D and 40 rows of X.");
     EXPECT_EQ(text_of([&] { solver.reconnect(shorter.X_map, shorter.D_map); }),
               "CTLARS: reconnect(): X must have one row per entry of the saved response. Got: 39 rows and 40 "
@@ -112,13 +111,19 @@ TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
     Data d;
     const Eigen::VectorXi groups = two_groups();
     const std::string refusal = ": lambda2 must be >= 0. Got: -0.5";
-    EXPECT_EQ(text_of([&] { lars::CTSolverENET s(d.X_map, d.D_map, d.y_map, -0.5, false, false, false); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverENET s(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = -0.5}); }),
               "CTENET" + refusal);
-    EXPECT_EQ(text_of([&] { lars::CTSolverENETAug s(d.X_map, d.D_map, d.y_map, -0.5, false, false, false); }),
+    EXPECT_EQ(text_of([&] {
+                  lars::CTSolverENETAug s(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = -0.5});
+              }),
               "CTENETAug" + refusal);
-    EXPECT_EQ(text_of([&] { lars::CTSolverIENET s(d.X_map, d.D_map, d.y_map, -0.5, groups, false); }),
+    EXPECT_EQ(text_of([&] {
+                  lars::CTSolverIENET s(d.X_map, d.D_map, d.y_map, groups, {.normalize = false, .lambda2 = -0.5});
+              }),
               "CTIENET" + refusal);
-    EXPECT_EQ(text_of([&] { lars::CTSolverIENETAug s(d.X_map, d.D_map, d.y_map, -0.5, groups, false); }),
+    EXPECT_EQ(text_of([&] {
+                  lars::CTSolverIENETAug s(d.X_map, d.D_map, d.y_map, groups, {.normalize = false, .lambda2 = -0.5});
+              }),
               "CTIENETAug" + refusal);
 }
 
@@ -126,8 +131,7 @@ TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
 /** @brief The inner CT-LASSO of a solver by row augmentation speaks under the tag of that solver. */
 TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
     Data d;
-    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, 0.5, /*normalize=*/false, /*intercept=*/false,
-                                    /*verbose=*/false);
+    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
     augmented.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(augmented.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)augmented.get_beta(999); }),
@@ -135,7 +139,7 @@ TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
     EXPECT_EQ(text_of([&] { augmented.set_tolerance(-1.0); }),
               "CTENETAug: tol must be positive and finite. Got: -1");
 
-    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, 0.5, two_groups(), /*normalize=*/false);
+    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, two_groups(), {.normalize = false, .lambda2 = 0.5});
     grouped.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last_grouped = std::to_string(grouped.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)grouped.get_beta(999); }),
@@ -147,8 +151,7 @@ TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
 /** @brief The tag is no part of a saved state, and a loaded solver hands it to its inner solver again. */
 TEST(CTSolverMessageTexts, TheInnerSolverOfALoadSpeaksUnderTheTag) {
     Data d;
-    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, 0.5, /*normalize=*/false, /*intercept=*/false,
-                                    /*verbose=*/false);
+    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
     augmented.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string file = ::testing::TempDir() + "ctrex_solver_texts_enet_aug.bin";
     augmented.save(file);
@@ -174,8 +177,7 @@ struct GroupedDigits : std::numpunct<char> {
 /** @brief A text of a solver does not depend on the locale of the program. */
 TEST(CTSolverMessageTexts, TheGlobalLocaleDoesNotChangeTheText) {
     Data d;
-    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, /*normalize=*/false, /*intercept=*/false,
-                              /*verbose=*/false);
+    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false});
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(solver.get_num_steps());
 
@@ -196,7 +198,7 @@ TEST(CTSolverMessageTexts, TheGlobalLocaleDoesNotChangeTheText) {
 TEST(CTSolverMessageTexts, ADroppedColumnIsCountedFromZero) {
     Data d;
     d.X.col(3).setConstant(ct::Scalar(2.0, -1.0));
-    lars::CTSolverLARS writer(d.X_map, d.D_map, d.y_map, /*normalize=*/true, /*intercept=*/true, /*verbose=*/false);
+    lars::CTSolverLARS writer(d.X_map, d.D_map, d.y_map, {.intercept = true});
     const std::vector<std::string>& warnings = writer.get_warnings();
     const std::string expected = "column 3 (0-based) has a variance below the tolerance and was dropped.";
     EXPECT_TRUE(std::find(warnings.begin(), warnings.end(), expected) != warnings.end())

@@ -40,16 +40,12 @@ CTSolverENET::CTSolverENET(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    double lambda2,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    CTSolverScalingMode scaling_mode
+    const CTSolverOptions& options
 )
-    : CTSolverLARS(checked_design(X, lambda2), D, y, normalize, intercept, verbose, scaling_mode),
-      lambda2_(lambda2),
-      d1_(std::sqrt(lambda2)),
-      d2_(1.0 / std::sqrt(1.0 + lambda2)),
+    : CTSolverLARS(checked_design(X, options.lambda2), D, y, options),
+      lambda2_(options.lambda2),
+      d1_(std::sqrt(options.lambda2)),
+      d2_(1.0 / std::sqrt(1.0 + options.lambda2)),
       l1_norm_(0.0) {
 
     std::size_t p_total = p_original_ + num_dummies_;

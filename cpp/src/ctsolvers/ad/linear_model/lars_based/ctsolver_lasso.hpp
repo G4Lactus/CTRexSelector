@@ -84,26 +84,13 @@ public:
     // Constructors/Destructors
     // ==========================================================================
 
-    /**
-     * @brief Construct a new CT-LASSO solver with data and configuration.
-     *
-     * @param X Original complex design matrix (n x p).
-     * @param D Complex dummy design matrix (n x num_dummies).
-     * @param y Complex response vector (n).
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *        columns scaled (standardize semantics of the ctlars R reference).
-     * @param intercept If true, the effective sample size is n - 1.
-     * @param verbose If true, print status and diagnostics during execution.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE.
-     */
+    /** @brief Constructs a CT-LASSO solver on the data. X and D are not copied: a solver that normalizes writes
+     *  into them, and near-constant columns are dropped then. */
     CTSolverLASSO(Eigen::Map<Eigen::MatrixXcd>& X,
-                   Eigen::Map<Eigen::MatrixXcd>& D,
-                   Eigen::Map<Eigen::VectorXcd>& y,
-                   bool normalize = true,
-                   bool intercept = false,
-                   bool verbose = false,
-                   CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE)
-        : CTSolverLARS(X, D, y, normalize, intercept, verbose, scaling_mode) {}
+                  Eigen::Map<Eigen::MatrixXcd>& D,
+                  Eigen::Map<Eigen::VectorXcd>& y,
+                  const CTSolverOptions& options = CTSolverOptions())
+        : CTSolverLARS(X, D, y, options) {}
 
     /**
      * @brief Default constructor for serialization or deferred initialization.

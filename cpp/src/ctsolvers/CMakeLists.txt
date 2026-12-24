@@ -132,6 +132,7 @@ target_sources(ctrex_ctsolvers PUBLIC
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ctsolvers.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_base.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_options.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/solver_utils/solver_preprocessing.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based.hpp

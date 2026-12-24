@@ -128,36 +128,12 @@ public:
     // Constructors / destructor
     // ========================================================================
 
-    /**
-     * @brief Construct a CTSolverENETAug.
-     *
-     * Builds the augmented system (d1/d2 formula), then creates the inner
-     * CT-LASSO. For lambda2 > 0 the inner solver is forced to
-     * normalize=false, intercept=false — the augmented columns must be fed
-     * to the LASSO exactly as constructed (the machine-precision
-     * equivalence with the native CTENET requires it); the caller is
-     * responsible for any external scaling of X/D and centering of y.
-     *
-     * @param X          Complex predictor matrix (n x p).
-     * @param D          Complex dummy matrix (n x L).
-     * @param y          Complex response vector (n).
-     * @param lambda2    Ridge (L2) regularization parameter (>= 0).
-     * @param normalize  Used only on the non-augmented lambda2 == 0 path.
-     * @param intercept  Used only on the non-augmented lambda2 == 0 path.
-     * @param verbose    Forwarded to the inner solver.
-     * @param scaling_mode Forwarded to the inner solver. Default ZSCORE.
-     * @param use_lars_inner If true, the inner solver is a pure
-     *                   CTSolverLARS (never drops) instead of CTLASSO.
-     */
+    /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
+     *  never writes X or D. It reads lambda2 (>= 0) and aug_use_lars of the options. */
     CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
-                     Eigen::Map<Eigen::MatrixXcd>& D,
-                     Eigen::Map<Eigen::VectorXcd>& y,
-                     double lambda2,
-                     bool normalize = true,
-                     bool intercept = false,
-                     bool verbose = false,
-                     CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE,
-                     bool use_lars_inner = false);
+                    Eigen::Map<Eigen::MatrixXcd>& D,
+                    Eigen::Map<Eigen::VectorXcd>& y,
+                    const CTSolverOptions& options = CTSolverOptions());
 
     /**
      * @brief Default constructor for Cereal deserialization.

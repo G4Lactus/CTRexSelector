@@ -97,16 +97,14 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverENET(Xm, Dm, ym, lambda2, /*normalize=*/false,
-                                   /*intercept=*/false, /*verbose=*/false);
+        return lars::CTSolverENET(Xm, Dm, ym, {.normalize = false, .lambda2 = lambda2});
     }
 
     lars::CTSolverLASSO make_lasso() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLASSO(Xm, Dm, ym, /*normalize=*/false,
-                                    /*intercept=*/false, /*verbose=*/false);
+        return lars::CTSolverLASSO(Xm, Dm, ym, {.normalize = false});
     }
 
     ct::MatrixXcd full_design() const {
@@ -272,8 +270,7 @@ TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
     for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, bad, /*normalize=*/false, /*intercept=*/false,
-                                         /*verbose=*/false),
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.normalize = false, .lambda2 = bad}),
                      std::invalid_argument) << "lambda2 = " << bad;
     }
 }
@@ -292,7 +289,7 @@ TEST_F(CTENETTest, ARefusedLambda2LeavesTheDesignUntouched) {
     };
 
     for (const double bad : {fpc::quiet_nan(), -0.5}) {
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, bad, /*normalize=*/true), std::invalid_argument)
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = bad}), std::invalid_argument)
             << "lambda2 = " << bad;
         EXPECT_TRUE(same_bits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
         EXPECT_TRUE(same_bits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";

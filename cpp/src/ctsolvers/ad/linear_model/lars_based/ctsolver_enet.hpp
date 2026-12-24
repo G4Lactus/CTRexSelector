@@ -83,27 +83,12 @@ public:
     // Constructors / Destructors
     // ============================================================================
 
-    /**
-     * @brief Construct a new CT-ENET solver with data and configuration.
-     *
-     * @param X         Complex predictor matrix (n x p).
-     * @param D         Complex dummy matrix (n x num_dummies).
-     * @param y         Complex response vector (size n).
-     * @param lambda2   Ridge (L2) regularization parameter (>= 0).
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *        columns scaled (standardize semantics of the ctlars R reference).
-     * @param intercept If true, the effective sample size is n - 1.
-     * @param verbose   If true, print detailed status. Default false.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE.
-     */
+    /** @brief Constructs a CT-ENET solver on the data. X and D are not copied: a solver that normalizes writes
+     *  into them, and near-constant columns are dropped then. It reads lambda2 of the options (>= 0). */
     CTSolverENET(Eigen::Map<Eigen::MatrixXcd>& X,
-                  Eigen::Map<Eigen::MatrixXcd>& D,
-                  Eigen::Map<Eigen::VectorXcd>& y,
-                  double lambda2,
-                  bool normalize = true,
-                  bool intercept = false,
-                  bool verbose = false,
-                  CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
+                 Eigen::Map<Eigen::MatrixXcd>& D,
+                 Eigen::Map<Eigen::VectorXcd>& y,
+                 const CTSolverOptions& options = CTSolverOptions());
 
     /**
      * @brief Default constructor for Cereal deserialization.

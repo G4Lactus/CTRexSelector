@@ -84,28 +84,13 @@ public:
     // Constructor/Destructor
     // ============================================================================
 
-    /**
-     * @brief Construct a CTSolverOMP object using data and configuration.
-     *
-     * @param X Original complex design matrix (n x p).
-     * @param D Complex dummy design matrix (n x num_dummies).
-     * @param y Complex response vector (n).
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *        columns scaled (standardize semantics of the ctlars R
-     *        reference).
-     * @param intercept If true, the effective sample size is n - 1.
-     * @param verbose If true, print status and diagnostics.
-     * @param algorithm_type OMP-family variant. Default CTOMP.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE.
-     */
+    /** @brief Constructs a CT-OMP solver on the data. X and D are not copied: a solver that normalizes writes
+     *  into them, and near-constant columns are dropped then. */
     CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y,
-                 bool normalize = true,
-                 bool intercept = false,
-                 bool verbose = false,
-                 SolverTypeOMPBased algorithm_type = SolverTypeOMPBased::CTOMP,
-                 CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
+                Eigen::Map<Eigen::MatrixXcd>& D,
+                Eigen::Map<Eigen::VectorXcd>& y,
+                const CTSolverOptions& options = CTSolverOptions(),
+                SolverTypeOMPBased algorithm_type = SolverTypeOMPBased::CTOMP);
 
     /**
      * @brief Default constructor for serialization or deferred

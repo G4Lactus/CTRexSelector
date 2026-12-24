@@ -63,8 +63,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLARS(Xm, Dm, ym, /*normalize=*/false,
-                                   /*intercept=*/false, /*verbose=*/false);
+        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false});
     }
 };
 
@@ -133,9 +132,7 @@ TEST_F(CTLARSFixtureTest, InternalStandardizationMatchesExternal) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_raw.data(), X_raw.rows(), X_raw.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_raw.data(), D_raw.rows(), D_raw.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_raw.data(), y_raw.size());
-    lars::CTSolverLARS solver(Xm, Dm, ym, /*normalize=*/true,
-                               /*intercept=*/false, /*verbose=*/false,
-                               ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE);
+    lars::CTSolverLARS solver(Xm, Dm, ym, {.scaling_mode = ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE});
     solver.execute_step(r_t_stop_, /*early_stop=*/true);
 
     ASSERT_EQ(solver.get_num_steps(), r_steps_);

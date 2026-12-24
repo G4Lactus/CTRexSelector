@@ -62,13 +62,10 @@ CTSolverBase::CTSolverBase(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    CTSolverScalingMode scaling_mode
+    const CTSolverOptions& options
     )
-    : X_(X), D_(D), y_(y), normalize_(normalize), scaling_mode_(scaling_mode),
-      intercept_(intercept), verbose_(verbose), is_connected_(true) {
+    : X_(X), D_(D), y_(y), normalize_(options.normalize), scaling_mode_(options.scaling_mode),
+      intercept_(options.intercept), verbose_(options.verbose), is_connected_(true) {
 
     p_original_ = static_cast<std::size_t>(X.cols());
     num_dummies_ = static_cast<std::size_t>(D.cols());
@@ -76,6 +73,11 @@ CTSolverBase::CTSolverBase(
 
     // Validation
     validate_design(X, D, y, intercept_, shared_check_owner);
+
+    // The tolerance (checked), the tie seed and the tie band of the options
+    eps_ = valid_tolerance(options.tol, shared_check_owner);
+    if (options.tie_seed >= 0) { rng_.seed(tie_engine_seed(options.tie_seed)); }
+    CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 
     // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
     effective_n_ = X.rows() - (intercept_ ? 1 : 0);

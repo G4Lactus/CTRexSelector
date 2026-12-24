@@ -61,8 +61,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLARS(Xm, Dm, ym, /*normalize=*/false,
-                                   /*intercept=*/false, /*verbose=*/false);
+        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false});
     }
 
     /** @brief Active unified indices after the first `steps` actions. */
@@ -263,7 +262,7 @@ TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    ToleranceProbe solver(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    ToleranceProbe solver(Xm, Dm, ym, {.normalize = false});
 
     const double tol = solver.tolerance();
     const double inf = std::numeric_limits<double>::infinity();
@@ -293,17 +292,17 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         const Eigen::VectorXi no_groups(0);
         EXPECT_THROW(lars::CTSolverLARS(Xm, Dm, ym), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverLASSO(Xm, Dm, ym), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, 0.5), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, no_groups), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym, 0.5), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, 0.5, no_groups), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
 
         ct::MatrixXcd X0(0, p_), D0(0, num_dummies_);
         ct::VectorXcd y0(0);
         Eigen::Map<Eigen::MatrixXcd> X0m(X0.data(), 0, p_), D0m(D0.data(), 0, num_dummies_);
         Eigen::Map<Eigen::VectorXcd> y0m(y0.data(), 0);
-        EXPECT_THROW(lars::CTSolverLARS(X0m, D0m, y0m, /*normalize=*/false, false, false),
+        EXPECT_THROW(lars::CTSolverLARS(X0m, D0m, y0m, {.normalize = false}),
                      std::invalid_argument);
     }
 
@@ -318,18 +317,18 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         const Eigen::VectorXi groups = Eigen::VectorXi::Zero(p_);
         try {
-            lars::CTSolverLARS solver(Xm, Dm, ym, /*normalize=*/true);
+            lars::CTSolverLARS solver(Xm, Dm, ym);
             ADD_FAILURE() << "CTLARS writer accepted a non-finite X";
         } catch (const std::invalid_argument& e) {
             EXPECT_NE(std::string(e.what()).find("X(5, 2)"), std::string::npos) << e.what();
         }
-        EXPECT_THROW(lars::CTSolverLASSO(Xm, Dm, ym, true), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, 0.5, true), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, 0.5, groups, true), std::invalid_argument);
-        EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym, true), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverLASSO(Xm, Dm, ym), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
+        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups, {.lambda2 = 0.5}), std::invalid_argument);
+        EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
         EXPECT_TRUE(same_bits(X, X0)) << "a refused writer wrote X";
         EXPECT_TRUE(same_bits(D, D0)) << "a refused writer wrote D";
-        EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, /*normalize=*/false, false, false));
+        EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false}));
     }
 
     // An infinite real part of D(0, 1): refused as well, X and D untouched
@@ -341,7 +340,7 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         try {
-            lars::CTSolverLARS solver(Xm, Dm, ym, /*normalize=*/true);
+            lars::CTSolverLARS solver(Xm, Dm, ym);
             ADD_FAILURE() << "CTLARS writer accepted a non-finite D";
         } catch (const std::invalid_argument& e) {
             EXPECT_NE(std::string(e.what()).find("D(0, 1)"), std::string::npos) << e.what();
@@ -363,7 +362,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
 
     // The writer restores once; a second restore() changes nothing, bit for bit
     {
-        lars::CTSolverLARS writer(Xm, Dm, ym, /*normalize=*/true);
+        lars::CTSolverLARS writer(Xm, Dm, ym);
         writer.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         ASSERT_FALSE(same_bits(X, X_raw)) << "the writer must have standardized X in place";
         writer.restore(Xm, Dm, ym);
@@ -379,7 +378,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     X = X_raw;
     D = D_raw;
     {
-        lars::CTSolverLARS writer(Xm, Dm, ym, /*normalize=*/true);
+        lars::CTSolverLARS writer(Xm, Dm, ym);
         ct::MatrixXcd X_other = X;
         Eigen::Map<Eigen::MatrixXcd> Xm_other(X_other.data(), X_other.rows(), X_other.cols());
         const ct::MatrixXcd X_standardized = X;
@@ -393,7 +392,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     X = X_raw;
     D = D_raw;
     {
-        lars::CTSolverLARS writer(Xm, Dm, ym, /*normalize=*/true);
+        lars::CTSolverLARS writer(Xm, Dm, ym);
         const std::string path = ::testing::TempDir() + "ctlars_restore_writer.bin";
         writer.save(path);
         lars::CTSolverLARS owner(std::move(writer));
@@ -415,7 +414,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     X = X_raw;
     D = D_raw;
     {
-        lars::CTSolverLARS reader(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+        lars::CTSolverLARS reader(Xm, Dm, ym, {.normalize = false});
         reader.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         reader.restore(Xm, Dm, ym);
         EXPECT_TRUE(same_bits(X, X_raw)) << "a reader wrote X";
@@ -459,11 +458,11 @@ TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    lars::CTSolverENET enet(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    lars::CTSolverENET enet(Xm, Dm, ym, {.normalize = false, .lambda2 = 0.5});
     enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(enet.get_beta(-1));
     EXPECT_THROW(enet.get_beta(-2), std::out_of_range);
-    lars::CTSolverENETAug aug(Xm, Dm, ym, 0.5, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    lars::CTSolverENETAug aug(Xm, Dm, ym, {.normalize = false, .lambda2 = 0.5});
     aug.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(aug.get_beta(-1));
     EXPECT_THROW(aug.get_beta(-2), std::out_of_range);
@@ -538,7 +537,7 @@ TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+    EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false});
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     EXPECT_EQ(probe.observed_threads(), 1) << "outside a region the guard runs the step on one Eigen thread";
@@ -566,7 +565,7 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        EigenThreadProbe probe(Xm, Dm, ym, /*normalize=*/false, /*intercept=*/false, /*verbose=*/false);
+        EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false});
         probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         observed[static_cast<std::size_t>(tid)] = probe.observed_threads();
 
@@ -577,10 +576,10 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::VectorXcd> yw(yc.data(), yc.size());
         Eigen::VectorXi groups = Eigen::VectorXi::Zero(X_.cols());
         lars::CTSolverLASSO(Xw, Dw, yw).execute_step(1, true);
-        lars::CTSolverENET(Xw, Dw, yw, 0.5).execute_step(1, true);
-        lars::CTSolverIENET(Xw, Dw, yw, 0.5, groups).execute_step(1, true);
-        lars::CTSolverENETAug(Xw, Dw, yw, 0.5).execute_step(1, true);
-        lars::CTSolverIENETAug(Xw, Dw, yw, 0.5, groups).execute_step(1, true);
+        lars::CTSolverENET(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);
+        lars::CTSolverIENET(Xw, Dw, yw, groups, {.lambda2 = 0.5}).execute_step(1, true);
+        lars::CTSolverENETAug(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);
+        lars::CTSolverIENETAug(Xw, Dw, yw, groups, {.lambda2 = 0.5}).execute_step(1, true);
         ctrex::ctsolvers::ad::linear_model::omp_based::CTSolverOMP(Xw, Dw, yw).execute_step(1, true);
     }
     if (team < team_size) {

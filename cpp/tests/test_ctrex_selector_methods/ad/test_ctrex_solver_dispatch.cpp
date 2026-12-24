@@ -163,7 +163,7 @@ TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    lars::CTSolverLASSO direct(Xm, Dm, ym, false, false, false);
+    lars::CTSolverLASSO direct(Xm, Dm, ym, {.normalize = false});
     direct.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(dispatched->get_actives(), direct.get_actives());

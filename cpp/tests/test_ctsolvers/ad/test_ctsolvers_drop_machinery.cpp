@@ -79,8 +79,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return DropProbe(Xm, Dm, ym, /*normalize=*/false,
-                         /*intercept=*/false, /*verbose=*/false);
+        return DropProbe(Xm, Dm, ym, {.normalize = false});
     }
 
     /** @brief Reference computation of the modulus-minimum candidates. */

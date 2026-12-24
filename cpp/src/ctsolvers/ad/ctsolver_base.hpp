@@ -57,6 +57,7 @@
 #include <cutils/types/ctrex_types.hpp>
 
 // ctsolvers includes
+#include <ctsolvers/ad/ctsolver_options.hpp>
 #include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
 
 // ===================================================================================
@@ -64,11 +65,6 @@
 namespace ctrex::ctsolvers::ad {
 
 // ===================================================================================
-
-/** @brief Column-scaling convention used by all solvers (unit-L2 or z-score).
- *  Aliased from the preprocessing utility so derived solvers in nested
- *  namespaces can refer to it unqualified as `ScalingMode`. */
-using CTSolverScalingMode = solver_utils::preprocessing::CTSolverScalingMode;
 
 /** @brief Complex scalar type shared by all solvers. */
 using Scalar = ctrex::cutils::types::Scalar;
@@ -327,31 +323,13 @@ protected:
     /** @brief Default constructor. */
     CTSolverBase() = default;
 
-    /**
-     * @brief Constructor of a CTSolverBase object using data and configuration parameters.
-     *
-     * @param X Complex design matrix (n x p).
-     * @param D Complex dummy design matrix (n x num_dummies).
-     * @param y Complex response vector (n).
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *        columns scaled (standardize semantics of the ctlars R reference).
-     * @param intercept If true, the effective sample size is n - 1 and the
-     *        intercept enters the DoF bookkeeping.
-     * @param verbose If true, print status and diagnostics during execution.
-     *
-     * @note X and D are not copied nor owned, so changes to them alter the underlying data.
-     *
-     * @note The class has an internal column-dropping logic for near-constant columns which is
-     * active if normalize is true. Otherwise collinear columns must be excluded a priori
-     * before passing X, or an external preprocessing step centers and normalizes.
-     */
+    /** @brief Constructs the base of a solver on the data, with the options of ctsolver_options.hpp. X and D
+     *  are not copied nor owned. The base checks the shapes and the tolerance and applies the tie seed and
+     *  the tie band. */
     CTSolverBase(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,
-                 bool normalize,
-                 bool intercept,
-                 bool verbose,
-                 CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
+                 const CTSolverOptions& options);
 
 public:
     /** @brief Virtual default destructor. (X_, D_ are non-owning views). */
@@ -381,6 +359,11 @@ public:
      * @param seed The seed value to initialize the random engine.
      */
     virtual void set_tie_seed(uint32_t seed) { rng_.seed(seed); }
+
+    /** @brief Returns the seed of the tie-break engine for a tie seed >= 0 of the options: its low 31 bits. */
+    static std::uint32_t tie_engine_seed(long long tie_seed) noexcept {
+        return static_cast<std::uint32_t>(static_cast<std::uint64_t>(tie_seed) & 0x7FFFFFFFULL);
+    }
 
     /** @brief Get the current random engine state (for serialization and reporting). */
     const std::mt19937& get_rng() const noexcept { return rng_; }

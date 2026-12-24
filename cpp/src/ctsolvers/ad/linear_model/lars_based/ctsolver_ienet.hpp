@@ -87,30 +87,14 @@ public:
     // Constructors / Destructors
     // ============================================================================
 
-    /**
-     * @brief Construct a new CT-IENET solver.
-     *
-     * @param X         Complex predictor matrix (n x p).
-     * @param D         Complex dummy matrix (n x L); layer contract
-     *                  L % p == 0 when lambda2 > 0.
-     * @param y         Complex response vector (n).
-     * @param lambda2   Group-penalty parameter (>= 0).
-     * @param groups    0-based contiguous group ids, length p.
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *                  columns scaled.
-     * @param intercept If true, the effective sample size is n - 1.
-     * @param verbose   If true, print detailed status.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE.
-     */
+    /** @brief Constructs a CT-IENET solver on the data and the groups (one 0-based id per predictor, ids 0 to
+     *  M - 1 without gaps). It reads lambda2 of the options (>= 0). X and D are not copied: a solver that
+     *  normalizes writes into them. */
     CTSolverIENET(Eigen::Map<Eigen::MatrixXcd>& X,
-                   Eigen::Map<Eigen::MatrixXcd>& D,
-                   Eigen::Map<Eigen::VectorXcd>& y,
-                   double lambda2,
-                   const Eigen::VectorXi& groups,
-                   bool normalize = true,
-                   bool intercept = false,
-                   bool verbose = false,
-                   CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
+                  Eigen::Map<Eigen::MatrixXcd>& D,
+                  Eigen::Map<Eigen::VectorXcd>& y,
+                  const Eigen::VectorXi& groups,
+                  const CTSolverOptions& options = CTSolverOptions());
 
     /** @brief Default constructor for Cereal deserialization. */
     CTSolverIENET() : CTSolverLARS() {}

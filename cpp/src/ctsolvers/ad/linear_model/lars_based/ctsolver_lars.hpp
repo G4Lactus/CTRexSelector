@@ -137,35 +137,12 @@ public:
     // Constructor/Destructor
     // ============================================================================
 
-    /**
-     * @brief Construct a CTSolverLARS object using data and configuration.
-     *
-     * @param X Original complex design matrix (n x p).
-     * @param D Complex dummy design matrix (n x num_dummies).
-     * @param y Complex response vector (n).
-     * @param normalize If true, X, D, and y are centered and the predictor
-     *        columns scaled (standardize semantics of the ctlars R reference).
-     * @param intercept If true, the effective sample size is n - 1.
-     * @param verbose If true, print status and diagnostics during execution.
-     * @param scaling_mode Column-scaling convention. Default ZSCORE
-     *        (magnitude-based sample SD, matching R's scale_x).
-     *
-     * @note X and D are not copied nor owned, so changes to X or D alter the
-     *       underlying data.
-     *
-     * @note Has an internal column-dropping logic for near-constant columns
-     *       which is active if normalize is true. Otherwise collinear
-     *       columns must be excluded a priori before passing X to the
-     *       algorithm.
-     */
+    /** @brief Constructs a CT-LARS solver on the data. X and D are not copied: a solver that normalizes writes
+     *  into them, and near-constant columns are dropped then. */
     CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
-                  Eigen::Map<Eigen::MatrixXcd>& D,
-                  Eigen::Map<Eigen::VectorXcd>& y,
-                  bool normalize = true,
-                  bool intercept = false,
-                  bool verbose = false,
-                  CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE
-                 );
+                 Eigen::Map<Eigen::MatrixXcd>& D,
+                 Eigen::Map<Eigen::VectorXcd>& y,
+                 const CTSolverOptions& options = CTSolverOptions());
 
     /**
      * @brief Default constructor for serialization or deferred initialization.

@@ -112,8 +112,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLASSO(Xm, Dm, ym, /*normalize=*/false,
-                                    /*intercept=*/false, /*verbose=*/false);
+        return lars::CTSolverLASSO(Xm, Dm, ym, {.normalize = false});
     }
 
     ct::MatrixXcd full_design() const {

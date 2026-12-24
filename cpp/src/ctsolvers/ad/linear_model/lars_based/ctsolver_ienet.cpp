@@ -40,15 +40,11 @@ CTSolverIENET::CTSolverIENET(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    double lambda2,
     const Eigen::VectorXi& groups,
-    bool normalize,
-    bool intercept,
-    bool verbose,
-    CTSolverScalingMode scaling_mode
+    const CTSolverOptions& options
 )
-    : CTSolverLARS(checked_design(X, D, lambda2, groups), D, y, normalize, intercept, verbose, scaling_mode),
-      lambda2_(lambda2),
+    : CTSolverLARS(checked_design(X, D, options.lambda2, groups), D, y, options),
+      lambda2_(options.lambda2),
       groups_(groups) {
 
     // The arguments were checked by checked_design() before the base
