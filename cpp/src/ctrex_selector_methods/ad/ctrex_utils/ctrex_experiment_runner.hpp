@@ -42,10 +42,8 @@
 // ===================================================================================
 
 // std includes
-#include <atomic>
 #include <complex>
 #include <cstdint>
-#include <exception>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -58,6 +56,7 @@
 #include <ctsolvers/ctsolvers.hpp>
 
 // selector methods includes
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_region_error.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_solver_dispatch.hpp>
 
 // utils includes
@@ -219,15 +218,14 @@ public:
         // An exception may not leave an OpenMP structured block — not even
         // when the region is inactive (if(false) still creates a region on a
         // single thread), so an escaping throw would std::terminate() the
-        // whole process. Capture the first exception, drain the remaining
-        // iterations, and rethrow after the region.
-        std::exception_ptr first_error = nullptr;
-        std::atomic<bool> has_error{false};
+        // whole process. Record the first exception, drain the remaining
+        // iterations, and throw it again after the region.
+        region_error::RegionError error;
         std::vector<ExperimentSummary> summaries(static_cast<std::size_t>(K_));
 
         #pragma omp parallel for schedule(dynamic) if(parallel_)
         for (int k = 0; k < K_; ++k) {
-            if (has_error.load(std::memory_order_relaxed)) { continue; }
+            if (error.raised()) { continue; }
             try {
                 auto& solver = solvers_[static_cast<std::size_t>(k)];
                 if (!solver) { solver = make_solver(k); }
@@ -238,16 +236,10 @@ public:
                 summaries[static_cast<std::size_t>(k)] =
                     summarize_path(solver->get_beta_path(), T_stop);
             } catch (...) {
-                #pragma omp critical(ctrex_runner_error)
-                {
-                    if (!first_error) {
-                        first_error = std::current_exception();
-                        has_error.store(true, std::memory_order_relaxed);
-                    }
-                }
+                error.capture();
             }
         }
-        if (first_error) { std::rethrow_exception(first_error); }
+        error.rethrow();
 
         return aggregate_results(summaries, T_stop);
     }

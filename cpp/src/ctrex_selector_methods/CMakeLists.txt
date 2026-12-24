@@ -84,6 +84,7 @@ target_sources(ctrex_selector_methods PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_experiment_runner.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_solver_dispatch.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_fdp.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_utils/ctrex_region_error.hpp
 )
 # ==================================================================================
 
