@@ -23,6 +23,7 @@
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 
 // ============================================================================
 
@@ -84,7 +85,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverENET::checked_design(Eigen::Map<Eigen::Mat
                                                            double lambda2) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTSolverENET: lambda2 must be non-negative. Got: " << lambda2;
+        msg << "CTENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
     }
     return X;
@@ -128,7 +129,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
                     Cmax_active, std::abs((corr_obs + corr_pen) * d2_));
             }
             if (Cmax_active < 100 * eps_) {
-                log_info("Active |corr| approx. 0 after drop; exiting.");
+                log_info("The correlation of the active set is about 0 after a drop, so the path ends here.");
                 break;
             }
 
@@ -208,7 +209,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
         if (new_vars.empty() || Cmax < 100 * eps_) {
-            log_info("No variables to add or max |corr| approx. 0; exiting.");
+            log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
@@ -231,7 +232,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         actions_.emplace_back(update_active_set(new_vars));
 
         if (actives_.empty() || R_.size() == 0) {
-            log_warning("Active set or Cholesky is empty; aborting.");
+            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
             // Roll back the aborted step (the initial lambda_ entry is
             // kept; rejections remain recorded in dropped_indices_) and
             // rebuild inactives_ so dropped columns cannot be re-selected.
@@ -543,7 +544,7 @@ std::vector<double> CTSolverENET::get_cp() const {
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     if (beta_path_sparse_.empty()) {
         throw std::logic_error(
-            concat_msg(solver_type_to_string(), "::get_beta: No path available.")
+            concat_msg(message_tag(), ": get_beta(): no path is available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
@@ -551,8 +552,8 @@ Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= beta_path_sparse_.size()) {
         throw std::out_of_range(
-            concat_msg(solver_type_to_string(), "::get_beta: step ", step,
-                      " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
+            concat_msg(message_tag(), ": get_beta(): step must be in [0, ", beta_path_sparse_.size() - 1,
+                      "], or -1 for the last step. Got: ", step)
         );
     }
 
@@ -620,7 +621,9 @@ void CTSolverENET::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
     std::size_t expected_r_size = X.rows() + p_total;
     if (r_.size() > 0 &&
         static_cast<std::size_t>(r_.size()) != expected_r_size) {
-        throw std::invalid_argument("Augmented residual dimension mismatch.");
+        throw std::invalid_argument(concat_msg(
+            message_tag(), ": reconnect(): the saved residual has ", r_.size(),
+            " entries, and the augmented system of X and D has ", expected_r_size, "."));
     }
 }
 

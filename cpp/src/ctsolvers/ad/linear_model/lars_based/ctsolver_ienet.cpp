@@ -24,6 +24,7 @@
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 
 // ============================================================================
 
@@ -96,7 +97,7 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
                                                             const Eigen::VectorXi& groups) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTSolverIENET: group-ridge penalty lambda2 must be non-negative. Got: " << lambda2;
+        msg << "CTIENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
     }
 
@@ -106,14 +107,15 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
     // ---- Validate the group structure (mirrors CTSolverIENETAug) ---------
     if (static_cast<std::size_t>(groups.size()) != p) {
         throw std::invalid_argument(
-            "CTSolverIENET: groups length must equal the number of "
-            "predictors p.");
+            "CTIENET: groups must have one entry per predictor. Got: " + std::to_string(groups.size()) +
+            " entries and p = " + std::to_string(p));
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < groups.size(); ++j) {
         if (groups(j) < 0) {
             throw std::invalid_argument(
-                "CTSolverIENET: groups must be 0-based non-negative ids.");
+                "CTIENET: the group ids must run from 0 to M - 1 without gaps. Got: id = " +
+                std::to_string(groups(j)));
         }
         if (groups(j) > max_id) { max_id = groups(j); }
     }
@@ -125,16 +127,16 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
     for (std::size_t m = 0; m < M; ++m) {
         if (!seen[m]) {
             throw std::invalid_argument(
-                "CTSolverIENET: group ids are non-contiguous (id " +
-                std::to_string(m) + " is missing).");
+                "CTIENET: the group ids must run from 0 to M - 1 without gaps. The id " +
+                std::to_string(m) + " is missing.");
         }
     }
 
     // An empty X (p = 0) is refused by the base constructor right after.
     if (lambda2 > 0.0 && L > 0 && p > 0 && L % p != 0) {
         throw std::invalid_argument(
-            "CTSolverIENET: D.cols() must be a multiple of X.cols() "
-            "(one group-aligned dummy layer per p columns).");
+            "CTIENET: the number of dummies must be a multiple of p, one group-aligned dummy layer "
+            "per p columns. Got: L = " + std::to_string(L) + ", p = " + std::to_string(p));
     }
     return X;
 }
@@ -174,7 +176,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
                 Cmax_active = std::max(Cmax_active, std::abs(c_a));
             }
             if (Cmax_active < 100 * eps_) {
-                log_info("Active |corr| approx. 0 after drop; terminating.");
+                log_info("The correlation of the active set is about 0 after a drop, so the path ends here.");
                 break;
             }
 
@@ -249,7 +251,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
         if (new_vars.empty() || Cmax < 100 * eps_) {
-            log_info("Max |corr| approx. 0 or no variables to add; terminating.");
+            log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
@@ -270,7 +272,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         actions_.emplace_back(update_active_set_ienet(new_vars));
 
         if (actives_.empty() || R_.size() == 0) {
-            log_warning("Active set or Cholesky is empty; aborting.");
+            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
             // Roll back the aborted step so actions_/lambda_ stay aligned
             // with the diagnostics arrays and rebuild inactives_.
             actions_.pop_back();
@@ -365,7 +367,7 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
-            log_warning(concat_msg("Variable ", j_new, " collinear; dropped."));
+            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was dropped."));
         } else {
             R_ = new_R;
             actives_.push_back(j_new);
@@ -513,8 +515,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
         if (num_inactives == 0) {
             log_info("Inactive set empty; taking terminal LS step.");
         } else {
-            log_warning(concat_msg("No valid gamma among ", num_inactives,
-                                 " inactive candidates; using fallback step."));
+            log_warning(concat_msg("no valid step length among ", num_inactives,
+                                 " inactive candidates, so the fallback step is used."));
         }
         return {Cmax / A_A_, a};
     }

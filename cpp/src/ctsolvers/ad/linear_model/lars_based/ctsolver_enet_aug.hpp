@@ -269,6 +269,8 @@ public:
         // stale maps may point into buffers cereal reallocated, and the
         // freshly deserialized inner solver is always disconnected.
         if constexpr (Archive::is_loading::value) {
+            // The tag is no part of the file: the inner solver speaks under the tag of this solver again
+            if (inner_) { hand_over_message_tag(*inner_, solver_type_to_string()); }
             if (X_aug_owned_.size() > 0) {
                 build_maps();
                 if (inner_) {

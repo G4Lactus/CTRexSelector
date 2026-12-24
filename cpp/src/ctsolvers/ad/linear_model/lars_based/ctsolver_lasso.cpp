@@ -58,7 +58,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
                     Cmax_active, std::abs(get_column(a_idx).dot(r_)));
             }
             if (Cmax_active < 100 * eps_) {
-                log_info("Active |corr| approx. 0 after drop; terminating.");
+                log_info("The correlation of the active set is about 0 after a drop, so the path ends here.");
                 break;
             }
 
@@ -128,7 +128,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
         if (new_vars.empty() || Cmax < 100 * eps_) {
-            log_info("Max |corr| approx. 0 or no variables to add; terminating.");
+            log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
@@ -149,7 +149,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         actions_.emplace_back(update_active_set(new_vars));
         if (actives_.empty() || R_.size() == 0) {
-            log_warning("Active set or Cholesky is empty; aborting.");
+            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
             // Roll back the aborted step so actions_/lambda_ stay aligned
             // with the diagnostics arrays (rejections remain recorded in
             // dropped_indices_) and rebuild inactives_ so dropped columns

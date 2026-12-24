@@ -20,6 +20,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 
 // ============================================================================
 
@@ -128,6 +129,8 @@ void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept,
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     }
+    // The inner solver speaks under the tag of this solver
+    hand_over_message_tag(*inner_, solver_type_to_string());
 }
 
 // ============================================================================
@@ -145,10 +148,10 @@ CTSolverENETAug::CTSolverENETAug(
     CTSolverScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    validate_design(X, D, y, intercept, "CTSolverENETAug");
+    validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concat_msg("CTSolverENETAug: lambda2 must be non-negative. Got: ", lambda2));
+            concat_msg("CTENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
     }
     lambda2_ = lambda2;
     use_lars_inner_ = use_lars_inner;
@@ -294,8 +297,7 @@ CTSolverENETAug CTSolverENETAug::load(
     std::ifstream is(filename, std::ios::binary);
     if (!is.is_open()) {
         throw std::runtime_error(
-            solver.concat_msg(solver.solver_type_to_string(),
-                             "::load: Cannot open '", filename, "'")
+            solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading.")
         );
     }
     cereal::PortableBinaryInputArchive iarchive(is);
@@ -307,8 +309,9 @@ CTSolverENETAug CTSolverENETAug::load(
     if (static_cast<std::size_t>(X.cols()) != solver.p_original_ ||
         static_cast<std::size_t>(D.cols()) != solver.num_dummies_) {
         throw std::invalid_argument(
-            solver.concat_msg(solver.solver_type_to_string(),
-                             "::load: X/D dimensions do not match serialized state.")
+            solver.concat_msg(solver.message_tag(), ": load(): X and D must have the ", solver.p_original_,
+                             " and ", solver.num_dummies_, " columns of the saved state. Got: ", X.cols(),
+                             " and ", D.cols())
         );
     }
     return solver;

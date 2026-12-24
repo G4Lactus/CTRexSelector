@@ -20,6 +20,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 
 // ============================================================================
 
@@ -118,6 +119,8 @@ void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept,
             *X_aug_map_, *D_aug_map_, *y_aug_map_,
             normalize, intercept, verbose, scaling_mode);
     }
+    // The inner solver speaks under the tag of this solver
+    hand_over_message_tag(*inner_, solver_type_to_string());
 }
 
 // ============================================================================
@@ -136,10 +139,10 @@ CTSolverIENETAug::CTSolverIENETAug(
     CTSolverScalingMode scaling_mode,
     bool use_lars_inner
 ) {
-    validate_design(X, D, y, intercept, "CTSolverIENETAug");
+    validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concat_msg("CTSolverIENETAug: lambda2 must be non-negative. Got: ", lambda2));
+            concat_msg("CTIENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
@@ -148,14 +151,15 @@ CTSolverIENETAug::CTSolverIENETAug(
     // ---- Validate the group structure --------------------------------------
     if (static_cast<std::size_t>(groups.size()) != p) {
         throw std::invalid_argument(
-            "CTSolverIENETAug: groups length must equal the number of "
-            "predictors p.");
+            "CTIENETAug: groups must have one entry per predictor. Got: " + std::to_string(groups.size()) +
+            " entries and p = " + std::to_string(p));
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < groups.size(); ++j) {
         if (groups(j) < 0) {
             throw std::invalid_argument(
-                "CTSolverIENETAug: groups must be 0-based non-negative ids.");
+                "CTIENETAug: the group ids must run from 0 to M - 1 without gaps. Got: id = " +
+                std::to_string(groups(j)));
         }
         if (groups(j) > max_id) { max_id = groups(j); }
     }
@@ -168,8 +172,8 @@ CTSolverIENETAug::CTSolverIENETAug(
         for (std::size_t m = 0; m < M; ++m) {
             if (!seen[m]) {
                 throw std::invalid_argument(
-                    "CTSolverIENETAug: group ids are non-contiguous (id " +
-                    std::to_string(m) + " is missing).");
+                    "CTIENETAug: the group ids must run from 0 to M - 1 without gaps. The id " +
+                    std::to_string(m) + " is missing.");
             }
         }
     }
@@ -206,8 +210,8 @@ CTSolverIENETAug::CTSolverIENETAug(
         // group, so the group-ridge block B tiles once per layer.
         if (L % p != 0) {
             throw std::invalid_argument(
-                "CTSolverIENETAug: D.cols() must be a multiple of X.cols() "
-                "(one group-aligned dummy layer per p columns).");
+                "CTIENETAug: the number of dummies must be a multiple of p, one group-aligned dummy layer "
+                "per p columns. Got: L = " + std::to_string(L) + ", p = " + std::to_string(p));
         }
         const std::size_t w = L / p;  // number of dummy layers
 
@@ -345,8 +349,7 @@ CTSolverIENETAug CTSolverIENETAug::load(
     std::ifstream is(filename, std::ios::binary);
     if (!is.is_open()) {
         throw std::runtime_error(
-            solver.concat_msg(solver.solver_type_to_string(),
-                             "::load: Cannot open '", filename, "'")
+            solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading.")
         );
     }
     cereal::PortableBinaryInputArchive iarchive(is);
@@ -355,8 +358,9 @@ CTSolverIENETAug CTSolverIENETAug::load(
     if (static_cast<std::size_t>(X.cols()) != solver.p_original_ ||
         static_cast<std::size_t>(D.cols()) != solver.num_dummies_) {
         throw std::invalid_argument(
-            solver.concat_msg(solver.solver_type_to_string(),
-                             "::load: X/D dimensions do not match serialized state.")
+            solver.concat_msg(solver.message_tag(), ": load(): X and D must have the ", solver.p_original_,
+                             " and ", solver.num_dummies_, " columns of the saved state. Got: ", X.cols(),
+                             " and ", D.cols())
         );
     }
     return solver;

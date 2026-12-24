@@ -29,13 +29,15 @@
 
 // std includes
 #include <fstream>
-#include <optional>
 #include <limits>
+#include <locale>
+#include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <random>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 // Cereal includes
@@ -370,7 +372,7 @@ public:
      *
      * @throws std::invalid_argument if @p tol is not positive and finite (the tolerance stays unchanged).
      */
-    virtual void set_tolerance(double tol) { eps_ = valid_tolerance(tol, solver_type_to_string()); }
+    virtual void set_tolerance(double tol) { eps_ = valid_tolerance(tol, message_tag()); }
 
     /**
      * @brief Set the random seed for reproducible tie-breaking. Virtual: the augmented wrappers forward
@@ -866,6 +868,20 @@ protected:
     /** @brief Recorded warnings (mutable: recording happens in const contexts). */
     mutable std::vector<std::string> warnings_{};
 
+    /** @brief The owner in the text of a check that a constructor runs before the tag of the solver is known. */
+    static constexpr const char* shared_check_owner = "CT-solver";
+
+    /** @brief The tag that a wrapper handed over, empty for a solver that speaks for itself. It is no part
+     *  of a saved state, so a wrapper hands it over again after a load. */
+    std::string message_tag_{};
+
+    /** @brief Returns the tag in front of the errors and the warnings of this solver: its own type, or the
+     *  tag of the solver that runs this one as its inner solver. */
+    std::string message_tag() const { return message_tag_.empty() ? solver_type_to_string() : message_tag_; }
+
+    /** @brief Lets an inner solver speak under the tag of the solver that runs it. */
+    static void hand_over_message_tag(CTSolverBase& inner, std::string tag) { inner.message_tag_ = std::move(tag); }
+
     /**
     *@brief Log an informational message.
     *
@@ -884,6 +900,7 @@ protected:
     template<typename... Args>
     std::string concat_msg(Args&&... args) const {
         std::ostringstream oss;
+        oss.imbue(std::locale::classic());
         (oss << ... << args);
         return oss.str();
     }
@@ -906,7 +923,7 @@ protected:
         std::ofstream ofs(filename, std::ios::binary);
         if (!ofs.is_open()) {
             throw std::runtime_error(
-                concat_msg(solver_type_to_string(), "::save: Cannot open '", filename, "'"));
+                concat_msg(message_tag(), ": save(): cannot open '", filename, "' for writing."));
         }
         cereal::PortableBinaryOutputArchive oarchive(ofs);
         oarchive(self);
@@ -925,8 +942,7 @@ protected:
         std::ifstream is(filename, std::ios::binary);
         if (!is.is_open()) {
             throw std::runtime_error(
-                solver.concat_msg(solver.solver_type_to_string(),
-                                 "::load: Cannot open '", filename, "'"));
+                solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading."));
         }
         cereal::PortableBinaryInputArchive iarchive(is);
         iarchive(solver);

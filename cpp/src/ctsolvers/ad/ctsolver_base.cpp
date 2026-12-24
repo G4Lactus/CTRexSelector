@@ -21,6 +21,7 @@
 
 // utils includes
 #include <cutils/logging/logger.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -74,7 +75,7 @@ CTSolverBase::CTSolverBase(
     dummy_start_index_ = p_original_;
 
     // Validation
-    validate_design(X, D, y, intercept_, "CTSolverBase");
+    validate_design(X, D, y, intercept_, shared_check_owner);
 
     // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
     effective_n_ = X.rows() - (intercept_ ? 1 : 0);
@@ -98,12 +99,14 @@ void CTSolverBase::validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
     }
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
-            concat_msg(owner, ": X rows (", X.rows(), ") do not match y entries (", y.size(), ")")
+            concat_msg(owner, ": y must have one entry per row of X. Got: ", y.size(), " entries and ", X.rows(),
+                      " rows.")
         );
     }
     if (D.rows() != X.rows()) {
         throw std::invalid_argument(
-            concat_msg(owner, ": D rows (", D.rows(), ") do not match X rows (", X.rows(), ")")
+            concat_msg(owner, ": D must have the rows of X. Got: ", D.rows(), " rows of D and ", X.rows(),
+                      " rows of X.")
         );
     }
     if (X.rows() == 1 && intercept) {
@@ -117,7 +120,7 @@ void CTSolverBase::validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
 double CTSolverBase::valid_tolerance(double tol, const std::string& owner) const {
     if (!fpc::isfinite(tol) || tol <= 0.0) {
         throw std::invalid_argument(
-            concat_msg(owner, ": tol must be positive and finite. Got: ", tol)
+            concat_msg(owner, ": tol must be positive and finite. Got: ", ctrex::cutils::text::number(tol))
         );
     }
     return tol;
@@ -129,9 +132,11 @@ void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const E
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
             if (!fpc::isfinite(M(i, j))) {
                 throw std::invalid_argument(concat_msg(
-                    solver_type_to_string(), ": ", which, " must be finite (real and imaginary parts) to be "
-                    "standardized in place (normalize = true). Got: ", which, "(", i, ", ", j, ") = ", M(i, j),
-                    " (0-based indices). Clean column ", j, " or construct the solver with normalize = false."));
+                    message_tag(), ": ", which, "(", i, ", ", j, ") is not finite (NaN or Inf in the real or "
+                    "imaginary part; 0-based indices). Got: ", ctrex::cutils::text::number(M(i, j)),
+                    ". A writer standardizes ", which,
+                    " in place, which turns that column into NaN: clean or impute column ", j,
+                    " before constructing the solver, or construct the solver with normalize = false."));
             }
         }
     }
@@ -180,7 +185,8 @@ void CTSolverBase::preprocess() {
     if (normalize_ && !dropped_indices_.empty()) {
         std::sort(dropped_indices_.begin(), dropped_indices_.end());
         for (std::size_t j : dropped_indices_) {
-            log_warning(concat_msg("Column ", j, " has variance < eps_; dropped"));
+            log_warning(
+                concat_msg("column ", j, " (0-based) has a variance below the tolerance and was dropped."));
         }
     }
 }
@@ -197,17 +203,20 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
     // Safety assertions
     if (static_cast<std::size_t>(X.cols()) != p_original_) {
         throw std::invalid_argument(
-            concat_msg(solver_type_to_string(), "::restore: X columns mismatch.")
+            concat_msg(message_tag(), ": restore(): X must have the ", p_original_, " columns of the solver. Got: ",
+                      X.cols())
         );
     }
     if (static_cast<std::size_t>(D.cols()) != num_dummies_) {
         throw std::invalid_argument(
-            concat_msg(solver_type_to_string(), "::restore: D columns mismatch.")
+            concat_msg(message_tag(), ": restore(): D must have the ", num_dummies_, " columns of the solver. Got: ",
+                      D.cols())
         );
     }
     if (y.size() != X.rows()) {
         throw std::invalid_argument(
-            concat_msg(solver_type_to_string(), "::restore: y length mismatch with X rows.")
+            concat_msg(message_tag(), ": restore(): y must have one entry per row of X. Got: ", y.size(),
+                      " entries and ", X.rows(), " rows.")
         );
     }
 
@@ -215,12 +224,12 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
     // matrix would be shifted and scaled by them while those stay standardized.
     if (!X_.has_value() || X.data() != X_->data()) {
         throw std::invalid_argument(
-            concat_msg(solver_type_to_string(), "::restore: X is not the matrix this solver was constructed on.")
+            concat_msg(message_tag(), ": restore(): X is not the matrix this solver was constructed on.")
         );
     }
     if (num_dummies_ > 0 && (!D_.has_value() || D.data() != D_->data())) {
         throw std::invalid_argument(
-            concat_msg(solver_type_to_string(), "::restore: D is not the matrix this solver was constructed on.")
+            concat_msg(message_tag(), ": restore(): D is not the matrix this solver was constructed on.")
         );
     }
 
@@ -570,9 +579,9 @@ void CTSolverBase::prune_tied_dummies(std::vector<std::size_t>& new_vars,
     // Check before subtracting: the unsigned difference would wrap if the
     // budget were already exhausted, silently disabling the pruning below.
     if (num_active_dummies_ >= T_stop) {
-        throw std::logic_error(
-            "CTSolverBase::prune_tied_dummies: dummy budget already exhausted "
-            "(num_active_dummies_ >= T_stop)");
+        throw std::logic_error(concat_msg(
+            message_tag(), ": T_stop must exceed the number of active dummies. Got: T_stop = ", T_stop,
+            ", active dummies = ", num_active_dummies_));
     }
     std::size_t budget = T_stop - num_active_dummies_;
 
@@ -646,7 +655,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
 Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
     if (beta_path_sparse_.empty()) {
         throw std::logic_error(
-            concat_msg(solver_type_to_string(), "::get_beta: No path available.")
+            concat_msg(message_tag(), ": get_beta(): no path is available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
@@ -654,8 +663,8 @@ Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= beta_path_sparse_.size()) {
         throw std::out_of_range(
-            concat_msg(solver_type_to_string(), "::get_beta: step ", step,
-                      " out of range [0, ", beta_path_sparse_.size() - 1, "] (-1 reads the last step).")
+            concat_msg(message_tag(), ": get_beta(): step must be in [0, ", beta_path_sparse_.size() - 1,
+                      "], or -1 for the last step. Got: ", step)
         );
     }
 
@@ -764,7 +773,7 @@ void CTSolverBase::log_warning(const std::string& msg) const {
     // Warnings are user-relevant (dropped columns, collinear rejections):
     // record for programmatic retrieval and print unconditionally.
     warnings_.push_back(msg);
-    CTREX_WARN("[" + solver_type_to_string() + "] [WARNING] " + msg);
+    CTREX_WARN(message_tag() + ": " + msg);
 }
 
 void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + msg); }
@@ -777,13 +786,13 @@ void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + 
 void CTSolverBase::validate_connected() const {
     if (!is_connected_ || !X_.has_value()) {
         throw std::logic_error(
-            concat_msg(solver_type_to_string(), " is not connected to design matrix. Call reconnect().")
+            concat_msg(message_tag(), ": the solver is not connected to a design matrix. Call reconnect().")
         );
     }
 
     if (num_dummies_ > 0 && !D_.has_value()) {
         throw std::logic_error(
-            concat_msg(solver_type_to_string(), " is not connected to dummy matrix. Call reconnect().")
+            concat_msg(message_tag(), ": the solver is not connected to a dummy matrix. Call reconnect().")
         );
     }
 
@@ -796,14 +805,16 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     if (static_cast<std::size_t>(X.cols()) != p_original_ || X.rows() == 0) {
         throw std::invalid_argument(
             concat_msg(
-                solver_type_to_string(), "::reconnect: X dimensions do not match serialized state."
+                message_tag(), ": reconnect(): X must have the ", p_original_,
+                " columns of the saved state and at least one row. Got: ", X.rows(), " x ", X.cols()
             )
         );
     }
     if (static_cast<std::size_t>(D.cols()) != num_dummies_ || D.rows() != X.rows()) {
         throw std::invalid_argument(
             concat_msg(
-                solver_type_to_string(), "::reconnect: D dimensions do not match serialized state."
+                message_tag(), ": reconnect(): D must have the ", num_dummies_,
+                " columns of the saved state and the rows of X. Got: ", D.rows(), " x ", D.cols()
             )
         );
     }
@@ -811,7 +822,7 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     if (y_.size() > 0 && y_.size() != X.rows()) {
         throw std::invalid_argument(
             concat_msg(
-                solver_type_to_string(), "::reconnect: X must have one row per entry of the saved response. Got: ",
+                message_tag(), ": reconnect(): X must have one row per entry of the saved response. Got: ",
                 X.rows(), " rows and ", y_.size(), " entries."
             )
         );
