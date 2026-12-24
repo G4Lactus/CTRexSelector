@@ -2,6 +2,9 @@
 
 #include <complex>
 #include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -134,6 +137,19 @@ TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
                                       make_config()),
                  std::invalid_argument);
+
+    // The text names the dispatch as an internal part of a selector and the selector to use
+    for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
+                                    std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
+        try {
+            sd::make_solver_by_type(type, make_config());
+            FAIL() << "expected std::invalid_argument";
+        } catch (const std::invalid_argument& e) {
+            EXPECT_EQ(std::string(e.what()),
+                      "CT-Rex selector (solver dispatch): solver_type = " + name +
+                      " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
+        }
+    }
 }
 
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {

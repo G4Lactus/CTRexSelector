@@ -13,9 +13,7 @@
 #include <cmath>
 #include <complex>
 #include <limits>
-#include <locale>
 #include <map>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -29,6 +27,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
 
 // ============================================================================
@@ -51,14 +50,6 @@ namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
 // ============================================================================
 
 namespace {
-
-/** @brief Returns @p x as text in the classic locale (for error texts). */
-std::string number_text(double x) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << x;
-    return text.str();
-}
 
 /** @brief Evenly-spaced subsample of @p v to @p m points (endpoints kept). */
 std::vector<double> subsample_even(const std::vector<double>& v, std::size_t m) {
@@ -119,7 +110,7 @@ bool is_corr_coef(double corr_coef) noexcept {
 std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
     if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh >= 1.0) {
         throw std::invalid_argument(
-            "ar1_half_width: rho_thresh must be in [0, 1). Got: " + number_text(rho_thresh));
+            "ar1_half_width: rho_thresh must be in [0, 1). Got: " + ctrex::cutils::text::number(rho_thresh));
     }
     if (fpc::isnan(corr_coef)) {
         throw std::invalid_argument("ar1_half_width: corr_coef must be a number. Got: NaN");
@@ -146,7 +137,7 @@ CTRexDASelector::CTRexDASelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexDAControl da_control)
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control)),
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control), "CTRexDASelector"),
       da_control_(std::move(da_control)) {
 
     // A non-empty prior-group specification forces the PRIOR_GROUPS method.
@@ -166,7 +157,7 @@ void CTRexDASelector::validate_da_parameters() const {
     // BT cuts a hierarchical clustering of the columns.
     if (da_control_.da_method == DAMethod::BT && p < 2) {
         throw std::invalid_argument(
-            "CTRexDASelector: method BT clusters the columns and needs at least 2 of them. Got: p = " +
+            "CTRexDASelector: da_method = BT clusters the columns, which needs at least 2 of them. Got: p = " +
             std::to_string(p));
     }
     // The full grid of BT and PRIOR_GROUPS has at most p thresholds (merge
@@ -183,29 +174,30 @@ void CTRexDASelector::validate_da_parameters() const {
     const double rho_thresh = da_control_.rho_thresh_da;
     if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh > 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + number_text(rho_thresh));
+            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + ctrex::cutils::text::number(rho_thresh));
     }
     // AR1: a threshold of 1 gives a window that holds no neighbor.
     if (da_control_.da_method == DAMethod::AR1 && rho_thresh >= 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thresh_da must be in [0, 1) for method AR1. Got: " +
-            number_text(rho_thresh));
+            "CTRexDASelector: rho_thresh_da must be in [0, 1) for da_method = AR1. Got: " +
+            ctrex::cutils::text::number(rho_thresh));
     }
     if (da_control_.da_method == DAMethod::PRIOR_GROUPS) {
         if (da_control_.prior_groups.empty()) {
             throw std::invalid_argument(
-                "CTRexDASelector: PRIOR_GROUPS requires prior_groups.");
+                "CTRexDASelector: da_method = PRIOR_GROUPS needs prior_groups. The selector sets the method "
+                "itself when prior_groups is supplied.");
         }
         for (const auto& level : da_control_.prior_groups) {
             if (static_cast<Eigen::Index>(level.size()) != p_) {
                 throw std::invalid_argument(
-                    "CTRexDASelector: each prior-group level must have p labels.");
+                    "CTRexDASelector: every level of prior_groups must have one entry per predictor. Got: " +
+                    std::to_string(level.size()) + " entries and " + std::to_string(p) + " predictors.");
             }
             for (const auto label : level) {
                 if (label < 0) {
                     throw std::invalid_argument(
-                        "CTRexDASelector: prior_groups labels must be "
-                        "non-negative. Got: " + std::to_string(label));
+                        "CTRexDASelector: the labels of prior_groups must be >= 0. Got: " + std::to_string(label));
                 }
             }
         }
@@ -221,10 +213,7 @@ void CTRexDASelector::validate_da_parameters() const {
         case hac::LinkageMethod::AVERAGE:
             break;
         default:
-            throw std::invalid_argument(
-                "CTRexDASelector: unsupported linkage method for "
-                "DA-BT / DA-PRIOR_GROUPS. Supported: SINGLE, COMPLETE, "
-                "AVERAGE.");
+            throw std::invalid_argument("CTRexDASelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE.");
     }
 }
 
@@ -315,10 +304,9 @@ bool CTRexDASelector::estimates_corr() const {
     const double supplied = da_control_.corr_coef;
     if (supplied == AUTO_ESTIMATE_CORRELATION) { return true; }
     if (is_corr_coef(supplied)) { return false; }
-    CTREX_WARN("CTRexDASelector: corr_coef = " << number_text(supplied)
+    CTREX_WARN("CTRexDASelector: corr_coef = " << ctrex::cutils::text::number(supplied)
                << " is not a correlation coefficient in [-1, 1], so the coefficient is "
-                  "estimated from the data. Set corr_coef = AUTO_ESTIMATE_CORRELATION (-2) "
-                  "to request the estimate.");
+                  "estimated from the data. Set corr_coef = -2 to request the estimate.");
     return true;
 }
 

@@ -22,6 +22,7 @@
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/logging/logger.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
 
 // ===================================================================================
@@ -155,8 +156,9 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>&
         switch (dead_check.defect) {
             case ColumnDefect::CONSTANT:
                 msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
-                       "(center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
-                    << ", at most sqrt(machine epsilon) = " << constant_column_ratio << "), and a constant "
+                       "(center = true) annihilates it (centered norm / raw norm = "
+                    << ctrex::cutils::text::number(dead_check.ratio) << ", at most sqrt(machine epsilon) = "
+                    << ctrex::cutils::text::number(constant_column_ratio) << "), and a constant "
                        "column cannot be selected after centering. Remove it from X, or keep center = false "
                        "for an intercept-free model, where a constant atom is a legitimate column.";
                 break;
@@ -226,11 +228,10 @@ void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     // blocks follow the unit-L2 standard, so the design columns should be
     // unit-L2-commensurate.
     if (stray_columns > 0) {
-        CTREX_WARN("ScalingMode::NONE: " << stray_columns << " of " << p
-                   << " design columns have L2 norms outside [0.25, 4]. "
-                   "The dummy blocks follow the unit-L2 standard, so the "
-                   "user-managed design should be unit-L2-commensurate "
-                   "(for z-scored data use ScalingMode::ZSCORE instead).");
+        CTREX_WARN(owner << ": scaling_mode = NONE: " << stray_columns << " of " << p
+                   << " columns of X have an L2 norm outside [0.25, 4]. The dummy blocks follow the unit-L2 "
+                   "standard, so a design that the caller scales should have columns of about unit L2 norm. "
+                   "For z-scored data use scaling_mode = ZSCORE.");
     }
 }
 
@@ -257,8 +258,8 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
             if (verbose) {
                 #pragma omp critical
                 {
-                    CTREX_WARN("Column " << j << " has near-zero scale. "
-                               "Skipping normalization.");
+                    CTREX_WARN("normalize_matrix: column " << j << " (0-based) has a scale near zero and "
+                               "is not normalized.");
                 }
             }
             scale_j = 1.0;

@@ -1282,7 +1282,7 @@ TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
         FAIL() << "BT accepted a design with one column.";
     } catch (const std::invalid_argument& error) {
         const std::string text = error.what();
-        EXPECT_NE(text.find("CTRexDASelector: method BT"), std::string::npos) << text;
+        EXPECT_NE(text.find("CTRexDASelector: da_method = BT"), std::string::npos) << text;
         EXPECT_NE(text.find("Got: p = 1"), std::string::npos) << text;
     }
 

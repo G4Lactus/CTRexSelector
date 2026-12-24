@@ -215,21 +215,21 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
         case CTSolverType::CTIENET:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
-                    "make_solver_by_type: CTIENET is GVS-only — it needs a "
-                    "group assignment (hyperparams.groups).");
+                    "CT-Rex selector (solver dispatch): solver_type = CTIENET needs a group assignment. "
+                    "Use CTRexGVSSelector with gvs_type = IEN.");
             }
             return detail::make_solver_for_config<lars::CTSolverIENET>(cfg);
         case CTSolverType::CTIENET_AUG:
             if (cfg.hyperparams.groups.size() == 0) {
                 throw std::invalid_argument(
-                    "make_solver_by_type: CTIENET_AUG is GVS-only — it needs "
-                    "a group assignment (hyperparams.groups).");
+                    "CT-Rex selector (solver dispatch): solver_type = CTIENET_AUG needs a group assignment. "
+                    "Use CTRexGVSSelector with gvs_type = IEN.");
             }
             return detail::make_solver_for_config<lars::CTSolverIENETAug>(cfg);
         case CTSolverType::CTOMP:
             return detail::make_solver_for_config<omp::CTSolverOMP>(cfg);
     }
-    throw std::invalid_argument("make_solver_by_type: unknown solver type.");
+    throw std::invalid_argument("CT-Rex selector (solver dispatch): unknown solver type.");
 }
 
 // ===================================================================================

@@ -14,9 +14,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <locale>
 #include <random>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -35,6 +33,7 @@
 // utils includes
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/random/portable_distributions.hpp>
 
@@ -68,14 +67,6 @@ std::string linkage_name(hc::LinkageMethod linkage) {
     return "unknown";
 }
 
-/** @brief Returns x as text in the classic locale (for error messages). */
-std::string number_text(double x) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << x;
-    return text.str();
-}
-
 } /* anonymous namespace */
 
 // ============================================================================
@@ -87,7 +78,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexGVSControl gvs_control
     )
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control)),
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control), "CTRexGVSSelector"),
       gvs_control_(std::move(gvs_control)) {
 
     // The base has normalized X already; a refusal here gives X back through
@@ -119,7 +110,7 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
     if (fpc::isnan(gvs_control_.corr_max) || gvs_control_.corr_max <= 0.0 ||
         gvs_control_.corr_max >= 1.0) {
         throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
-                                    number_text(gvs_control_.corr_max));
+                                    ctrex::cutils::text::number(gvs_control_.corr_max));
     }
 
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
@@ -127,7 +118,7 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
         throw std::invalid_argument(
             who + "lambda2 must be finite. A value >= 0 is used as it is, a "
             "negative value lets lambda2_method choose it. Got: " +
-            number_text(gvs_control_.lambda2));
+            ctrex::cutils::text::number(gvs_control_.lambda2));
     }
 
     // The sizes of the cross-validation that will choose lambda2, so that
@@ -303,7 +294,8 @@ void CTRexGVSSelector::on_select_begin() {
             ridge *= 10.0;
             if (ridge > 1.0) {
                 throw std::runtime_error(
-                    "CTRexGVSSelector: cluster covariance not factorizable.");
+                    "CTRexGVSSelector: the covariance of a cluster of " + std::to_string(cluster.size()) +
+                    " columns cannot be factorized, also with a ridge on its diagonal.");
             }
         }
         cluster_chol_.push_back(llt.matrixL());
@@ -342,9 +334,8 @@ void CTRexGVSSelector::on_select_begin() {
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
     if (ien_method && gvs_control_.gvs_type != GVSType::IEN) {
         throw std::invalid_argument(
-            "CTRexGVSSelector: the IEN-geometry lambda2 oracles "
-            "(CV_1SE_IEN_CCD, CV_MIN_IEN_CCD) require gvs_type = IEN (they consume the group "
-            "structure).");
+            "CTRexGVSSelector: the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD of lambda2_method read the "
+            "group structure and need gvs_type = IEN.");
     }
 
     gvs_result_.lambda2_cv_diagnostics = ms::Lambda2CVDiagnostics{};
@@ -472,7 +463,8 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
                                    std::size_t lloop_iteration) {
     if (num_dummies % p_ != 0) {
         throw std::logic_error(
-            "CTRexGVSSelector: num_dummies must be a multiple of p.");
+            "CTRexGVSSelector: build_design(): num_dummies must be a multiple of p. Got: num_dummies = " +
+            std::to_string(num_dummies) + ", p = " + std::to_string(p_));
     }
     const Eigen::Index w_max = num_dummies / p_;
 

@@ -48,6 +48,7 @@
 #include <exception>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -114,7 +115,10 @@ public:
     ExperimentRunner(int K, Eigen::Index p_original, double eps,
                      bool parallel = true)
         : K_(K), p_original_(p_original), eps_(eps), parallel_(parallel) {
-        if (K_ < 1) { throw std::invalid_argument("ExperimentRunner: K must be >= 1."); }
+        if (K_ < 1) {
+            throw std::invalid_argument(
+                "CT-Rex selector (experiment runner): K must be >= 1. Got: " + std::to_string(K_));
+        }
     }
 
     /** @brief Deleted copy (owns solver state). */
@@ -167,16 +171,20 @@ public:
                    std::vector<ctrex::cutils::types::MatrixXcd> D_blocks) {
         if (static_cast<int>(D_blocks.size()) != K_) {
             throw std::invalid_argument(
-                "ExperimentRunner::set_design: need one dummy block per experiment.");
+                "CT-Rex selector (experiment runner): set_design(): D_blocks must hold one dummy block per "
+                "experiment. Got: " + std::to_string(D_blocks.size()) + " blocks and K = " + std::to_string(K_));
         }
         if (X_block.rows() != y.size()) {
             throw std::invalid_argument(
-                "ExperimentRunner::set_design: X rows and y length must match.");
+                "CT-Rex selector (experiment runner): set_design(): y must have one entry per row of X. Got: " +
+                std::to_string(y.size()) + " entries and " + std::to_string(X_block.rows()) + " rows.");
         }
         for (const auto& D : D_blocks) {
             if (D.rows() != X_block.rows()) {
                 throw std::invalid_argument(
-                    "ExperimentRunner::set_design: dummy block rows must match X.");
+                    "CT-Rex selector (experiment runner): set_design(): a dummy block must have the rows of X. Got: " +
+                    std::to_string(D.rows()) + " rows of the block and " + std::to_string(X_block.rows()) +
+                    " rows of X.");
             }
         }
 
@@ -205,7 +213,7 @@ public:
      */
     ExperimentResults run(std::size_t T_stop) {
         if (D_blocks_.empty()) {
-            throw std::logic_error("ExperimentRunner::run: set_design() first.");
+            throw std::logic_error("CT-Rex selector (experiment runner): run() called before set_design().");
         }
 
         // An exception may not leave an OpenMP structured block — not even

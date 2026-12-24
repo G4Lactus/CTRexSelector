@@ -472,6 +472,15 @@ public:
     const ctrex::cutils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
 
 protected:
+    /**
+     * @brief Constructs the selector under the name of the class that is built, which starts the texts of
+     * its checks. A derived selector passes its own name, the public constructor "CTRexSelector".
+     */
+    CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                  const Eigen::Map<Eigen::VectorXcd>& y,
+                  CTRexControl ctrex_control,
+                  const char* selector_name);
+
     // ==========================================================================
     // Extension hooks (used by the GVS variant)
     // ==========================================================================
@@ -638,6 +647,9 @@ protected:
 
     /** @brief Retained standardized dummy blocks for HCONCAT expansion. */
     std::vector<ctrex::cutils::types::MatrixXcd> retained_dummies_;
+
+    /** @brief Name of the selector that was built. It starts the texts of the checks and the warnings. */
+    std::string selector_name_;
 };
 
 // ===================================================================================

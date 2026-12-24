@@ -230,6 +230,23 @@ protected:
     }
 };
 
+TEST_F(ExperimentRunnerTest, TheRunnerSpeaksAsAPartOfASelector) {
+    const std::string who = "CT-Rex selector (experiment runner): ";
+    er::ExperimentRunner runner(K_, p_, 1e-12, /*parallel=*/false);
+    try {
+        (void)runner.run(1);
+        FAIL() << "expected std::logic_error";
+    } catch (const std::logic_error& e) {
+        EXPECT_EQ(std::string(e.what()), who + "run() called before set_design().");
+    }
+    try {
+        er::ExperimentRunner none(0, p_, 1e-12, /*parallel=*/false);
+        FAIL() << "expected std::invalid_argument";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_EQ(std::string(e.what()), who + "K must be >= 1. Got: 0");
+    }
+}
+
 TEST_F(ExperimentRunnerTest, RunsAndAggregates) {
     // Baseline smoke for the make_solver seam: identical behavior through the
     // virtual factory (the selector-level suites cover the statistics).

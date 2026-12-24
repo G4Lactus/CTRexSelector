@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -66,7 +67,11 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     using ctrex::cutils::types::VectorXd;
 
     if (phi_T_mat.rows() != p || phi_T_mat.cols() != T_stop || Phi.size() != p) {
-        throw std::invalid_argument("compute_Phi_prime: dimension mismatch.");
+        throw std::invalid_argument(
+            "compute_Phi_prime: phi_T_mat must be p x T_stop and Phi must have p entries. Got: " +
+            std::to_string(phi_T_mat.rows()) + " x " + std::to_string(phi_T_mat.cols()) + ", " +
+            std::to_string(Phi.size()) + " entries, p = " + std::to_string(p) + ", T_stop = " +
+            std::to_string(T_stop));
     }
 
     // Cumulative expected number of selections per T (computed BEFORE differencing)
@@ -132,7 +137,9 @@ inline ctrex::cutils::types::VectorXd compute_FDP_hat(
     using ctrex::cutils::types::VectorXd;
 
     if (Phi.size() != Phi_prime.size()) {
-        throw std::invalid_argument("compute_FDP_hat: Phi/Phi_prime size mismatch.");
+        throw std::invalid_argument(
+            "compute_FDP_hat: Phi and Phi_prime must have the same size. Got: " + std::to_string(Phi.size()) +
+            " and " + std::to_string(Phi_prime.size()) + ".");
     }
 
     VectorXd fdp_h(V.size());
@@ -205,7 +212,12 @@ inline SelectVarResult select_var_fun(
 
     if (FDP_hat_mat.rows() != T_stop || Phi_mat.rows() != T_stop ||
         FDP_hat_mat.cols() != V.size() || Phi_mat.cols() != p) {
-        throw std::invalid_argument("select_var_fun: dimension mismatch.");
+        throw std::invalid_argument(
+            "select_var_fun: FDP_hat_mat must be T_stop x the length of V, and Phi_mat T_stop x p. Got: " +
+            std::to_string(FDP_hat_mat.rows()) + " x " + std::to_string(FDP_hat_mat.cols()) + " and " +
+            std::to_string(Phi_mat.rows()) + " x " + std::to_string(Phi_mat.cols()) + ", T_stop = " +
+            std::to_string(T_stop) + ", length of V = " + std::to_string(V.size()) + ", p = " +
+            std::to_string(p));
     }
 
     // Remove the last T row when T_stop > 1 (its FDP exceeded the target)

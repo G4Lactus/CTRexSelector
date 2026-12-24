@@ -274,7 +274,7 @@ TEST_F(CTRexGVSTest, ExplicitLambda2IsRespected) {
 TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
     // corr_max lies in (0, 1); NaN passed the comparisons before.
     const std::vector<std::pair<double, std::string>> refused = {
-        {1.5, "Got: 1.5"}, {std::numeric_limits<double>::quiet_NaN(), "Got: nan"}, {0.0, "Got: 0"},
+        {1.5, "Got: 1.5"}, {std::numeric_limits<double>::quiet_NaN(), "Got: NaN"}, {0.0, "Got: 0"},
         {1.0, "Got: 1"}};
     for (const auto& [value, got] : refused) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
@@ -289,7 +289,7 @@ TEST_F(CTRexGVSTest, LambdaTwoMustBeFinite) {
     // negative one lets the rule choose.
     const double inf = std::numeric_limits<double>::infinity();
     const std::vector<std::pair<double, std::string>> refused = {
-        {std::numeric_limits<double>::quiet_NaN(), "Got: nan"}, {inf, "Got: inf"}, {-inf, "Got: -inf"}};
+        {std::numeric_limits<double>::quiet_NaN(), "Got: NaN"}, {inf, "Got: Inf"}, {-inf, "Got: -Inf"}};
     for (const auto& [value, got] : refused) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.lambda2 = value;

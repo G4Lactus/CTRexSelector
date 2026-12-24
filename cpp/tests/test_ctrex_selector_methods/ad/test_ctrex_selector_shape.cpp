@@ -15,6 +15,8 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -145,6 +147,7 @@ struct Plain {
     using Selector = tc::CTRexSelector;
     using Control = tc::CTRexControl;
     static constexpr const char* name = "Plain";
+    static constexpr const char* selector = "CTRexSelector";
 };
 
 /** @brief T-Rex+DA and its control. */
@@ -152,6 +155,7 @@ struct DependencyAware {
     using Selector = da::CTRexDASelector;
     using Control = da::CTRexDAControl;
     static constexpr const char* name = "DependencyAware";
+    static constexpr const char* selector = "CTRexDASelector";
 };
 
 /** @brief T-Rex+GVS and its control. */
@@ -159,6 +163,7 @@ struct Grouped {
     using Selector = tg::CTRexGVSSelector;
     using Control = tg::CTRexGVSControl;
     static constexpr const char* name = "Grouped";
+    static constexpr const char* selector = "CTRexGVSSelector";
 };
 
 /** @brief Names a typed test by its selector. */
@@ -443,6 +448,63 @@ TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
         EXPECT_EQ(c.X, X_after);
         expect_same_result(selector.get_result(), returned);
     }
+}
+
+/** @brief A check of the base answers under the name of the selector that was built, not under its own. */
+TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
+    using Selector = typename TypeParam::Selector;
+    using Control = typename TypeParam::Control;
+    const std::string who = std::string(TypeParam::selector) + ": ";
+    const auto text_of = [](auto&& call) -> std::string {
+        try {
+            call();
+        } catch (const std::exception& e) {
+            return e.what();
+        }
+        return "(no exception)";
+    };
+    const auto starts_with = [](const std::string& text, const std::string& head) {
+        return text.compare(0, head.size(), head) == 0;
+    };
+
+    // Fields of the base control
+    auto control = small_control<Control>();
+    control.K = 1;
+    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, control)), who + "K must be >= 2. Got: 1");
+    control = small_control<Control>();
+    control.tFDR = 1.5;
+    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, control)), who + "tFDR must be in [0, 1]. Got: 1.5");
+
+    // The data: a y of another length, and an entry of y and of X that is not finite
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    {
+        Copy c(this->d_);
+        ct::VectorXcd y_short = c.y.head(c.y.size() - 1);
+        Eigen::Map<Eigen::VectorXcd> y_short_map(y_short.data(), y_short.size());
+        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, y_short_map, small_control<Control>()); }),
+                  who + "y must have one entry per row of X. Got: 79 entries and 80 rows.");
+    }
+    {
+        Copy c(this->d_);
+        c.y(2) = ct::Scalar(0.0, nan);
+        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, c.y_map, small_control<Control>()); }),
+                  who + "y(2) is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
+    }
+    {
+        Copy c(this->d_);
+        c.X(3, 5) = ct::Scalar(nan, 1.0);
+        const std::string text = text_of([&] { Selector selector(c.X_map, c.y_map, small_control<Control>()); });
+        EXPECT_TRUE(starts_with(text, who + "X(3, 5)")) << text;
+    }
+
+    // The run state: X held by a live selector, and a second select()
+    Copy c(this->d_);
+    Selector selector(c.X_map, c.y_map, small_control<Control>());
+    const std::string held = text_of([&] { Selector second(c.X_map, c.y_map, small_control<Control>()); });
+    EXPECT_TRUE(starts_with(held, who + "the input matrix X is already held by another live")) << held;
+    selector.select();
+    const std::string again = text_of([&] { selector.select(); });
+    EXPECT_TRUE(starts_with(again, who + "select(): this selector has run already")) << again;
 }
 
 /** @brief The base part of a derived control, passed with a cast, runs the plain selector with its fields. */

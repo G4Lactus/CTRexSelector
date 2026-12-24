@@ -30,6 +30,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
 
 // ============================================================================
@@ -72,12 +73,12 @@ std::set<const void*>& buffer_registry() {
     return reg;
 }
 
-void claim_buffer_or_throw(const void* ptr) {
+void claim_buffer_or_throw(const void* ptr, const std::string& owner) {
     if (ptr == nullptr) { return; }
     std::lock_guard<std::mutex> lock(buffer_registry_mutex());
     if (!buffer_registry().insert(ptr).second) {
         throw std::logic_error(
-            "CTRexSelector: the input matrix X is already held by another "
+            owner + ": the input matrix X is already held by another "
             "live Complex T-Rex selector, which normalizes X in place. "
             "Constructing a second selector on the same matrix would corrupt "
             "both. Give each selector its own copy of X, or run them one at "
@@ -103,51 +104,59 @@ CTRexSelector::CTRexSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexControl ctrex_control
     )
+    : CTRexSelector(X, y, std::move(ctrex_control), "CTRexSelector") {}
+
+
+CTRexSelector::CTRexSelector(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    const Eigen::Map<Eigen::VectorXcd>& y,
+    CTRexControl ctrex_control,
+    const char* selector_name
+    )
     : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(ctrex_control.tFDR),
-      ctrex_control_(std::move(ctrex_control)), verbose_(ctrex_control_.verbose) {
+      ctrex_control_(std::move(ctrex_control)), verbose_(ctrex_control_.verbose),
+      selector_name_(selector_name) {
 
     // Input checks before anything is written: sizes, a finite y (the finite
     // X and its dead columns are checked by normalize_X's first pass).
     if (X.rows() == 0 || X.cols() == 0) {
         throw std::invalid_argument(
-            "CTRexSelector: X must have at least one row and one column. Got: " +
+            selector_name_ + ": X must have at least one row and one column. Got: " +
             std::to_string(X.rows()) + " x " + std::to_string(X.cols()) + ".");
     }
     if (X.rows() != y.size()) {
         throw std::invalid_argument(
-            "CTRexSelector: y must have one entry per row of X. Got: " +
+            selector_name_ + ": y must have one entry per row of X. Got: " +
             std::to_string(y.size()) + " entries and " + std::to_string(X.rows()) + " rows.");
     }
     for (Eigen::Index i = 0; i < y.size(); ++i) {
         if (!fpc::isfinite(y(i))) {
             throw std::invalid_argument(
-                "CTRexSelector: y(" + std::to_string(i) +
+                selector_name_ + ": y(" + std::to_string(i) +
                 ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
         }
     }
     if (fpc::isnan(tFDR_) || tFDR_ < 0.0 || tFDR_ > 1.0) {
-        std::ostringstream msg;
-        msg.imbue(std::locale::classic());
-        msg << "CTRexSelector: tFDR must be in [0, 1]. Got: " << tFDR_;
-        throw std::invalid_argument(msg.str());
+        throw std::invalid_argument(
+            selector_name_ + ": tFDR must be in [0, 1]. Got: " + ctrex::cutils::text::number(tFDR_));
     }
     if (ctrex_control_.K < 2) {
         throw std::invalid_argument(
-            "CTRexSelector: K must be >= 2. Got: " + std::to_string(ctrex_control_.K));
+            selector_name_ + ": K must be >= 2. Got: " + std::to_string(ctrex_control_.K));
     }
     // The experiment loop counts in an int; the bound also refuses a negative value that wrapped
     if (ctrex_control_.K > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
         throw std::invalid_argument(
-            "CTRexSelector: K must be <= 2147483647. Got: " + std::to_string(ctrex_control_.K));
+            selector_name_ + ": K must be <= 2147483647. Got: " + std::to_string(ctrex_control_.K));
     }
     if (ctrex_control_.max_dummy_multiplier == 0) {
-        throw std::invalid_argument("CTRexSelector: max_dummy_multiplier must be >= 1. Got: 0");
+        throw std::invalid_argument(selector_name_ + ": max_dummy_multiplier must be >= 1. Got: 0");
     }
     // max_dummy_multiplier * p columns must be countable; refuses a negative value that wrapped as well
     const auto max_columns = static_cast<std::size_t>(std::numeric_limits<Eigen::Index>::max());
     if (ctrex_control_.max_dummy_multiplier > max_columns / static_cast<std::size_t>(p_)) {
         throw std::invalid_argument(
-            "CTRexSelector: max_dummy_multiplier * p must be <= " + std::to_string(max_columns) +
+            selector_name_ + ": max_dummy_multiplier * p must be <= " + std::to_string(max_columns) +
             ". Got: max_dummy_multiplier = " + std::to_string(ctrex_control_.max_dummy_multiplier) +
             ", p = " + std::to_string(p_));
     }
@@ -159,9 +168,9 @@ CTRexSelector::CTRexSelector(
         ctrex_control_.tloop_stagnation_stop = is_greedy_solver(ctrex_control_.solver_type);
     } else if (!ctrex_control_.tloop_stagnation_stop.value() &&
                is_greedy_solver(ctrex_control_.solver_type) && verbose_) {
-        CTREX_WARN("[CTRex] stagnation stop explicitly disabled for a "
-                   "greedy solver — the T-loop may run to max_T "
-                   "(noise trap).");
+        CTREX_WARN(selector_name_ << ": tloop_stagnation_stop is disabled for a greedy solver. Greedy solvers "
+                   "tend to run into a noise trap and select until all allowed dummies are selected. "
+                   "Convergence without stagnation detection is not guaranteed. Consider re-enabling it.");
     }
 
     // Claim X's buffer BEFORE mutating it: throws if another live selector
@@ -169,7 +178,7 @@ CTRexSelector::CTRexSelector(
     // (end of select() or destructor). No destructor runs for a constructor
     // that throws, so the scope guard gives X back (when it was normalized)
     // and releases the claim.
-    claim_buffer_or_throw(X_->data());
+    claim_buffer_or_throw(X_->data(), selector_name_);
     struct ClaimGuard {
         CTRexSelector& selector;
         bool armed = true;
@@ -190,9 +199,9 @@ CTRexSelector::CTRexSelector(
     // normalize_X validates the untouched X first (non-finite entry, dead
     // column by a relative test): a refusal leaves X bit for bit as it was.
     y_centered_ = y;
-    dn::center_y(y_centered_, norm_params_, ctrex_control_.center, "CTRexSelector");
+    dn::center_y(y_centered_, norm_params_, ctrex_control_.center, selector_name_.c_str());
     dn::normalize_X(*X_, norm_params_, ctrex_control_.center, ctrex_control_.scaling_mode,
-                   "CTRexSelector");
+                   selector_name_.c_str());
     X_is_normalized_ = true;
 
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
@@ -362,7 +371,8 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
         const Eigen::Index new_cols = num_dummies - old_cols;
         if (new_cols <= 0) {
             throw std::logic_error(
-                "CTRexSelector::build_design: HCONCAT requires growing dummies.");
+                selector_name_ + ": build_design(): HCONCAT needs more dummies than the step before. Got: " +
+                std::to_string(num_dummies) + " after " + std::to_string(old_cols) + ".");
         }
         for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
             ct::MatrixXcd fresh(n_, new_cols);
@@ -440,15 +450,13 @@ CTRexResult CTRexSelector::select() {
     // or by restore(); a run after that would silently operate on raw data.
     if (released_) {
         throw std::logic_error(
-            "CTRexSelector::select: restore() gave X back before select() ran, "
-            "so this selector can no longer run. Construct a new selector.");
+            selector_name_ + ": select(): restore() gave X back before select() ran, so this selector can "
+            "no longer run. Construct a new one.");
     }
     if (has_run_) {
         throw std::logic_error(
-            "CTRexSelector::select: X has already been restored (select() "
-            "may only be called once per selector; a select() that ended with "
-            "an error gave X back as well). Construct a new selector to run "
-            "again.");
+            selector_name_ + ": select(): this selector has run already and can no longer run. A select() "
+            "that ended with an error gave X back as well. Construct a new one.");
     }
     has_run_ = true;
 
