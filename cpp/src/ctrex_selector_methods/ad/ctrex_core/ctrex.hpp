@@ -43,8 +43,10 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -472,13 +474,17 @@ public:
     const ctrex::cutils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
 
 protected:
-    /**
-     * @brief Constructs the selector under the name of the class that is built, which starts the texts of
-     * its checks. A derived selector passes its own name, the public constructor "CTRexSelector".
-     */
+    /** @brief The checks of a derived selector. They get the base control, n and p. */
+    using DerivedCheck = std::function<void(const CTRexControl&, Eigen::Index, Eigen::Index)>;
+
+    /** @brief Constructs the base of a derived selector under its name, which starts the texts of the checks.
+     *  @p derived_check (empty for none) runs behind the checks of the base and before X is claimed and
+     *  normalized, so a refusal leaves X untouched. It runs while the derived object is under construction
+     *  and must not call its member functions. */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
                   CTRexControl ctrex_control,
+                  const DerivedCheck& derived_check,
                   const char* selector_name);
 
     // ==========================================================================

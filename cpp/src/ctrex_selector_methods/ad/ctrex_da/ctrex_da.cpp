@@ -137,25 +137,22 @@ CTRexDASelector::CTRexDASelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexDAControl da_control)
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control), "CTRexDASelector"),
-      da_control_(std::move(da_control)) {
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control),
+                    // The checks of this selector run inside the base constructor, before X is touched
+                    [&da_control](const ctrex_core::CTRexControl&, Eigen::Index, Eigen::Index p) {
+                        resolve_and_validate_da_control(da_control, p);
+                    },
+                    "CTRexDASelector"),
+      da_control_(std::move(da_control)) {}
 
+
+void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, Eigen::Index p_index) {
     // A non-empty prior-group specification forces the PRIOR_GROUPS method.
-    if (!da_control_.prior_groups.empty()) {
-        da_control_.da_method = DAMethod::PRIOR_GROUPS;
-    }
-    validate_da_parameters();
-    if (da_control_.hc_grid_length == 0) {
-        da_control_.hc_grid_length =
-            std::min<std::size_t>(20, static_cast<std::size_t>(p_));
-    }
-}
+    if (!control.prior_groups.empty()) { control.da_method = DAMethod::PRIOR_GROUPS; }
 
-
-void CTRexDASelector::validate_da_parameters() const {
-    const auto p = static_cast<std::size_t>(p_);
+    const auto p = static_cast<std::size_t>(p_index);
     // BT cuts a hierarchical clustering of the columns.
-    if (da_control_.da_method == DAMethod::BT && p < 2) {
+    if (control.da_method == DAMethod::BT && p < 2) {
         throw std::invalid_argument(
             "CTRexDASelector: da_method = BT clusters the columns, which needs at least 2 of them. Got: p = " +
             std::to_string(p));
@@ -163,33 +160,33 @@ void CTRexDASelector::validate_da_parameters() const {
     // The full grid of BT and PRIOR_GROUPS has at most p thresholds (merge
     // heights and rho = 1), so a longer grid repeats thresholds; NN shares
     // the bound, which also bounds its memory.
-    const bool uses_grid = da_control_.da_method == DAMethod::BT || da_control_.da_method == DAMethod::NN ||
-                           da_control_.da_method == DAMethod::PRIOR_GROUPS;
-    if (uses_grid && da_control_.hc_grid_length > p) {
+    const bool uses_grid = control.da_method == DAMethod::BT || control.da_method == DAMethod::NN ||
+                           control.da_method == DAMethod::PRIOR_GROUPS;
+    if (uses_grid && control.hc_grid_length > p) {
         throw std::invalid_argument(
             "CTRexDASelector: hc_grid_length must be in [1, p], or 0 for min(20, p). Got: hc_grid_length = " +
-            std::to_string(da_control_.hc_grid_length) + ", p = " + std::to_string(p));
+            std::to_string(control.hc_grid_length) + ", p = " + std::to_string(p));
     }
 
-    const double rho_thresh = da_control_.rho_thresh_da;
+    const double rho_thresh = control.rho_thresh_da;
     if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh > 1.0) {
         throw std::invalid_argument(
             "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + ctrex::cutils::text::number(rho_thresh));
     }
     // AR1: a threshold of 1 gives a window that holds no neighbor.
-    if (da_control_.da_method == DAMethod::AR1 && rho_thresh >= 1.0) {
+    if (control.da_method == DAMethod::AR1 && rho_thresh >= 1.0) {
         throw std::invalid_argument(
             "CTRexDASelector: rho_thresh_da must be in [0, 1) for da_method = AR1. Got: " +
             ctrex::cutils::text::number(rho_thresh));
     }
-    if (da_control_.da_method == DAMethod::PRIOR_GROUPS) {
-        if (da_control_.prior_groups.empty()) {
+    if (control.da_method == DAMethod::PRIOR_GROUPS) {
+        if (control.prior_groups.empty()) {
             throw std::invalid_argument(
                 "CTRexDASelector: da_method = PRIOR_GROUPS needs prior_groups. The selector sets the method "
                 "itself when prior_groups is supplied.");
         }
-        for (const auto& level : da_control_.prior_groups) {
-            if (static_cast<Eigen::Index>(level.size()) != p_) {
+        for (const auto& level : control.prior_groups) {
+            if (static_cast<Eigen::Index>(level.size()) != p_index) {
                 throw std::invalid_argument(
                     "CTRexDASelector: every level of prior_groups must have one entry per predictor. Got: " +
                     std::to_string(level.size()) + " entries and " + std::to_string(p) + " predictors.");
@@ -207,7 +204,7 @@ void CTRexDASelector::validate_da_parameters() const {
     // R-faithful for the fixed-height cut): Ward-D2 merge heights are not
     // correlation distances in [0, 1], so the DA rho grid rho = 1 - height
     // would leave the correlation scale (negative rho levels).
-    switch (da_control_.hc_linkage) {
+    switch (control.hc_linkage) {
         case hac::LinkageMethod::SINGLE:
         case hac::LinkageMethod::COMPLETE:
         case hac::LinkageMethod::AVERAGE:
@@ -215,6 +212,9 @@ void CTRexDASelector::validate_da_parameters() const {
         default:
             throw std::invalid_argument("CTRexDASelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE.");
     }
+
+    // 0 stands for min(20, p)
+    if (control.hc_grid_length == 0) { control.hc_grid_length = std::min<std::size_t>(20, p); }
 }
 
 

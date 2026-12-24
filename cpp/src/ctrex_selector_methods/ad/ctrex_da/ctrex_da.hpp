@@ -329,7 +329,9 @@ protected:
                                   Eigen::Index T_stop) const;
 
 private:
-    void validate_da_parameters() const;
+    /** @brief Resolves the control (prior groups set the method, a grid length of 0 becomes min(20, p)) and
+     *  checks it against p. It is the hook of the base constructor and runs before X is touched. */
+    static void resolve_and_validate_da_control(CTRexDAControl& control, Eigen::Index p_index);
 
     /**
      * @brief Returns whether AR1/EQUI estimate the coefficient: true for the

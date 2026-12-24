@@ -272,7 +272,7 @@ public:
      * FDR level `tFDR`, the `seed` of the dummy generation and the CV folds,
      * the output `verbose`, ...) and the GVS settings. The selector keeps a copy.
      *
-     * @throws std::invalid_argument, with X given back, for a corr_max
+     * @throws std::invalid_argument, with X untouched, for a corr_max
      * outside (0, 1), a lambda2 that is not finite, a size of the lambda2
      * cross-validation out of range, p < 2 without prior_groups, malformed
      * prior_groups, and group_labels that do not match the groups.
@@ -334,19 +334,15 @@ protected:
     std::vector<ctrex::cutils::types::MatrixXcd> cluster_chol_;
 
 private:
-    /**
-     * @brief Checks the GVS control against the design at construction.
-     *
-     * @throws std::invalid_argument, with the selector's name, the bound and
-     * the value, for a corr_max outside (0, 1) or NaN, a lambda2 that is not
-     * finite, a cross-validation size of the rule that will run out of range,
-     * a clustering of fewer than two columns, and malformed prior_groups.
-     */
-    void validate_gvs_parameters() const;
+    /** @brief Checks the GVS control against n and p, as the hook of the base constructor, before X is
+     *  touched. Throws std::invalid_argument with the selector's name, the bound and the value: corr_max,
+     *  lambda2, a cross-validation size of the rule that will run, fewer than two columns to cluster,
+     *  prior_groups and group_labels. */
+    static void validate_gvs_control(const CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
 
     /** @brief Returns the lambda2 rule of the control, AUTO resolved by
      *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
-    GVSLambda2Method resolved_lambda2_method() const;
+    static GVSLambda2Method resolved_lambda2_method(const CTRexGVSControl& control);
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream);

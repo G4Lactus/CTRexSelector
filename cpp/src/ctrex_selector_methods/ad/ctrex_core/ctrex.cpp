@@ -104,13 +104,14 @@ CTRexSelector::CTRexSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexControl ctrex_control
     )
-    : CTRexSelector(X, y, std::move(ctrex_control), "CTRexSelector") {}
+    : CTRexSelector(X, y, std::move(ctrex_control), DerivedCheck{}, "CTRexSelector") {}
 
 
 CTRexSelector::CTRexSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexControl ctrex_control,
+    const DerivedCheck& derived_check,
     const char* selector_name
     )
     : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(ctrex_control.tFDR),
@@ -172,6 +173,9 @@ CTRexSelector::CTRexSelector(
                    "tend to run into a noise trap and select until all allowed dummies are selected. "
                    "Convergence without stagnation detection is not guaranteed. Consider re-enabling it.");
     }
+
+    // The checks of a derived selector, behind those of the base and before X is touched
+    if (derived_check) { derived_check(ctrex_control_, n_, p_); }
 
     // Claim X's buffer BEFORE mutating it: throws if another live selector
     // already holds this matrix normalized. Released when X is denormalized

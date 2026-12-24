@@ -78,12 +78,13 @@ CTRexGVSSelector::CTRexGVSSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexGVSControl gvs_control
     )
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control), "CTRexGVSSelector"),
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control),
+                    // The checks of this selector run inside the base constructor, before X is touched
+                    [&gvs_control](const ctrex_core::CTRexControl&, Eigen::Index n, Eigen::Index p) {
+                        validate_gvs_control(gvs_control, n, p);
+                    },
+                    "CTRexGVSSelector"),
       gvs_control_(std::move(gvs_control)) {
-
-    // The base has normalized X already; a refusal here gives X back through
-    // the base destructor
-    validate_gvs_parameters();
 
     // Resolve the CV fold-permutation seed. Derived through the 32-bit
     // mix_seed from the USER seed while dummy block seeds live in the 64-bit
@@ -104,97 +105,98 @@ CTRexGVSSelector::CTRexGVSSelector(
 // Control checks
 // ============================================================================
 
-void CTRexGVSSelector::validate_gvs_parameters() const {
+void CTRexGVSSelector::validate_gvs_control(const CTRexGVSControl& control, Eigen::Index n,
+                                            Eigen::Index p) {
     const std::string who = "CTRexGVSSelector: ";
 
-    if (fpc::isnan(gvs_control_.corr_max) || gvs_control_.corr_max <= 0.0 ||
-        gvs_control_.corr_max >= 1.0) {
+    if (fpc::isnan(control.corr_max) || control.corr_max <= 0.0 ||
+        control.corr_max >= 1.0) {
         throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
-                                    ctrex::cutils::text::number(gvs_control_.corr_max));
+                                    ctrex::cutils::text::number(control.corr_max));
     }
 
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
-    if (!fpc::isfinite(gvs_control_.lambda2)) {
+    if (!fpc::isfinite(control.lambda2)) {
         throw std::invalid_argument(
             who + "lambda2 must be finite. A value >= 0 is used as it is, a "
             "negative value lets lambda2_method choose it. Got: " +
-            ctrex::cutils::text::number(gvs_control_.lambda2));
+            ctrex::cutils::text::number(control.lambda2));
     }
 
     // The sizes of the cross-validation that will choose lambda2, so that
     // the refusal does not come from a tuner in the middle of select()
-    if (gvs_control_.lambda2 < 0.0) {
-        if (gvs_control_.cv_n_folds < 2 ||
-            static_cast<Eigen::Index>(gvs_control_.cv_n_folds) > n_) {
+    if (control.lambda2 < 0.0) {
+        if (control.cv_n_folds < 2 ||
+            static_cast<Eigen::Index>(control.cv_n_folds) > n) {
             throw std::invalid_argument(
                 who + "cv_n_folds must be in [2, n]. Got: cv_n_folds = " +
-                std::to_string(gvs_control_.cv_n_folds) + ", n = " +
-                std::to_string(n_));
+                std::to_string(control.cv_n_folds) + ", n = " +
+                std::to_string(n));
         }
-        const GVSLambda2Method method = resolved_lambda2_method();
+        const GVSLambda2Method method = resolved_lambda2_method(control);
         if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
             method == GVSLambda2Method::CV_MIN_IEN_CCD) {
-            if (gvs_control_.cv_n_lambda2 < 1 || gvs_control_.cv_n_lambda1 < 1) {
+            if (control.cv_n_lambda2 < 1 || control.cv_n_lambda1 < 1) {
                 throw std::invalid_argument(
                     who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
                     "rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. Got: cv_n_lambda2 = " +
-                    std::to_string(gvs_control_.cv_n_lambda2) +
+                    std::to_string(control.cv_n_lambda2) +
                     ", cv_n_lambda1 = " +
-                    std::to_string(gvs_control_.cv_n_lambda1));
+                    std::to_string(control.cv_n_lambda1));
             }
-        } else if (gvs_control_.cv_n_lambda < 1) {
+        } else if (control.cv_n_lambda < 1) {
             throw std::invalid_argument(
                 who + "cv_n_lambda must be >= 1 for the rules RIDGE_CV_1SE, "
                 "CV_1SE_CCD and CV_MIN_CCD. Got: cv_n_lambda = " +
-                std::to_string(gvs_control_.cv_n_lambda));
+                std::to_string(control.cv_n_lambda));
         } else if (method == GVSLambda2Method::RIDGE_CV_1SE &&
-                   gvs_control_.cv_n_lambda > std::numeric_limits<int>::max()) {
+                   control.cv_n_lambda > std::numeric_limits<int>::max()) {
             // The ridge rule counts its grid in an int
             throw std::invalid_argument(
                 who + "cv_n_lambda must be <= 2147483647 for the rule RIDGE_CV_1SE. Got: cv_n_lambda = " +
-                std::to_string(gvs_control_.cv_n_lambda));
+                std::to_string(control.cv_n_lambda));
         }
     }
 
     // Without prior_groups the selector clusters the columns and numbers the
     // groups itself, so there is nothing that group_labels could name
-    if (gvs_control_.prior_groups.empty()) {
-        if (!gvs_control_.group_labels.empty()) {
+    if (control.prior_groups.empty()) {
+        if (!control.group_labels.empty()) {
             throw std::invalid_argument(
                 who + "group_labels names the groups of prior_groups and needs them. Got: " +
-                std::to_string(gvs_control_.group_labels.size()) + " labels and no prior_groups.");
+                std::to_string(control.group_labels.size()) + " labels and no prior_groups.");
         }
-        if (p_ < 2) {
+        if (p < 2) {
             throw std::invalid_argument(
                 who + "without prior_groups the selector clusters the "
                 "columns, which needs at least 2 of them. Got: p = " +
-                std::to_string(p_));
+                std::to_string(p));
         }
         return;
     }
 
     // prior_groups: one id per column. p ids fill at most the ids 0 to
     // p - 1, so every id is bounded by p before the ids are counted.
-    const auto num_ids = static_cast<Eigen::Index>(gvs_control_.prior_groups.size());
-    if (num_ids != p_) {
+    const auto num_ids = static_cast<Eigen::Index>(control.prior_groups.size());
+    if (num_ids != p) {
         throw std::invalid_argument(
             who + "prior_groups must have one id per column of X. Got: " +
-            std::to_string(num_ids) + " ids and p = " + std::to_string(p_));
+            std::to_string(num_ids) + " ids and p = " + std::to_string(p));
     }
     Eigen::Index max_id = -1;
     for (Eigen::Index j = 0; j < num_ids; ++j) {
-        const Eigen::Index id = gvs_control_.prior_groups[static_cast<std::size_t>(j)];
-        if (id < 0 || id >= p_) {
+        const Eigen::Index id = control.prior_groups[static_cast<std::size_t>(j)];
+        if (id < 0 || id >= p) {
             throw std::invalid_argument(
                 who + "the ids of prior_groups must lie in [0, p - 1] and "
                 "run from 0 to M - 1 without gaps. Got: id = " +
                 std::to_string(id) + " at column " + std::to_string(j) +
-                ", p = " + std::to_string(p_));
+                ", p = " + std::to_string(p));
         }
         max_id = std::max(max_id, id);
     }
     std::vector<bool> seen(static_cast<std::size_t>(max_id + 1), false);
-    for (const Eigen::Index id : gvs_control_.prior_groups) {
+    for (const Eigen::Index id : control.prior_groups) {
         seen[static_cast<std::size_t>(id)] = true;
     }
     for (std::size_t m = 0; m < seen.size(); ++m) {
@@ -207,20 +209,20 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
     }
 
     // group_labels: empty, or one name per group
-    if (!gvs_control_.group_labels.empty() && gvs_control_.group_labels.size() != seen.size()) {
+    if (!control.group_labels.empty() && control.group_labels.size() != seen.size()) {
         throw std::invalid_argument(
             who + "group_labels must have one entry per group. Got: " +
-            std::to_string(gvs_control_.group_labels.size()) + " entries and " +
+            std::to_string(control.group_labels.size()) + " entries and " +
             std::to_string(seen.size()) + " groups.");
     }
 }
 
 
-GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method() const {
-    if (gvs_control_.lambda2_method != GVSLambda2Method::AUTO) {
-        return gvs_control_.lambda2_method;
+GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method(const CTRexGVSControl& control) {
+    if (control.lambda2_method != GVSLambda2Method::AUTO) {
+        return control.lambda2_method;
     }
-    return (gvs_control_.gvs_type == GVSType::IEN)
+    return (control.gvs_type == GVSType::IEN)
         ? GVSLambda2Method::CV_1SE_IEN_CCD
         : GVSLambda2Method::CV_1SE_CCD;
 }
@@ -329,7 +331,7 @@ void CTRexGVSSelector::on_select_begin() {
     // make IEN worse (reference demo-08 finding), and conversely the
     // CV_*_IEN_CCD oracles consume the group structure, which the EN track
     // does not have in its penalty.
-    const GVSLambda2Method method = resolved_lambda2_method();
+    const GVSLambda2Method method = resolved_lambda2_method(gvs_control_);
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
     if (ien_method && gvs_control_.gvs_type != GVSType::IEN) {
