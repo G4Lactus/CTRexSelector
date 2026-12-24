@@ -139,7 +139,8 @@ CTRexDASelector::CTRexDASelector(
     CTRexDAControl da_control)
     : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control),
                     // The checks of this selector run inside the base constructor, before X is touched
-                    [&da_control](const ctrex_core::CTRexControl&, Eigen::Index, Eigen::Index p) {
+                    [&da_control](const ctrex_core::CTRexControl& base, Eigen::Index, Eigen::Index p) {
+                        ctrex_core::refuse_foreign_solver(base.solver_type, "CTRexDASelector");
                         resolve_and_validate_da_control(da_control, p);
                     },
                     "CTRexDASelector"),

@@ -344,6 +344,10 @@ private:
      *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
     static GVSLambda2Method resolved_lambda2_method(const CTRexGVSControl& control);
 
+    /** @brief Returns the base part of the control with the default lambda2 in its solver parameters. This
+     *  selector reads the lambda2 of its own control, so the base must not refuse the other one. */
+    static ctrex_core::CTRexControl base_control_of(const CTRexGVSControl& control);
+
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an
      *  already-seeded engine (blocks of one experiment share one stream);
      *  column j is drawn for the cluster of variable j. */

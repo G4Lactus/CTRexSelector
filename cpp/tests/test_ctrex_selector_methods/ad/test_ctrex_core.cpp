@@ -516,10 +516,12 @@ TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold
         EXPECT_EQ(index, 0) << "a threshold below the grid reads its first point";
         EXPECT_EQ(grid(index), 0.5);
     }
-    for (const double thresh : {1.0, 2.0}) {
-        const auto [grid, index] = reference_level(20, thresh);
-        EXPECT_EQ(index, grid.size() - 1) << "threshold " << thresh << " reads the last point";
+    {
+        const auto [grid, index] = reference_level(20, 1.0);
+        EXPECT_EQ(index, grid.size() - 1) << "the threshold 1 reads the last point";
     }
+    // A threshold above 1 is no level of a voting grid and is refused at construction
+    EXPECT_THROW(reference_level(20, 2.0), std::invalid_argument);
 }
 
 // ---------------------------------------------------------------------------

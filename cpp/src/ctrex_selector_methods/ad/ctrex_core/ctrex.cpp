@@ -96,6 +96,19 @@ void release_buffer(const void* ptr) {
 } // namespace
 
 // ============================================================================
+// Checks of the control that a derived selector shares
+// ============================================================================
+
+void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector) {
+    const bool grouped = solver_type == sd::CTSolverType::CTIENET || solver_type == sd::CTSolverType::CTIENET_AUG;
+    if (!grouped) { return; }
+    throw std::invalid_argument(
+        std::string(selector) + ": solver_type = " +
+        (solver_type == sd::CTSolverType::CTIENET ? "CTIENET" : "CTIENET_AUG") +
+        " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
+}
+
+// ============================================================================
 // Constructor
 // ============================================================================
 
@@ -104,7 +117,11 @@ CTRexSelector::CTRexSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexControl ctrex_control
     )
-    : CTRexSelector(X, y, std::move(ctrex_control), DerivedCheck{}, "CTRexSelector") {}
+    : CTRexSelector(X, y, std::move(ctrex_control),
+                    [](const CTRexControl& control, Eigen::Index, Eigen::Index) {
+                        refuse_foreign_solver(control.solver_type, "CTRexSelector");
+                    },
+                    "CTRexSelector") {}
 
 
 CTRexSelector::CTRexSelector(
@@ -161,6 +178,32 @@ CTRexSelector::CTRexSelector(
             ". Got: max_dummy_multiplier = " + std::to_string(ctrex_control_.max_dummy_multiplier) +
             ", p = " + std::to_string(p_));
     }
+    if (fpc::isnan(ctrex_control_.opt_thresh) || ctrex_control_.opt_thresh < 0.0 ||
+        ctrex_control_.opt_thresh > 1.0) {
+        throw std::invalid_argument(
+            selector_name_ + ": opt_thresh must be in [0, 1]. Got: " +
+            ctrex::cutils::text::number(ctrex_control_.opt_thresh));
+    }
+    if (ctrex_control_.tloop_max_stagnant_steps == 0) {
+        throw std::invalid_argument(selector_name_ + ": tloop_max_stagnant_steps must be >= 1. Got: 0");
+    }
+    const double solver_lambda2 = ctrex_control_.solver_params.lambda2;
+    if (fpc::isnan(solver_lambda2) || solver_lambda2 < 0.0) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.lambda2 must be >= 0. Got: " +
+            ctrex::cutils::text::number(solver_lambda2));
+    }
+    const double solver_tol = ctrex_control_.solver_params.tol;
+    if (!fpc::isfinite(solver_tol) || solver_tol <= 0.0) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.tol must be positive and finite. Got: " +
+            ctrex::cutils::text::number(solver_tol));
+    }
+    if (!fpc::isfinite(ctrex_control_.eps) || ctrex_control_.eps <= 0.0) {
+        throw std::invalid_argument(
+            selector_name_ + ": eps must be positive and finite. Got: " +
+            ctrex::cutils::text::number(ctrex_control_.eps));
+    }
 
     // Resolve the AUTO stagnation default by solver family: greedy solvers
     // need the noise-trap guard; equiangular LARS-path solvers terminate
@@ -168,7 +211,7 @@ CTRexSelector::CTRexSelector(
     if (!ctrex_control_.tloop_stagnation_stop.has_value()) {
         ctrex_control_.tloop_stagnation_stop = is_greedy_solver(ctrex_control_.solver_type);
     } else if (!ctrex_control_.tloop_stagnation_stop.value() &&
-               is_greedy_solver(ctrex_control_.solver_type) && verbose_) {
+               is_greedy_solver(ctrex_control_.solver_type)) {
         CTREX_WARN(selector_name_ << ": tloop_stagnation_stop is disabled for a greedy solver. Greedy solvers "
                    "tend to run into a noise trap and select until all allowed dummies are selected. "
                    "Convergence without stagnation detection is not guaranteed. Consider re-enabling it.");

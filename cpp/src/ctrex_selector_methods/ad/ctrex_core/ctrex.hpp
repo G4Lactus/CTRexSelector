@@ -99,6 +99,10 @@ inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
     }
 }
 
+/** @brief Refuses a solver that needs the groups of T-Rex+GVS (CTIENET, CTIENET_AUG), under the name of the
+ *  selector that cannot run it. Throws std::invalid_argument, and returns for every other solver. */
+void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector);
+
 // ===================================================================================
 
 /**
@@ -127,10 +131,10 @@ struct CTRexControl {
     /** @brief Cap T_stop at min(num_dummies, ceil(n / 2)). */
     bool use_max_T_stop = true;
 
-    /** @brief Voting level of the L-loop FDP check (default 75%). The L-loop
-     *  reads the last grid point <= opt_thresh: 0.75 itself when K is
+    /** @brief Voting level of the L-loop FDP check, in [0, 1] (default 75%). The
+     *  L-loop reads the last grid point <= opt_thresh: 0.75 itself when K is
      *  divisible by 4, 0.7 for K = 10; the first grid point for a threshold
-     *  below the grid, the last one for a threshold >= 1. */
+     *  below the grid, the last one for the threshold 1. */
     double opt_thresh = 0.75;
 
     /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
@@ -165,7 +169,7 @@ struct CTRexControl {
      *  unit-L2 standard). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
-    /** @brief Numerical zero of the selector: the threshold of the
+    /** @brief Numerical zero of the selector, positive and finite: the threshold of the
      *  high-occurrence increment in the FDP estimate (compute_Phi_prime), the activity
      *  test |beta| > eps of the random experiments, and the near-zero scale
      *  of the dummy normalization. The dead-column test of X does not read
@@ -193,7 +197,7 @@ struct CTRexControl {
     std::optional<bool> tloop_stagnation_stop = std::nullopt;
 
     /** @brief Consecutive non-increasing T-loop iterations before the
-     *  stagnation stop fires. */
+     *  stagnation stop fires (>= 1). */
     std::size_t tloop_max_stagnant_steps = 5;
 
     /** @brief Seed of the dummy generation, 64 bits wide on every platform

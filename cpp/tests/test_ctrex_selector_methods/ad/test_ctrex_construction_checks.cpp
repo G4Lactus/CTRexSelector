@@ -1,5 +1,6 @@
 // The checks at construction: a derived selector refuses its options before X is claimed and normalized, so X
-// keeps its bits, the checks of the base come first, and a selector that was built resolves its control.
+// keeps its bits, the checks of the base come first and cover the control in full, a solver of another
+// selector is refused there, and a selector that was built resolves its control.
 
 #include <gtest/gtest.h>
 
@@ -7,7 +8,11 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <typeinfo>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -16,6 +21,7 @@
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
+#include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
@@ -82,6 +88,46 @@ std::string refusal_text(Copy& c, const Control& control) {
 }
 
 bool starts_with(const std::string& text, const std::string& head) { return text.compare(0, head.size(), head) == 0; }
+
+/** @brief The plain selector, T-Rex+DA and T-Rex+GVS with their controls and names. */
+struct Plain {
+    using Selector = tc::CTRexSelector;
+    using Control = tc::CTRexControl;
+    static constexpr const char* selector = "CTRexSelector";
+};
+struct DependencyAware {
+    using Selector = da::CTRexDASelector;
+    using Control = da::CTRexDAControl;
+    static constexpr const char* selector = "CTRexDASelector";
+};
+struct Grouped {
+    using Selector = tg::CTRexGVSSelector;
+    using Control = tg::CTRexGVSControl;
+    static constexpr const char* selector = "CTRexGVSSelector";
+};
+
+/** @brief Returns a small control that builds: T-Rex+GVS gets a fixed lambda2, so no cross-validation runs. */
+template <class Kind>
+typename Kind::Control valid_control() {
+    auto control = small_control<typename Kind::Control>();
+    if constexpr (std::is_same_v<typename Kind::Control, tg::CTRexGVSControl>) { control.lambda2 = 0.1; }
+    return control;
+}
+
+/** @brief Expects that the selector of Kind refuses the control with @p expected behind its name, as a
+ *  std::invalid_argument and nothing derived from it, and that X keeps its bits. */
+template <class Kind>
+void expect_refused(const Data& d, const typename Kind::Control& control, const std::string& expected) {
+    Copy c(d);
+    try {
+        const typename Kind::Selector selector(c.X_map, c.y_map, control);
+        ADD_FAILURE() << Kind::selector << " accepted a control that must be refused: " << expected;
+    } catch (const std::exception& e) {
+        EXPECT_EQ(std::string(e.what()), std::string(Kind::selector) + ": " + expected);
+        EXPECT_EQ(typeid(e), typeid(std::invalid_argument)) << e.what();
+    }
+    EXPECT_TRUE(c.X_keeps_its_bits()) << Kind::selector << ": " << expected;
+}
 
 }  // namespace
 
@@ -201,6 +247,144 @@ TEST(ConstructionChecks, ADerivedSelectorStillResolvesItsControl) {
         selector.select();
         EXPECT_EQ(selector.get_da_method_used(), da::DAMethod::PRIOR_GROUPS) << "prior groups set the method";
     }
+}
+
+
+
+/** @brief Every selector checks the fields of the base control that it reads, under its own name. Before, a
+ *  threshold of NaN picked the first point of the voting grid, and the other four fields had no check. */
+template <class Kind>
+void expect_the_base_control_is_checked(const Data& d) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    auto control = valid_control<Kind>();
+
+    control.opt_thresh = nan;
+    expect_refused<Kind>(d, control, "opt_thresh must be in [0, 1]. Got: NaN");
+    control.opt_thresh = 1.5;
+    expect_refused<Kind>(d, control, "opt_thresh must be in [0, 1]. Got: 1.5");
+    control.opt_thresh = -0.25;
+    expect_refused<Kind>(d, control, "opt_thresh must be in [0, 1]. Got: -0.25");
+
+    control = valid_control<Kind>();
+    control.tloop_max_stagnant_steps = 0;
+    expect_refused<Kind>(d, control, "tloop_max_stagnant_steps must be >= 1. Got: 0");
+
+    control = valid_control<Kind>();
+    control.solver_params.tol = 0.0;
+    expect_refused<Kind>(d, control, "solver_params.tol must be positive and finite. Got: 0");
+    control.solver_params.tol = inf;
+    expect_refused<Kind>(d, control, "solver_params.tol must be positive and finite. Got: Inf");
+
+    control = valid_control<Kind>();
+    control.eps = -1e-9;
+    expect_refused<Kind>(d, control, "eps must be positive and finite. Got: -1e-09");
+    control.eps = nan;
+    expect_refused<Kind>(d, control, "eps must be positive and finite. Got: NaN");
+
+    // The bounds themselves build
+    control = valid_control<Kind>();
+    control.opt_thresh = 0.0;
+    control.tloop_max_stagnant_steps = 1;
+    Copy c(d);
+    EXPECT_NO_THROW((typename Kind::Selector(c.X_map, c.y_map, control))) << Kind::selector;
+}
+
+TEST(ConstructionChecks, TheBaseControlIsCheckedInFull) {
+    const Data d;
+    expect_the_base_control_is_checked<Plain>(d);
+    expect_the_base_control_is_checked<DependencyAware>(d);
+    expect_the_base_control_is_checked<Grouped>(d);
+}
+
+
+/** @brief CTIENET and CTIENET_AUG need the groups of T-Rex+GVS. The plain selector and T-Rex+DA refuse them
+ *  at construction with one text, also with groups in the solver parameters. Before, the dispatch refused
+ *  them inside the first random experiment, and ran them when the groups were filled. */
+template <class Kind>
+void expect_a_grouped_solver_is_refused(const Data& d) {
+    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
+                                    std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
+        for (const bool with_groups : {false, true}) {
+            auto control = valid_control<Kind>();
+            control.solver_type = type;
+            if (with_groups) { control.solver_params.groups = Eigen::VectorXi::LinSpaced(30, 0, 29) / 5; }
+            expect_refused<Kind>(d, control, "solver_type = " + name +
+                                 " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
+        }
+    }
+}
+
+TEST(ConstructionChecks, ASolverOfAnotherSelectorIsRefusedAtConstruction) {
+    const Data d;
+    expect_a_grouped_solver_is_refused<Plain>(d);
+    expect_a_grouped_solver_is_refused<DependencyAware>(d);
+}
+
+
+/** @brief T-Rex+GVS reads the lambda2 of its own control, so it does not check the one of the solver
+ *  parameters: a negative value or a NaN there builds and changes no result. The plain selector and T-Rex+DA,
+ *  whose elastic-net solvers read the field, refuse it under their names. */
+TEST(ConstructionChecks, TheLambda2OfTheSolverParametersIsCheckedWhereItIsRead) {
+    const Data d;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    auto run_grouped = [&](double solver_lambda2) {
+        Copy c(d);
+        auto control = valid_control<Grouped>();
+        control.seed = 21;
+        control.solver_params.lambda2 = solver_lambda2;
+        tg::CTRexGVSSelector selector(c.X_map, c.y_map, control);
+        return selector.select();
+    };
+    const tc::CTRexResult with_default = run_grouped(tc::sd::CTSolverParams{}.lambda2);
+    for (const double value : {-1.0, nan}) {
+        const tc::CTRexResult other = run_grouped(value);
+        EXPECT_EQ(other.selected_indices, with_default.selected_indices);
+        EXPECT_EQ(other.v_thresh, with_default.v_thresh);
+        EXPECT_EQ(other.T_stop, with_default.T_stop);
+    }
+
+    auto plain = valid_control<Plain>();
+    plain.solver_params.lambda2 = -1.0;
+    expect_refused<Plain>(d, plain, "solver_params.lambda2 must be >= 0. Got: -1");
+    auto aware = valid_control<DependencyAware>();
+    aware.solver_params.lambda2 = nan;
+    expect_refused<DependencyAware>(d, aware, "solver_params.lambda2 must be >= 0. Got: NaN");
+}
+
+
+/** @brief The warning about a stagnation stop that is switched off for a greedy solver is a warning and no
+ *  progress line: it comes without verbose. The default (not set) gives none, and the switch mutes it. */
+TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
+    namespace lg = ctrex::cutils::logging;
+    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    const Data d;
+    auto build = [&](bool set_off) {
+        Copy c(d);
+        auto control = valid_control<Plain>();
+        control.solver_type = sd::CTSolverType::CTOMP;
+        if (set_off) { control.tloop_stagnation_stop = false; }
+        ASSERT_FALSE(control.verbose);
+        const tc::CTRexSelector selector(c.X_map, c.y_map, control);
+    };
+
+    lg::ScopedWarningCollector collector;
+    build(/*set_off=*/true);
+    const std::vector<std::string> taken = collector.take();
+    ASSERT_EQ(taken.size(), 1u);
+    EXPECT_TRUE(starts_with(taken.front(), "CTRexSelector: tloop_stagnation_stop is disabled for a greedy solver."))
+        << taken.front();
+
+    build(/*set_off=*/false);
+    EXPECT_TRUE(collector.take().empty()) << "the default keeps the stop on for a greedy solver";
+
+    {
+        const lg::ScopedWarningsOff quiet(true);
+        build(/*set_off=*/true);
+    }
+    EXPECT_TRUE(collector.take().empty()) << "the switch mutes the warning";
 }
 
 }  // namespace ctrex::test::ctrex_selector_methods

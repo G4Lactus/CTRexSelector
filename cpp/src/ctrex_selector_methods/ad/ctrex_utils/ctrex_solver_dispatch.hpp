@@ -194,8 +194,8 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
  * @brief The one dispatch switch: construct a fresh solver of the
  * requested type, upcast to the base.
  *
- * @throws std::invalid_argument for CTIENET / CTIENET_AUG without a group
- * assignment (GVS-only solvers).
+ * @throws std::logic_error for CTIENET / CTIENET_AUG without a group assignment, an internal branch: a
+ * selector that cannot run them refuses them at construction.
  */
 inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
     CTSolverType type, const SolverConfig& cfg) {
@@ -214,14 +214,14 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
             return detail::make_solver_for_config<lars::CTSolverENETAug>(cfg);
         case CTSolverType::CTIENET:
             if (cfg.hyperparams.groups.size() == 0) {
-                throw std::invalid_argument(
+                throw std::logic_error(
                     "CT-Rex selector (solver dispatch): solver_type = CTIENET needs a group assignment. "
                     "Use CTRexGVSSelector with gvs_type = IEN.");
             }
             return detail::make_solver_for_config<lars::CTSolverIENET>(cfg);
         case CTSolverType::CTIENET_AUG:
             if (cfg.hyperparams.groups.size() == 0) {
-                throw std::invalid_argument(
+                throw std::logic_error(
                     "CT-Rex selector (solver dispatch): solver_type = CTIENET_AUG needs a group assignment. "
                     "Use CTRexGVSSelector with gvs_type = IEN.");
             }
@@ -229,7 +229,7 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
         case CTSolverType::CTOMP:
             return detail::make_solver_for_config<omp::CTSolverOMP>(cfg);
     }
-    throw std::invalid_argument("CT-Rex selector (solver dispatch): unknown solver type.");
+    throw std::logic_error("CT-Rex selector (solver dispatch): unknown solver type.");
 }
 
 // ===================================================================================

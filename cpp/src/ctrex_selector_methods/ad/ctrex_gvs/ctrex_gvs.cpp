@@ -78,7 +78,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     const Eigen::Map<Eigen::VectorXcd>& y,
     CTRexGVSControl gvs_control
     )
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control),
+    : CTRexSelector(X, y, base_control_of(gvs_control),
                     // The checks of this selector run inside the base constructor, before X is touched
                     [&gvs_control](const ctrex_core::CTRexControl&, Eigen::Index n, Eigen::Index p) {
                         validate_gvs_control(gvs_control, n, p);
@@ -104,6 +104,14 @@ CTRexGVSSelector::CTRexGVSSelector(
 // ============================================================================
 // Control checks
 // ============================================================================
+
+ctrex_core::CTRexControl CTRexGVSSelector::base_control_of(const CTRexGVSControl& control) {
+    ctrex_core::CTRexControl base = control;
+    // This selector reads the lambda2 of its own control, so the base does not check the one of the solver
+    // parameters: it gets the default
+    base.solver_params.lambda2 = ctrex_core::sd::CTSolverParams{}.lambda2;
+    return base;
+}
 
 void CTRexGVSSelector::validate_gvs_control(const CTRexGVSControl& control, Eigen::Index n,
                                             Eigen::Index p) {

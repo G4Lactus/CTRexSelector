@@ -4,6 +4,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -131,20 +132,22 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
 }
 
 TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
+    // An internal branch: a selector that cannot run these solvers refuses them at construction
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET,
                                       make_config()),
-                 std::invalid_argument);
+                 std::logic_error);
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
                                       make_config()),
-                 std::invalid_argument);
+                 std::logic_error);
 
     // The text names the dispatch as an internal part of a selector and the selector to use
     for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
                                     std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
         try {
             sd::make_solver_by_type(type, make_config());
-            FAIL() << "expected std::invalid_argument";
-        } catch (const std::invalid_argument& e) {
+            FAIL() << "expected std::logic_error";
+        } catch (const std::logic_error& e) {
+            EXPECT_EQ(typeid(e), typeid(std::logic_error)) << "the class itself, not one that derives from it";
             EXPECT_EQ(std::string(e.what()),
                       "CT-Rex selector (solver dispatch): solver_type = " + name +
                       " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
