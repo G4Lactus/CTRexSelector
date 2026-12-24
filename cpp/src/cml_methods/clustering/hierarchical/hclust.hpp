@@ -107,7 +107,7 @@ inline double lance_williams_update(
             return ((s_i + s_k) * d_ik + (s_j + s_k) * d_jk - s_k * d_ij) /
                    (s_i + s_j + s_k);
     }
-    throw std::invalid_argument("Unsupported linkage method.");
+    throw std::invalid_argument("hclust: unknown linkage method.");
 }
 
 /** @brief Simple union-find with path compression (for canonical relabeling). */
@@ -219,10 +219,11 @@ inline std::vector<MergeStep> hclust(
 
     const Eigen::Index p = dist.rows();
     if (dist.cols() != p) {
-        throw std::invalid_argument("hclust: distance matrix must be square.");
+        throw std::invalid_argument("hclust: the distance matrix must be square. Got: " + std::to_string(dist.rows()) +
+                                    " x " + std::to_string(dist.cols()) + ".");
     }
     if (p < 2) {
-        throw std::invalid_argument("hclust: need at least two objects.");
+        throw std::invalid_argument("hclust: the number of objects must be >= 2. Got: " + std::to_string(p));
     }
 
     // A NaN distance silently breaks the NN-chain invariant (every comparison

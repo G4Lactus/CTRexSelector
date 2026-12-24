@@ -51,6 +51,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 
 // ===================================================================================
 
@@ -181,7 +182,7 @@ inline double uniform_real(Engine& g, double a, double b) {
 template <class Engine>
 inline std::size_t uniform_index(Engine& g, std::size_t n) {
     if (n == 0) {
-        throw std::invalid_argument("uniform_index: n must be >= 1.");
+        throw std::invalid_argument("uniform_index: n must be >= 1. Got: 0");
     }
     if (n == 1) { return 0; }
     const std::uint64_t bound = static_cast<std::uint64_t>(n);
@@ -234,7 +235,7 @@ public:
         namespace fpc = ctrex::cutils::fp_classify;
         if (!fpc::isfinite(a) || !fpc::isfinite(b) || a > b) {
             throw std::invalid_argument("UniformReal: the bounds must be finite with a <= b. Got: a = " +
-                                        std::to_string(a) + ", b = " + std::to_string(b));
+                                        ctrex::cutils::text::number(a) + ", b = " + ctrex::cutils::text::number(b));
         }
     }
 

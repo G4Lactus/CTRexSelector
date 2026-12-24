@@ -386,8 +386,8 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
         ien.fit(d.X.topRows(3), d.y.head(3), d.groups, 2);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
-        EXPECT_EQ(std::string(e.what()), "InformedElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
-                                         "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
+        EXPECT_EQ(std::string(e.what()), "InformedElasticNetCV: fit(): the smallest training fold, n - ceil(n / "
+                                         "n_folds) rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
     }
 }
 

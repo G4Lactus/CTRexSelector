@@ -111,6 +111,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -263,27 +264,28 @@ private:
     void setup_group_penalty(const Eigen::VectorXi& groups, Eigen::Index p) {
         if (groups.size() != p) {
             throw std::invalid_argument(
-                "InformedElasticNet: groups.size() != X.cols()");
+                "InformedElasticNet: groups must have one entry per column of X. Got: " +
+                std::to_string(groups.size()) + " entries and " + std::to_string(p) + " columns.");
         }
         const int M = groups.size() > 0 ? groups.maxCoeff() + 1 : 0;
         if (M <= 0) {
-            throw std::invalid_argument("InformedElasticNet: empty grouping");
+            throw std::invalid_argument("InformedElasticNet: groups must not be empty.");
         }
         std::vector<double> psz(static_cast<std::size_t>(M), 0.0);
         for (Eigen::Index j = 0; j < p; ++j) {
             const int m = groups(j);
             if (m < 0 || m >= M) {
                 throw std::invalid_argument(
-                    "InformedElasticNet: group ids must be 0-based "
-                    "contiguous");
+                    "InformedElasticNet: the group ids must run from 0 to M - 1 without gaps. Got: id = " +
+                    std::to_string(m) + ", M = " + std::to_string(M));
             }
             psz[static_cast<std::size_t>(m)] += 1.0;
         }
         for (double s : psz) {
             if (s <= 0.0) {
                 throw std::invalid_argument(
-                    "InformedElasticNet: group ids must be 0-based "
-                    "contiguous (empty group id encountered)");
+                    "InformedElasticNet: the group ids must run from 0 to M - 1 without gaps. "
+                    "An id has no member.");
             }
         }
         use_group_ = true;
@@ -301,7 +303,8 @@ private:
     void setup_sparse_penalty(const SparseK& K, Eigen::Index p) {
         if (K.rows() != p || K.cols() != p) {
             throw std::invalid_argument(
-                "InformedElasticNet: K must be p x p with p = X.cols()");
+                "InformedElasticNet: K must be p x p, with p the number of columns of X. Got: " +
+                std::to_string(K.rows()) + " x " + std::to_string(K.cols()) + ", p = " + std::to_string(p));
         }
         use_group_ = false;
         K_ = K;
@@ -312,14 +315,13 @@ private:
             // Hermitian PSD: the diagonal must be real and nonnegative.
             if (std::abs(kjj.imag()) > 1e-12 * (1.0 + std::abs(kjj.real()))) {
                 throw std::invalid_argument(
-                    "InformedElasticNet: K has a non-real diagonal (not "
-                    "Hermitian)");
+                    "InformedElasticNet: K must be Hermitian. Its diagonal holds an entry that is not real.");
             }
             K_diag_(j) = kjj.real();
         }
         if (K_diag_.minCoeff() < -1e-12) {
             throw std::invalid_argument(
-                "InformedElasticNet: K has negative diagonal (not PSD)");
+                "InformedElasticNet: K must be positive semi-definite. Its diagonal holds a negative entry.");
         }
     }
 
@@ -379,8 +381,8 @@ private:
         double rsq_prev = 0.0;
         if (warm_ != nullptr && (warm_->rows() != p_ || warm_->cols() == 0)) {
             throw std::invalid_argument(
-                "InformedElasticNet: warm-start matrix must be p x k "
-                "(k >= 1) on the standardized/solver scale");
+                "InformedElasticNet: the warm-start matrix must be p x k with k >= 1, on "
+                "the standardized scale of the solver.");
         }
 
         // penalty state
@@ -556,23 +558,24 @@ private:
                          Eigen::Ref<const VectorXd> grid) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "InformedElasticNet: X.rows() != y.size()");
+                "InformedElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
+                " entries and " + std::to_string(X.rows()) + " rows.");
         }
         if (X.rows() < 2) {
-            throw std::invalid_argument("InformedElasticNet: need n >= 2");
+            throw std::invalid_argument(
+                "InformedElasticNet: the number of rows of X must be >= 2. Got: " + std::to_string(X.rows()));
         }
         if (ctrex::cutils::fp_classify::isnan(lambda2) || lambda2 < 0.0) {
             throw std::invalid_argument(
-                "InformedElasticNet: lambda2 must be >= 0. Got: " + std::to_string(lambda2));
+                "InformedElasticNet: lambda2 must be >= 0. Got: " + ctrex::cutils::text::number(lambda2));
         }
         if (grid.size() == 0) {
-            throw std::invalid_argument(
-                "InformedElasticNet: lambda1_grid is empty");
+            throw std::invalid_argument("InformedElasticNet: lambda1_grid must not be empty.");
         }
         if (grid.minCoeff() <= 0.0) {
             throw std::invalid_argument(
-                "InformedElasticNet: lambda1 values must be > 0 (the "
-                "lambda1 = 0 backbone is ill-posed for p > n)");
+                "InformedElasticNet: every lambda1 must be > 0, because the problem at lambda1 = 0 is "
+                "ill-posed for p > n. Got: " + ctrex::cutils::text::number(grid.minCoeff()));
         }
     }
 
@@ -730,10 +733,10 @@ public:
 
     /** @brief lambda2 minimising the profiled CV-MSE (`lambda.min`),
      *  directly consumable by CTSolverIENET / CTSolverIENETAug. */
-    double get_cv_min() const { check_fitted(); return lambdas_(index_min_); }
+    double get_cv_min() const { check_fitted("get_cv_min"); return lambdas_(index_min_); }
 
     /** @brief Largest lambda2 within one SE of the CV-min (`lambda.1se`). */
-    double get_cv_1se() const { check_fitted(); return lambdas_(index_1se_); }
+    double get_cv_1se() const { check_fitted("get_cv_1se"); return lambdas_(index_1se_); }
 
     /** @brief Index of the lambda2 minimising the profiled CV-MSE. */
     Eigen::Index get_index_min() const noexcept { return index_min_; }
@@ -751,11 +754,11 @@ public:
 
     /** @brief Profiled lambda1 at `lambda.min` / `lambda.1se`. */
     double get_lambda1_at_min() const {
-        check_fitted();
+        check_fitted("get_lambda1_at_min");
         return lambda1_profile_(index_min_);
     }
     double get_lambda1_at_1se() const {
-        check_fitted();
+        check_fitted("get_lambda1_at_1se");
         return lambda1_profile_(index_1se_);
     }
 
@@ -814,27 +817,34 @@ private:
                double dfmax_ratio) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "InformedElasticNetCV::fit: X.rows() != y.size()");
+                "InformedElasticNetCV: fit(): y must have one entry per row of X. Got: " +
+                std::to_string(y.size()) + " entries and " + std::to_string(X.rows()) + " rows.");
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
         // the grids are anchored at the largest correlation, which a design without columns lacks
         if (p < 1) {
-            throw std::invalid_argument("InformedElasticNetCV::fit: the number of columns of X must be >= 1. Got: 0");
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): the number of columns of X must be >= 1. Got: 0");
         }
         if (n_folds < 2) {
-            throw std::invalid_argument("InformedElasticNetCV::fit: n_folds >= 2");
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): n_folds must be >= 2. Got: " + std::to_string(n_folds));
         }
         if (static_cast<Eigen::Index>(n_folds) > n) {
-            throw std::invalid_argument("InformedElasticNetCV::fit: n_folds <= n");
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): n_folds must be <= n, the number of rows of X. Got: n_folds = " +
+                std::to_string(n_folds) + ", n = " + std::to_string(n));
         }
         if (n_lambda2 <= 0 || n_lambda1 <= 0) {
             throw std::invalid_argument(
-                "InformedElasticNetCV::fit: grid sizes must be positive");
+                "InformedElasticNetCV: fit(): n_lambda1 and n_lambda2 must be >= 1. Got: n_lambda1 = " +
+                std::to_string(n_lambda1) + ", n_lambda2 = " + std::to_string(n_lambda2));
         }
         if (ctrex::cutils::fp_classify::isnan(lambda2_ratio) || lambda2_ratio <= 0.0) {
             throw std::invalid_argument(
-                "InformedElasticNetCV::fit: lambda2_ratio must be > 0. Got: " + std::to_string(lambda2_ratio));
+                "InformedElasticNetCV: fit(): lambda2_ratio must be > 0. Got: " +
+                ctrex::cutils::text::number(lambda2_ratio));
         }
         // The fit of a fold needs two rows. Round-robin assignment gives a
         // largest test fold of ceil(n / n_folds); the support cap below is
@@ -843,8 +853,8 @@ private:
         const Eigen::Index n_train_min = n - n_test_max;
         if (n_train_min < 2) {
             throw std::invalid_argument(
-                "InformedElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 "
-                "rows. Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
+                "InformedElasticNetCV: fit(): the smallest training fold, n - ceil(n / n_folds) rows, must have "
+                ">= 2 rows. Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
                 std::to_string(n_train_min) + ".");
         }
 
@@ -867,10 +877,10 @@ private:
             Xty -= static_cast<double>(n) * y_mean * X_means.conjugate();
             c_max = (Xty.cwiseAbs().cwiseQuotient(X_scales)).maxCoeff();
         }
-        if (!(c_max > 1e-12) || !std::isfinite(c_max)) {
+        if (!ctrex::cutils::fp_classify::isfinite(c_max) || c_max <= 1e-12) {
             throw std::runtime_error(
-                "InformedElasticNetCV::fit: y is (nearly) orthogonal to X; "
-                "grid anchor c_max ~ 0.");
+                "InformedElasticNetCV: fit(): the lambda grid anchor is degenerate, "
+                "because y is constant or (nearly) orthogonal to X.");
         }
 
         // ---- lambda2 grid (ascending) and shared lambda1 path (descending) -
@@ -1098,10 +1108,9 @@ private:
         fitted_ = true;
     }
 
-    void check_fitted() const {
+    void check_fitted(const char* getter) const {
         if (!fitted_) {
-            throw std::logic_error(
-                "InformedElasticNetCV: call fit() before using this method");
+            throw std::logic_error(std::string("InformedElasticNetCV: ") + getter + "() called before fit().");
         }
     }
 

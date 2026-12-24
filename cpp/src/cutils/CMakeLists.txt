@@ -100,6 +100,7 @@ target_sources(ctrex_cutils PUBLIC
         $<INSTALL_INTERFACE:include>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/version.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/number_text.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/types/ctrex_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_datagen.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_dummygen.hpp

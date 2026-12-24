@@ -45,6 +45,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -111,10 +112,10 @@ public:
 
         // Guard the grid anchor: a constant y (or y orthogonal to X) gives
         // lambda_max == 0, and log(0) would poison the whole grid with NaNs.
-        if (!(lambda_max > 1e-12) || !std::isfinite(lambda_max)) {
+        if (!ctrex::cutils::fp_classify::isfinite(lambda_max) || lambda_max <= 1e-12) {
             throw std::runtime_error(
-                "ElasticNet::fit: lambda grid anchor is degenerate "
-                "(y is constant or (nearly) orthogonal to X).");
+                "ElasticNet: fit(): the lambda grid anchor is degenerate, "
+                "because y is constant or (nearly) orthogonal to X.");
         }
 
         const double lmr = (lambda_min_ratio > 0.0)
@@ -142,8 +143,7 @@ public:
              double tol = 1e-7) {
         validate_inputs(X, y, alpha);
         if (lambda_grid.size() == 0) {
-            throw std::invalid_argument(
-                "ElasticNet::fit: lambda_grid is empty");
+            throw std::invalid_argument("ElasticNet: fit(): lambda_grid must not be empty.");
         }
         preprocess(X, y, standardize, intercept);
 
@@ -358,10 +358,12 @@ private:
                                double alpha) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
-                "ElasticNet: X.rows() != y.size()");
+                "ElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
+                " entries and " + std::to_string(X.rows()) + " rows.");
         }
         if (X.rows() < 2) {
-            throw std::invalid_argument("ElasticNet: need n >= 2");
+            throw std::invalid_argument(
+                "ElasticNet: the number of rows of X must be >= 2. Got: " + std::to_string(X.rows()));
         }
         // the automatic grid is anchored at the largest correlation, which a design without columns lacks
         if (X.cols() < 1) {
@@ -370,14 +372,13 @@ private:
         }
         if (ctrex::cutils::fp_classify::isnan(alpha) || alpha < 0.0 || alpha > 1.0) {
             throw std::invalid_argument(
-                "ElasticNet: alpha must be in [0, 1]. Got: " + std::to_string(alpha));
+                "ElasticNet: alpha must be in [0, 1]. Got: " + ctrex::cutils::text::number(alpha));
         }
     }
 
     static VectorXd make_log_grid(double hi, double lo, Eigen::Index n_lambda) {
         if (n_lambda <= 0) {
-            throw std::invalid_argument(
-                "ElasticNet: n_lambda must be positive");
+            throw std::invalid_argument("ElasticNet: n_lambda must be >= 1. Got: " + std::to_string(n_lambda));
         }
         VectorXd g(n_lambda);
         if (n_lambda == 1) { g(0) = hi; return g; }
@@ -463,27 +464,33 @@ public:
              int max_iter = 100000,
              double tol = 1e-7) {
         if (X.rows() != y.size()) {
-            throw std::invalid_argument("ElasticNetCV::fit: X.rows() != y.size()");
+            throw std::invalid_argument(
+                "ElasticNetCV: fit(): y must have one entry per row of X. Got: " + std::to_string(y.size()) +
+                " entries and " + std::to_string(X.rows()) + " rows.");
         }
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
         if (p < 1) {
-            throw std::invalid_argument("ElasticNetCV::fit: the number of columns of X must be >= 1. Got: 0");
+            throw std::invalid_argument("ElasticNetCV: fit(): the number of columns of X must be >= 1. Got: 0");
         }
         if (n_folds < 2) {
-            throw std::invalid_argument("ElasticNetCV::fit: n_folds >= 2");
+            throw std::invalid_argument(
+                "ElasticNetCV: fit(): n_folds must be >= 2. Got: " + std::to_string(n_folds));
         }
         if (static_cast<Eigen::Index>(n_folds) > n) {
-            throw std::invalid_argument("ElasticNetCV::fit: n_folds <= n");
+            throw std::invalid_argument(
+                "ElasticNetCV: fit(): n_folds must be <= n, the number of rows of X. Got: n_folds = " +
+                std::to_string(n_folds) + ", n = " + std::to_string(n));
         }
         if (n_lambda <= 0) {
-            throw std::invalid_argument("ElasticNetCV::fit: n_lambda > 0");
+            throw std::invalid_argument(
+                "ElasticNetCV: fit(): n_lambda must be >= 1. Got: " + std::to_string(n_lambda));
         }
         // the fit of a fold needs two rows, and the largest test fold holds ceil(n / n_folds)
         const Eigen::Index n_train_min = n - (n + n_folds - 1) / n_folds;
         if (n_train_min < 2) {
             throw std::invalid_argument(
-                "ElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
+                "ElasticNetCV: fit(): the smallest training fold, n - ceil(n / n_folds) rows, must have >= 2 rows. "
                 "Got: n = " + std::to_string(n) + ", n_folds = " + std::to_string(n_folds) + ", so " +
                 std::to_string(n_train_min) + ".");
         }
@@ -588,16 +595,16 @@ public:
     const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
     const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
-    double get_cv_min() const { check_fitted(); return lambdas_(index_min_); }
-    double get_cv_1se() const { check_fitted(); return lambdas_(index_1se_); }
+    double get_cv_min() const { check_fitted("get_cv_min"); return lambdas_(index_min_); }
+    double get_cv_1se() const { check_fitted("get_cv_1se"); return lambdas_(index_1se_); }
 
     Eigen::Index get_index_min() const noexcept { return index_min_; }
     Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
 private:
-    void check_fitted() const {
+    void check_fitted(const char* getter) const {
         if (!fitted_) {
-            throw std::logic_error("ElasticNetCV: call fit() first");
+            throw std::logic_error(std::string("ElasticNetCV: ") + getter + "() called before fit().");
         }
     }
 

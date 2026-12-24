@@ -31,6 +31,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -68,10 +69,13 @@ public:
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
         if (y.size() != n) {
-            throw std::invalid_argument("Ridge: X rows and y length must match.");
+            throw std::invalid_argument(
+                "Ridge: solve(): y must have one entry per row of X. Got: " + std::to_string(y.size()) +
+                " entries and " + std::to_string(n) + " rows.");
         }
         if (ctrex::cutils::fp_classify::isnan(lambda) || lambda < 0.0) {
-            throw std::invalid_argument("Ridge::solve: lambda must be >= 0. Got: " + std::to_string(lambda));
+            throw std::invalid_argument(
+                "Ridge: solve(): lambda must be >= 0. Got: " + ctrex::cutils::text::number(lambda));
         }
 
         if (n >= p) {

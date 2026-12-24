@@ -19,6 +19,7 @@
 
 // std includes
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
@@ -74,7 +75,9 @@ public:
 
         const Eigen::Index n = X.rows();
         if (n < 2) {
-            throw std::invalid_argument("PCA requires n >= 2.");
+            throw std::invalid_argument(
+                "PCA: the number of rows of X must be >= 2, because the variance needs two samples. Got: " +
+                std::to_string(n));
         }
 
         // Complex mean-centering per column

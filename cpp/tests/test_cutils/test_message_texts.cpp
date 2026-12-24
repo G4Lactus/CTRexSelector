@@ -1,0 +1,125 @@
+// The texts of the utilities, the metrics and the ML methods: the owner first, then "<name> must be
+// <relation>", then "Got: <value>" with the value as number() writes it. One text per condition.
+
+#include <gtest/gtest.h>
+
+#include <exception>
+#include <limits>
+#include <string>
+
+#include <Eigen/Dense>
+
+#include <cmetrics/metrics.hpp>
+#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/model_selection/enet_cv_ccd.hpp>
+#include <cml_methods/model_selection/ienet_cv_ccd.hpp>
+#include <cml_methods/ridge_regression/ridge.hpp>
+#include <cml_methods/stats/complex_moments.hpp>
+#include <cml_methods/svd/svd.hpp>
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/datageneration/utils_noisegen.hpp>
+#include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::cutils::types;
+namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace hc = ctrex::cml_methods::clustering::hierarchical;
+namespace ms = ctrex::cml_methods::model_selection;
+namespace noise = ctrex::cutils::datageneration::noisegen;
+namespace rnd = ctrex::cutils::random;
+
+namespace ctrex::test::utils {
+
+namespace {
+
+/** @brief Returns the text of the exception that @p call throws, or a note that it threw none. */
+template <class Call>
+std::string text_of(Call&& call) {
+    try {
+        call();
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return "(no exception)";
+}
+
+/** @brief Returns an n x p complex matrix of seeded draws. */
+ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
+    ct::MatrixXcd M(n, p);
+    dg::generate_dummies(M, n, p, seed);
+    return M;
+}
+
+}  // namespace
+
+
+/** @brief A refused real number shows every digit that tells it from the bound, and NaN reads "NaN". */
+TEST(MessageTexts, ARealNumberIsWrittenByNumber) {
+    EXPECT_EQ(text_of([] { (void)noise::snr_linear_to_db(-1e-9); }),
+              "snr_linear_to_db: snr_linear must be > 0. Got: -1e-09");
+    EXPECT_EQ(text_of([] { (void)noise::snr_linear_to_db(std::numeric_limits<double>::quiet_NaN()); }),
+              "snr_linear_to_db: snr_linear must be > 0. Got: NaN");
+    EXPECT_EQ(text_of([] { rnd::UniformReal bounds(2.0, 1.0000001); }),
+              "UniformReal: the bounds must be finite with a <= b. Got: a = 2, b = 1.0000001");
+
+    const ct::MatrixXcd X = draw(20, 5, 3);
+    const ct::VectorXcd y = draw(20, 1, 4).col(0);
+    EXPECT_EQ(text_of([&] { (void)ctrex::cml_methods::ridge_regression::Ridge::solve(X, y, -0.5); }),
+              "Ridge: solve(): lambda must be >= 0. Got: -0.5");
+    ms::ElasticNetCV enet_cv;
+    EXPECT_EQ(text_of([&] { enet_cv.fit(X, y, /*alpha=*/1.5); }), "ElasticNet: alpha must be in [0, 1]. Got: 1.5");
+}
+
+
+/** @brief Sizes that do not fit name both sides, in the same sentence wherever the condition occurs. */
+TEST(MessageTexts, OneTextPerCondition) {
+    const ct::MatrixXcd X = draw(20, 5, 3);
+    const ct::VectorXcd y_short = draw(19, 1, 4).col(0);
+    const std::string rows = "y must have one entry per row of X. Got: 19 entries and 20 rows.";
+
+    ms::ElasticNetCV enet_cv;
+    EXPECT_EQ(text_of([&] { enet_cv.fit(X, y_short); }), "ElasticNetCV: fit(): " + rows);
+    EXPECT_EQ(text_of([&] { (void)ctrex::cml_methods::ridge_regression::Ridge::solve(X, y_short, 1.0); }),
+              "Ridge: solve(): " + rows);
+
+    const ct::VectorXcd y = draw(20, 1, 4).col(0);
+    EXPECT_EQ(text_of([&] { enet_cv.fit(X, y, 0.0, /*n_folds=*/1); }),
+              "ElasticNetCV: fit(): n_folds must be >= 2. Got: 1");
+    EXPECT_EQ(text_of([&] { enet_cv.fit(X, y, 0.0, /*n_folds=*/25); }),
+              "ElasticNetCV: fit(): n_folds must be <= n, the number of rows of X. Got: n_folds = 25, n = 20");
+
+    const ct::VectorXcd three = draw(3, 1, 5).col(0);
+    const ct::VectorXcd four = draw(4, 1, 6).col(0);
+    EXPECT_EQ(text_of([&] { (void)ctrex::cmetrics::fdp_dense(three, four); }),
+              "fdp_dense: beta_hat and beta must have the same size. Got: 3 and 4.");
+    EXPECT_EQ(text_of([&] { (void)ctrex::cmetrics::tpp_dense(three, four); }),
+              "tpp_dense: beta_hat and beta must have the same size. Got: 3 and 4.");
+}
+
+
+/** @brief A getter before fit() names the class and itself. */
+TEST(MessageTexts, AGetterBeforeFitNamesItself) {
+    ms::ElasticNetCV enet_cv;
+    EXPECT_EQ(text_of([&] { (void)enet_cv.get_cv_min(); }), "ElasticNetCV: get_cv_min() called before fit().");
+    EXPECT_EQ(text_of([&] { (void)enet_cv.get_cv_1se(); }), "ElasticNetCV: get_cv_1se() called before fit().");
+    ms::InformedElasticNetCV ienet_cv;
+    EXPECT_EQ(text_of([&] { (void)ienet_cv.get_lambda1_at_1se(); }),
+              "InformedElasticNetCV: get_lambda1_at_1se() called before fit().");
+}
+
+
+/** @brief A shape that a function refuses is named with the shape it got. */
+TEST(MessageTexts, AShapeIsNamedWithWhatWasGot) {
+    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(3, 2), hc::LinkageMethod::SINGLE); }),
+              "hclust: the distance matrix must be square. Got: 3 x 2.");
+    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(1, 1), hc::LinkageMethod::SINGLE); }),
+              "hclust: the number of objects must be >= 2. Got: 1");
+    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
+              "SVD: X must have at least one row and one column. Got: 0 x 3.");
+    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::stats::complex_covariance(draw(1, 3, 7)); }),
+              "complex_covariance: the number of rows of X must be >= 2. Got: 1");
+    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::stats::complex_corr(ct::MatrixXcd::Zero(2, 3)); }),
+              "complex_corr: cov must be square. Got: 2 x 3.");
+}
+
+}  // namespace ctrex::test::utils

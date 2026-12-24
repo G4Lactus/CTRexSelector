@@ -24,6 +24,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -130,10 +131,12 @@ inline SyntheticCCGData generate_ccg_data(
     namespace noisegen = ctrex::cutils::datageneration::noisegen;
 
     if (n < 1 || p < 1) {
-        throw std::invalid_argument("Dimensions n and p must be >= 1.");
+        throw std::invalid_argument("generate_ccg_data: n and p must be >= 1. Got: n = " + std::to_string(n) +
+                                    ", p = " + std::to_string(p));
     }
     if (config.beta_cardinality > static_cast<std::size_t>(p)) {
-        throw std::invalid_argument("beta_cardinality must be <= p.");
+        throw std::invalid_argument("generate_ccg_data: beta_cardinality must be <= p. Got: beta_cardinality = " +
+                                    std::to_string(config.beta_cardinality) + ", p = " + std::to_string(p));
     }
 
     std::mt19937 gen(seed);

@@ -63,7 +63,7 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
     const Eigen::Index n = x.rows();
     const Eigen::Index p = x.cols();
     if (n < 1) {
-        throw std::invalid_argument("scale_X_in_place requires at least one row.");
+        throw std::invalid_argument("scale_X_in_place: X must have at least one row. Got: 0 rows.");
     }
 
     const double denum = (n < 2) ? static_cast<double>(n)

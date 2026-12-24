@@ -28,6 +28,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -61,7 +62,8 @@ inline double snr_db_to_linear(double snr_db) {
  */
 inline double snr_linear_to_db(double snr_linear) {
     if (ctrex::cutils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
-        throw std::invalid_argument("snr_linear_to_db: snr_linear must be > 0. Got: " + std::to_string(snr_linear));
+        throw std::invalid_argument("snr_linear_to_db: snr_linear must be > 0. Got: " +
+                                    ctrex::cutils::text::number(snr_linear));
     }
     return 10.0 * std::log10(snr_linear);
 }
@@ -76,7 +78,7 @@ inline double snr_linear_to_db(double snr_linear) {
  */
 inline double signal_power(const ctrex::cutils::types::VectorXcd& y) {
     if (y.size() == 0) {
-        throw std::invalid_argument("Signal must be non-empty.");
+        throw std::invalid_argument("signal_power: y must have at least one entry. Got: 0 entries.");
     }
     return y.squaredNorm() / static_cast<double>(y.size());
 }
@@ -98,7 +100,7 @@ inline double noise_power_for_snr(
 ) {
     if (ctrex::cutils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
         throw std::invalid_argument("noise_power_for_snr: snr_linear must be > 0. Got: " +
-                                    std::to_string(snr_linear));
+                                    ctrex::cutils::text::number(snr_linear));
     }
     return signal_power(y_true) / snr_linear;
 }
@@ -129,7 +131,7 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
 
     if (ctrex::cutils::fp_classify::isnan(noise_power) || noise_power < 0.0) {
         throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0. Got: " +
-                                    std::to_string(noise_power));
+                                    ctrex::cutils::text::number(noise_power));
     }
 
     const double component_sd = std::sqrt(noise_power / 2.0);

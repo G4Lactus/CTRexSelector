@@ -19,6 +19,7 @@
 
 // std includes
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
@@ -81,7 +82,9 @@ public:
         using ctrex::cutils::types::MatrixXcd;
 
         if (X.size() == 0) {
-            throw std::invalid_argument("SVD input must be non-empty.");
+            throw std::invalid_argument(
+                "SVD: X must have at least one row and one column. Got: " + std::to_string(X.rows()) + " x " +
+                std::to_string(X.cols()) + ".");
         }
 
         switch (method) {
@@ -90,7 +93,7 @@ public:
             case SVDMethod::DIVIDE_AND_CONQUER:
                 return factors(Eigen::BDCSVD<MatrixXcd, thin_factors>(X));
         }
-        throw std::invalid_argument("SVD: unsupported method.");
+        throw std::invalid_argument("SVD: unknown method.");
     }
 
 private:

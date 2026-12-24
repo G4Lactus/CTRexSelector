@@ -274,7 +274,7 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
         enet.fit(X.topRows(3), y.head(3), 0.5, 2);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
-        EXPECT_EQ(std::string(e.what()), "ElasticNetCV::fit: the smallest training fold, n - ceil(n / n_folds) "
+        EXPECT_EQ(std::string(e.what()), "ElasticNetCV: fit(): the smallest training fold, n - ceil(n / n_folds) "
                                          "rows, must have >= 2 rows. Got: n = 3, n_folds = 2, so 1.");
     }
     EXPECT_EQ(enet.get_cv_min(), kept);  // refused by the checks: the earlier fit stands

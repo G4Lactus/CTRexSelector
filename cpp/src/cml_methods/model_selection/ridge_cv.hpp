@@ -45,6 +45,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -81,10 +82,11 @@ inline ctrex::cutils::types::VectorXd lambda_grid(
         throw std::invalid_argument("lambda_grid: the number of columns of X must be >= 1. Got: 0");
     }
     if (ctrex::cutils::fp_classify::isnan(epsilon) || epsilon <= 0.0 || epsilon >= 1.0) {
-        throw std::invalid_argument("lambda_grid: epsilon must be in (0, 1). Got: " + std::to_string(epsilon));
+        throw std::invalid_argument("lambda_grid: epsilon must be in (0, 1). Got: " +
+                                    ctrex::cutils::text::number(epsilon));
     }
     if (L < 1) {
-        throw std::invalid_argument("lambda_grid: L must be >= 1.");
+        throw std::invalid_argument("lambda_grid: L must be >= 1. Got: " + std::to_string(L));
     }
 
     const auto n = static_cast<double>(y.size());

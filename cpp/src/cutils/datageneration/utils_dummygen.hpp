@@ -323,7 +323,7 @@ inline void generate_dummies(
 
 
         default: {
-            throw std::invalid_argument("Unsupported dummy distribution.");
+            throw std::invalid_argument("generate_dummies: unknown dummy distribution.");
         }
     }
 }

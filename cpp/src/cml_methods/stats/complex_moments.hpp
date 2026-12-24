@@ -59,7 +59,8 @@ inline ctrex::cutils::types::MatrixXcd hermitian_second_moment(
 ) {
     const Eigen::Index n = X.rows();
     if (n < 2) {
-        throw std::invalid_argument("hermitian_second_moment requires n >= 2.");
+        throw std::invalid_argument(
+            "hermitian_second_moment: the number of rows of X must be >= 2. Got: " + std::to_string(n));
     }
     return (X.adjoint() * X) / static_cast<double>(n - 1);
 }
@@ -78,7 +79,8 @@ inline ctrex::cutils::types::MatrixXcd complex_covariance(
     using ctrex::cutils::types::MatrixXcd;
     const Eigen::Index n = X.rows();
     if (n < 2) {
-        throw std::invalid_argument("complex_covariance requires n >= 2.");
+        throw std::invalid_argument(
+            "complex_covariance: the number of rows of X must be >= 2. Got: " + std::to_string(n));
     }
     MatrixXcd Xc = X;
     for (Eigen::Index j = 0; j < Xc.cols(); ++j) {
@@ -114,7 +116,9 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
 
     const Eigen::Index p = cov.rows();
     if (cov.cols() != p) {
-        throw std::invalid_argument("Correlation input must be square.");
+        throw std::invalid_argument(
+            "complex_corr: cov must be square. Got: " + std::to_string(cov.rows()) + " x " +
+            std::to_string(cov.cols()) + ".");
     }
 
     const VectorXd vars = cov.diagonal().real();
@@ -131,10 +135,9 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
             throw std::invalid_argument(
                 "complex_corr: column " + std::to_string(j) +
-                " has non-finite or (near-)zero variance — the correlation "
-                "is undefined (0/0). A constant column becomes zero under "
-                "centering; disable centering (center = false) or drop the "
-                "column.");
+                " (0-based) has a variance that is not finite or (nearly) zero, so its correlation is "
+                "undefined (0/0). A constant column becomes zero under centering. Disable centering "
+                "(center = false) or drop the column.");
         }
     }
 
@@ -185,12 +188,14 @@ inline ctrex::cutils::types::MatrixXcd hermitian_second_moment_denormalized(
     const Eigen::Index p = X.cols();
     if (n < 2) {
         throw std::invalid_argument(
-            "hermitian_second_moment_denormalized requires n >= 2.");
+            "hermitian_second_moment_denormalized: the number of rows of X must be >= 2. Got: " +
+            std::to_string(n));
     }
     if (means.size() != p || scales.size() != p) {
         throw std::invalid_argument(
-            "hermitian_second_moment_denormalized: means/scales length must "
-            "equal the column count.");
+            "hermitian_second_moment_denormalized: means and scales must have one entry per column of X. Got: " +
+            std::to_string(means.size()) + " and " + std::to_string(scales.size()) + " entries and " +
+            std::to_string(p) + " columns.");
     }
 
     const MatrixXcd G = X.adjoint() * X;
