@@ -141,7 +141,7 @@ public:
 
     /** Replaces the runner by a PathRunner replaying path. */
     void replay(ctrex::ctsolvers::ad::SparseBetaPath path) {
-        runner_ = std::make_unique<PathRunner>(ctrex_control_.K, p_, std::move(path));
+        runner_ = std::make_unique<PathRunner>(static_cast<int>(ctrex_control_.K), p_, std::move(path));
     }
 };
 
@@ -161,7 +161,7 @@ public:
     /** Replaces the runner by one whose solver factory throws for experiment k. */
     void fail_in_the_first_run(int k) {
         auto runner = std::make_unique<ThrowingRunner>(
-            ctrex_control_.K, p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
+            static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
         runner->throw_at = k;
         runner_ = std::move(runner);
     }

@@ -116,11 +116,11 @@ struct CTRexControl {
     /** @brief Target FDR level in [0, 1] (default 0.1); NaN is refused. */
     double tFDR = 0.1;
 
-    /** @brief Number of random experiments. */
-    int K = 20;
+    /** @brief Number of random experiments (default 20, at least 2). */
+    std::size_t K = 20;
 
-    /** @brief Maximum dummy multiplier (num_dummies <= max_dummy_multiplier * p). */
-    int max_dummy_multiplier = 10;
+    /** @brief Maximum dummy multiplier (default 10, at least 1): num_dummies <= max_dummy_multiplier * p. */
+    std::size_t max_dummy_multiplier = 10;
 
     /** @brief Cap T_stop at min(num_dummies, ceil(n / 2)). */
     bool use_max_T_stop = true;
@@ -370,7 +370,7 @@ protected:
      * @param num_dummies Number of dummies of this L iteration.
      * @param lloop_iteration 1-based L iteration counter (seeding tag).
      */
-    virtual void build_design(Eigen::Index num_dummies, int lloop_iteration);
+    virtual void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration);
 
     /**
      * @brief Turn one random-experiment result into the (Phi, Phi_prime,

@@ -319,6 +319,13 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_lambda = 0;
         expect_refused(ctrl, {who + "cv_n_lambda must be >= 1", "cv_n_lambda = 0"});
     }
+    {
+        // The ridge rule counts its grid in an int
+        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::RIDGE_CV_1SE);
+        ctrl.cv_n_lambda = Eigen::Index{1} << 31;
+        expect_refused(ctrl, {who + "cv_n_lambda must be <= 2147483647 for the rule RIDGE_CV_1SE",
+                              "cv_n_lambda = 2147483648"});
+    }
     for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
         auto ctrl = control(tg::GVSType::IEN, method);
         ctrl.cv_n_folds = 0;

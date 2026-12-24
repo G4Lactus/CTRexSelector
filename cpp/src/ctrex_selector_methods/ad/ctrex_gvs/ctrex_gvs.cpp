@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <locale>
 #include <random>
 #include <sstream>
@@ -143,6 +144,12 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
             throw std::invalid_argument(
                 who + "cv_n_lambda must be >= 1 for the rules RIDGE_CV_1SE, "
                 "CV_1SE_CCD and CV_MIN_CCD. Got: cv_n_lambda = " +
+                std::to_string(gvs_control_.cv_n_lambda));
+        } else if (method == GVSLambda2Method::RIDGE_CV_1SE &&
+                   gvs_control_.cv_n_lambda > std::numeric_limits<int>::max()) {
+            // The ridge rule counts its grid in an int
+            throw std::invalid_argument(
+                who + "cv_n_lambda must be <= 2147483647 for the rule RIDGE_CV_1SE. Got: cv_n_lambda = " +
                 std::to_string(gvs_control_.cv_n_lambda));
         }
     }
@@ -355,11 +362,11 @@ void CTRexGVSSelector::on_select_begin() {
             const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
             lambda_zscore = ms::lambda_cv(X_zscore, y_centered_, folds,
                                          gvs_control_.cv_epsilon,
-                                         gvs_control_.cv_n_lambda).lambda_1se;
+                                         static_cast<int>(gvs_control_.cv_n_lambda)).lambda_1se;
         } else {
             lambda_zscore = ms::lambda_cv(*X_, y_centered_, folds,
                                          gvs_control_.cv_epsilon,
-                                         gvs_control_.cv_n_lambda).lambda_1se;
+                                         static_cast<int>(gvs_control_.cv_n_lambda)).lambda_1se;
         }
         gvs_info_.lambda2_used =
             working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
@@ -438,7 +445,7 @@ ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) cons
 // ============================================================================
 
 void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
-                                   int lloop_iteration) {
+                                   std::size_t lloop_iteration) {
     if (num_dummies % p_ != 0) {
         throw std::logic_error(
             "CTRexGVSSelector: num_dummies must be a multiple of p.");
@@ -446,18 +453,15 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     const Eigen::Index w_max = num_dummies / p_;
 
     // 1. Raw n-row dummy draws per experiment (HCONCAT retains earlier blocks)
-    std::vector<ct::MatrixXcd> raw(static_cast<std::size_t>(ctrex_control_.K));
+    std::vector<ct::MatrixXcd> raw(ctrex_control_.K);
     const bool hconcat = (ctrex_control_.lloop_strategy ==
                           ctrex_core::LLoopStrategy::HCONCAT) &&
                          !retained_raw_dummies_.empty();
-    for (int k = 0; k < ctrex_control_.K; ++k) {
-        const Eigen::Index old_cols = hconcat
-            ? retained_raw_dummies_[static_cast<std::size_t>(k)].cols()
-            : 0;
+    for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
+        const Eigen::Index old_cols = hconcat ? retained_raw_dummies_[k].cols() : 0;
         ct::MatrixXcd D_raw(n_, num_dummies);
         if (old_cols > 0) {
-            D_raw.leftCols(old_cols) =
-                retained_raw_dummies_[static_cast<std::size_t>(k)];
+            D_raw.leftCols(old_cols) = retained_raw_dummies_[k];
         }
 
         // Seed the FULL mt19937 state via std::seed_seq. Seeding mt19937
@@ -480,7 +484,7 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         for (Eigen::Index w = old_cols / p_; w < w_max; ++w) {
             D_raw.middleCols(w * p_, p_) = draw_cluster_dummy_block(rng);
         }
-        raw[static_cast<std::size_t>(k)] = std::move(D_raw);
+        raw[k] = std::move(D_raw);
     }
     if (ctrex_control_.lloop_strategy == ctrex_core::LLoopStrategy::HCONCAT) {
         retained_raw_dummies_ = raw;
@@ -490,13 +494,13 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     //    KEEP the realized column norms — the chi fluctuation of a dummy
     //    draw is part of the dummy null (reference convention; the old
     //    R-style re-normalization is gone with the row augmentation).
-    std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrex_control_.K));
-    for (int k = 0; k < ctrex_control_.K; ++k) {
-        ct::MatrixXcd block = std::move(raw[static_cast<std::size_t>(k)]);
+    std::vector<ct::MatrixXcd> blocks(ctrex_control_.K);
+    for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
+        ct::MatrixXcd block = std::move(raw[k]);
         for (Eigen::Index j = 0; j < block.cols(); ++j) {
             block.col(j).array() -= block.col(j).mean();
         }
-        blocks[static_cast<std::size_t>(k)] = std::move(block);
+        blocks[k] = std::move(block);
     }
 
     // 3. Per-L-iteration solver spec: the penalty lives in the solver now.

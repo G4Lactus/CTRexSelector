@@ -12,9 +12,11 @@
 #include <gtest/gtest.h>
 
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include <Eigen/Dense>
 
@@ -161,6 +163,13 @@ static_assert(tc::DerivedCTRexControl<da::CTRexDAControl>);
 static_assert(tc::DerivedCTRexControl<tg::CTRexGVSControl>);
 static_assert(!tc::DerivedCTRexControl<tc::CTRexControl>);
 static_assert(!tc::DerivedCTRexControl<int>);
+
+// The counts of the controls have the types of the real-valued reference, and the seeds are 64 bits wide.
+static_assert(std::is_same_v<decltype(tc::CTRexControl::K), std::size_t>);
+static_assert(std::is_same_v<decltype(tc::CTRexControl::max_dummy_multiplier), std::size_t>);
+static_assert(std::is_same_v<decltype(tg::CTRexGVSControl::cv_n_lambda), Eigen::Index>);
+static_assert(std::is_same_v<decltype(tc::CTRexControl::seed), std::int64_t>);
+static_assert(std::is_same_v<decltype(tg::CTRexGVSControl::cv_seed), std::int64_t>);
 
 /** @brief tFDR 0.1, seed -1 and verbose true in every control. */
 TYPED_TEST(CTRexSelectorShape, TheControlHasTheDefaults) {

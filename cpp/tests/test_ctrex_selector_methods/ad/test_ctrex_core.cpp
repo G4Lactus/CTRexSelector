@@ -964,6 +964,28 @@ TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
     }
 }
 
+TEST_F(CTRexCoreTest, CountsOfTheControlAreRefusedOutOfRange) {
+    const ct::MatrixXcd X_before = data_.X;
+    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    const auto refusal = [&](std::size_t K, std::size_t max_dummy_multiplier) {
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+        ctrl.K = K;
+        ctrl.max_dummy_multiplier = max_dummy_multiplier;
+        return invalid_argument_text([&] { tc::CTRexSelector selector(Xm, ym, ctrl); });
+    };
+    // A negative value assigned to an unsigned count wraps to the largest value
+    const auto wrapped = static_cast<std::size_t>(-1);
+
+    EXPECT_NE(refusal(0, 10).find("K must be >= 2. Got: 0"), std::string::npos);
+    EXPECT_NE(refusal(1, 10).find("K must be >= 2. Got: 1"), std::string::npos);
+    EXPECT_NE(refusal(wrapped, 10).find("K must be <= 2147483647. Got: "), std::string::npos);
+    EXPECT_NE(refusal(20, 0).find("max_dummy_multiplier must be >= 1. Got: 0"), std::string::npos);
+    EXPECT_NE(refusal(20, wrapped).find("max_dummy_multiplier * p must be <= "), std::string::npos);
+    EXPECT_TRUE(same_bits(data_.X, X_before)) << "a refused count leaves X untouched";
+    EXPECT_EQ(refusal(2, 1), "") << "K = 2 and max_dummy_multiplier = 1 are the smallest counts";
+}
+
 // ---------------------------------------------------------------------------
 // Dead-column test, relative: a constant column under centering whatever its
 // value and units; without centering only a zero norm; under- and overflow.

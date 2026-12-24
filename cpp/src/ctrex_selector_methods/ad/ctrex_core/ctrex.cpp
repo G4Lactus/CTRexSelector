@@ -11,6 +11,7 @@
 // std includes
 #include <cmath>
 #include <exception>
+#include <limits>
 #include <locale>
 #include <mutex>
 #include <random>
@@ -131,11 +132,24 @@ CTRexSelector::CTRexSelector(
         throw std::invalid_argument(msg.str());
     }
     if (ctrex_control_.K < 2) {
-        throw std::invalid_argument("CTRexSelector: K must be >= 2.");
-    }
-    if (ctrex_control_.max_dummy_multiplier < 1) {
         throw std::invalid_argument(
-            "CTRexSelector: max_dummy_multiplier must be >= 1.");
+            "CTRexSelector: K must be >= 2. Got: " + std::to_string(ctrex_control_.K));
+    }
+    // The experiment loop counts in an int; the bound also refuses a negative value that wrapped
+    if (ctrex_control_.K > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument(
+            "CTRexSelector: K must be <= 2147483647. Got: " + std::to_string(ctrex_control_.K));
+    }
+    if (ctrex_control_.max_dummy_multiplier == 0) {
+        throw std::invalid_argument("CTRexSelector: max_dummy_multiplier must be >= 1. Got: 0");
+    }
+    // max_dummy_multiplier * p columns must be countable; refuses a negative value that wrapped as well
+    const auto max_columns = static_cast<std::size_t>(std::numeric_limits<Eigen::Index>::max());
+    if (ctrex_control_.max_dummy_multiplier > max_columns / static_cast<std::size_t>(p_)) {
+        throw std::invalid_argument(
+            "CTRexSelector: max_dummy_multiplier * p must be <= " + std::to_string(max_columns) +
+            ". Got: max_dummy_multiplier = " + std::to_string(ctrex_control_.max_dummy_multiplier) +
+            ", p = " + std::to_string(p_));
     }
 
     // Resolve the AUTO stagnation default by solver family: greedy solvers
@@ -192,7 +206,7 @@ CTRexSelector::CTRexSelector(
         : static_cast<std::uint64_t>(user_seed_);
 
     runner_ = std::make_unique<tu::ExperimentRunner>(
-        ctrex_control_.K, p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
+        static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs keep the solvers' random_device default.
     runner_->set_tie_seed_base(static_cast<long long>(user_seed_));
@@ -272,7 +286,7 @@ ct::VectorXd CTRexSelector::create_voting_grid() const {
     // Phi > v excludes it. A running sum of 1/K drifts off this lattice.
     const auto K = static_cast<double>(ctrex_control_.K);
     std::vector<double> grid;
-    grid.reserve(static_cast<std::size_t>(ctrex_control_.K) / 2 + 1);
+    grid.reserve(ctrex_control_.K / 2 + 1);
     for (std::size_t i = 0;; ++i) {
         const double v = (K + 2.0 * static_cast<double>(i)) / (2.0 * K);
         if (v >= 1.0) { break; }
@@ -311,8 +325,8 @@ std::uint64_t CTRexSelector::derive_block_seed64(std::size_t experiment_k,
 // Design construction (default: plain CTRex dummies)
 // ============================================================================
 
-void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) {
-    std::vector<ct::MatrixXcd> blocks(static_cast<std::size_t>(ctrex_control_.K));
+void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) {
+    std::vector<ct::MatrixXcd> blocks(ctrex_control_.K);
 
     // White dummy blocks are synthetic nulls and follow the reference
     // convention: ALWAYS centered and scaled — exact
@@ -342,12 +356,11 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) 
             throw std::logic_error(
                 "CTRexSelector::build_design: HCONCAT requires growing dummies.");
         }
-        for (int k = 0; k < ctrex_control_.K; ++k) {
+        for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
             ct::MatrixXcd fresh(n_, new_cols);
             dg::generate_dummies(fresh, static_cast<std::size_t>(n_),
                                  static_cast<std::size_t>(new_cols),
-                                 derive_block_seed64(static_cast<std::size_t>(k),
-                                                   /*l_tag=*/0),
+                                 derive_block_seed64(k, /*l_tag=*/0),
                                  ctrex_control_.dummy_distribution,
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols));
@@ -355,8 +368,8 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) 
                                 dummy_mode);
 
             ct::MatrixXcd block(n_, num_dummies);
-            block << retained_dummies_[static_cast<std::size_t>(k)], fresh;
-            blocks[static_cast<std::size_t>(k)] = std::move(block);
+            block << retained_dummies_[k], fresh;
+            blocks[k] = std::move(block);
         }
     } else {
         // Fresh standardized dummy blocks (STANDARD / SKIPL / first HCONCAT).
@@ -366,17 +379,16 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) 
         const std::size_t l_tag =
             (ctrex_control_.lloop_strategy == LLoopStrategy::HCONCAT)
                 ? 0
-                : static_cast<std::size_t>(lloop_iteration);
-        for (int k = 0; k < ctrex_control_.K; ++k) {
+                : lloop_iteration;
+        for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
             ct::MatrixXcd block(n_, num_dummies);
             dg::generate_dummies(block, static_cast<std::size_t>(n_),
                                  static_cast<std::size_t>(num_dummies),
-                                 derive_block_seed64(static_cast<std::size_t>(k),
-                                                   l_tag),
+                                 derive_block_seed64(k, l_tag),
                                  ctrex_control_.dummy_distribution);
             dn::normalize_matrix(block, /*center=*/true, ctrex_control_.eps, verbose_,
                                 dummy_mode);
-            blocks[static_cast<std::size_t>(k)] = std::move(block);
+            blocks[k] = std::move(block);
         }
     }
 
@@ -454,7 +466,7 @@ CTRexResult CTRexSelector::select() {
     // ========================================================
     // L-loop: calibrate num_dummies at T_stop = 1
     // ========================================================
-    int LL = (ctrex_control_.lloop_strategy == LLoopStrategy::SKIPL)
+    std::size_t LL = (ctrex_control_.lloop_strategy == LLoopStrategy::SKIPL)
         ? ctrex_control_.max_dummy_multiplier : 1;
     Eigen::Index num_dummies = 0;
     tu::ExperimentResults rand_exp;

@@ -193,7 +193,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     double cv_epsilon = 1e-3;
 
     /** @brief Grid size of RIDGE_CV_1SE and CV_*_CCD (R call site: 100). */
-    int cv_n_lambda = 100;
+    Eigen::Index cv_n_lambda = 100;
 
     /** @brief Folds of every lambda2 rule, in [2, n] (R call site: 10). */
     int cv_n_folds = 10;
@@ -276,7 +276,7 @@ protected:
 
     /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
      *  per-L-iteration solver spec (penalty lives in the solver). */
-    void build_design(Eigen::Index num_dummies, int lloop_iteration) override;
+    void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) override;
 
     /** @brief Per-cluster variable indices (cluster order). Index c of the
      *  Cholesky factor of cluster z and column c of its colored dummy draw
