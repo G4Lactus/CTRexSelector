@@ -274,6 +274,14 @@ void CTRexSelector::denormalize_and_release_X() {
 }
 
 
+void CTRexSelector::restore() {
+    if (X_is_normalized_) {
+        denormalize_and_release_X();
+        released_ = true;  // the normalized view is gone: select() must refuse
+    }
+}
+
+
 // ============================================================================
 // Shared helpers
 // ============================================================================
@@ -428,15 +436,21 @@ StepEvaluation CTRexSelector::evaluate_experiment(
 // ============================================================================
 
 CTRexResult CTRexSelector::select() {
-    // X is normalized at construction and restored at the end of select();
-    // a second run would silently operate on raw data.
-    if (!X_is_normalized_) {
+    // X is normalized at construction and restored at the end of select()
+    // or by restore(); a run after that would silently operate on raw data.
+    if (released_) {
+        throw std::logic_error(
+            "CTRexSelector::select: restore() gave X back before select() ran, "
+            "so this selector can no longer run. Construct a new selector.");
+    }
+    if (has_run_) {
         throw std::logic_error(
             "CTRexSelector::select: X has already been restored (select() "
             "may only be called once per selector; a select() that ended with "
             "an error gave X back as well). Construct a new selector to run "
             "again.");
     }
+    has_run_ = true;
 
     // An exception that leaves select() gives X back at once (original
     // values, claim released) and so retires the selector: a later select()
@@ -489,7 +503,7 @@ CTRexResult CTRexSelector::select() {
         if (!(LL <= ctrex_control_.max_dummy_multiplier &&
               eval.FDP_hat(opt_point) > tFDR_)) { break; }
     }
-    const int dummy_multiplier_L = static_cast<int>(num_dummies / p_);
+    const auto dummy_multiplier_L = static_cast<std::size_t>(num_dummies / p_);
 
     // ========================================================
     // T-loop: calibrate T_stop with warm-started solvers
@@ -597,10 +611,12 @@ CTRexResult CTRexSelector::select() {
 
     CTRexResult result;
     result.selected_var = sel.selected_var;
+    result.selected_indices = selected_indices_of(sel.selected_var);
     result.v_thresh = sel.v_thresh;
     result.R_mat = sel.R_mat;
     result.T_stop = T_stop;
-    result.num_dummies = num_dummies;
+    result.T_star = sel.T_star;
+    result.num_dummies = static_cast<std::size_t>(num_dummies);
     result.dummy_multiplier_L = dummy_multiplier_L;
     result.FDP_hat_mat = FDP_hat_mat;
     result.Phi_mat = Phi_mat;
@@ -610,18 +626,19 @@ CTRexResult CTRexSelector::select() {
     // Variant-specific result widening (fires while X is still normalized,
     // so subclasses can rely on (*X_) reflecting the operating data).
     finalize_selection_result(result);
+    result_ = std::move(result);
 
     if (verbose_) {
-        CTREX_INFO("[CTRex] selected " << result.selected_var.sum()
+        CTREX_INFO("[CTRex] selected " << result_.selected_var.sum()
                    << " variables (T_stop = " << T_stop
                    << ", num_dummies = " << num_dummies
-                   << ", v_thresh = " << result.v_thresh << ")");
+                   << ", v_thresh = " << result_.v_thresh << ")");
     }
 
     // Restore X to the original scale (necessary because X is a Map).
     denormalize_and_release_X();
 
-    return result;
+    return result_;
 }
 
 // ============================================================================

@@ -79,9 +79,8 @@ TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
     // Structural sanity of the result object
     EXPECT_EQ(result.selected_var.size(), p_);
     EXPECT_GE(result.T_stop, 1u);
-    EXPECT_EQ(result.num_dummies % p_, 0);
-    EXPECT_EQ(result.dummy_multiplier_L,
-              static_cast<int>(result.num_dummies / p_));
+    EXPECT_EQ(result.num_dummies % static_cast<std::size_t>(p_), 0u);
+    EXPECT_EQ(result.dummy_multiplier_L, result.num_dummies / static_cast<std::size_t>(p_));
     EXPECT_EQ(result.Phi_mat.rows(),
               static_cast<Eigen::Index>(result.T_stop));
     EXPECT_EQ(result.FDP_hat_mat.rows(),
@@ -118,8 +117,8 @@ TEST_F(CTRexCoreTest, AllStrategiesRecoverTheSupport) {
 
 TEST_F(CTRexCoreTest, SkipLUsesMaximumDummies) {
     const auto result = run_selector(tc::LLoopStrategy::SKIPL);
-    EXPECT_EQ(result.dummy_multiplier_L, 5);
-    EXPECT_EQ(result.num_dummies, 5 * p_);
+    EXPECT_EQ(result.dummy_multiplier_L, 5u);
+    EXPECT_EQ(result.num_dummies, 5u * static_cast<std::size_t>(p_));
 }
 
 TEST_F(CTRexCoreTest, ReproducibleWithSeed) {
@@ -655,6 +654,7 @@ TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
     EXPECT_EQ(sel.R_mat(0, 0), 2.0);
     EXPECT_EQ(sel.R_mat(1, 0), 2.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
+    EXPECT_EQ(sel.T_star, 1u) << "the stopping time of the winning cell";
     EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1}));
 }
 
@@ -670,6 +670,7 @@ TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
     const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
+    EXPECT_EQ(sel.T_star, 0u) << "no feasible cell: no stopping time";
     EXPECT_EQ(sel.R_mat.rows(), 2);
 }
 
@@ -692,6 +693,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
 
     const auto sel = fdp::select_var_fun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
     EXPECT_EQ(sel.v_thresh, 0.9);
+    EXPECT_EQ(sel.T_star, 3u);
     EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 
     // Counts per row: (3, 3, 3), (4, 3, 3), (5, 4, 3). At the highest level
@@ -711,6 +713,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
     const auto by_time = fdp::select_var_fun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
     EXPECT_EQ(by_time.R_mat(2, 2), 3.0) << "T = 3 ties at the highest level";
     EXPECT_EQ(by_time.v_thresh, 0.9);
+    EXPECT_EQ(by_time.T_star, 2u);
     EXPECT_EQ(support_of(by_time.selected_var), (std::vector<Eigen::Index>{0, 1, 3}));
 }
 

@@ -281,11 +281,13 @@ protected:
         double rho_thresh{};
         std::vector<ctrex::cutils::types::MatrixXd> R_array;
         Eigen::Index R_mat_index{-1};
+        std::size_t T_star{};
     };
 
     /** @brief Returns the BT-style selection over the per-rho accumulators:
-     *  the largest count among the feasible cells (T, v, rho). Without a
-     *  feasible cell it is empty, v_thresh is 1 and rho_thresh the 75% point. */
+     *  the largest count among the feasible cells (T, v, rho), with T_star as
+     *  the 1-based T of the winning cell. Without a feasible cell it is empty,
+     *  v_thresh is 1, T_star is 0 and rho_thresh the 75% point. */
     BTSelection select_variables_bt(const ctrex::cutils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 

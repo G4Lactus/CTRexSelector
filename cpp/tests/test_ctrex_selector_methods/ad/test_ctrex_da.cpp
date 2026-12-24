@@ -133,6 +133,55 @@ TEST_F(CTRexDATest, NNIs3DAndSelects) {
 
 // FDR control: the realized FDP on this correlated design should respect the
 // target for a dependency-aware method (BT).
+// The selection of BT and NN is taken at the cell (T_star, v_thresh, rho_thresh): the selected
+// variables are those whose deflated occurrence at T_star under the winning rho exceeds v_thresh.
+TEST_F(CTRexDATest, TheSelectionOfTheRhoMethodsIsTakenAtTStar) {
+    for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+        const auto res = run_da(method);
+        const std::string where = "method " + std::to_string(static_cast<int>(method));
+        EXPECT_EQ(res.selected_indices, tc::selected_indices_of(res.selected_var)) << where;
+        if (method == da::DAMethod::BT) { ASSERT_GT(res.selected_var.sum(), 0) << where; }
+        if (res.T_star == 0) {
+            // No feasible cell: nothing is selected at the voting threshold 1
+            EXPECT_EQ(res.v_thresh, 1.0) << where;
+            EXPECT_EQ(res.selected_var.sum(), 0) << where;
+            continue;
+        }
+        EXPECT_LE(res.T_star, res.T_stop > 1 ? res.T_stop - 1 : 1u) << where;
+
+        std::size_t win = res.rho_grid.size();
+        for (std::size_t r = 0; r < res.rho_grid.size(); ++r) {
+            if (res.rho_grid[r] == res.rho_thresh) { win = r; }
+        }
+        ASSERT_LT(win, res.rho_grid.size()) << where << ": rho_thresh is a point of the rho grid";
+        const auto row = static_cast<Eigen::Index>(res.T_star) - 1;
+        ASSERT_LT(row, res.Phi_array_bt[win].rows()) << where;
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            EXPECT_EQ(res.selected_var(j) == 1, res.Phi_array_bt[win](row, j) > res.v_thresh)
+                << where << ", variable " << j;
+        }
+    }
+}
+
+// AR1 and EQUI select on the deflated occurrences of the 2-D grid, at the cell (T_star, v_thresh).
+TEST_F(CTRexDATest, TheSelectionOfThe2DMethodsIsTakenAtTStar) {
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI}) {
+        const auto res = run_da(method);
+        const std::string where = "method " + std::to_string(static_cast<int>(method));
+        EXPECT_EQ(res.selected_indices, tc::selected_indices_of(res.selected_var)) << where;
+        if (res.T_star == 0) {
+            EXPECT_EQ(res.v_thresh, 1.0) << where;
+            EXPECT_EQ(res.selected_var.sum(), 0) << where;
+            continue;
+        }
+        const auto row = static_cast<Eigen::Index>(res.T_star) - 1;
+        ASSERT_LT(row, res.Phi_mat.rows()) << where;
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            EXPECT_EQ(res.selected_var(j) == 1, res.Phi_mat(row, j) > res.v_thresh) << where << ", variable " << j;
+        }
+    }
+}
+
 TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
     const auto res = run_da(da::DAMethod::BT);
     int selected = 0, false_pos = 0;

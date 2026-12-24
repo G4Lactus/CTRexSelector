@@ -16,6 +16,7 @@
 // std includes
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -165,6 +166,10 @@ struct SelectVarResult {
 
     /** @brief Number of selected variables per (T, V) cell. */
     ctrex::cutils::types::MatrixXd R_mat;
+
+    /** @brief Stopping time of the chosen (T, V) cell, 1-based; 0 when no
+     *  cell is feasible. */
+    std::size_t T_star{};
 };
 
 
@@ -174,8 +179,9 @@ struct SelectVarResult {
  * @details Drops the last T row (when T_stop > 1); among the feasible cells
  * (FDP_hat <= tFDR) takes the largest count (Algorithm 2 of the T-Rex paper),
  * a tie to the last such cell in column-major order (highest level, then
- * latest T); selects Phi > v_thresh at that T. No feasible cell: empty, and
- * v_thresh = 1. Unlike R, an infeasible cell with the same count never wins.
+ * latest T); selects Phi > v_thresh at that T, which is T_star. No feasible
+ * cell: empty, v_thresh = 1 and T_star = 0. Unlike R, an infeasible cell with
+ * the same count never wins.
  *
  * @param p Number of original variables.
  * @param tFDR Target FDR level.
@@ -184,7 +190,7 @@ struct SelectVarResult {
  * @param Phi_mat Relative occurrences per T (T_stop x p).
  * @param V Voting grid (V_len).
  *
- * @return SelectVarResult with the selection indicator, threshold, and R_mat.
+ * @return SelectVarResult with the selection indicator, threshold, R_mat and T_star.
  */
 inline SelectVarResult select_var_fun(
     Eigen::Index p,
@@ -243,6 +249,7 @@ inline SelectVarResult select_var_fun(
     }
 
     result.v_thresh = V(sel_v);
+    result.T_star = static_cast<std::size_t>(sel_t) + 1;
     result.selected_var = VectorXi::Zero(p);
     for (Eigen::Index j = 0; j < p; ++j) {
         if (phi(sel_t, j) > result.v_thresh) {

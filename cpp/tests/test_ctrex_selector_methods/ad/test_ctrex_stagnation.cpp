@@ -108,7 +108,7 @@ TEST_F(StagnationTest, GreedyNoiseTrapTerminatesEarly) {
     auto res = run_select(ctrl);
 
     const std::size_t max_T = static_cast<std::size_t>(
-        std::min<Eigen::Index>(res.num_dummies,
+        std::min<Eigen::Index>(static_cast<Eigen::Index>(res.num_dummies),
                                static_cast<Eigen::Index>(std::ceil(
                                    static_cast<double>(n_) / 2.0))));
     EXPECT_LT(res.T_stop, max_T)

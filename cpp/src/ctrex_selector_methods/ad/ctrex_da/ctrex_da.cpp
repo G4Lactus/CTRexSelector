@@ -736,6 +736,7 @@ CTRexDASelector::BTSelection CTRexDASelector::select_variables_bt(
         if (phi_win(best_tt, j) > out.v_thresh) { out.selected_var(j) = 1; }
     }
     out.R_mat_index = best_r;
+    out.T_star = static_cast<std::size_t>(best_tt) + 1;
     return out;
 }
 
@@ -750,7 +751,9 @@ void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result)
             result.voting_grid, static_cast<Eigen::Index>(result.T_stop));
 
         result.selected_var = sel.selected_var;
+        result.selected_indices = ctrex_core::selected_indices_of(sel.selected_var);
         result.v_thresh = sel.v_thresh;
+        result.T_star = sel.T_star;
         const std::size_t win = (sel.R_mat_index >= 0)
             ? static_cast<std::size_t>(sel.R_mat_index)
             : opt_point_bt_;

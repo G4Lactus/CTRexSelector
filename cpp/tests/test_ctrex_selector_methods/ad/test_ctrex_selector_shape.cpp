@@ -5,7 +5,8 @@
  * @file test_ctrex_selector_shape.cpp
  *
  * @brief The shape of the selectors: data and one control, with the target, the seed
- *        and the output as fields of the control.
+ *        and the output as fields of the control, and the run state with its result,
+ *        its getters, can_select() and restore().
  */
 // ===================================================================================
 
@@ -81,6 +82,27 @@ tc::CTRexResult run(const Data& d, const Control& control) {
 /** @brief Equal size and equal entries, without reading past a matrix of another size. */
 bool same(const ct::MatrixXd& a, const ct::MatrixXd& b) {
     return a.rows() == b.rows() && a.cols() == b.cols() && a == b;
+}
+
+/** @brief Equal size and equal entries of two selection indicators. */
+bool same_indicator(const ct::VectorXi& a, const ct::VectorXi& b) {
+    return a.size() == b.size() && (a.array() == b.array()).all();
+}
+
+/** @brief Expects two results to agree in every field. */
+void expect_same_result(const tc::CTRexResult& a, const tc::CTRexResult& b) {
+    EXPECT_TRUE(same_indicator(a.selected_var, b.selected_var));
+    EXPECT_EQ(a.selected_indices, b.selected_indices);
+    EXPECT_EQ(a.v_thresh, b.v_thresh);
+    EXPECT_TRUE(same(a.R_mat, b.R_mat));
+    EXPECT_EQ(a.T_stop, b.T_stop);
+    EXPECT_EQ(a.T_star, b.T_star);
+    EXPECT_EQ(a.num_dummies, b.num_dummies);
+    EXPECT_EQ(a.dummy_multiplier_L, b.dummy_multiplier_L);
+    EXPECT_TRUE(same(a.FDP_hat_mat, b.FDP_hat_mat));
+    EXPECT_TRUE(same(a.Phi_mat, b.Phi_mat));
+    EXPECT_TRUE(same(a.Phi_prime, b.Phi_prime));
+    EXPECT_TRUE(same(a.voting_grid, b.voting_grid));
 }
 
 /** @brief Returns the text of the std::invalid_argument that the construction throws. */
@@ -230,6 +252,180 @@ TYPED_TEST(CTRexSelectorShape, BracesNameTheDefaultControl) {
     using Selector = typename TypeParam::Selector;
     { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map, {})); }
     { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map)); }
+}
+
+// ========================================================================================
+// The run state: the result, the getters, can_select() and restore()
+// ========================================================================================
+
+/** @brief Before select() the selector can run, its settings are readable and its result is empty. */
+TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
+    using Selector = typename TypeParam::Selector;
+    auto control = small_control<typename TypeParam::Control>();
+    control.tFDR = 0.2;
+    control.seed = 5;
+    Copy c(this->d_);
+    const Selector selector(c.X_map, c.y_map, control);
+    const tc::CTRexSelector& base = selector;
+
+    EXPECT_TRUE(selector.can_select());
+    EXPECT_EQ(selector.get_tFDR(), 0.2);
+    EXPECT_EQ(selector.get_K(), control.K);
+    EXPECT_EQ(selector.get_max_dummy_multiplier(), control.max_dummy_multiplier);
+    EXPECT_EQ(selector.get_use_max_T_stop(), control.use_max_T_stop);
+    EXPECT_FALSE(selector.get_tloop_stagnation_stop());
+
+    // The normalization of the constructor: unit-L2 columns, no centering
+    ASSERT_EQ(selector.get_X_scales().size(), this->d_.X.cols());
+    ASSERT_EQ(selector.get_X_means().size(), this->d_.X.cols());
+    for (Eigen::Index j = 0; j < this->d_.X.cols(); ++j) {
+        EXPECT_DOUBLE_EQ(selector.get_X_scales()(j), this->d_.X.col(j).norm()) << "column " << j;
+        EXPECT_EQ(selector.get_X_means()(j), ct::Scalar(0.0, 0.0)) << "column " << j;
+    }
+    EXPECT_EQ(selector.get_y_mean(), ct::Scalar(0.0, 0.0));
+
+    expect_same_result(base.get_result(), tc::CTRexResult{});
+    EXPECT_EQ(selector.get_selected_var().size(), 0);
+    EXPECT_TRUE(selector.get_selected_indices().empty());
+    EXPECT_EQ(selector.get_num_selected(), 0u);
+    EXPECT_EQ(selector.get_num_dummies(), 0u);
+    EXPECT_EQ(selector.get_dummy_multiplier_L(), 0u);
+    EXPECT_EQ(selector.get_T_stop(), 0u);
+    EXPECT_EQ(selector.get_T_star(), 0u);
+    EXPECT_EQ(selector.get_v_thresh(), 0.0);
+    EXPECT_EQ(selector.get_voting_grid().size(), 0);
+    EXPECT_EQ(selector.get_FDP_hat_mat().size(), 0);
+    EXPECT_EQ(selector.get_Phi_mat().size(), 0);
+    EXPECT_EQ(selector.get_R_mat().size(), 0);
+    EXPECT_EQ(selector.get_Phi_prime().size(), 0);
+}
+
+/** @brief select() stores what it returns: get_result() and the getters give the same fields. */
+TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
+    using Selector = typename TypeParam::Selector;
+    auto control = small_control<typename TypeParam::Control>();
+    control.tFDR = 0.2;
+    control.seed = 5;
+    Copy c(this->d_);
+    Selector selector(c.X_map, c.y_map, control);
+    const tc::CTRexResult returned = selector.select();
+    const tc::CTRexSelector& base = selector;
+
+    EXPECT_FALSE(selector.can_select());
+    expect_same_result(base.get_result(), returned);
+    // A derived selector hides get_result() with its own result type, which holds the same base part
+    expect_same_result(selector.get_result(), returned);
+
+    EXPECT_TRUE(same_indicator(selector.get_selected_var(), returned.selected_var));
+    EXPECT_EQ(selector.get_selected_indices(), returned.selected_indices);
+    EXPECT_EQ(selector.get_num_selected(), returned.selected_indices.size());
+    EXPECT_EQ(selector.get_num_dummies(), returned.num_dummies);
+    EXPECT_EQ(selector.get_dummy_multiplier_L(), returned.dummy_multiplier_L);
+    EXPECT_EQ(selector.get_T_stop(), returned.T_stop);
+    EXPECT_EQ(selector.get_T_star(), returned.T_star);
+    EXPECT_EQ(selector.get_v_thresh(), returned.v_thresh);
+    EXPECT_TRUE(same(selector.get_voting_grid(), returned.voting_grid));
+    EXPECT_TRUE(same(selector.get_FDP_hat_mat(), returned.FDP_hat_mat));
+    EXPECT_TRUE(same(selector.get_Phi_mat(), returned.Phi_mat));
+    EXPECT_TRUE(same(selector.get_R_mat(), returned.R_mat));
+    EXPECT_TRUE(same(selector.get_Phi_prime(), returned.Phi_prime));
+
+    // The fields agree with each other
+    EXPECT_EQ(returned.selected_indices, tc::selected_indices_of(returned.selected_var));
+    EXPECT_EQ(static_cast<Eigen::Index>(returned.selected_indices.size()), returned.selected_var.sum());
+    EXPECT_EQ(returned.num_dummies, returned.dummy_multiplier_L * static_cast<std::size_t>(this->d_.X.cols()));
+    EXPECT_EQ(static_cast<std::size_t>(returned.Phi_mat.rows()), returned.T_stop);
+}
+
+/** @brief The selection is taken at T_star: the cell (T_star, v_thresh) of R_mat counts the selected
+ *  variables. Without a feasible cell T_star is 0, v_thresh is 1 and nothing is selected. */
+TYPED_TEST(CTRexSelectorShape, TheSelectionIsTakenAtTStar) {
+    using Selector = typename TypeParam::Selector;
+    auto control = small_control<typename TypeParam::Control>();
+    control.tFDR = 0.2;
+    control.seed = 5;
+    const tc::CTRexResult result = run<Selector>(this->d_, control);
+
+    if (result.T_star == 0) {
+        EXPECT_EQ(result.v_thresh, 1.0);
+        EXPECT_TRUE(result.selected_indices.empty());
+        return;
+    }
+    // The last T row is dropped when the T-loop ran, so the selection lies before T_stop
+    EXPECT_LE(result.T_star, result.T_stop > 1 ? result.T_stop - 1 : 1u);
+    Eigen::Index level = -1;
+    for (Eigen::Index v = 0; v < result.voting_grid.size(); ++v) {
+        if (result.voting_grid(v) == result.v_thresh) { level = v; }
+    }
+    ASSERT_GE(level, 0) << "v_thresh is a point of the voting grid";
+    const auto row = static_cast<Eigen::Index>(result.T_star) - 1;
+    ASSERT_LT(row, result.R_mat.rows());
+    EXPECT_EQ(result.R_mat(row, level), static_cast<double>(result.selected_indices.size()));
+}
+
+/** @brief The plain selector selects the variables whose occurrence at T_star exceeds v_thresh. */
+TEST(CTRexSelectorShapeOfTheBase, TheSelectedVariablesExceedTheThresholdAtTStar) {
+    const Data d;
+    auto control = small_control<tc::CTRexControl>();
+    control.tFDR = 0.2;
+    control.seed = 5;
+    const tc::CTRexResult result = run<tc::CTRexSelector>(d, control);
+    ASSERT_GT(result.selected_indices.size(), 0u) << "the design has a strong signal";
+    ASSERT_GE(result.T_star, 1u);
+    const auto row = static_cast<Eigen::Index>(result.T_star) - 1;
+    for (Eigen::Index j = 0; j < result.selected_var.size(); ++j) {
+        EXPECT_EQ(result.selected_var(j) == 1, result.Phi_mat(row, j) > result.v_thresh) << "variable " << j;
+    }
+}
+
+/** @brief A selector runs once: a second select() throws and leaves the stored result as it is. */
+TYPED_TEST(CTRexSelectorShape, ASecondSelectThrowsAndKeepsTheResult) {
+    using Selector = typename TypeParam::Selector;
+    auto control = small_control<typename TypeParam::Control>();
+    control.seed = 5;
+    Copy c(this->d_);
+    Selector selector(c.X_map, c.y_map, control);
+    const tc::CTRexResult returned = selector.select();
+    EXPECT_THROW(selector.select(), std::logic_error);
+    EXPECT_FALSE(selector.can_select());
+    expect_same_result(selector.get_result(), returned);
+}
+
+/** @brief restore() gives X back before a run and retires the selector, and it is a no-op after a run. */
+TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
+    using Selector = typename TypeParam::Selector;
+    auto control = small_control<typename TypeParam::Control>();
+    control.seed = 5;
+    {
+        Copy c(this->d_);
+        Selector selector(c.X_map, c.y_map, control);
+        ASSERT_FALSE(c.X.isApprox(this->d_.X, 1e-12)) << "normalized in place";
+        selector.restore();
+        EXPECT_TRUE(c.X.isApprox(this->d_.X, 1e-12)) << "restore() gives X back";
+        EXPECT_FALSE(selector.can_select());
+        EXPECT_NO_THROW(selector.restore()) << "idempotent";
+
+        std::string text;
+        try {
+            selector.select();
+        } catch (const std::logic_error& e) {
+            text = e.what();
+        }
+        EXPECT_NE(text.find("restore() gave X back before select() ran"), std::string::npos) << text;
+        expect_same_result(static_cast<const tc::CTRexSelector&>(selector).get_result(), tc::CTRexResult{});
+
+        // The claim on the buffer is released: a new selector takes the same X
+        EXPECT_NO_THROW(Selector(c.X_map, c.y_map, control));
+    }
+    {
+        Copy c(this->d_);
+        Selector selector(c.X_map, c.y_map, control);
+        const tc::CTRexResult returned = selector.select();
+        const ct::MatrixXcd X_after = c.X;
+        EXPECT_NO_THROW(selector.restore()) << "a no-op after select()";
+        EXPECT_EQ(c.X, X_after);
+        expect_same_result(selector.get_result(), returned);
+    }
 }
 
 /** @brief The base part of a derived control, passed with a cast, runs the plain selector with its fields. */

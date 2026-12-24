@@ -397,7 +397,10 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
         FailingSelector selector(Xm, ym, ctrl);
         ASSERT_FALSE(X.isApprox(X0, 1e-12)) << "normalized in place";
         selector.fail_in_the_first_run(1);
+        EXPECT_TRUE(selector.can_select());
         EXPECT_THROW(selector.select(), std::invalid_argument);
+        EXPECT_FALSE(selector.can_select()) << "a run that ended with an exception retires the selector";
+        EXPECT_EQ(selector.get_T_stop(), 0u) << "no result is stored";
 
         // Given back while the selector is alive, and the claim is released
         EXPECT_TRUE(X.isApprox(X0, 1e-12)) << "parallel " << parallel;

@@ -215,11 +215,27 @@ concept DerivedCTRexControl =
 
 
 /**
+ * @brief Returns the 0-based indices of the selected variables, ascending:
+ * the positions of the entries 1 of a selection indicator.
+ */
+inline std::vector<std::size_t> selected_indices_of(const ctrex::cutils::types::VectorXi& selected_var) {
+    std::vector<std::size_t> indices;
+    for (Eigen::Index j = 0; j < selected_var.size(); ++j) {
+        if (selected_var(j) == 1) { indices.push_back(static_cast<std::size_t>(j)); }
+    }
+    return indices;
+}
+
+
+/**
  * @brief Result of the Complex T-Rex selection.
  */
 struct CTRexResult {
     /** @brief 0/1 selection indicator over the p original variables. */
     ctrex::cutils::types::VectorXi selected_var;
+
+    /** @brief 0-based indices of the selected variables, ascending. */
+    std::vector<std::size_t> selected_indices;
 
     /** @brief Winning voting threshold: a grid point, or exactly 1.0 when no
      *  (T, V) cell is feasible (empty selection). */
@@ -228,14 +244,20 @@ struct CTRexResult {
     /** @brief Number of selected variables per (T, V) cell. */
     ctrex::cutils::types::MatrixXd R_mat;
 
-    /** @brief Final T_stop reached by the T-loop. */
+    /** @brief Final T_stop reached by the T-loop. The selection is taken at
+     *  T_star, which lies below T_stop when the T-loop ran. */
     std::size_t T_stop{};
 
+    /** @brief Stopping time of the selection: the selected variables are
+     *  those whose relative occurrence at T_star dummies exceeds v_thresh.
+     *  0 when no (T, V) cell is feasible. */
+    std::size_t T_star{};
+
     /** @brief Calibrated number of dummies. */
-    Eigen::Index num_dummies{};
+    std::size_t num_dummies{};
 
     /** @brief Calibrated dummy factor L (num_dummies / p). */
-    int dummy_multiplier_L{};
+    std::size_t dummy_multiplier_L{};
 
     /** @brief Estimated FDP per (T, V) cell (T_stop x V_len). */
     ctrex::cutils::types::MatrixXd FDP_hat_mat;
@@ -332,20 +354,112 @@ public:
     /**
      * @brief Run the full Complex T-Rex selection (L-loop, T-loop, voting).
      *
-     * @details Runs once: a second call throws std::logic_error. An exception
-     * that leaves select() gives X back at once (original values, buffer
-     * claim released) and retires the selector, so a later call throws the
-     * same std::logic_error.
+     * @details Runs once: a second call throws std::logic_error, and so does
+     * a call after restore(). An exception that leaves select() gives X back
+     * at once (original values, buffer claim released) and retires the
+     * selector, so a later call throws std::logic_error as well.
      *
      * @return CTRexResult with the selected variables and diagnostics.
      */
     virtual CTRexResult select();
+
+    /**
+     * @brief Returns whether select() can still run. A selector runs once: true before a run, false
+     * after select(), also one that ended with an exception, and after restore() gave X back.
+     */
+    bool can_select() const noexcept { return !released_ && !has_run_; }
+
+    /**
+     * @brief Returns the result of the run, as select() returned it. Before
+     * select() the matrices are empty and T_stop, T_star and v_thresh are 0.
+     * Not virtual: a derived selector hides it with its own result type.
+     */
+    const CTRexResult& get_result() const noexcept { return result_; }
+
+    /**
+     * @brief Gives X back before select(): undoes the in-place normalization
+     * of the constructor and releases the buffer claim. Idempotent, and a
+     * no-op after select(). A restored selector cannot run: select() throws.
+     */
+    void restore();
+
+    // ==========================================================================
+    // Getters: the settings
+    // ==========================================================================
+
+    /** @brief Returns the target FDR level (CTRexControl::tFDR). */
+    double get_tFDR() const noexcept { return tFDR_; }
+
+    /** @brief Returns the number of random experiments. */
+    std::size_t get_K() const noexcept { return ctrex_control_.K; }
+
+    /** @brief Returns the maximum dummy multiplier. */
+    std::size_t get_max_dummy_multiplier() const noexcept { return ctrex_control_.max_dummy_multiplier; }
+
+    /** @brief Returns whether T_stop is capped at min(num_dummies, ceil(n / 2)). */
+    bool get_use_max_T_stop() const noexcept { return ctrex_control_.use_max_T_stop; }
 
     /** @brief The RESOLVED stagnation-stop setting (AUTO already replaced
      *  by the solver-family default in the constructor). */
     bool get_tloop_stagnation_stop() const {
         return ctrex_control_.tloop_stagnation_stop.value_or(false);
     }
+
+    // ==========================================================================
+    // Getters: the normalization of the constructor
+    // ==========================================================================
+
+    /** @brief Returns the column means removed from X (p; zero without centering). */
+    const ctrex::cutils::types::VectorXcd& get_X_means() const noexcept { return norm_params_.X_means; }
+
+    /** @brief Returns the column scales divided out of X (p; one under ScalingMode::NONE). */
+    const ctrex::cutils::types::VectorXd& get_X_scales() const noexcept { return norm_params_.X_scales; }
+
+    /** @brief Returns the mean removed from y (zero without centering). */
+    ctrex::cutils::types::Scalar get_y_mean() const noexcept { return norm_params_.y_mean; }
+
+    // ==========================================================================
+    // Getters: the result (CTRexResult, field by field; empty or 0 before select())
+    // ==========================================================================
+
+    /** @brief Returns the 0/1 selection indicator (CTRexResult::selected_var). */
+    const ctrex::cutils::types::VectorXi& get_selected_var() const noexcept { return result_.selected_var; }
+
+    /** @brief Returns the 0-based indices of the selected variables, ascending. */
+    const std::vector<std::size_t>& get_selected_indices() const noexcept { return result_.selected_indices; }
+
+    /** @brief Returns the number of selected variables. */
+    std::size_t get_num_selected() const noexcept { return result_.selected_indices.size(); }
+
+    /** @brief Returns the calibrated number of dummies. */
+    std::size_t get_num_dummies() const noexcept { return result_.num_dummies; }
+
+    /** @brief Returns the calibrated dummy factor L (num_dummies / p). */
+    std::size_t get_dummy_multiplier_L() const noexcept { return result_.dummy_multiplier_L; }
+
+    /** @brief Returns the final T_stop of the T-loop; the selection is taken at get_T_star(). */
+    std::size_t get_T_stop() const noexcept { return result_.T_stop; }
+
+    /** @brief Returns the stopping time of the selection (CTRexResult::T_star). */
+    std::size_t get_T_star() const noexcept { return result_.T_star; }
+
+    /** @brief Returns the voting grid. */
+    const ctrex::cutils::types::VectorXd& get_voting_grid() const noexcept { return result_.voting_grid; }
+
+    /** @brief Returns the winning voting threshold. */
+    double get_v_thresh() const noexcept { return result_.v_thresh; }
+
+    /** @brief Returns the estimated FDP per (T, V) cell. */
+    const ctrex::cutils::types::MatrixXd& get_FDP_hat_mat() const noexcept { return result_.FDP_hat_mat; }
+
+    /** @brief Returns the relative occurrences per T. */
+    const ctrex::cutils::types::MatrixXd& get_Phi_mat() const noexcept { return result_.Phi_mat; }
+
+    /** @brief Returns the number of selected variables per (T, V) cell. */
+    const ctrex::cutils::types::MatrixXd& get_R_mat() const noexcept { return result_.R_mat; }
+
+    /** @brief Returns the deflated occurrences at the final T. */
+    const ctrex::cutils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
 
 protected:
     // ==========================================================================
@@ -400,7 +514,9 @@ protected:
      *  Default: no-op. ctrex_da appends a row to its per-rho BT accumulators. */
     virtual void append_T_row(const StepEvaluation& /*eval*/) {}
 
-    /** @brief Final hook before select() returns (GVS: attach extra results). */
+    /** @brief Final hook before select() stores and returns the result. An
+     *  override that replaces the selection replaces selected_var,
+     *  selected_indices, v_thresh, R_mat and T_star together. */
     virtual void finalize_selection_result(CTRexResult& /*result*/) {}
 
     // ==========================================================================
@@ -473,6 +589,15 @@ protected:
     /** @brief Tracks whether X is currently in normalized state; guards
      *  against double denormalization (select() end + destructor). */
     bool X_is_normalized_{false};
+
+    /** @brief True after restore() gave X back before a run. */
+    bool released_{false};
+
+    /** @brief True from the start of select() on, also when it ends with an exception. */
+    bool has_run_{false};
+
+    /** @brief The result of the run; default (empty, zeros) before select(). */
+    CTRexResult result_{};
 
     /** @brief Number of samples. */
     Eigen::Index n_{};
