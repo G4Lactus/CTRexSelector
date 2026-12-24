@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
@@ -99,13 +100,10 @@ void release_buffer(const void* ptr) {
 CTRexSelector::CTRexSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
-    double tFDR,
-    CTRexControl ctrl,
-    std::int64_t seed,
-    bool verbose
+    CTRexControl ctrex_control
     )
-    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR), ctrex_control_(ctrl),
-      verbose_(verbose) {
+    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(ctrex_control.tFDR),
+      ctrex_control_(std::move(ctrex_control)), verbose_(ctrex_control_.verbose) {
 
     // Input checks before anything is written: sizes, a finite y (the finite
     // X and its dead columns are checked by normalize_X's first pass).
@@ -187,11 +185,11 @@ CTRexSelector::CTRexSelector(
     // seeds >= 2^32 must not alias), or two packed hardware-entropy draws so
     // unseeded runs get a full 64-bit base (a single random_device draw would
     // confine block seeds to a 2^32 subspace).
-    user_seed_ = seed;
-    seed_base_ = (seed < 0)
+    user_seed_ = ctrex_control_.seed;
+    seed_base_ = (user_seed_ < 0)
         ? ((static_cast<std::uint64_t>(std::random_device{}()) << 32)
            | static_cast<std::uint64_t>(std::random_device{}()))
-        : static_cast<std::uint64_t>(seed);
+        : static_cast<std::uint64_t>(user_seed_);
 
     runner_ = std::make_unique<tu::ExperimentRunner>(
         ctrex_control_.K, p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
@@ -319,7 +317,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, int lloop_iteration) 
     // White dummy blocks are synthetic nulls and follow the reference
     // convention: ALWAYS centered and scaled — exact
     // zero mean and exact working-scale norms by construction, independent
-    // of ctrl.center, which remains purely the X/y intercept statement
+    // of CTRexControl::center, which remains purely the X/y intercept statement
     // (dummies are random draws, never constant atoms). Under
     // ScalingMode::NONE (user-managed design) they follow the unit-L2
     // standard, so a unit-L2-commensurate design behaves identically to

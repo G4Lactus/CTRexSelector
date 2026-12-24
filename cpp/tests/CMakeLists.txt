@@ -26,7 +26,9 @@ function(add_ctrex_test TEST_NAME)
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
     # and on slow CI runners; PRE_TEST moves discovery from build time to
     # ctest time, so a saturated build machine cannot fail discovery at all.
-    gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST)
+    # NO_PRETTY_TYPES names a typed test by its suite name, not by the
+    # compiler's spelling of the type, which differs between platforms.
+    gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST NO_PRETTY_TYPES)
 endfunction()
 
 # 1. Add the Sanity Test Executable
@@ -71,3 +73,34 @@ add_ctrex_test(test_ctrex_solver_dispatch test_ctrex_selector_methods/ad/test_ct
 add_ctrex_test(test_ctrex_stagnation test_ctrex_selector_methods/ad/test_ctrex_stagnation.cpp)
 add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/ad/test_ctrex_gvs.cpp)
 add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/ad/test_ctrex_da.cpp)
+add_ctrex_test(test_ctrex_selector_shape test_ctrex_selector_methods/ad/test_ctrex_selector_shape.cpp)
+
+# 7. Calls that must not compile: a derived control at the plain selector
+#    (compile_refusals/refused_control.cpp). Case 0, the calls that compile,
+#    belongs to the default build. Each other case is an object target outside
+#    the default build, and its test builds it and expects the text of the guard.
+function(add_ctrex_refused_control CASE)
+    set(target ctrex_refused_control_${CASE})
+    if(CASE EQUAL 0)
+        add_library(${target} OBJECT test_ctrex_selector_methods/ad/compile_refusals/refused_control.cpp)
+    else()
+        add_library(${target} OBJECT EXCLUDE_FROM_ALL
+            test_ctrex_selector_methods/ad/compile_refusals/refused_control.cpp)
+    endif()
+    target_link_libraries(${target}
+        PRIVATE ctrex::cutils ctrex::cml_methods ctrex::ctsolvers ctrex::ctrex_selector_methods)
+    target_compile_features(${target} PRIVATE cxx_std_20)
+    target_compile_definitions(${target} PRIVATE CTREX_REFUSAL_CASE=${CASE})
+    if(NOT CASE EQUAL 0)
+        add_test(NAME RefusedControl.Case${CASE}
+            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target} --config $<CONFIG>)
+        # One build of the tree at a time, and the test passes by the text alone
+        set_tests_properties(RefusedControl.Case${CASE} PROPERTIES
+            PASS_REGULAR_EXPRESSION "${ARGN}"
+            RESOURCE_LOCK ctrex_refused_control_build)
+    endif()
+endfunction()
+
+add_ctrex_refused_control(0)
+add_ctrex_refused_control(1 "CTRexSelector takes a CTRexControl")
+add_ctrex_refused_control(2 "CTRexSelector takes a CTRexControl")

@@ -13,7 +13,7 @@
  * the real-valued TRexSelector reference:
  *
  * 1. Grouping: EITHER hierarchical clustering of the RAW column directions
- *    (whatever ctrl.center) on the coherence distance 1 - |rho| with a
+ *    (whatever CTRexControl::center) on the coherence distance 1 - |rho| with a
  *    fixed-height cut at 1 - corr_max (Route 2, default; the R reference's dynamic
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings
@@ -29,7 +29,7 @@
  *    working X, CENTER-ONLY dummy blocks (the realized column norms
  *    are KEPT — the chi fluctuation is part of the dummy null, reference
  *    convention), and the working response (X and y centered only under
- *    ctrl.center); the penalty lives in the solver:
+ *    CTRexControl::center); the penalty lives in the solver:
  *    - EN:  en_solver knob — native CTENET (Gram modification) or
  *            CTENET_AUG (row-augmented wrapper); machine-precision
  *            equivalent paths.
@@ -137,12 +137,10 @@ enum class GVSLambda2Method {
 
 
 /**
- * @brief Control parameters of the GVS Complex T-Rex selector.
+ * @brief Control parameters of the GVS Complex T-Rex selector: the fields of
+ * CTRexControl (tFDR, K, strategies, seed, verbose, ...) and the GVS ones.
  */
-struct CTRexGVSControl {
-    /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
-    ctrex_core::CTRexControl ctrex_ctrl{};
-
+struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief Penalty flavor (default EN, matching the R default). */
     GVSType gvs_type = GVSType::EN;
 
@@ -174,7 +172,7 @@ struct CTRexGVSControl {
 
     /** @brief L2 penalty, finite; negative = auto via the configured lambda oracle.
      *  A fixed value (>= 0) is interpreted in the WORKING column scale
-     *  (ctrex_ctrl.scaling_mode): under ZSCORE the columns have squared norm
+     *  (CTRexControl::scaling_mode): under ZSCORE the columns have squared norm
      *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
      *  be multiplied by (n - 1) by the caller if the same effective
      *  shrinkage is desired. Under NONE the working scale is the unit-L2
@@ -248,11 +246,10 @@ public:
      * the Map and restored at the end of select() or on destruction (see
      * CTRexSelector).
      * @param y Complex response vector (n); copied, and the copy is centered
-     * only under ctrl.center (see CTRexSelector).
-     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
-     * @param gvs_ctrl GVS control parameters.
-     * @param seed Seed for dummy generation and CV folds (< 0: random).
-     * @param verbose Verbose progress output.
+     * only under CTRexControl::center (see CTRexSelector).
+     * @param gvs_control The control: the fields of CTRexControl (the target
+     * FDR level `tFDR`, the `seed` of the dummy generation and the CV folds,
+     * the output `verbose`, ...) and the GVS settings. The selector keeps a copy.
      *
      * @throws std::invalid_argument, with X given back, for a corr_max
      * outside (0, 1), a lambda2 that is not finite, a size of the lambda2
@@ -261,10 +258,7 @@ public:
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
-                     double tFDR = 0.1,
-                     CTRexGVSControl gvs_ctrl = CTRexGVSControl(),
-                     std::int64_t seed = -1,
-                     bool verbose = true);
+                     CTRexGVSControl gvs_control = CTRexGVSControl());
 
     /** @brief GVS diagnostics (valid after select()). */
     const GVSInfo& getGVSInfo() const noexcept { return gvs_info_; }

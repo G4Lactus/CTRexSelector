@@ -133,7 +133,7 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
                 "complex_corr: column " + std::to_string(j) +
                 " has non-finite or (near-)zero variance — the correlation "
                 "is undefined (0/0). A constant column becomes zero under "
-                "centering; disable centering (ctrl.center) or drop the "
+                "centering; disable centering (center = false) or drop the "
                 "column.");
         }
     }

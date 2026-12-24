@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
@@ -144,12 +145,9 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
 CTRexDASelector::CTRexDASelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
-    double tFDR,
-    CTRexDAControl da_ctrl,
-    std::int64_t seed,
-    bool verbose)
-    : CTRexSelector(X, y, tFDR, da_ctrl.ctrex_ctrl, seed, verbose),
-      da_control_(std::move(da_ctrl)) {
+    CTRexDAControl da_control)
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control)),
+      da_control_(std::move(da_control)) {
 
     // A non-empty prior-group specification forces the PRIOR_GROUPS method.
     if (!da_control_.prior_groups.empty()) {
@@ -389,7 +387,7 @@ void CTRexDASelector::setup_da_nn() {
     rho_grid_len_ = grid_len;
 
     // Neighbors by the coherence of the RAW column directions, as BT and
-    // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on ctrl.center.
+    // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on CTRexControl::center.
     const ct::MatrixXd dist = raw_coherence_distance_matrix();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));

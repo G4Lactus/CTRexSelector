@@ -155,10 +155,10 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>&
         switch (dead_check.defect) {
             case ColumnDefect::CONSTANT:
                 msg << owner << ": column " << dead_col << " (0-based) of X is constant: centering "
-                       "(ctrl.center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
+                       "(center = true) annihilates it (centered norm / raw norm = " << dead_check.ratio
                     << ", at most sqrt(machine epsilon) = " << constant_column_ratio << "), and a constant "
-                       "column cannot be selected after centering. Remove it from X, or keep ctrl.center = "
-                       "false for an intercept-free model, where a constant atom is a legitimate column.";
+                       "column cannot be selected after centering. Remove it from X, or keep center = false "
+                       "for an intercept-free model, where a constant atom is a legitimate column.";
                 break;
             case ColumnDefect::UNDERFLOW_ERROR:
                 msg << owner << ": the norm of column " << dead_col << " (0-based) of X underflows (its "

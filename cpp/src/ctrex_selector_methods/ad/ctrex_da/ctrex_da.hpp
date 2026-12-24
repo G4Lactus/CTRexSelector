@@ -109,12 +109,11 @@ enum class DAMethod {
 
 
 /**
- * @brief Control parameters of the dependency-aware Complex T-Rex selector.
+ * @brief Control parameters of the dependency-aware Complex T-Rex selector:
+ * the fields of CTRexControl (tFDR, K, strategies, seed, verbose, ...) and the
+ * dependency-aware ones.
  */
-struct CTRexDAControl {
-    /** @brief Base CTRex control (K, strategies, dummy distribution, ...). */
-    ctrex_core::CTRexControl ctrex_ctrl{};
-
+struct CTRexDAControl : ctrex_core::CTRexControl {
     /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
      *  needs at least 2 columns. */
     DAMethod da_method = DAMethod::BT;
@@ -193,18 +192,14 @@ public:
      * the Map and restored at the end of select() or on destruction (see
      * CTRexSelector).
      * @param y Complex response vector (n); copied, and the copy is centered
-     * only under ctrl.center (see CTRexSelector).
-     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
-     * @param da_ctrl Dependency-aware control parameters.
-     * @param seed Seed for dummy generation (< 0: random).
-     * @param verbose Verbose progress output.
+     * only under CTRexControl::center (see CTRexSelector).
+     * @param da_control The control: the fields of CTRexControl (the target
+     * FDR level `tFDR`, the `seed`, the output `verbose`, ...) and the
+     * dependency-aware settings. The selector keeps a copy.
      */
     CTRexDASelector(Eigen::Map<Eigen::MatrixXcd>& X,
                     const Eigen::Map<Eigen::VectorXcd>& y,
-                    double tFDR = 0.1,
-                    CTRexDAControl da_ctrl = CTRexDAControl(),
-                    std::int64_t seed = -1,
-                    bool verbose = true);
+                    CTRexDAControl da_control = CTRexDAControl());
 
     /** @brief Dependency-aware diagnostics (valid after select()). */
     const CTRexDAResult& get_result() const noexcept { return da_result_; }

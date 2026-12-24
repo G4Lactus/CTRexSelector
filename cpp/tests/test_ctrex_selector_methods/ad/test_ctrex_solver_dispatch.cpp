@@ -13,6 +13,7 @@
 #include <cutils/random/portable_distributions.hpp>
 
 #include "../../support/complex_draws.hpp"
+#include "../../support/quiet_control.hpp"
 
 namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
 namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
@@ -178,14 +179,13 @@ protected:
                                       sd::CTSolverParams hp = {}) {
         ct::MatrixXcd X = X_;  // selector normalizes in place
         ct::VectorXcd y = y_;
-        core::CTRexControl ctrl;
+        auto ctrl = fx::quiet_control<core::CTRexControl>(0.2, 1234);
         ctrl.K = 10;
         ctrl.solver_type = type;
         ctrl.solver_params = std::move(hp);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        core::CTRexSelector selector(Xm, ym, /*tFDR=*/0.2, ctrl,
-                                     /*seed=*/1234, /*verbose=*/false);
+        core::CTRexSelector selector(Xm, ym, ctrl);
         return selector.select();
     }
 
@@ -222,13 +222,13 @@ TEST_F(SelectorSolverTypeTest, DefaultTypeMatchesLegacyCTLARS) {
     // CTLARS request — and both go through the dispatch layer now.
     auto res_default = run_selector(sd::CTSolverType::CTLARS);
 
-    core::CTRexControl ctrl;  // untouched default
+    auto ctrl = fx::quiet_control<core::CTRexControl>(0.2, 1234);  // untouched default
     ctrl.K = 10;
     ct::MatrixXcd X = X_;
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    core::CTRexSelector selector(Xm, ym, 0.2, ctrl, 1234, false);
+    core::CTRexSelector selector(Xm, ym, ctrl);
     auto res_legacy = selector.select();
 
     EXPECT_TRUE((res_default.selected_var.array() ==

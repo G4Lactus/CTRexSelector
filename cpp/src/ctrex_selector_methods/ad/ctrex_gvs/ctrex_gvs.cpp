@@ -18,6 +18,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // trex includes
@@ -72,13 +73,10 @@ std::string number_text(double x) {
 CTRexGVSSelector::CTRexGVSSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
-    double tFDR,
-    CTRexGVSControl gvs_ctrl,
-    std::int64_t seed,
-    bool verbose
+    CTRexGVSControl gvs_control
     )
-    : CTRexSelector(X, y, tFDR, gvs_ctrl.ctrex_ctrl, seed, verbose),
-      gvs_control_(gvs_ctrl) {
+    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(gvs_control)),
+      gvs_control_(std::move(gvs_control)) {
 
     // The base has normalized X already; a refusal here gives X back through
     // the base destructor
@@ -286,7 +284,7 @@ void CTRexGVSSelector::on_select_begin() {
     //    global scalar multiple across scaling modes, LARS paths are
     //    invariant under global column scaling, and the GVS selection is
     //    scaling-mode invariant (pinned by the ScalingModeParity test).
-    //    Three working-scale cases (ctrl.scaling_mode): L2 columns have
+    //    Three working-scale cases (CTRexControl::scaling_mode): L2 columns have
     //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
     //    the documented unit-L2-commensurate contract and is deliberately
     //    treated as the L2 standard — NOT lumped with ZSCORE.
@@ -529,7 +527,7 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     runner_->set_solver_spec(type, std::move(hp));
 
     // 4. Shared design: the PLAIN working X and the working response
-    //    (centered only under ctrl.center).
+    //    (centered only under CTRexControl::center).
     runner_->set_design(
         Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(),
                                            X_->cols()),

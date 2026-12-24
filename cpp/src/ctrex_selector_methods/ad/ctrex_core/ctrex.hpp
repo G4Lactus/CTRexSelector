@@ -16,7 +16,7 @@
  * 1. L-loop: calibrate the number of dummies (num_dummies = L * p) at
  *    T_stop = 1 until the estimated FDP at the optimization voting level
  *    (default 75%) drops to the target.
- * 2. T-loop: increase T_stop, warm-starting the K solvers (ctrl.solver_type,
+ * 2. T-loop: increase T_stop, warm-starting the K solvers (CTRexControl::solver_type,
  *    default CT-LARS), until the estimated FDP at the highest voting level
  *    exceeds the target.
  * 3. Selection: maximize the number of selected variables over all feasible
@@ -29,17 +29,18 @@
  *
  * @note As in the real-valued reference, the selector operates on the
  * caller's X buffer THROUGH AN Eigen::Map: X is scaled (and, under
- * ctrl.center, centered) in place at construction and restored to its
+ * CTRexControl::center, centered) in place at construction and restored to its
  * original values when select() finishes (also by an exception), when a
  * constructor step after the normalization throws, or when the selector is
  * destroyed. A process-wide buffer registry rejects a second live selector on
  * the same buffer, so concurrent workflows fail loudly instead of corrupting
- * data. y is copied, and the copy is centered only under ctrl.center (the
- * caller's y is never modified).
+ * data. y is copied, and the copy is centered only under CTRexControl::center
+ * (the caller's y is never modified).
  */
 // ===================================================================================
 
 // std includes
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -112,6 +113,9 @@ enum class LLoopStrategy {
  * @brief Control parameters of the Complex T-Rex selector.
  */
 struct CTRexControl {
+    /** @brief Target FDR level in [0, 1] (default 0.1); NaN is refused. */
+    double tFDR = 0.1;
+
     /** @brief Number of random experiments. */
     int K = 20;
 
@@ -189,7 +193,25 @@ struct CTRexControl {
     /** @brief Consecutive non-increasing T-loop iterations before the
      *  stagnation stop fires. */
     std::size_t tloop_max_stagnant_steps = 5;
+
+    /** @brief Seed of the dummy generation, 64 bits wide on every platform
+     *  (default -1). A seed >= 0 makes the run reproducible; a negative seed
+     *  draws from the hardware entropy source. */
+    std::int64_t seed = -1;
+
+    /** @brief Verbose progress output (default true). */
+    bool verbose = true;
 };
+
+
+/**
+ * @brief A derived control: a control that derives from CTRexControl without
+ * being CTRexControl, such as CTRexGVSControl. It belongs to its own selector;
+ * the plain selector would drop its fields.
+ */
+template <class Control>
+concept DerivedCTRexControl =
+    std::derived_from<Control, CTRexControl> && !std::same_as<Control, CTRexControl>;
 
 
 /**
@@ -261,30 +283,42 @@ public:
      * @brief Construct a Complex T-Rex selector.
      *
      * @param X Complex design matrix (n x p), accessed zero-copy through the
-     * Map: scaled (and, under ctrl.center, centered) IN PLACE at construction
-     * and restored to the original values at the end of select() or on
-     * destruction. The Map (and the buffer it views) must outlive the
+     * Map: scaled (and, under CTRexControl::center, centered) IN PLACE at
+     * construction and restored to the original values at the end of select()
+     * or on destruction. The Map (and the buffer it views) must outlive the
      * selector. Throws if another live
      * selector already holds the same buffer normalized. Throws
      * std::invalid_argument, with X untouched, for an empty X, a non-finite
      * entry (real or imaginary part) and a dead column: a zero column, a
      * column whose squared norm underflows or overflows, and under
-     * ctrl.center a constant column (centered norm at most sqrt(machine
-     * epsilon) times the raw norm; a relative, unit-free test).
+     * CTRexControl::center a constant column (centered norm at most
+     * sqrt(machine epsilon) times the raw norm; a relative, unit-free test).
      * @param y Complex response vector (n, finite); copied, and the copy is
-     * centered only under ctrl.center (the caller's y is never modified).
-     * @param tFDR Target FDR level in [0, 1] (NaN is refused).
-     * @param ctrl Control parameters.
-     * @param seed Seed for the dummy generation, 64 bits wide on every
-     * platform (< 0: random).
-     * @param verbose Verbose progress output.
+     * centered only under CTRexControl::center (the caller's y is never
+     * modified).
+     * @param ctrex_control The control: the target FDR level `tFDR`, the
+     * algorithmic settings, the `seed` and the output `verbose`. The selector
+     * keeps a copy.
      */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
-                  double tFDR = 0.1,
-                  CTRexControl ctrl = CTRexControl(),
-                  std::int64_t seed = -1,
-                  bool verbose = true);
+                  CTRexControl ctrex_control = CTRexControl());
+
+    /**
+     * @brief Refuses a derived control when the program compiles: this selector would drop its own
+     * fields. A derived selector passes the base part of its control cast to `const CTRexControl&`.
+     * @tparam Control A control that derives from CTRexControl.
+     */
+    template <DerivedCTRexControl Control>
+    CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                  const Eigen::Map<Eigen::VectorXcd>& y,
+                  const Control& control)
+        : CTRexSelector(X, y, static_cast<const CTRexControl&>(control)) {
+        static_assert(!DerivedCTRexControl<Control>,
+                      "CTRexSelector takes a CTRexControl. A derived control, such as CTRexGVSControl, belongs to "
+                      "its own selector, such as CTRexGVSSelector. A selector that derives from CTRexSelector "
+                      "passes the base part with static_cast<const CTRexControl&>(control).");
+    }
 
     /** @brief Virtual destructor; restores X if still normalized. */
     virtual ~CTRexSelector();
@@ -326,11 +360,11 @@ protected:
      * it to the runner.
      *
      * @details Default (plain CTRex): the shared working X block, the working
-     * copy of y (centered only under ctrl.center), and per-experiment complex
-     * dummy blocks per the configured distribution and L-loop strategy —
+     * copy of y (centered only under CTRexControl::center), and per-experiment
+     * complex dummy blocks per the configured distribution and L-loop strategy —
      * white dummies are ALWAYS centered and scaled to
      * the working convention (exact zero mean + exact norms, independent of
-     * ctrl.center; reference convention). GVS overrides this with center-only
+     * CTRexControl::center; reference convention). GVS overrides this with center-only
      * cluster-MVN dummies (realized norms kept) and the EN/IEN solver spec.
      *
      * @param num_dummies Number of dummies of this L iteration.
@@ -381,7 +415,7 @@ protected:
     ctrex::cutils::types::VectorXd create_voting_grid() const;
 
     /** @brief Returns the index of the L-loop's reference level in the grid
-     *  V: the last point <= ctrl.opt_thresh; 0 when the threshold lies
+     *  V: the last point <= CTRexControl::opt_thresh; 0 when the threshold lies
      *  below the grid (or is NaN), the last index for a threshold >= 1.
      *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
     Eigen::Index optimization_point_index(const ctrex::cutils::types::VectorXd& V) const;
@@ -430,7 +464,7 @@ protected:
      *  destruction); dereference as (*X_). */
     Eigen::Map<Eigen::MatrixXcd>* X_{};
 
-    /** @brief Working copy of the response, centered only under ctrl.center. */
+    /** @brief Working copy of the response, centered only under CTRexControl::center. */
     ctrex::cutils::types::VectorXcd y_centered_;
 
     /** @brief Normalization parameters (means/scales of X, mean of y). */
@@ -446,7 +480,7 @@ protected:
     /** @brief Number of original variables. */
     Eigen::Index p_{};
 
-    /** @brief Target FDR level. */
+    /** @brief Target FDR level (CTRexControl::tFDR). */
     double tFDR_{};
 
     /** @brief Control parameters. */
@@ -456,12 +490,12 @@ protected:
      *  when seed >= 0, else two packed hardware-entropy draws. */
     std::uint64_t seed_base_{};
 
-    /** @brief User-supplied seed as given (-1 = unseeded). Kept for
-     *  components that must stay hardware-random on unseeded runs (solver
-     *  tie-breaking). */
+    /** @brief User-supplied seed as given (CTRexControl::seed, -1 = unseeded).
+     *  Kept for components that must stay hardware-random on unseeded runs
+     *  (solver tie-breaking). */
     std::int64_t user_seed_{-1};
 
-    /** @brief Verbose flag. */
+    /** @brief Verbose flag (CTRexControl::verbose). */
     bool verbose_{};
 
     /** @brief Experiment driver (owns dummy blocks and warm-started solvers). */
