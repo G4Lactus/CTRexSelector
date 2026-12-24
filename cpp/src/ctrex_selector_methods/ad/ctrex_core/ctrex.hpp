@@ -272,6 +272,16 @@ struct CTRexResult {
     /** @brief Voting grid of the T-Rex paper: (K + 2i) / (2K) for
      *  i = 0, 1, ... while below 1 (ends at 1 - 1/K or 1 - 1/(2K)). */
     ctrex::cutils::types::VectorXd voting_grid;
+
+    /** @brief Default construction, copy and move, declared because the destructor is. */
+    CTRexResult() = default;
+    CTRexResult(const CTRexResult&) = default;
+    CTRexResult(CTRexResult&&) = default;
+    CTRexResult& operator=(const CTRexResult&) = default;
+    CTRexResult& operator=(CTRexResult&&) = default;
+
+    /** @brief Virtual destructor: a derived result can be deleted through a pointer to CTRexResult. */
+    virtual ~CTRexResult() = default;
 };
 
 

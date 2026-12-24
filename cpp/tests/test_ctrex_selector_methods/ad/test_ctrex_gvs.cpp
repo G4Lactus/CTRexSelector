@@ -111,7 +111,7 @@ protected:
 
     tc::CTRexResult run_gvs(tg::GVSType type,
                                hcl::LinkageMethod linkage,
-                               tg::GVSInfo* info_out = nullptr) {
+                               tg::CTRexGVSResult* result_out = nullptr) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
@@ -127,7 +127,7 @@ protected:
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector selector(Xm, ym, ctrl);
         auto result = selector.select();
-        if (info_out) { *info_out = selector.getGVSInfo(); }
+        if (result_out) { *result_out = selector.get_result(); }
         return result;
     }
 
@@ -201,20 +201,24 @@ protected:
 };
 
 TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
-    tg::GVSInfo info;
-    run_gvs(tg::GVSType::EN, hcl::LinkageMethod::SINGLE, &info);
+    tg::CTRexGVSResult result;
+    run_gvs(tg::GVSType::EN, hcl::LinkageMethod::SINGLE, &result);
 
-    EXPECT_EQ(info.num_groups, static_cast<int>(n_groups_));
-    ASSERT_EQ(info.cluster_labels.size(), static_cast<std::size_t>(p_));
-    // First-appearance numbering: variables of group g get label g + 1
+    EXPECT_EQ(result.num_groups, static_cast<std::size_t>(n_groups_));
+    EXPECT_EQ(result.hc_linkage_used, "single");
+    EXPECT_EQ(result.gvs_type, tg::GVSType::EN);
+    ASSERT_EQ(result.assigned_groups.size(), p_);
+    // First-appearance numbering, 0-based: the variables of group g get the id g
+    std::vector<Eigen::Index> sizes(result.num_groups, 0);
     for (Eigen::Index j = 0; j < p_; ++j) {
-        EXPECT_EQ(info.cluster_labels[static_cast<std::size_t>(j)],
-                  true_groups_[static_cast<std::size_t>(j)] + 1);
+        EXPECT_EQ(result.assigned_groups(j), true_groups_[static_cast<std::size_t>(j)]);
+        ++sizes[static_cast<std::size_t>(result.assigned_groups(j))];
     }
-    for (auto size : info.cluster_sizes) {
+    for (const auto size : sizes) {
         EXPECT_EQ(size, grp_size_);
     }
-    EXPECT_GT(info.lambda2_used, 0.0);
+    EXPECT_GT(result.lambda2_used, 0.0);
+    EXPECT_TRUE(result.group_labels.empty());
 }
 
 TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
@@ -264,7 +268,7 @@ TEST_F(CTRexGVSTest, ExplicitLambda2IsRespected) {
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     tg::CTRexGVSSelector selector(Xm, ym, ctrl);
     selector.select();
-    EXPECT_DOUBLE_EQ(selector.getGVSInfo().lambda2_used, 0.42);
+    EXPECT_DOUBLE_EQ(selector.get_lambda2_used(), 0.42);
 }
 
 TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
@@ -425,7 +429,7 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
                 ctrl.scaling_mode = tc::dn::ScalingMode::L2;
                 tg::CTRexGVSSelector s(Xm, ym, ctrl);
                 res_l2 = s.select();
-                lambda_l2 = s.getGVSInfo().lambda2_used;
+                lambda_l2 = s.get_lambda2_used();
             }
             {
                 ct::MatrixXcd X = X_;
@@ -435,7 +439,7 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
                 ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
                 tg::CTRexGVSSelector s(Xm, ym, ctrl);
                 res_z = s.select();
-                lambda_z = s.getGVSInfo().lambda2_used;
+                lambda_z = s.get_lambda2_used();
             }
 
             EXPECT_GT(res_l2.T_stop, 1u)
@@ -486,7 +490,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
             Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
             tg::CTRexGVSSelector s(Xm, ym, ctrl);
             res_l2 = s.select();
-            lambda_l2 = s.getGVSInfo().lambda2_used;
+            lambda_l2 = s.get_lambda2_used();
         }
         {
             ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
@@ -494,7 +498,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
             Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
             tg::CTRexGVSSelector s(Xm, ym, ctrl);
             res_none = s.select();
-            lambda_none = s.getGVSInfo().lambda2_used;
+            lambda_none = s.get_lambda2_used();
         }
 
         EXPECT_TRUE((res_l2.selected_var.array() ==
@@ -524,7 +528,7 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector s(Xm, ym, ctrl);
         const auto res = s.select();
-        lambda_out = s.getGVSInfo().lambda2_used;
+        lambda_out = s.get_lambda2_used();
         return res;
     };
 
@@ -576,7 +580,7 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector s(Xm, ym, ctrl);
         const auto result = s.select();
-        EXPECT_GT(s.getGVSInfo().lambda2_used, 0.0);
+        EXPECT_GT(s.get_lambda2_used(), 0.0);
         EXPECT_EQ(result.selected_var.size(), p_);
         const auto& diag = s.get_lambda2_cv_diagnostics();
         EXPECT_TRUE(diag.ran);
@@ -624,7 +628,7 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
         ctrl.scaling_mode = tc::dn::ScalingMode::L2;
         tg::CTRexGVSSelector s(Xm, ym, ctrl);
         res_l2 = s.select();
-        lambda_l2 = s.getGVSInfo().lambda2_used;
+        lambda_l2 = s.get_lambda2_used();
     }
     {
         ct::MatrixXcd X = X_;
@@ -634,7 +638,7 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
         ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
         tg::CTRexGVSSelector s(Xm, ym, ctrl);
         res_z = s.select();
-        lambda_z = s.getGVSInfo().lambda2_used;
+        lambda_z = s.get_lambda2_used();
     }
 
     EXPECT_GT(res_l2.T_stop, 1u);
@@ -658,7 +662,7 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     const auto result = selector.select();
 
     // The CCD oracle produced a positive L2 penalty and a valid selection.
-    EXPECT_GT(selector.getGVSInfo().lambda2_used, 0.0);
+    EXPECT_GT(selector.get_lambda2_used(), 0.0);
     EXPECT_EQ(result.selected_var.size(), p_);
 }
 
@@ -744,13 +748,123 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
     tg::CTRexGVSSelector selector(Xm, ym, ctrl);
     selector.select();
 
-    const auto& info = selector.getGVSInfo();
-    EXPECT_EQ(info.num_groups, static_cast<int>(n_groups_));
+    const auto& result = selector.get_result();
+    EXPECT_EQ(result.num_groups, static_cast<std::size_t>(n_groups_));
+    EXPECT_EQ(result.hc_linkage_used, "prior");
+    ASSERT_EQ(result.assigned_groups.size(), p_);
     for (Eigen::Index j = 0; j < p_; ++j) {
-        EXPECT_EQ(info.cluster_labels[static_cast<std::size_t>(j)],
-                  static_cast<int>(j / grp_size_) + 1)
+        EXPECT_EQ(result.assigned_groups(j), static_cast<int>(j / grp_size_))
             << "prior label not honored at variable " << j;
     }
+}
+
+// ---------------------------------------------------------------------------
+// The result of T-Rex+GVS: its defaults, its getters, the names of the groups
+// and the origin of the groups.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexGVSTest, TheResultHoldsItsDefaultsBeforeSelect) {
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    const tg::CTRexGVSSelector selector(Xm, ym, fx::quiet_control<tg::CTRexGVSControl>(0.2, 11));
+
+    const tg::CTRexGVSResult& result = selector.get_result();
+    EXPECT_EQ(result.lambda2_used, -1.0);
+    EXPECT_FALSE(result.lambda2_cv_diagnostics.ran);
+    EXPECT_EQ(result.gvs_type, tg::GVSType::EN);
+    EXPECT_EQ(result.num_groups, 0u);
+    EXPECT_TRUE(result.hc_linkage_used.empty());
+    EXPECT_EQ(result.assigned_groups.size(), 0);
+    EXPECT_TRUE(result.group_labels.empty());
+    EXPECT_EQ(result.T_stop, 0u) << "the base part is empty as well";
+    EXPECT_EQ(selector.get_lambda2_used(), -1.0);
+    EXPECT_EQ(selector.get_num_groups(), 0u);
+}
+
+TEST_F(CTRexGVSTest, TheGettersReadTheResult) {
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    ctrl.K = 20;
+    ctrl.max_dummy_multiplier = 2;
+    ctrl.gvs_type = tg::GVSType::IEN;
+    ctrl.lambda2 = 0.3;
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    const tc::CTRexResult returned = selector.select();
+
+    const tg::CTRexGVSResult& result = selector.get_result();
+    EXPECT_EQ(selector.get_gvs_type(), tg::GVSType::IEN);
+    EXPECT_EQ(result.gvs_type, tg::GVSType::IEN);
+    EXPECT_EQ(selector.get_lambda2_used(), 0.3);
+    EXPECT_EQ(result.lambda2_used, 0.3);
+    EXPECT_EQ(selector.get_num_groups(), result.num_groups);
+    EXPECT_EQ(selector.get_hc_linkage_used(), result.hc_linkage_used);
+    EXPECT_EQ(selector.get_assigned_groups(), result.assigned_groups);
+    EXPECT_EQ(selector.get_group_labels(), result.group_labels);
+    EXPECT_FALSE(selector.get_lambda2_cv_diagnostics().ran) << "lambda2 came from the caller";
+    EXPECT_FALSE(result.lambda2_cv_diagnostics.ran);
+
+    // The ids are 0-based and use every id below num_groups
+    ASSERT_EQ(result.assigned_groups.size(), p_);
+    EXPECT_EQ(result.assigned_groups.minCoeff(), 0);
+    EXPECT_EQ(static_cast<std::size_t>(result.assigned_groups.maxCoeff()) + 1, result.num_groups);
+
+    // The base part is the result that select() returned
+    EXPECT_EQ(result.selected_indices, returned.selected_indices);
+    EXPECT_EQ(result.T_star, returned.T_star);
+    EXPECT_EQ(result.v_thresh, returned.v_thresh);
+}
+
+TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
+    const std::vector<std::pair<hcl::LinkageMethod, std::string>> linkages = {
+        {hcl::LinkageMethod::SINGLE, "single"},
+        {hcl::LinkageMethod::COMPLETE, "complete"},
+        {hcl::LinkageMethod::AVERAGE, "average"},
+        {hcl::LinkageMethod::WARD_D2, "ward.D2"}};
+    for (const auto& [linkage, name] : linkages) {
+        tg::CTRexGVSResult result;
+        run_gvs(tg::GVSType::EN, linkage, &result);
+        EXPECT_EQ(result.hc_linkage_used, name);
+    }
+}
+
+TEST_F(CTRexGVSTest, GroupLabelsNameThePriorGroups) {
+    const std::string who = "CTRexGVSSelector: ";
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    ctrl.K = 20;
+    ctrl.max_dummy_multiplier = 2;
+    ctrl.lambda2 = 0.1;
+
+    // Without prior_groups the clustering numbers the groups itself: no names
+    ctrl.group_labels = {"a", "b"};
+    expect_refused(ctrl, {who + "group_labels names the groups of prior_groups and needs them",
+                         "2 labels and no prior_groups"});
+
+    // One name per group
+    for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
+    const auto num_groups = static_cast<std::size_t>(n_groups_);
+    ctrl.group_labels.assign(num_groups - 1, "group");
+    expect_refused(ctrl, {who + "group_labels must have one entry per group",
+                         std::to_string(num_groups - 1) + " entries and " + std::to_string(num_groups) + " groups"});
+
+    ctrl.group_labels.clear();
+    for (std::size_t m = 0; m < num_groups; ++m) { ctrl.group_labels.push_back("block " + std::to_string(m)); }
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    selector.select();
+    EXPECT_EQ(selector.get_result().group_labels, ctrl.group_labels);
+    EXPECT_EQ(selector.get_group_labels(), ctrl.group_labels);
+    EXPECT_EQ(selector.get_result().hc_linkage_used, "prior");
+
+    // No names are no error
+    ctrl.group_labels.clear();
+    expect_accepted(ctrl);
 }
 
 TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
@@ -849,7 +963,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
     // The clustering runs on the RAW column directions, so the labels must
     // be independent of the centering option (design without the constant
     // atom, which centering would refuse).
-    std::vector<std::vector<int>> labels_by_center;
+    std::vector<Eigen::VectorXi> labels_by_center;
     for (const bool center : {false, true}) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
@@ -857,7 +971,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         tg::CTRexGVSSelector selector(Xm, ym, make_control(center));
         ASSERT_NO_THROW(selector.select()) << "center = " << center;
-        labels_by_center.push_back(selector.getGVSInfo().cluster_labels);
+        labels_by_center.push_back(selector.get_assigned_groups());
     }
     EXPECT_EQ(labels_by_center[0], labels_by_center[1])
         << "cluster labels must not depend on ctrl.center";
@@ -951,7 +1065,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     const ct::MatrixXcd X_int = interleaved_design();
 
     auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
-                   tg::IENSolverType ien_solver, std::vector<int>& labels) {
+                   tg::IENSolverType ien_solver, Eigen::VectorXi& labels) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
@@ -967,7 +1081,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         tg::CTRexGVSSelector selector(Xm, ym, ctrl);
         auto result = selector.select();
-        labels = selector.getGVSInfo().cluster_labels;
+        labels = selector.get_assigned_groups();
         return result;
     };
 
@@ -978,7 +1092,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
                 groups_interleaved = interleaved_groups();
                 for (Eigen::Index j = 0; j < p_; ++j) { groups_contiguous.push_back(j / grp_size_); }
             }
-            std::vector<int> labels_c, labels_i;
+            Eigen::VectorXi labels_c, labels_i;
             const auto res_c = run(X_, groups_contiguous, ien_solver, labels_c);
             const auto res_i = run(X_int, groups_interleaved, ien_solver, labels_i);
             const std::string where = std::string(prior ? "prior groups" : "clustering") + ", solver " +
@@ -986,8 +1100,8 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
 
             // The clusters of the interleaved run are the interleaved groups
             for (Eigen::Index i = 0; i < p_; ++i) {
-                ASSERT_EQ(labels_i[static_cast<std::size_t>(i)], static_cast<int>(i % n_groups_) + 1) << where;
-                ASSERT_EQ(labels_c[static_cast<std::size_t>(i)], static_cast<int>(i / grp_size_) + 1) << where;
+                ASSERT_EQ(labels_i(i), static_cast<int>(i % n_groups_)) << where;
+                ASSERT_EQ(labels_c(i), static_cast<int>(i / grp_size_)) << where;
             }
 
             EXPECT_GT(res_c.T_stop, 1u) << where;

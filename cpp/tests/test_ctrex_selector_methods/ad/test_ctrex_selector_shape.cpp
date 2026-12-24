@@ -186,6 +186,15 @@ static_assert(tc::DerivedCTRexControl<tg::CTRexGVSControl>);
 static_assert(!tc::DerivedCTRexControl<tc::CTRexControl>);
 static_assert(!tc::DerivedCTRexControl<int>);
 
+// The results form a hierarchy with a virtual destructor, and they keep their move operations.
+static_assert(std::has_virtual_destructor_v<tc::CTRexResult>);
+static_assert(std::has_virtual_destructor_v<da::CTRexDAResult>);
+static_assert(std::has_virtual_destructor_v<tg::CTRexGVSResult>);
+static_assert(std::is_nothrow_move_constructible_v<tc::CTRexResult>);
+static_assert(std::is_nothrow_move_constructible_v<da::CTRexDAResult>);
+static_assert(std::is_nothrow_move_constructible_v<tg::CTRexGVSResult>);
+static_assert(std::is_nothrow_move_assignable_v<tc::CTRexResult>);
+
 // The counts of the controls have the types of the real-valued reference, and the seeds are 64 bits wide.
 static_assert(std::is_same_v<decltype(tc::CTRexControl::K), std::size_t>);
 static_assert(std::is_same_v<decltype(tc::CTRexControl::max_dummy_multiplier), std::size_t>);

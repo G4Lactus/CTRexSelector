@@ -58,8 +58,10 @@
 // ===================================================================================
 
 // std includes
+#include <cstddef>
 #include <cstdint>
 #include <random>
+#include <string>
 #include <vector>
 
 // Eigen includes
@@ -162,6 +164,12 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  The per-cluster dummy covariances are still estimated from X. */
     std::vector<Eigen::Index> prior_groups{};
 
+    /** @brief Optional names of the groups of prior_groups, one per group
+     *  (M entries, entry m names the group with the id m). Empty (default)
+     *  is allowed. Refused without prior_groups: the clustering numbers its
+     *  groups itself. */
+    std::vector<std::string> group_labels{};
+
     /** @brief Clustering linkage (R default "single"). */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
@@ -217,20 +225,33 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
 
 
 /**
- * @brief GVS-specific diagnostics attached to the selection.
+ * @brief Result of the GVS Complex T-Rex selection: the fields of CTRexResult
+ * and the grouping and lambda2 of the run.
  */
-struct GVSInfo {
-    /** @brief L2 penalty actually used (given or CV-selected). */
-    double lambda2_used{};
+struct CTRexGVSResult : ctrex_core::CTRexResult {
+    /** @brief lambda2 of the run: the supplied value, or the pick of the
+     *  rule lambda2_method. -1 before a run. */
+    double lambda2_used = -1.0;
 
-    /** @brief Number of clusters at the cut. */
-    int num_groups{};
+    /** @brief What the lambda2 tuner did to arrive at lambda2_used
+     *  (`ran == false`: the value came from the caller). */
+    ctrex::cml_methods::model_selection::Lambda2CVDiagnostics lambda2_cv_diagnostics{};
 
-    /** @brief Cluster sizes (cluster order). */
-    std::vector<Eigen::Index> cluster_sizes;
+    /** @brief Penalty of the grouped selection that was applied. */
+    GVSType gvs_type = GVSType::EN;
 
-    /** @brief Per-variable cluster labels in [1, num_groups]. */
-    std::vector<int> cluster_labels;
+    /** @brief Number of groups M, supplied or found by the clustering. */
+    std::size_t num_groups = 0;
+
+    /** @brief Origin of the groups: "prior" when they were supplied, else the
+     *  linkage of the clustering: "single", "complete", "average" or "ward.D2". */
+    std::string hc_linkage_used;
+
+    /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */
+    ctrex::cutils::types::VectorXi assigned_groups;
+
+    /** @brief Names of the groups, as supplied (empty when none were). */
+    std::vector<std::string> group_labels;
 };
 
 
@@ -253,21 +274,44 @@ public:
      *
      * @throws std::invalid_argument, with X given back, for a corr_max
      * outside (0, 1), a lambda2 that is not finite, a size of the lambda2
-     * cross-validation out of range, p < 2 without prior_groups, and
-     * malformed prior_groups.
+     * cross-validation out of range, p < 2 without prior_groups, malformed
+     * prior_groups, and group_labels that do not match the groups.
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
                      CTRexGVSControl gvs_control = CTRexGVSControl());
 
-    /** @brief GVS diagnostics (valid after select()). */
-    const GVSInfo& getGVSInfo() const noexcept { return gvs_info_; }
+    /** @brief Returns the result of the run, as select() returned it and
+     *  widened by the GVS fields. Before select() it holds the defaults. */
+    const CTRexGVSResult& get_result() const noexcept { return gvs_result_; }
+
+    // The getters below read one field of get_result() each
+
+    /** @brief Returns the penalty of the grouped selection that was applied. */
+    GVSType get_gvs_type() const noexcept { return gvs_result_.gvs_type; }
+
+    /** @brief Returns the lambda2 of the run (-1 before a run). */
+    double get_lambda2_used() const noexcept { return gvs_result_.lambda2_used; }
+
+    /** @brief Returns the number of groups M. */
+    std::size_t get_num_groups() const noexcept { return gvs_result_.num_groups; }
+
+    /** @brief Returns the origin of the groups: "prior" or the name of the linkage. */
+    const std::string& get_hc_linkage_used() const noexcept { return gvs_result_.hc_linkage_used; }
+
+    /** @brief Returns the 0-based group id per variable. */
+    const ctrex::cutils::types::VectorXi& get_assigned_groups() const noexcept {
+        return gvs_result_.assigned_groups;
+    }
+
+    /** @brief Returns the names of the groups, as supplied. */
+    const std::vector<std::string>& get_group_labels() const noexcept { return gvs_result_.group_labels; }
 
     /** @brief Health record of the lambda2 CV tuner run (valid after
      *  select(); `ran == false` when lambda2 was user-supplied). The
      *  structural fields are filled by the CV_*_IEN_CCD oracles only. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
-    get_lambda2_cv_diagnostics() const noexcept { return lambda2_cv_diagnostics_; }
+    get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
 protected:
     /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
@@ -277,6 +321,9 @@ protected:
     /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
      *  per-L-iteration solver spec (penalty lives in the solver). */
     void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) override;
+
+    /** @brief Widens the base result into the GVS result. */
+    void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
     /** @brief Per-cluster variable indices (cluster order). Index c of the
      *  Cholesky factor of cluster z and column c of its colored dummy draw
@@ -308,11 +355,10 @@ private:
         std::mt19937& rng) const;
 
     CTRexGVSControl gvs_control_;
-    GVSInfo gvs_info_{};
 
-    /** @brief lambda2 tuner health record (see get_lambda2_cv_diagnostics). */
-    ctrex::cml_methods::model_selection::Lambda2CVDiagnostics
-        lambda2_cv_diagnostics_{};
+    /** @brief The result of the run: the GVS fields from on_select_begin(),
+     *  the base part from finalize_selection_result(). */
+    CTRexGVSResult gvs_result_{};
 
     /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
      *  derived from the selector seed, else hardware entropy). */

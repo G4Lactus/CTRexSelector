@@ -57,6 +57,17 @@ namespace fpc = ctrex::cutils::fp_classify;
 
 namespace {
 
+/** @brief Returns the name of a linkage, as R's hclust spells it. */
+std::string linkage_name(hc::LinkageMethod linkage) {
+    switch (linkage) {
+        case hc::LinkageMethod::SINGLE:   return "single";
+        case hc::LinkageMethod::COMPLETE: return "complete";
+        case hc::LinkageMethod::AVERAGE:  return "average";
+        case hc::LinkageMethod::WARD_D2:  return "ward.D2";
+    }
+    return "unknown";
+}
+
 /** @brief Returns x as text in the classic locale (for error messages). */
 std::string number_text(double x) {
     std::ostringstream text;
@@ -154,8 +165,14 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
         }
     }
 
-    // Without prior_groups the selector clusters the columns
+    // Without prior_groups the selector clusters the columns and numbers the
+    // groups itself, so there is nothing that group_labels could name
     if (gvs_control_.prior_groups.empty()) {
+        if (!gvs_control_.group_labels.empty()) {
+            throw std::invalid_argument(
+                who + "group_labels names the groups of prior_groups and needs them. Got: " +
+                std::to_string(gvs_control_.group_labels.size()) + " labels and no prior_groups.");
+        }
         if (p_ < 2) {
             throw std::invalid_argument(
                 who + "without prior_groups the selector clusters the "
@@ -197,6 +214,14 @@ void CTRexGVSSelector::validate_gvs_parameters() const {
                 " is missing (largest id " + std::to_string(max_id) + ").");
         }
     }
+
+    // group_labels: empty, or one name per group
+    if (!gvs_control_.group_labels.empty() && gvs_control_.group_labels.size() != seen.size()) {
+        throw std::invalid_argument(
+            who + "group_labels must have one entry per group. Got: " +
+            std::to_string(gvs_control_.group_labels.size()) + " entries and " +
+            std::to_string(seen.size()) + " groups.");
+    }
 }
 
 
@@ -220,14 +245,16 @@ void CTRexGVSSelector::on_select_begin() {
     //    clustering is skipped entirely. Route 2 (default): hierarchical
     //    clustering on the coherence distance of the raw column directions,
     //    fixed cut at height 1 - corr_max.
+
+    // 1-based labels of the clustering helpers; the result holds the 0-based ids
+    std::vector<int> labels;
     if (!gvs_control_.prior_groups.empty()) {
-        // Public label convention is 1-based (HAC cutree parity)
-        gvs_info_.cluster_labels.assign(static_cast<std::size_t>(p_), 0);
+        labels.assign(static_cast<std::size_t>(p_), 0);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            gvs_info_.cluster_labels[static_cast<std::size_t>(j)] =
-                static_cast<int>(
-                    gvs_control_.prior_groups[static_cast<std::size_t>(j)]) + 1;
+            labels[static_cast<std::size_t>(j)] =
+                static_cast<int>(gvs_control_.prior_groups[static_cast<std::size_t>(j)]) + 1;
         }
+        gvs_result_.hc_linkage_used = "prior";
     } else {
         // Cluster on the coherence of the RAW column directions: correlation
         // is invariant to the column scaling but NOT to centering, and a
@@ -237,16 +264,17 @@ void CTRexGVSSelector::on_select_begin() {
         // *X_ stays untouched and the solvers see the preprocessed design.
         const ct::MatrixXd dist = raw_coherence_distance_matrix();
         const auto merges = hc::hclust(dist, gvs_control_.hc_linkage);
-        gvs_info_.cluster_labels =
-            hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max);
+        labels = hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max);
+        gvs_result_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
     }
-    clusters_ = hc::clusters_from_labels(gvs_info_.cluster_labels);
+    clusters_ = hc::clusters_from_labels(labels);
 
-    gvs_info_.num_groups = static_cast<int>(clusters_.size());
-    gvs_info_.cluster_sizes.clear();
-    for (const auto& cluster : clusters_) {
-        gvs_info_.cluster_sizes.push_back(
-            static_cast<Eigen::Index>(cluster.size()));
+    gvs_result_.gvs_type = gvs_control_.gvs_type;
+    gvs_result_.num_groups = clusters_.size();
+    gvs_result_.group_labels = gvs_control_.group_labels;
+    gvs_result_.assigned_groups.resize(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        gvs_result_.assigned_groups(j) = labels[static_cast<std::size_t>(j)] - 1;
     }
 
     // 2. Per-cluster complex Cholesky factors of the (uncentered) Hermitian
@@ -319,10 +347,10 @@ void CTRexGVSSelector::on_select_begin() {
             "structure).");
     }
 
-    lambda2_cv_diagnostics_ = ms::Lambda2CVDiagnostics{};
+    gvs_result_.lambda2_cv_diagnostics = ms::Lambda2CVDiagnostics{};
     const auto tuner_t0 = std::chrono::steady_clock::now();
     if (gvs_control_.lambda2 >= 0.0) {
-        gvs_info_.lambda2_used = gvs_control_.lambda2;
+        gvs_result_.lambda2_used = gvs_control_.lambda2;
     } else if (ien_method) {
         // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
         // out; well-posed in any p/n regime. The tuner standardizes
@@ -333,21 +361,17 @@ void CTRexGVSSelector::on_select_begin() {
         // lambda_1 path length is cv_n_lambda1. Warm-started across
         // lambda2 with the glmnet fdev/devmax/dfmax truncation of a
         // full-data reference scan (cv.glmnet grid-once semantics).
-        Eigen::VectorXi groups0(p_);
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            groups0(j) =
-                gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
-        }
+        const Eigen::VectorXi& groups0 = gvs_result_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_control_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_);
-        lambda2_cv_diagnostics_ = cv.get_diagnostics();
+        gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics();
         const double l2 = (method == GVSLambda2Method::CV_MIN_IEN_CCD)
             ? cv.get_cv_min()
             : cv.get_cv_1se();
-        gvs_info_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
+        gvs_result_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
     } else if (method == GVSLambda2Method::RIDGE_CV_1SE) {
         // lambda_cv has no internal standardization, so calibrate it on the R
         // reference scale (ZSCORE columns, squared norm n - 1) regardless of
@@ -368,7 +392,7 @@ void CTRexGVSSelector::on_select_begin() {
                                          gvs_control_.cv_epsilon,
                                          static_cast<int>(gvs_control_.cv_n_lambda)).lambda_1se;
         }
-        gvs_info_.lambda2_used =
+        gvs_result_.lambda2_used =
             working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
     } else {
         // Complex glmnet-style CCD ridge CV. ElasticNetCV standardizes
@@ -385,21 +409,21 @@ void CTRexGVSSelector::on_select_begin() {
             ? cv.get_cv_1se()
             : cv.get_cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
-        gvs_info_.lambda2_used =
+        gvs_result_.lambda2_used =
             lam * static_cast<double>(p_) / 2.0 * scale_adjust;
     }
 
     // Tuner health record: ran + wall-clock for every auto oracle (the
     // CV_*_IEN_CCD branch already filled the structural fields).
     if (gvs_control_.lambda2 < 0.0) {
-        lambda2_cv_diagnostics_.ran = true;
-        lambda2_cv_diagnostics_.seconds = std::chrono::duration<double>(
+        gvs_result_.lambda2_cv_diagnostics.ran = true;
+        gvs_result_.lambda2_cv_diagnostics.seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - tuner_t0).count();
     }
 
     if (verbose_) {
-        CTREX_INFO("[CTRexGVS] " << gvs_info_.num_groups
-                   << " clusters, lambda2 = " << gvs_info_.lambda2_used);
+        CTREX_INFO("[CTRexGVS] " << gvs_result_.num_groups
+                   << " clusters, lambda2 = " << gvs_result_.lambda2_used);
     }
 }
 
@@ -509,7 +533,7 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     //    set_design (which clears the warm-started solvers).
     namespace sdisp = ctrex_core::sd;
     sdisp::CTSolverParams hp;
-    hp.lambda2 = gvs_info_.lambda2_used;
+    hp.lambda2 = gvs_result_.lambda2_used;
     hp.aug_use_lars = gvs_control_.aug_use_lars;
 
     sdisp::CTSolverType type;
@@ -521,12 +545,8 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         type = (gvs_control_.ien_solver == IENSolverType::CTIENET)
             ? sdisp::CTSolverType::CTIENET
             : sdisp::CTSolverType::CTIENET_AUG;
-        // 0-based contiguous group labels (public convention is 1-based)
-        hp.groups.resize(p_);
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            hp.groups(j) =
-                gvs_info_.cluster_labels[static_cast<std::size_t>(j)] - 1;
-        }
+        // 0-based contiguous group ids
+        hp.groups = gvs_result_.assigned_groups;
     }
     runner_->set_solver_spec(type, std::move(hp));
 
@@ -538,6 +558,15 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         Eigen::Map<const Eigen::VectorXcd>(y_centered_.data(),
                                            y_centered_.size()),
         std::move(blocks));
+}
+
+// ============================================================================
+// Finalization
+// ============================================================================
+
+void CTRexGVSSelector::finalize_selection_result(ctrex_core::CTRexResult& result) {
+    // Widen the base result into the GVS result; the GVS fields are set
+    static_cast<ctrex_core::CTRexResult&>(gvs_result_) = result;
 }
 
 // ============================================================================
