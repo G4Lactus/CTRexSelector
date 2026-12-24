@@ -145,6 +145,20 @@ public:
     }
 };
 
+/** Runner probe that hands out the solver of an experiment. */
+class SolverProbeRunner : public er::ExperimentRunner {
+public:
+    using er::ExperimentRunner::ExperimentRunner;
+    using er::ExperimentRunner::make_solver;
+};
+
+/** Selector probe that reads what the selector states to its runner. */
+class RunnerStateProbe : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+    bool runner_is_precentered() const { return runner_->get_precentered(); }
+};
+
 /** Probe exposing the selector's voting grid. */
 class VotingGridProbe : public tc::CTRexSelector {
 public:
@@ -244,6 +258,30 @@ TEST_F(ExperimentRunnerTest, TheRunnerSpeaksAsAPartOfASelector) {
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
         EXPECT_EQ(std::string(e.what()), who + "K must be >= 1. Got: 0");
+    }
+}
+
+TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
+    // The runner hands its statement on to every solver it builds
+    for (const bool precentered : {false, true}) {
+        SolverProbeRunner runner(K_, p_, 1e-12, /*parallel=*/false);
+        runner.set_precentered(precentered);
+        set_design(runner);
+        const auto solver = runner.make_solver(0);
+        EXPECT_EQ(solver->get_dof().front(), precentered ? 1u : 0u) << "precentered = " << precentered;
+    }
+
+    // The selector states its own centering: X and y are centered under center, the dummy blocks always
+    for (const bool center : {false, true}) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+        ctrl.K = K_;
+        ctrl.center = center;
+        const RunnerStateProbe selector(Xm, ym, ctrl);
+        EXPECT_EQ(selector.runner_is_precentered(), center) << "center = " << center;
     }
 }
 

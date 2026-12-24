@@ -49,9 +49,9 @@ CTSolverLARS::CTSolverLARS(
     )
     : CTSolverBase(X, D, y, options) {
 
-    // 1. Inherited preprocessing handles X, D, y centering and normalization
+    // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
     dropped_indices_.clear();
-    if (normalize_) { preprocess(); }
+    if (normalize_ || intercept_) { preprocess(); }
     initialize_inactives();
 
     // 2. State Limit (Hastie rule of thumb, as in the ctlars R reference)
@@ -75,7 +75,7 @@ CTSolverLARS::CTSolverLARS(
     double rss = y_.squaredNorm();  // sum |y|^2 (real)
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
-    dof_.emplace_back(options.intercept ? 1 : 0);
+    dof_.emplace_back(intercept_dof());
     dummies_at_step_.reserve(max_steps_ + 1);
     dummies_at_step_.push_back(0);
 
@@ -165,7 +165,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
         update_dummy_tracking();
-        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
         // STEP 6: Update inactives and correlations

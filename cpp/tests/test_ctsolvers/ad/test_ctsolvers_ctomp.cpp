@@ -23,7 +23,7 @@ namespace ctrex::test::ctsolvers {
 
 /**
  * @brief CT-OMP fixture: correlated complex design, pre-standardized
- * (normalize=false), CN dummies. Includes an in-test brute-force OMP
+ * (the solver is a reader), CN dummies. Includes an in-test brute-force OMP
  * oracle (argmax |x^H r| + dense LS refit) used for both the complex and
  * the real-degenerate parity checks — no cross-repo coupling.
  */
@@ -83,7 +83,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return omp_ns::CTSolverOMP(Xm, Dm, ym, {.normalize = false});
+        return omp_ns::CTSolverOMP(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
     ct::MatrixXcd full_design() const {

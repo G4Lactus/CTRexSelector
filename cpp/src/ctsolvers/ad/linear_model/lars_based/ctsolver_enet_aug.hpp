@@ -119,8 +119,8 @@ class CTSolverENETAug : public CTSolverBase {
      */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver, forwarding preprocessing flags. */
-    void build_inner_solver(bool normalize, bool intercept, bool verbose,
+    /** @brief Create the inner solver with the given preprocessing flags. */
+    void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
                           CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
@@ -129,7 +129,9 @@ public:
     // ========================================================================
 
     /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
-     *  never writes X or D. It reads lambda2 (>= 0) and aug_use_lars of the options. */
+     *  never writes X or D. It reads lambda2 (>= 0) and aug_use_lars of the options. With lambda2 > 0 the
+     *  system is built from X, D and y as given: normalize and intercept are not applied there, and
+     *  precentered states that the caller centered the data. */
     CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                     Eigen::Map<Eigen::MatrixXcd>& D,
                     Eigen::Map<Eigen::VectorXcd>& y,
@@ -232,7 +234,7 @@ public:
                 CEREAL_NVP(use_lars_inner_),
                 CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
                 CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
-                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
+                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
                 CEREAL_NVP(verbose_),
                 CEREAL_NVP(X_aug_owned_),
                 CEREAL_NVP(D_aug_owned_),

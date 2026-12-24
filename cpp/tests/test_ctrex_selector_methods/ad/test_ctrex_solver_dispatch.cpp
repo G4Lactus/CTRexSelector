@@ -79,7 +79,7 @@ protected:
         new (&Dm) Eigen::Map<Eigen::MatrixXcd>(D_.data(), D_.rows(), D_.cols());
         new (&ym) Eigen::Map<Eigen::VectorXcd>(y_.data(), y_.size());
         return sd::SolverConfig{Xm, Dm, ym,
-                                /*normalize=*/false, /*intercept=*/false,
+                                /*normalize=*/false, /*intercept=*/false, /*precentered=*/false,
                                 /*verbose=*/false,
                                 ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
                                 std::move(hp), tie_seed};
@@ -163,7 +163,7 @@ TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    lars::CTSolverLASSO direct(Xm, Dm, ym, {.normalize = false});
+    lars::CTSolverLASSO direct(Xm, Dm, ym, {.normalize = false, .intercept = false});
     direct.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(dispatched->get_actives(), direct.get_actives());

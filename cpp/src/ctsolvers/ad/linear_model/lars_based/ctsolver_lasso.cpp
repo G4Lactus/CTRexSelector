@@ -117,7 +117,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
             rss_.push_back(rss_rec);
             r2_.push_back(1.0 - rss_rec / rss_[0]);
             update_dummy_tracking();
-            dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            dof_.push_back(actives_.size() + intercept_dof());
             update_inactive_set();
             continue;
         }
@@ -212,7 +212,7 @@ void CTSolverLASSO::execute_step(std::size_t T_stop, bool early_stop) {
         r2_.push_back(1.0 - rss / rss_[0]);
 
         update_dummy_tracking();
-        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
         // STEP 11: Update inactive set for next iteration (collinearity)

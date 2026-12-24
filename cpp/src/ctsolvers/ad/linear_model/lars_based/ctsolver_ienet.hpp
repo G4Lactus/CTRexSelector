@@ -88,8 +88,8 @@ public:
     // ============================================================================
 
     /** @brief Constructs a CT-IENET solver on the data and the groups (one 0-based id per predictor, ids 0 to
-     *  M - 1 without gaps). It reads lambda2 of the options (>= 0). X and D are not copied: a solver that
-     *  normalizes writes into them. */
+     *  M - 1 without gaps). It reads lambda2 of the options (>= 0). X and D are not copied: a writer
+     *  (normalize or intercept) changes them in place. */
     CTSolverIENET(Eigen::Map<Eigen::MatrixXcd>& X,
                   Eigen::Map<Eigen::MatrixXcd>& D,
                   Eigen::Map<Eigen::VectorXcd>& y,

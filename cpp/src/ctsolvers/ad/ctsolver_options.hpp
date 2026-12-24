@@ -31,15 +31,28 @@ using CTSolverScalingMode = solver_utils::preprocessing::CTSolverScalingMode;
  * execute_step().
  */
 struct CTSolverOptions {
-    /** @brief Center X, D and y and scale the columns of X and D in place (see scaling_mode). Off when the
-     *  caller preprocessed the data, as the selectors do. */
+    /** @brief Scale the columns of X and D in place (see scaling_mode). Off when the caller scaled the
+     *  data, as the selectors do. */
     bool normalize = true;
 
-    /** @brief Count an intercept: the effective sample size is n - 1, and the intercept enters the degrees
-     *  of freedom. */
-    bool intercept = false;
+    /** @brief Center X, D and y in place and fit an intercept: the effective sample size is n - 1, and the
+     *  intercept enters the degrees of freedom. Off when the caller centered the data or the model has no
+     *  intercept. */
+    bool intercept = true;
 
-    /** @brief Scaling of the columns when normalize is true: ZSCORE (sample SD, default) or L2. */
+    /** @brief Whether a solver with these options writes into X and D (a writer). With both flags off it
+     *  only reads them (a reader). The two solvers by row augmentation work on copies of their own and never
+     *  write X or D. */
+    [[nodiscard]] bool writes_design() const noexcept { return normalize || intercept; }
+
+    /** @brief The caller centered X, D and y (intercept = false on centered data, as the selectors do under
+     *  center). Centered columns span at most n - 1 dimensions, so the solver counts the intercept as with
+     *  intercept = true: the active set is capped at n - 1, and the degrees of freedom and Cp include the
+     *  intercept. The data are not touched. Redundant when intercept is true. */
+    bool precentered = false;
+
+    /** @brief Scaling of the columns when normalize is true: ZSCORE (default) divides by the norm over
+     *  sqrt(n - 1), the sample SD of a centered column, and L2 by the norm. */
     CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE;
 
     /** @brief Print status and diagnostics during execution. */

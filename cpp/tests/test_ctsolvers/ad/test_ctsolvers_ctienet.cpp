@@ -102,11 +102,12 @@ protected:
 TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
     for (double lambda2 : {0.25, 0.5, 1.0}) {
         auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-        lars::CTSolverIENET native(Xm, Dm, ym, groups_, {.normalize = false, .lambda2 = lambda2});
+        lars::CTSolverIENET native(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = lambda2});
         native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
         auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
-        lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, groups_, {.normalize = false, .lambda2 = lambda2});
+        lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, groups_,
+                                   {.normalize = false, .intercept = false, .lambda2 = lambda2});
         aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
         EXPECT_EQ(native.get_actions(), aug.get_actions())
@@ -128,11 +129,11 @@ TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
 
 TEST_F(CTIENETTest, Lambda2ZeroCollapsesToCTLASSO) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverLASSO lasso(Xm, Dm, ym, {.normalize = false});
+    lars::CTSolverLASSO lasso(Xm, Dm, ym, {.normalize = false, .intercept = false});
     lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
-    lars::CTSolverIENET ien(Xm2, Dm2, ym2, groups_, {.normalize = false, .lambda2 = 0.0});
+    lars::CTSolverIENET ien(Xm2, Dm2, ym2, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.0});
     ien.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     EXPECT_EQ(ien.get_actions(), lasso.get_actions());
@@ -145,23 +146,23 @@ TEST_F(CTIENETTest, GroupValidationThrows) {
 
     Eigen::VectorXi bad_len(p_ - 1);
     bad_len.setZero();
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_len, {.normalize = false, .lambda2 = 0.5}),
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_len, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     Eigen::VectorXi bad_neg = groups_;
     bad_neg(0) = -1;
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_neg, {.normalize = false, .lambda2 = 0.5}),
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_neg, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     Eigen::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_gap, {.normalize = false, .lambda2 = 0.5}),
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_gap, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     ct::MatrixXcd D_bad = D_.leftCols(num_dummies_ - 1);
     Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
                                         D_bad.cols());
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, groups_, {.normalize = false, .lambda2 = 0.5}),
+    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 }
 
@@ -169,7 +170,7 @@ TEST_F(CTIENETTest, ANaNOrNegativeLambda2IsRefused) {
     namespace fpc = ctrex::cutils::fp_classify;
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups_, {.normalize = false, .lambda2 = bad}),
+        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = bad}),
                      std::invalid_argument) << "lambda2 = " << bad;
     }
 }
@@ -211,7 +212,7 @@ TEST_F(CTIENETTest, ARefusedArgumentLeavesTheDesignUntouched) {
 
 TEST_F(CTIENETTest, TStopAndDummyAccounting) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverIENET ien(Xm, Dm, ym, groups_, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverIENET ien(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     ien.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     EXPECT_EQ(ien.get_num_active_dummies(), 2u);
@@ -225,11 +226,11 @@ TEST_F(CTIENETTest, TStopAndDummyAccounting) {
 
 TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverIENET cold(Xm, Dm, ym, groups_, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverIENET cold(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
-    lars::CTSolverIENET warm(Xm2, Dm2, ym2, groups_, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverIENET warm(Xm2, Dm2, ym2, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     const std::string path =
@@ -249,36 +250,20 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
 }
 
 TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
-    // Rank-bound regime (complex analogue of the reference's rank-bound
-    // tests): n = 16 rows against p + L = 30 columns saturates the
-    // active set at max_actives_ = effective_n + M with singleton groups
-    // (= 25 here). At the bound, joining must be disabled and the terminal
-    // Cmax/A step taken (R-lars gamhat semantics): entry roots of spanned
-    // columns degenerate to 0/0 there, and fp noise could otherwise end the
-    // path at a phantom breakpoint or produce garbage steps.
-    //
-    // Seed choice (portable draws, scan of seeds 1..60): about
-    // half of the seeds end in the known ~1e13 rank-bound endgame (a
-    // pre-existing numerics observation, native and augmented alike), the
-    // other half stay O(1). Seed 1: 25 actives, 56 steps, first drop at
-    // knot 20. The terminal MAGNITUDE is not asserted: the endgame is
-    // chaotic under last-ulp differences (seed 1 ends at 2.3 on
-    // arm64/Accelerate and at 2e11 on x86_64/OpenBLAS with the same draws);
-    // finiteness is the platform-stable oracle.
-    //
-    // Oracles (validated against the solver's conventions):
-    // - saturation is actually reached (else the branch never runs),
-    // - the path terminates well within the step budget,
-    // - every path coefficient stays finite, with a moderate terminal
-    //   magnitude on this well-conditioned seed,
-    // - the IEN equi-correlation invariant |z_j^H (y - Z b) -
-    //   (lambda2/p_m) sigma_{g(j)}| equal across actives holds at every
-    //   knot UP TO THE FIRST DROP. (After a drop it cannot hold: a complex
-    //   coefficient's modulus minimum along the step is generically
-    //   nonzero, so the drop jumps the fit — inherent to complex-domain
-    //   drop semantics, unlike real drops at exact zero crossings.)
+    // Rank bound: n = 16 rows against p + L = 30 columns. The data are centered, so the reader states
+    // precentered, and the active set saturates at n - 1 + M = 25 with singleton groups. At the bound no
+    // variable joins and the terminal Cmax/A step is taken: the entry roots of spanned columns are 0/0 there.
+
+    // Seed 27 has its first drop before the bound, and without precentered its path reaches 26 actives on
+    // arm64 with Accelerate. At the bound this solver takes its terminal step and goes on after a drop: of
+    // the seeds 1 to 60, 9 then end with a coefficient between 1e3 and 4e5 there. So the test asks for a
+    // finite path within the bound, not for a size of the coefficients or an exact number of actives.
+
+    // Oracles: the bound is reached, the path ends well within the step budget, every coefficient is finite,
+    // and up to the first drop all actives share one level |z_j^H (y - Z b) - (lambda2 / p_m) sigma_g(j)|.
+    // After a drop they cannot: a complex coefficient leaves at its modulus minimum, which is not 0.
     constexpr Eigen::Index n = 16, p = 10, L = 20;
-    std::mt19937_64 rng(1u);
+    std::mt19937_64 rng(27u);
     rnd::Normal gauss;
     auto draw = [&]() {
         return fx::draw_complex(gauss, rng) / std::sqrt(2.0);
@@ -307,7 +292,8 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     ct::MatrixXcd X1 = X, D1 = D; ct::VectorXcd y1 = y;
     Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n, p), Dm(D1.data(), n, L);
     Eigen::Map<Eigen::VectorXcd> ym(y1.data(), n);
-    lars::CTSolverIENET native(Xm, Dm, ym, singleton_groups, {.normalize = false, .lambda2 = lambda2});
+    lars::CTSolverIENET native(Xm, Dm, ym, singleton_groups,
+                               {.normalize = false, .intercept = false, .precentered = true, .lambda2 = lambda2});
     native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     // Saturation reached (beyond the plain effective-n limit, so the
@@ -330,6 +316,7 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     }
     ASSERT_GE(max_actives_seen, static_cast<std::size_t>(n) + 2u)
         << "rank bound not reached; retune the design seed";
+    EXPECT_LE(max_actives_seen, static_cast<std::size_t>(n - 1 + p)) << "at most n - 1 + M actives, M = p";
     EXPECT_LT(native.get_num_steps(), 200u) << "step-budget runaway";
 
     // Finite path (see the seed note above for why no magnitude bound).

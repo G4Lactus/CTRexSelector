@@ -31,8 +31,8 @@
  *
  * Design-matrix convention: set_design() receives the ALREADY STANDARDIZED
  * shared X block, the centered (possibly row-extended) response, and the
- * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run with
- * normalize = false. Standardizing once outside is numerically equivalent to
+ * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run as readers
+ * (normalize = false, intercept = false). Standardizing once outside is numerically equivalent to
  * the R reference (which lets each ctlars learner re-standardize its own
  * cbind(X, dummies) copy — a no-op on already standardized columns) and lets
  * all experiments share one X block. In-memory warm starts across the T-loop
@@ -137,6 +137,13 @@ public:
      * nondeterministic random_device tie-break seeding.
      */
     void set_tie_seed_base(long long base) { tie_seed_base_ = base; }
+
+    /** @brief States that X, y and the dummy blocks of the design are centered: every fresh solver then
+     *  counts the intercept (CTSolverOptions::precentered). Default false. Call before set_design(). */
+    void set_precentered(bool precentered) { precentered_ = precentered; }
+
+    /** @brief Returns whether the design is stated as centered (see set_precentered()). */
+    [[nodiscard]] bool get_precentered() const noexcept { return precentered_; }
 
     /**
      * @brief Select the solver type (and its hyperparameters) used for
@@ -251,7 +258,7 @@ protected:
      *
      * @details Connects to the shared X block and this experiment's dummy
      * block (both standardized already). The solver API takes mutable maps,
-     * but with normalize = false it never writes through X/y (const_cast is
+     * but a reader (normalize = false, intercept = false) never writes through X/y (const_cast is
      * safe; the dummy block is owned and mutable anyway). Virtual as an
      * injection seam (tests, future solver variants); called inside the
      * parallel region, so overrides must be thread-safe.
@@ -285,7 +292,7 @@ protected:
 
         sd::SolverConfig cfg{
             Xm, Dm, ym,
-            /*normalize=*/false, /*intercept=*/false, /*verbose=*/false,
+            /*normalize=*/false, /*intercept=*/false, precentered_, /*verbose=*/false,
             ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
             solver_params_,
             tie_seed};
@@ -388,6 +395,9 @@ private:
 
     /** @brief Base for per-experiment tie-break seeds (< 0 = nondeterministic). */
     long long tie_seed_base_ = -1;
+
+    /** @brief The design is centered: fresh solvers count the intercept. */
+    bool precentered_ = false;
 
     /** @brief Non-owning views of the shared design block and response
      *  (rebound by set_design via placement new). */

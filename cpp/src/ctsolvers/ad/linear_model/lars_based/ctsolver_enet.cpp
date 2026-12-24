@@ -194,7 +194,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
             drop_recovery_pending_ = (num_removals_ > removals_before);
 
             update_dummy_tracking();
-            dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+            dof_.push_back(actives_.size() + intercept_dof());
             update_inactive_set();
             continue;
         }
@@ -313,7 +313,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         // CT-ENET: record dummy count and DoF after all adds/removes
         update_dummy_tracking();
-        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
         // STEP 9: Update inactive set (collinearity rebuild)
@@ -500,7 +500,7 @@ std::vector<double> CTSolverENET::get_cp() const {
 
     // Derive n from serialized state so Cp is available on disconnected
     // solvers
-    std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
+    std::size_t n = effective_n_ + intercept_dof();
     double rss_final = rss_.back();
     double p_total = static_cast<double>(p_original_ + num_dummies_);
 

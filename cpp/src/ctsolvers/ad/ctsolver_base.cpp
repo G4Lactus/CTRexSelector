@@ -65,7 +65,8 @@ CTSolverBase::CTSolverBase(
     const CTSolverOptions& options
     )
     : X_(X), D_(D), y_(y), normalize_(options.normalize), scaling_mode_(options.scaling_mode),
-      intercept_(options.intercept), verbose_(options.verbose), is_connected_(true) {
+      intercept_(options.intercept), precentered_(options.precentered), verbose_(options.verbose),
+      is_connected_(true) {
 
     p_original_ = static_cast<std::size_t>(X.cols());
     num_dummies_ = static_cast<std::size_t>(D.cols());
@@ -79,8 +80,9 @@ CTSolverBase::CTSolverBase(
     if (options.tie_seed >= 0) { rng_.seed(tie_engine_seed(options.tie_seed)); }
     CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 
-    // Set effective_n_ for diagnostics and Cp calculation, depending on intercept handling
-    effective_n_ = X.rows() - (intercept_ ? 1 : 0);
+    // Row bound of the active set and n of Cp: centered data (fitted intercept or centered by the caller)
+    // have rank at most n - 1
+    effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
 }
 
 
@@ -138,7 +140,8 @@ void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const E
                     "imaginary part; 0-based indices). Got: ", ctrex::cutils::text::number(M(i, j)),
                     ". A writer standardizes ", which,
                     " in place, which turns that column into NaN: clean or impute column ", j,
-                    " before constructing the solver, or construct the solver with normalize = false."));
+                    " before constructing the solver, or construct a reader (normalize = false, intercept = "
+                    "false)."));
             }
         }
     }
@@ -155,10 +158,8 @@ void CTSolverBase::preprocess() {
     refuse_non_finite("X", *X_);
     if (D_.has_value() && num_dummies_ > 0) { refuse_non_finite("D", *D_); }
 
-    // NOTE (R ctlars semantics): the standardize flag (normalize_) controls
-    // centering AND scaling of X, D, and y. The intercept flag only shapes
-    // effective_n_/DoF and is deliberately NOT the centering switch here.
-    const bool center = normalize_;
+    // intercept_ centers X, D and y, normalize_ scales the columns of X and D
+    const bool center = intercept_;
 
     // 1. Preprocess original predictors X
     su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
@@ -235,7 +236,7 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
         );
     }
 
-    const bool centered = normalize_;
+    const bool centered = intercept_;
     su_preproc::restore_mat_statistics(
         X, centered, X_means_, normalize_, X_scales_);
 
@@ -711,7 +712,7 @@ std::vector<double> CTSolverBase::get_cp() const {
     if (rss_.empty() || dof_.empty()) return cp_out;
 
     // Derive n from serialized state so Cp is available on disconnected solvers
-    std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
+    std::size_t n = effective_n_ + intercept_dof();
     double resvar = fpc::quiet_nan();
 
     for (int i = static_cast<int>(rss_.size()) - 1; i >= 0; --i) {
@@ -738,7 +739,7 @@ std::vector<double> CTSolverBase::get_cp(double sigma_hat_sq) const {
     cp_out.reserve(rss_.size());
 
     // Derive n from serialized state so Cp is available on disconnected solvers
-    std::size_t n = effective_n_ + (intercept_ ? 1 : 0);
+    std::size_t n = effective_n_ + intercept_dof();
     bool valid = fpc::isfinite(sigma_hat_sq) && sigma_hat_sq > 0;
     for (std::size_t k = 0; k < rss_.size(); ++k) {
         cp_out.push_back((dof_[k] < n && valid) ? (rss_[k] / sigma_hat_sq -

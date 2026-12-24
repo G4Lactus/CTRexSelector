@@ -21,7 +21,7 @@ namespace ctrex::test::ctsolvers {
  *
  * The R solver standardizes internally and reports the coefficient path in
  * STANDARDIZED coordinates. Here the data is pre-standardized externally
- * (identical scale_x math) and the solver runs with normalize = false, so
+ * (identical scale_x math) and the solver runs as a reader, so
  * both paths live in the same coordinates.
  */
 class CTLARSFixtureTest : public ::testing::Test {
@@ -63,7 +63,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false});
+        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 };
 

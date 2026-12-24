@@ -115,6 +115,11 @@ struct SolverConfig {
 
     bool normalize = false;
     bool intercept = false;
+
+    /** @brief The caller centered X, D and y (CTSolverOptions::precentered): the solver counts the
+     *  intercept and touches no data. */
+    bool precentered = false;
+
     bool verbose = false;
     ctrex::ctsolvers::ad::CTSolverScalingMode scaling_mode =
         ctrex::ctsolvers::ad::CTSolverScalingMode::L2;
@@ -140,6 +145,7 @@ inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg)
     ctrex::ctsolvers::ad::CTSolverOptions options;
     options.normalize = cfg.normalize;
     options.intercept = cfg.intercept;
+    options.precentered = cfg.precentered;
     options.verbose = cfg.verbose;
     options.scaling_mode = cfg.scaling_mode;
     options.tol = cfg.hyperparams.tol;

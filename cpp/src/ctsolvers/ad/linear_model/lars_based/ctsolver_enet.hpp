@@ -83,8 +83,9 @@ public:
     // Constructors / Destructors
     // ============================================================================
 
-    /** @brief Constructs a CT-ENET solver on the data. X and D are not copied: a solver that normalizes writes
-     *  into them, and near-constant columns are dropped then. It reads lambda2 of the options (>= 0). */
+    /** @brief Constructs a CT-ENET solver on the data. X and D are not copied: a writer (normalize or intercept)
+     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
+     *  intercept a constant one. It reads lambda2 of the options (>= 0). */
     CTSolverENET(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,

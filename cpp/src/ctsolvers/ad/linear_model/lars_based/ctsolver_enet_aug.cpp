@@ -114,12 +114,13 @@ void CTSolverENETAug::build_maps() {
 }
 
 
-void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept,
+void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept, bool precentered,
                                         bool verbose,
                                         CTSolverScalingMode scaling_mode) {
     CTSolverOptions inner_options;
     inner_options.normalize = normalize;
     inner_options.intercept = intercept;
+    inner_options.precentered = precentered;
     inner_options.verbose = verbose;
     inner_options.scaling_mode = scaling_mode;
     if (use_lars_inner_) {
@@ -171,8 +172,9 @@ CTSolverENETAug::CTSolverENETAug(
     dummy_start_index_ = p;
     normalize_ = normalize;
     intercept_ = intercept;
+    precentered_ = options.precentered;
     verbose_ = verbose;
-    effective_n_ = static_cast<std::size_t>(X.rows()) - (intercept ? 1 : 0);
+    effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
 
     // Inner-solver preprocessing configuration. Defaults to the caller's
     // request (used only for the non-augmented lambda2 == 0 path, where
@@ -195,20 +197,18 @@ CTSolverENETAug::CTSolverENETAug(
         D_aug_owned_ = build_D_aug(D, p, L, d1, d2_);
         y_aug_owned_ = build_y_aug(y, p + L);
 
-        // Run the inner CT-LASSO on the augmented system AS CONSTRUCTED
-        // (normalize=false, intercept=false): the machine-precision
-        // equivalence with the Gram-based CTSolverENET requires the
-        // augmented columns to be fed verbatim — inner re-normalization
-        // makes the path diverge. The caller is responsible for any
-        // external scaling of X/D and centering of y (same contract as
-        // the real-valued reference).
+        // The inner CT-LASSO is a reader on the augmented system: the equivalence with the Gram-based
+        // CTSolverENET needs the augmented columns as built, a second scaling makes the paths diverge.
+        // The caller scales X and D, centers X, D and y, and states the centering with precentered.
         inner_normalize = false;
         inner_intercept = false;
         inner_scaling   = scaling_mode;
     }
 
     build_maps();
-    build_inner_solver(inner_normalize, inner_intercept, verbose, inner_scaling);
+    // The inner solver counts the intercept of data that the caller centered: the vector that is 1 on the
+    // data rows and 0 on the ridge rows then lies in the left null space of the augmented system
+    build_inner_solver(inner_normalize, inner_intercept, options.precentered, verbose, inner_scaling);
     sync_diagnostics_from_inner();
 
     // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one

@@ -157,7 +157,9 @@ struct CTRexControl {
      *  complex intercept to be absorbed.
      *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
      *  (synthetic nulls with exact zero mean, reference convention —
-     *  random draws are never constant atoms). */
+     *  random draws are never constant atoms).
+     *  Under center the solvers count the intercept: at most n - 1 active variables, the rank of the centered
+     *  design. Data that the caller centered are stated the same way, centering them again changes nothing. */
     bool center = false;
 
     /** @brief Column scaling convention applied to X (in place) and to the

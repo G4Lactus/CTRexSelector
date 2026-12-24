@@ -19,11 +19,10 @@
  *   Gram matrix G = X_A^H X_A (G = R^H R) with real positive diagonal.
  * - RSS/R^2 remain real (sum |r|^2); column norms are real magnitudes.
  *
- * @note Preprocessing semantics follow the ctlars R reference rather than the
- * real-valued C++ reference: the `normalize` (standardize) flag controls BOTH
- * centering and scaling of X, D, and y, while `intercept` only affects the
- * effective sample size (effective_n = n - 1) and the DoF bookkeeping. (In
- * the real-valued reference, centering was tied to the intercept flag.)
+ * @note Preprocessing as in the real-valued C++ reference: `intercept` centers X, D and y and counts the
+ * intercept (effective_n = n - 1, one degree of freedom), `normalize` scales the columns of X and D, and
+ * `precentered` counts the intercept on data that the caller centered. The standardize flag of the ctlars R
+ * code is `normalize` and `intercept` together.
  */
 // ===================================================================================
 
@@ -228,8 +227,7 @@ protected:
     // ==========================================================================
     // Configuration & Preprocessing
     // ==========================================================================
-    /** @brief Standardize flag: centers AND scales X, D, and y when true
-     *  (ctlars R semantics). Default is true. */
+    /** @brief Scale the columns of X and D in place (CTSolverOptions::normalize). Default is true. */
     bool normalize_{true};
 
     /** @brief Column-scaling convention applied when normalize_ is true.
@@ -237,9 +235,11 @@ protected:
      *  L2 divides by the column L2-norm instead. */
     CTSolverScalingMode scaling_mode_{CTSolverScalingMode::ZSCORE};
 
-    /** @brief Intercept flag: reduces effective_n_ by one and enters the DoF
-     *  bookkeeping (does NOT control centering; see class note). Default true. */
+    /** @brief Center X, D and y in place and fit an intercept (CTSolverOptions::intercept). Default true. */
     bool intercept_{true};
+
+    /** @brief The caller centered X, D and y (CTSolverOptions::precentered). Default false. */
+    bool precentered_{false};
 
     /** @brief Flag indicating if verbose output is enabled. Default is false. */
     bool verbose_{false};
@@ -452,7 +452,7 @@ public:
      * the design matrices at construction.
      *
      * @details Idempotent: only the object whose preprocessing is in effect
-     * writes back, once. A no-op for readers (normalize = false), the
+     * writes back, once. A no-op for readers (normalize = false, intercept = false), the
      * augmented wrappers (they standardize own copies), a loaded solver and a
      * moved-from object.
      *
@@ -577,6 +577,11 @@ protected:
             return D_->col(static_cast<Eigen::Index>(j - p_original_));
         }
     }
+
+    /** @brief 1 when the model carries an intercept, fitted by this solver (intercept_) or removed by the
+     *  centering of the caller (precentered_), else 0. The row bound effective_n_, the degrees of freedom
+     *  and Cp count it. */
+    [[nodiscard]] std::size_t intercept_dof() const noexcept { return (intercept_ || precentered_) ? 1 : 0; }
 
     /** @brief Preprocess the data as part of class constructor. */
     void preprocess();
@@ -977,7 +982,7 @@ protected:
             CEREAL_NVP(y_), CEREAL_NVP(r_), CEREAL_NVP(correlations_),
 
             // Preprocessing
-            CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
+            CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
             CEREAL_NVP(verbose_), cereal::make_nvp("scaling_mode", scaling_mode),
             CEREAL_NVP(X_means_), CEREAL_NVP(X_scales_),
             CEREAL_NVP(D_means_), CEREAL_NVP(D_scales_),

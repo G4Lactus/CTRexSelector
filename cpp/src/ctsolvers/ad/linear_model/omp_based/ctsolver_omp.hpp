@@ -29,9 +29,6 @@
  * remaining budget (prune_tied_dummies).
  *
  * Deliberate deviations from the real-valued TOMP reference (documented):
- * - CT preprocessing semantics: normalize controls centering+scaling
- *   (ctlars-R convention), so the constructor gates preprocess() on
- *   normalize_ only.
  * - The abort path rolls the aborted step back (actions_ popped,
  *   inactives_ rebuilt) so actions_/diagnostics stay aligned — the target
  *   repo's alignment invariant.
@@ -84,8 +81,9 @@ public:
     // Constructor/Destructor
     // ============================================================================
 
-    /** @brief Constructs a CT-OMP solver on the data. X and D are not copied: a solver that normalizes writes
-     *  into them, and near-constant columns are dropped then. */
+    /** @brief Constructs a CT-OMP solver on the data. X and D are not copied: a writer (normalize or intercept)
+     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
+     *  intercept a constant one. */
     CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
                 Eigen::Map<Eigen::MatrixXcd>& D,
                 Eigen::Map<Eigen::VectorXcd>& y,

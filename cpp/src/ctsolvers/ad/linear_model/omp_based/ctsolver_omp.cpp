@@ -37,11 +37,9 @@ CTSolverOMP::CTSolverOMP(
     : CTSolverBase(X, D, y, options),
       algo_type_(algorithm_type) {
 
-    // 1. Inherited preprocessing (CT convention: normalize controls
-    // centering AND scaling — deviation from the real reference's
-    // normalize_ || intercept_ gate, documented in the header)
+    // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
     dropped_indices_.clear();
-    if (normalize_) { preprocess(); }
+    if (normalize_ || intercept_) { preprocess(); }
     initialize_inactives();
 
     // 2. State limits
@@ -64,7 +62,7 @@ CTSolverOMP::CTSolverOMP(
     double rss = y_.squaredNorm();
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
-    dof_.emplace_back(intercept_ ? 1 : 0);
+    dof_.emplace_back(intercept_dof());
     dummies_at_step_.reserve(max_steps_ + 1);
     dummies_at_step_.push_back(0);
 
@@ -133,7 +131,7 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
         update_dummy_tracking();
-        dof_.push_back(actives_.size() + (intercept_ ? 1 : 0));
+        dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
         // STEP 4: Inactives and correlations update

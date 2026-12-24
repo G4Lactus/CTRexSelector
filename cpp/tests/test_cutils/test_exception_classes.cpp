@@ -72,7 +72,7 @@ template <class Expected, class Call>
 
 /** @brief A solver that reads X and D and writes nothing into them. */
 lars::CTSolverLARS reader(Data& d) {
-    return lars::CTSolverLARS(d.X_map, d.D_map, d.y_map, {.normalize = false});
+    return lars::CTSolverLARS(d.X_map, d.D_map, d.y_map, {.normalize = false, .intercept = false});
 }
 
 /** @brief A quiet control of a short run. */
@@ -110,7 +110,8 @@ TEST(ExceptionClasses, AnArgumentIsAnInvalidArgument) {
         [&] { (void)lars::CTSolverLARS::load(file, fewer_rows.X_map, fewer_rows.D_map); }));
 
     // A solver by row augmentation checks the columns of the call against its saved state
-    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map,
+                                    {.normalize = false, .intercept = false, .lambda2 = 0.5});
     augmented.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string augmented_file = ::testing::TempDir() + "ctrex_exception_classes_enet_aug.bin";
     augmented.save(augmented_file);
@@ -118,7 +119,8 @@ TEST(ExceptionClasses, AnArgumentIsAnInvalidArgument) {
         [&] { (void)lars::CTSolverENETAug::load(augmented_file, more_columns.X_map, more_columns.D_map); }));
 
     const Eigen::VectorXi groups = Eigen::VectorXi::LinSpaced(12, 0, 11) / 4;
-    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, groups, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, groups,
+                                   {.normalize = false, .intercept = false, .lambda2 = 0.5});
     grouped.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string grouped_file = ::testing::TempDir() + "ctrex_exception_classes_ienet_aug.bin";
     grouped.save(grouped_file);
@@ -135,7 +137,7 @@ TEST(ExceptionClasses, AStepIsAnOutOfRange) {
     EXPECT_TRUE(throws_exactly<std::out_of_range>([&] { (void)solver.get_beta(999); }));
     EXPECT_TRUE(throws_exactly<std::out_of_range>([&] { (void)solver.get_beta(-2); }));
 
-    lars::CTSolverENET enet(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENET enet(d.X_map, d.D_map, d.y_map, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_TRUE(throws_exactly<std::out_of_range>([&] { (void)enet.get_beta(999); }));
 }

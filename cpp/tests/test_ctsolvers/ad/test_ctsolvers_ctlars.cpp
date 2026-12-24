@@ -25,7 +25,7 @@ namespace ctrex::test::ctsolvers {
 /**
  * @brief Fixture: standardized complex regression problem with appended
  * CN(0,1) dummies. Data is pre-standardized (scale_x + centered y) and the
- * solver runs with normalize = false, so the beta path lives in the SAME
+ * solver runs as a reader, so the beta path lives in the SAME
  * coordinates as X/D/y — making path invariants directly checkable.
  */
 class CTLARSTest : public ::testing::Test {
@@ -61,7 +61,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false});
+        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
     /** @brief Active unified indices after the first `steps` actions. */
@@ -262,7 +262,7 @@ TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    ToleranceProbe solver(Xm, Dm, ym, {.normalize = false});
+    ToleranceProbe solver(Xm, Dm, ym, {.normalize = false, .intercept = false});
 
     const double tol = solver.tolerance();
     const double inf = std::numeric_limits<double>::infinity();
@@ -302,12 +302,12 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         ct::VectorXcd y0(0);
         Eigen::Map<Eigen::MatrixXcd> X0m(X0.data(), 0, p_), D0m(D0.data(), 0, num_dummies_);
         Eigen::Map<Eigen::VectorXcd> y0m(y0.data(), 0);
-        EXPECT_THROW(lars::CTSolverLARS(X0m, D0m, y0m, {.normalize = false}),
+        EXPECT_THROW(lars::CTSolverLARS(X0m, D0m, y0m, {.normalize = false, .intercept = false}),
                      std::invalid_argument);
     }
 
-    // A NaN in the imaginary part only of X(5, 2): every writer (normalize = true)
-    // refuses before it writes; a reader (normalize = false) writes nothing and accepts
+    // A NaN in the imaginary part only of X(5, 2): every writer (the default flags)
+    // refuses before it writes; a reader (both flags off) writes nothing and accepts
     {
         ct::MatrixXcd X = X_, D = D_;
         ct::VectorXcd y = y_;
@@ -328,7 +328,7 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
         EXPECT_TRUE(same_bits(X, X0)) << "a refused writer wrote X";
         EXPECT_TRUE(same_bits(D, D0)) << "a refused writer wrote D";
-        EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false}));
+        EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false}));
     }
 
     // An infinite real part of D(0, 1): refused as well, X and D untouched
@@ -414,7 +414,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     X = X_raw;
     D = D_raw;
     {
-        lars::CTSolverLARS reader(Xm, Dm, ym, {.normalize = false});
+        lars::CTSolverLARS reader(Xm, Dm, ym, {.normalize = false, .intercept = false});
         reader.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         reader.restore(Xm, Dm, ym);
         EXPECT_TRUE(same_bits(X, X_raw)) << "a reader wrote X";
@@ -458,11 +458,11 @@ TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    lars::CTSolverENET enet(Xm, Dm, ym, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENET enet(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(enet.get_beta(-1));
     EXPECT_THROW(enet.get_beta(-2), std::out_of_range);
-    lars::CTSolverENETAug aug(Xm, Dm, ym, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENETAug aug(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     aug.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(aug.get_beta(-1));
     EXPECT_THROW(aug.get_beta(-2), std::out_of_range);
@@ -537,7 +537,7 @@ TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false});
+    EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false, .intercept = false});
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
     EXPECT_EQ(probe.observed_threads(), 1) << "outside a region the guard runs the step on one Eigen thread";
@@ -552,7 +552,7 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
 
     // Each member of a two-thread team runs its own probe (a reader on the
     // shared standardized data) and its own writer of every solver type on a
-    // private copy (normalize = true preprocesses inside the team).
+    // private copy (a writer preprocesses inside the team).
     constexpr int team_size = 2;
     std::array<int, team_size> observed{};
     int team = 0;
@@ -565,7 +565,7 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false});
+        EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false, .intercept = false});
         probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         observed[static_cast<std::size_t>(tid)] = probe.observed_threads();
 

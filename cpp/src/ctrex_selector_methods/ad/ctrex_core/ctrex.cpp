@@ -266,6 +266,9 @@ CTRexSelector::CTRexSelector(
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs keep the solvers' random_device default.
     runner_->set_tie_seed_base(static_cast<long long>(user_seed_));
+    // Under center X and y are centered, and the dummy blocks always are: the solvers then run on data of
+    // rank at most n - 1 and count the intercept.
+    runner_->set_precentered(ctrex_control_.center);
     // Route the configured solver type + hyperparameters to every fresh
     // experiment solver (default CTLARS = pre-dispatch behavior).
     runner_->set_solver_spec(ctrex_control_.solver_type, ctrex_control_.solver_params);

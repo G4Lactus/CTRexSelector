@@ -111,8 +111,8 @@ class CTSolverIENETAug : public CTSolverBase {
      *  CTSolverBase members. */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver, forwarding preprocessing flags. */
-    void build_inner_solver(bool normalize, bool intercept, bool verbose,
+    /** @brief Create the inner solver with the given preprocessing flags. */
+    void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
                           CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
 
 public:
@@ -211,7 +211,7 @@ public:
                 CEREAL_NVP(use_lars_inner_),
                 CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
                 CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
-                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_),
+                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
                 CEREAL_NVP(verbose_),
                 CEREAL_NVP(X_aug_owned_),
                 CEREAL_NVP(D_aug_owned_),

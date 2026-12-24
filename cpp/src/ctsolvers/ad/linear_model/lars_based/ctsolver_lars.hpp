@@ -137,8 +137,9 @@ public:
     // Constructor/Destructor
     // ============================================================================
 
-    /** @brief Constructs a CT-LARS solver on the data. X and D are not copied: a solver that normalizes writes
-     *  into them, and near-constant columns are dropped then. */
+    /** @brief Constructs a CT-LARS solver on the data. X and D are not copied: a writer (normalize or intercept)
+     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
+     *  intercept a constant one. */
     CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,

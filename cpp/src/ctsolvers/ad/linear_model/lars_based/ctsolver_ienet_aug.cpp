@@ -107,12 +107,13 @@ void CTSolverIENETAug::build_maps() {
 }
 
 
-void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept,
+void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept, bool precentered,
                                          bool verbose,
                                          CTSolverScalingMode scaling_mode) {
     CTSolverOptions inner_options;
     inner_options.normalize = normalize;
     inner_options.intercept = intercept;
+    inner_options.precentered = precentered;
     inner_options.verbose = verbose;
     inner_options.scaling_mode = scaling_mode;
     if (use_lars_inner_) {
@@ -193,11 +194,13 @@ CTSolverIENETAug::CTSolverIENETAug(
     dummy_start_index_ = p;
     normalize_       = normalize;
     intercept_       = intercept;
+    precentered_     = options.precentered;
     verbose_         = verbose;
-    effective_n_     = static_cast<std::size_t>(X.rows()) - (intercept ? 1 : 0);
+    effective_n_     = static_cast<std::size_t>(X.rows()) - intercept_dof();
 
     bool inner_normalize = normalize;
     bool inner_intercept = intercept;
+    bool inner_precentered = options.precentered;
 
     if (lambda2_ == 0.0) {
         // lambda2 = 0: the group penalty vanishes. CTIENETAug collapses to
@@ -260,12 +263,15 @@ CTSolverIENETAug::CTSolverIENETAug(
         y_aug_owned_.head(n) = y_data;
         y_aug_owned_.tail(M_idx).setZero();
 
+        // The inner solver is a reader. Centered data blocks (intercept or precentered) have the left null
+        // vector [1_n; 0_M], so the inner solver counts the intercept: row bound n - 1 + M, as CTSolverIENET
         inner_normalize = false;
         inner_intercept = false;
+        inner_precentered = intercept_dof() == 1;
     }
 
     build_maps();
-    build_inner_solver(inner_normalize, inner_intercept, verbose, scaling_mode);
+    build_inner_solver(inner_normalize, inner_intercept, inner_precentered, verbose, scaling_mode);
     sync_diagnostics_from_inner();
 
     // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one

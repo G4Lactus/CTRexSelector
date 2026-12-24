@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <string>
@@ -73,7 +74,7 @@ Eigen::VectorXi two_groups() {
 /** @brief A solver names itself by its tag, and the checks that run before the tag is known name "CT-solver". */
 TEST(CTSolverMessageTexts, ASolverSpeaksUnderItsTag) {
     Data d;
-    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false});
+    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false, .intercept = false});
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(solver.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)solver.get_beta(999); }),
@@ -96,9 +97,11 @@ TEST(CTSolverMessageTexts, ASolverSpeaksUnderItsTag) {
 
     // The shape checks of a constructor run in the base, before the solver knows its tag
     Data shorter(39, 8);
-    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, d.D_map, shorter.y_map, {.normalize = false}); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, d.D_map, shorter.y_map,
+                                                     {.normalize = false, .intercept = false}); }),
               "CT-solver: y must have one entry per row of X. Got: 39 entries and 40 rows.");
-    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, shorter.D_map, d.y_map, {.normalize = false}); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverLARS wrong(d.X_map, shorter.D_map, d.y_map,
+                                                     {.normalize = false, .intercept = false}); }),
               "CT-solver: D must have the rows of X. Got: 39 rows of D and 40 rows of X.");
     EXPECT_EQ(text_of([&] { solver.reconnect(shorter.X_map, shorter.D_map); }),
               "CTLARS: reconnect(): X must have one row per entry of the saved response. Got: 39 rows and 40 "
@@ -111,18 +114,22 @@ TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
     Data d;
     const Eigen::VectorXi groups = two_groups();
     const std::string refusal = ": lambda2 must be >= 0. Got: -0.5";
-    EXPECT_EQ(text_of([&] { lars::CTSolverENET s(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = -0.5}); }),
+    EXPECT_EQ(text_of([&] { lars::CTSolverENET s(d.X_map, d.D_map, d.y_map,
+                                                 {.normalize = false, .intercept = false, .lambda2 = -0.5}); }),
               "CTENET" + refusal);
     EXPECT_EQ(text_of([&] {
-                  lars::CTSolverENETAug s(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = -0.5});
+                  lars::CTSolverENETAug s(d.X_map, d.D_map, d.y_map,
+                                          {.normalize = false, .intercept = false, .lambda2 = -0.5});
               }),
               "CTENETAug" + refusal);
     EXPECT_EQ(text_of([&] {
-                  lars::CTSolverIENET s(d.X_map, d.D_map, d.y_map, groups, {.normalize = false, .lambda2 = -0.5});
+                  lars::CTSolverIENET s(d.X_map, d.D_map, d.y_map, groups,
+                                        {.normalize = false, .intercept = false, .lambda2 = -0.5});
               }),
               "CTIENET" + refusal);
     EXPECT_EQ(text_of([&] {
-                  lars::CTSolverIENETAug s(d.X_map, d.D_map, d.y_map, groups, {.normalize = false, .lambda2 = -0.5});
+                  lars::CTSolverIENETAug s(d.X_map, d.D_map, d.y_map, groups,
+                                           {.normalize = false, .intercept = false, .lambda2 = -0.5});
               }),
               "CTIENETAug" + refusal);
 }
@@ -131,7 +138,8 @@ TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
 /** @brief The inner CT-LASSO of a solver by row augmentation speaks under the tag of that solver. */
 TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
     Data d;
-    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map,
+                                    {.normalize = false, .intercept = false, .lambda2 = 0.5});
     augmented.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(augmented.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)augmented.get_beta(999); }),
@@ -139,7 +147,8 @@ TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
     EXPECT_EQ(text_of([&] { augmented.set_tolerance(-1.0); }),
               "CTENETAug: tol must be positive and finite. Got: -1");
 
-    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, two_groups(), {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, two_groups(),
+                                   {.normalize = false, .intercept = false, .lambda2 = 0.5});
     grouped.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last_grouped = std::to_string(grouped.get_num_steps());
     EXPECT_EQ(text_of([&] { (void)grouped.get_beta(999); }),
@@ -151,7 +160,8 @@ TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
 /** @brief The tag is no part of a saved state, and a loaded solver hands it to its inner solver again. */
 TEST(CTSolverMessageTexts, TheInnerSolverOfALoadSpeaksUnderTheTag) {
     Data d;
-    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map, {.normalize = false, .lambda2 = 0.5});
+    lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map,
+                                    {.normalize = false, .intercept = false, .lambda2 = 0.5});
     augmented.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string file = ::testing::TempDir() + "ctrex_solver_texts_enet_aug.bin";
     augmented.save(file);
@@ -177,7 +187,7 @@ struct GroupedDigits : std::numpunct<char> {
 /** @brief A text of a solver does not depend on the locale of the program. */
 TEST(CTSolverMessageTexts, TheGlobalLocaleDoesNotChangeTheText) {
     Data d;
-    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false});
+    lars::CTSolverLARS solver(d.X_map, d.D_map, d.y_map, {.normalize = false, .intercept = false});
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     const std::string last = std::to_string(solver.get_num_steps());
 
@@ -191,6 +201,27 @@ TEST(CTSolverMessageTexts, TheGlobalLocaleDoesNotChangeTheText) {
     EXPECT_EQ(plain.str(), "12.345 0,5") << "a stream of the program groups the digits now";
     EXPECT_EQ(step_text, "CTLARS: get_beta(): step must be in [0, " + last + "], or -1 for the last step. Got: 12345");
     EXPECT_EQ(tol_text, "CTLARS: tol must be positive and finite. Got: -0.5");
+}
+
+
+/** @brief A writer refuses an entry that is not finite before it writes, and its text names the reader. */
+TEST(CTSolverMessageTexts, AWriterNamesTheReaderAsTheWayAroundAnEntryThatIsNotFinite) {
+    Data d;
+    d.X(5, 2) = ct::Scalar(1.5, std::numeric_limits<double>::quiet_NaN());
+    const ct::MatrixXcd D0 = d.D;
+    for (const bool normalize : {true, false}) {
+        // intercept alone makes a writer as well
+        EXPECT_EQ(text_of([&] { lars::CTSolverLARS writer(d.X_map, d.D_map, d.y_map, {.normalize = normalize}); }),
+                  "CTLARS: X(5, 2) is not finite (NaN or Inf in the real or imaginary part; 0-based indices). "
+                  "Got: (1.5, NaN). A writer standardizes X in place, which turns that column into NaN: clean or "
+                  "impute column 2 before constructing the solver, or construct a reader (normalize = false, "
+                  "intercept = false).")
+            << "normalize = " << normalize;
+    }
+    EXPECT_TRUE(d.D == D0) << "nothing is written before the refusal";
+    EXPECT_EQ(text_of([&] { lars::CTSolverLARS reader(d.X_map, d.D_map, d.y_map,
+                                                      {.normalize = false, .intercept = false}); }),
+              "(no exception)");
 }
 
 

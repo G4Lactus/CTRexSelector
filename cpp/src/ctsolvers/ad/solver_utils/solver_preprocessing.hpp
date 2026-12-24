@@ -16,10 +16,10 @@
  * magnitude-based sample standard deviation sqrt(sum |x|^2 / (n - 1))
  * (ScalingMode::ZSCORE, matching the ctlars R reference's scale_x).
  *
- * This layer is the solvers' OWN on-demand standardize option (the coupled
- * normalize flag centers AND scales, R ctlars semantics). The CT-Rex
- * selector methods never route through it: their ExperimentRunner
- * constructs every solver with normalize = false and hands over
+ * This layer is the solvers' OWN on-demand standardization: intercept
+ * centers, normalize scales. The CT-Rex selector methods never route
+ * through it: their ExperimentRunner constructs every solver as a reader
+ * (normalize = false, intercept = false) and hands over
  * selector-standardized data (see ctrex_data_normalizer for the selector's
  * scaling policy, including ScalingMode::NONE).
  */
@@ -46,17 +46,17 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
  * @brief Column-scaling convention applied during normalization.
  *
  * @details
- *  - `L2`     : each (centered) column is divided by its L2-norm  ->  unit-L2.
- *  - `ZSCORE` : each (centered) column is divided by its magnitude-based
- *               sample standard deviation (= L2-norm / sqrt(n - 1)) -> unit
- *               complex variance (ctlars R reference convention).
+ *  - `L2`     : each column is divided by its L2-norm  ->  unit-L2.
+ *  - `ZSCORE` : each column is divided by its L2-norm / sqrt(n - 1), which
+ *               is the magnitude-based sample standard deviation when the
+ *               column is centered (ctlars R reference convention).
  *
  *  Because the divisor stored in `X_scales` is the value actually used, the
  *  restore and beta de-normalization paths are identical for both modes.
  */
 enum class CTSolverScalingMode {
-    L2,      /* Divide centered columns by their L2-norm (unit-L2). */
-    ZSCORE   /* Divide centered columns by their magnitude-based sample SD. */
+    L2,      /* Divide the columns by their L2-norm (unit-L2). */
+    ZSCORE   /* Divide the columns by their L2-norm / sqrt(n - 1), the sample SD of a centered column. */
 };
 
 // =============================================================================
