@@ -74,6 +74,7 @@ enum class CTSolverScalingMode {
  *             column (L2-norm for ScalingMode::L2, sample SD for ZSCORE).
  * @param[in,out] dropped_indices Appended with indices of zero-variance columns.
  * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
+ * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */
 void preprocess_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
@@ -83,7 +84,8 @@ void preprocess_mat_statistics(
     ctrex::cutils::types::VectorXcd& X_means,
     ctrex::cutils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
-    CTSolverScalingMode mode = CTSolverScalingMode::ZSCORE
+    CTSolverScalingMode mode = CTSolverScalingMode::ZSCORE,
+    int n_threads = 1
 );
 
 
@@ -95,13 +97,15 @@ void preprocess_mat_statistics(
  * @param X_means Vector of complex column means to add back.
  * @param normalized If true, multiplies back real column norms.
  * @param X_scales Vector of real column norms to multiply back.
+ * @param n_threads Team size of the column passes (default 1, serial).
  */
 void restore_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool centered,
     const ctrex::cutils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& X_scales
+    const ctrex::cutils::types::VectorXd& X_scales,
+    int n_threads = 1
 );
 
 

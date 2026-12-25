@@ -119,8 +119,9 @@ class CTSolverENETAug : public CTSolverBase {
      */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver with the given preprocessing flags and the tie seed of the options
-     *  (CTSolverOptions::tie_seed: below 0 its engine is seeded from std::random_device). */
+    /** @brief Create the inner solver with the given preprocessing flags, the tie seed of the options
+     *  (CTSolverOptions::tie_seed: below 0 its engine is seeded from std::random_device) and the thread
+     *  budget of this solver, whose regions are the ones of the inner solver. */
     void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
                           CTSolverScalingMode scaling_mode, long long tie_seed);
 
@@ -204,6 +205,10 @@ public:
     /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
      *  the ties). */
     void set_tie_seed(uint32_t seed) override;
+
+    /** @brief Sets the thread budget on the wrapper and on the inner solver, whose regions take it; refused
+     *  (nothing changes) below 1. */
+    void set_num_threads(int n_threads) override;
 
     /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
      *  CT-LASSO / CT-LARS, which never read it). */

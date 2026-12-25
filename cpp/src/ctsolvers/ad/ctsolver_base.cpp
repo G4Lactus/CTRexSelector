@@ -41,21 +41,6 @@ namespace bufreg = ctrex::cutils::buffer_registry;
 // ===================================================================================
 
 // ============================================================================
-// Eigen thread guard
-// ============================================================================
-
-EigenSingleThreadGuard::EigenSingleThreadGuard()
-    : active_(omp_in_parallel() == 0), previous_(active_ ? Eigen::nbThreads() : 0) {
-    if (active_) { Eigen::setNbThreads(1); }
-}
-
-
-EigenSingleThreadGuard::~EigenSingleThreadGuard() {
-    if (active_) { Eigen::setNbThreads(previous_); }
-}
-
-
-// ============================================================================
 // Constructor
 // ============================================================================
 
@@ -78,6 +63,7 @@ CTSolverBase::CTSolverBase(
 
     // The tolerance (checked), the tie seed and the tie band of the options
     eps_ = valid_tolerance(options.tol, shared_check_owner);
+    n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
     if (options.tie_seed >= 0) { rng_.seed(tie_engine_seed(options.tie_seed)); }
     CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 
@@ -132,6 +118,19 @@ double CTSolverBase::valid_tolerance(double tol, const std::string& owner) const
 }
 
 
+int CTSolverBase::resolve_thread_budget(int n_threads, const std::string& owner) const {
+    if (n_threads < 1) {
+        throw std::invalid_argument(concat_msg(owner, ": n_threads must be >= 1. Got: ", n_threads));
+    }
+    return n_threads;
+}
+
+
+int CTSolverBase::threads_for(double work) const noexcept {
+    return ctrex::cutils::openmp::threads_for(n_threads_, work);
+}
+
+
 void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const {
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
@@ -180,14 +179,17 @@ void CTSolverBase::preprocess() {
     const Eigen::VectorXd d_rms = with_dummies ? rms_of(*D_) : Eigen::VectorXd();
 
     // 1. Preprocess original predictors X
+    const auto entries_of = [](const Eigen::Map<Eigen::MatrixXcd>& M) {
+        return static_cast<double>(M.rows()) * static_cast<double>(M.cols());
+    };
     su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
-        eps_, X_means_, X_scales_, dropped_indices_, scaling_mode_);
+        eps_, X_means_, X_scales_, dropped_indices_, scaling_mode_, threads_for(entries_of(*X_)));
 
     // 2. Preprocess dummy predictors D (Offset dropped indices)
     if (D_.has_value() && num_dummies_ > 0) {
         std::vector<std::size_t> d_dropped;
         su_preproc::preprocess_mat_statistics(*D_, center, normalize_,
-            eps_, D_means_, D_scales_, d_dropped, scaling_mode_);
+            eps_, D_means_, D_scales_, d_dropped, scaling_mode_, threads_for(entries_of(*D_)));
 
         // Map D drops into the unified index space
         for (std::size_t j : d_dropped) {
@@ -277,11 +279,15 @@ void CTSolverBase::write_back_owned_buffers() const noexcept {
         // The stored views are the caller's writable buffers, the casts undo the constness of this method
         if (X_.has_value()) {
             Eigen::Map<Eigen::MatrixXcd> X(const_cast<Scalar*>(X_->data()), X_->rows(), X_->cols());
-            su_preproc::restore_mat_statistics(X, intercept_, X_means_, normalize_, X_scales_);
+            su_preproc::restore_mat_statistics(
+                X, intercept_, X_means_, normalize_, X_scales_,
+                threads_for(static_cast<double>(X.rows()) * static_cast<double>(X.cols())));
         }
         if (D_.has_value() && num_dummies_ > 0) {
             Eigen::Map<Eigen::MatrixXcd> D(const_cast<Scalar*>(D_->data()), D_->rows(), D_->cols());
-            su_preproc::restore_mat_statistics(D, intercept_, D_means_, normalize_, D_scales_);
+            su_preproc::restore_mat_statistics(
+                D, intercept_, D_means_, normalize_, D_scales_,
+                threads_for(static_cast<double>(D.rows()) * static_cast<double>(D.cols())));
         }
     } catch (...) {
         // Nothing leaves the destructor. The claims are released below.
@@ -479,8 +485,11 @@ void CTSolverBase::initialize_correlations() {
     // are serialized — leaving them uninitialized makes checkpoints
     // nondeterministic.
     correlations_.setZero(static_cast<Eigen::Index>(p_original_ + num_dummies_));
-    #pragma omp parallel for schedule(static)
+    [[maybe_unused]] const int nt =
+        threads_for(static_cast<double>(X_->rows()) * static_cast<double>(inactives_.size()));
+    #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
+        ctrex::cutils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         // Eigen's dot() conjugates the left factor: x_j^H y
         correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(y_);
@@ -509,8 +518,11 @@ CTSolverBase::find_tied_max_correlations() const {
 
 
 void CTSolverBase::refresh_inactive_correlations() {
-    #pragma omp parallel for schedule(static)
+    [[maybe_unused]] const int nt =
+        threads_for(static_cast<double>(X_->rows()) * static_cast<double>(inactives_.size()));
+    #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
+        ctrex::cutils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(r_);
     }

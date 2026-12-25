@@ -145,8 +145,8 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
 void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
     validate_connected();
 
-    // Set openMP dominance for the entire algorithm
-    EigenSingleThreadGuard eigen_single_thread_guard;
+    // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
+    const EigenThreadBudgetGuard one_eigen_thread(1);
 
     while (current_step_ < max_steps_ &&
            !inactives_.empty() &&
@@ -455,8 +455,11 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     // correlation update, so only the entry roots are skipped.
     const bool saturated = actives_.size() >= max_actives_;
 
-    #pragma omp parallel
+    [[maybe_unused]] const int nt =
+        threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
+    #pragma omp parallel num_threads(nt) if (nt > 1)
     {
+        ctrex::cutils::openmp::team_probe::record();
         double local_gamma = std::numeric_limits<double>::max();
 
         #pragma omp for schedule(static) nowait
@@ -544,8 +547,11 @@ void CTSolverIENET::update_correlations_ienet(
             group_sums_(group_of_unified_[beta_idx_[s]]) += beta_val_[s];
         }
 
-        #pragma omp parallel for schedule(static)
+        [[maybe_unused]] const int nt =
+            threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
+        #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (std::size_t i = 0; i < num_inactives; ++i) {
+            ctrex::cutils::openmp::team_probe::record();
             std::size_t j = inactives_[i];
             const int g_j = group_of_unified_[j];
             Eigen::Index ji = static_cast<Eigen::Index>(j);
@@ -554,7 +560,7 @@ void CTSolverIENET::update_correlations_ienet(
             correlation_compensation_(ji) = Scalar(0.0, 0.0);
         }
     } else {
-        #pragma omp parallel for schedule(static)
+        // An update of one number per variable: serial, starting a team costs more than the loop
         for (std::size_t i = 0; i < num_inactives; ++i) {
             Eigen::Index j = static_cast<Eigen::Index>(inactives_[i]);
             Scalar update = -gamma * a(static_cast<Eigen::Index>(i)) -

@@ -84,8 +84,8 @@ CTSolverOMP::CTSolverOMP()
 
 void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
     validate_connected();
-    // Set openMP dominance for the entire algorithm
-    EigenSingleThreadGuard eigen_single_thread_guard;
+    // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
+    const EigenThreadBudgetGuard one_eigen_thread(1);
 
     while (current_step_ < max_steps_ && !inactives_.empty() &&
            actives_.size() < effective_n_ &&

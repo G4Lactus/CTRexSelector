@@ -58,6 +58,12 @@ struct CTSolverOptions {
     /** @brief Print status and diagnostics during execution. */
     bool verbose = false;
 
+    /** @brief Thread budget of the solver's own OpenMP regions, the passes over the design. 1 (default):
+     *  serial. At least 1, another value is refused when the solver is built. A region forms a team only
+     *  above the work threshold of cutils/openmp/utils_openmp.hpp and outside a team of the caller. Not
+     *  part of the archive: a loaded solver starts at 1. */
+    int n_threads = 1;
+
     /** @brief Numerical tolerance of the internal comparisons of the solver (collinearity, step roots).
      *  Positive and finite, another value is refused when the solver is built. */
     double tol = std::numeric_limits<double>::epsilon();

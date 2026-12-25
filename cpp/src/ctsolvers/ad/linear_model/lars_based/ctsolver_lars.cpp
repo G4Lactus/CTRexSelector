@@ -97,8 +97,8 @@ CTSolverLARS::CTSolverLARS() : CTSolverBase() {}
 void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
     validate_connected();
 
-    // Set openMP dominance for the entire algorithm
-    EigenSingleThreadGuard eigen_single_thread_guard;
+    // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
+    const EigenThreadBudgetGuard one_eigen_thread(1);
 
     // Main CT-LARS loop with early stopping based on dummy variable count
     while (
@@ -186,14 +186,17 @@ void CTSolverLARS::update_correlations(
     std::size_t num_inactives = inactives_.size();
 
     if ((current_step_ % kahan_refresh_interval_) == 0) {
-        #pragma omp parallel for schedule(static)
+        [[maybe_unused]] const int nt =
+            threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
+        #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (std::size_t i = 0; i < num_inactives; ++i) {
+            ctrex::cutils::openmp::team_probe::record();
             Eigen::Index j = static_cast<Eigen::Index>(inactives_[i]);
             correlations_(j) = get_column(inactives_[i]).dot(r_);
             correlation_compensation_(j) = Scalar(0.0, 0.0);
         }
     } else {
-        #pragma omp parallel for schedule(static)
+        // An update of one number per variable: serial, starting a team costs more than the loop
         for (std::size_t i = 0; i < num_inactives; ++i) {
             Eigen::Index j = static_cast<Eigen::Index>(inactives_[i]);
             Scalar update = -gamma * a(static_cast<Eigen::Index>(i)) -
@@ -300,8 +303,11 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     Eigen::VectorXcd a(num_inactives);
     double gamma = std::numeric_limits<double>::max();
 
-    #pragma omp parallel
+    [[maybe_unused]] const int nt =
+        threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
+    #pragma omp parallel num_threads(nt) if (nt > 1)
     {
+        ctrex::cutils::openmp::team_probe::record();
         double local_gamma = std::numeric_limits<double>::max();
 
         #pragma omp for schedule(static) nowait

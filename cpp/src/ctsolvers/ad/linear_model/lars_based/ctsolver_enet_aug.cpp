@@ -125,6 +125,8 @@ void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept, bool pr
     inner_options.scaling_mode = scaling_mode;
     // The inner engine breaks the ties: a seed below 0 must reach it, the default of its options is fixed
     inner_options.tie_seed = tie_seed;
+    // The regions of a wrapper are the ones of its inner solver
+    inner_options.n_threads = n_threads_;
     if (use_lars_inner_) {
         // Pure CT-LARS inner solver: never drops variables.
         inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
@@ -176,6 +178,7 @@ CTSolverENETAug::CTSolverENETAug(
     intercept_ = intercept;
     precentered_ = options.precentered;
     verbose_ = verbose;
+    n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
     effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
 
     // Inner-solver preprocessing configuration. Defaults to the caller's
@@ -265,6 +268,12 @@ void CTSolverENETAug::set_tolerance(double tol) {
 void CTSolverENETAug::set_tie_seed(uint32_t seed) {
     CTSolverBase::set_tie_seed(seed);
     if (inner_) { inner_->set_tie_seed(seed); }
+}
+
+
+void CTSolverENETAug::set_num_threads(int n_threads) {
+    CTSolverBase::set_num_threads(n_threads);  // checks first: a refusal changes nothing
+    if (inner_) { inner_->set_num_threads(n_threads); }
 }
 
 

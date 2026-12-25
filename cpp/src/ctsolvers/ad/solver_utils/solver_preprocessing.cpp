@@ -33,10 +33,12 @@ void preprocess_mat_statistics(
     ctrex::cutils::types::VectorXcd& X_means,
     ctrex::cutils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
-    CTSolverScalingMode mode
+    CTSolverScalingMode mode,
+    int n_threads
 ) {
     Eigen::Index nrows = X.rows();
     Eigen::Index pcols = X.cols();
+    [[maybe_unused]] const int nt = n_threads > 1 ? n_threads : 1;
 
     if (center) X_means.resize(pcols);
     if (normalize) X_scales.resize(pcols);
@@ -53,8 +55,9 @@ void preprocess_mat_statistics(
     // reductions and scalings inside never run on Eigen's own threads (Eigen
     // threads only its matrix products), so Eigen's process-wide thread count
     // is left alone: a write here would race when a caller's team runs this.
-    #pragma omp parallel
+    #pragma omp parallel num_threads(nt) if (nt > 1)
     {
+        ctrex::cutils::openmp::team_probe::record();
 
         // --------------------------------------------------------------------
         // Phase 1: Centering (complex column means)
@@ -146,13 +149,15 @@ void restore_mat_statistics(
     bool centered,
     const ctrex::cutils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& X_scales
+    const ctrex::cutils::types::VectorXd& X_scales,
+    int n_threads
 ) {
     Eigen::Index pcols = X.cols();
+    [[maybe_unused]] const int nt = n_threads > 1 ? n_threads : 1;
 
     // Un-scale
     if (normalized) {
-        #pragma omp parallel for schedule(static)
+        #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (Eigen::Index j = 0; j < pcols; ++j) {
             X.col(j) *= X_scales(j);
         }
@@ -160,7 +165,7 @@ void restore_mat_statistics(
 
     // Un-center
     if (centered) {
-        #pragma omp parallel for schedule(static)
+        #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (Eigen::Index j = 0; j < pcols; ++j) {
             X.col(j).array() += X_means(j);
         }

@@ -53,6 +53,7 @@
 
 // Utils includes
 #include <cutils/buffer_registry.hpp>
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -71,30 +72,10 @@ using Scalar = ctrex::cutils::types::Scalar;
 
 // ===================================================================================
 
-/**
- * @brief RAII guard forcing Eigen into single-threaded mode for the enclosing
- * scope (the solvers parallelize with OpenMP themselves) and restoring the
- * previous process-wide count on exit. Inert inside an active OpenMP region:
- * the owner of that region owns the count, and a write from a team would race.
- */
-class EigenSingleThreadGuard {
-public:
-    /** @brief Sets Eigen's thread count to 1 unless called inside an active OpenMP region. */
-    EigenSingleThreadGuard();
-
-    /** @brief Restores the count saved by the constructor (nothing if inert). */
-    ~EigenSingleThreadGuard();
-
-    EigenSingleThreadGuard(const EigenSingleThreadGuard&) = delete;
-    EigenSingleThreadGuard& operator=(const EigenSingleThreadGuard&) = delete;
-
-private:
-    /** @brief True when the guard owns the count (constructed outside an active region). */
-    bool active_;
-
-    /** @brief Eigen's thread count before the guard (meaningful only when active). */
-    int previous_;
-};
+/** @brief The guard of Eigen's thread count (cutils/openmp/utils_eigen_threads.hpp). A solver step runs
+ *  Eigen's own products on one thread whatever its budget: Eigen splits a product by its team size, so the
+ *  last bits would move with the thread count. The budget of a solver is for its own regions. */
+using EigenThreadBudgetGuard = ctrex::cutils::openmp::EigenThreadBudgetGuard;
 
 // ===================================================================================
 
@@ -313,6 +294,10 @@ protected:
     /** @brief Flag indicating if the solver is connected to the data. Default is false. */
     bool is_connected_{false};
 
+    /** @brief Thread budget of the solver's own regions, at least 1 (CTSolverOptions::n_threads). Not part
+     *  of the archive: a loaded solver starts at 1. */
+    int n_threads_{1};
+
     // ==========================================================================
     // Dummy Tracking for FDR
     // ==========================================================================
@@ -374,6 +359,14 @@ public:
      * @param seed The seed value to initialize the random engine.
      */
     virtual void set_tie_seed(uint32_t seed) { rng_.seed(seed); }
+
+    /** @brief Sets the thread budget of the solver's own regions (CTSolverOptions::n_threads). Virtual: the
+     *  augmented wrappers forward it to their inner solver.
+     *  @throws std::invalid_argument if @p n_threads is below 1 (the budget stays). */
+    virtual void set_num_threads(int n_threads) { n_threads_ = resolve_thread_budget(n_threads, message_tag()); }
+
+    /** @brief Returns the thread budget of the solver's own regions, at least 1. */
+    [[nodiscard]] int get_num_threads() const noexcept { return n_threads_; }
 
     /** @brief Returns the seed of the tie-break engine for a tie seed >= 0 of the options: its low 32 bits,
      *  so a tie seed below 2^32 gives the engine of set_tie_seed() with that number. */
@@ -627,6 +620,17 @@ protected:
      * @throws std::invalid_argument naming @p owner otherwise.
      */
     double valid_tolerance(double tol, const std::string& owner) const;
+
+    /**
+     * @brief Returns @p n_threads when it is at least 1.
+     *
+     * @throws std::invalid_argument naming @p owner otherwise.
+     */
+    int resolve_thread_budget(int n_threads, const std::string& owner) const;
+
+    /** @brief Returns the team size of a region with @p work matrix entries under the budget of the solver:
+     *  1 for a budget of 1, below the work threshold and inside a team of the caller, else the budget. */
+    [[nodiscard]] int threads_for(double work) const noexcept;
 
     /**
      * @brief Refuses a matrix with a non-finite entry (real or imaginary part) before an in-place

@@ -94,7 +94,8 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverENET::checked_design(Eigen::Map<Eigen::Mat
 
 void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
     validate_connected();
-    EigenSingleThreadGuard eigen_single_thread_guard;
+    // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
+    const EigenThreadBudgetGuard one_eigen_thread(1);
 
     while (
         current_step_ < max_steps_ &&
@@ -336,8 +337,10 @@ void CTSolverENET::update_correlations_enet() {
     Eigen::VectorXcd r_obs = r_.head(n);
     Eigen::VectorXcd r_coef = r_.tail(r_.size() - n);
 
-    #pragma omp parallel for schedule(static)
+    [[maybe_unused]] const int nt = threads_for(static_cast<double>(n) * static_cast<double>(inactives_.size()));
+    #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
+        ctrex::cutils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         Eigen::Index jj = static_cast<Eigen::Index>(j);
         Scalar corr_obs = get_column(j).dot(r_obs);
