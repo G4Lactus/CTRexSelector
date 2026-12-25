@@ -26,6 +26,7 @@
 #include <Eigen/SVD>
 
 // utils includes
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -72,14 +73,22 @@ public:
      *
      * @param X Complex matrix (n x p).
      * @param method Algorithm of the SVD (default: JACOBI).
+     * @param n_threads Thread budget of the Eigen products of the SVD, at least 1 (default: the library's).
      *
      * @return SVDResult with thin U, S, V.
      */
     static SVDResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        SVDMethod method = SVDMethod::JACOBI
+        SVDMethod method = SVDMethod::JACOBI,
+        int n_threads = ctrex::cutils::openmp::get_num_threads()
     ) {
         using ctrex::cutils::types::MatrixXcd;
+
+        if (n_threads < 1) {
+            throw std::invalid_argument("SVD: n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        }
+        // Eigen's products run on the budget for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         if (X.size() == 0) {
             throw std::invalid_argument(

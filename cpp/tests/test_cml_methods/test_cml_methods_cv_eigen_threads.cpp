@@ -1,5 +1,6 @@
-// The numbers of the cross-validation classes do not depend on Eigen's thread count: a fit runs its products
-// at one Eigen thread. Live in a build without BLAS, where Eigen runs its own products. After the reference's
+// The numbers of the cross-validation classes depend neither on Eigen's thread count nor on the thread
+// budget of the library: a fit runs its products, and the fits inside it, at one Eigen thread. Live in a
+// build without BLAS, where Eigen runs its own products. After the reference's
 // test_ml_methods_model_selection.cpp (TheCvErrorsAreTheSameForEveryBudget).
 
 #include <gtest/gtest.h>
@@ -13,6 +14,7 @@
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <cml_methods/model_selection/ridge_cv.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 #include "../support/eigen_threads.hpp"
@@ -40,8 +42,9 @@ bool same_bits(const ct::VectorXd& a, const ct::VectorXd& b) {
 } // namespace
 
 /** @brief The CV errors of the ridge, of the elastic net and of the informed elastic net are the same bits
- *  under one and under two Eigen threads. At this size and with these grids each of them differed in its
- *  last bits when a fit ran its products on Eigen's own thread count. */
+ *  under one and under two Eigen threads, and under a budget of the library of two. At this size and with
+ *  these grids each of them differed in its last bits when a fit ran its products on Eigen's own thread
+ *  count, or when a fit inside the cross-validation took the budget of the library. */
 TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
     if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
 
@@ -69,12 +72,20 @@ TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
 
     const CvNumbers one = numbers_under(1);
     const CvNumbers two = numbers_under(2);
+    const int former = ctrex::cutils::openmp::set_num_threads(2);
+    const CvNumbers library_budget_of_two = numbers_under(1);
+    ctrex::cutils::openmp::set_num_threads(former);
     ASSERT_EQ(one.ridge.size(), 21);
     ASSERT_EQ(one.elastic_net.size(), 20);
     ASSERT_EQ(one.informed_elastic_net.size(), 10);
     EXPECT_TRUE(same_bits(one.ridge, two.ridge)) << "lambda_cv";
     EXPECT_TRUE(same_bits(one.elastic_net, two.elastic_net)) << "ElasticNetCV";
     EXPECT_TRUE(same_bits(one.informed_elastic_net, two.informed_elastic_net)) << "InformedElasticNetCV";
+    EXPECT_TRUE(same_bits(one.ridge, library_budget_of_two.ridge)) << "lambda_cv, budget of the library";
+    EXPECT_TRUE(same_bits(one.elastic_net, library_budget_of_two.elastic_net))
+        << "ElasticNetCV, budget of the library";
+    EXPECT_TRUE(same_bits(one.informed_elastic_net, library_budget_of_two.informed_elastic_net))
+        << "InformedElasticNetCV, budget of the library";
 }
 
 } /* End of namespace ctrex::test::ml_methods */

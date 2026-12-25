@@ -28,6 +28,7 @@
 #include <cml_methods/svd/svd.hpp>
 
 // utils includes
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -63,15 +64,23 @@ public:
      * @param X Complex data matrix (n x p), n >= 2.
      * @param n_components Number of components to keep (-1 = all).
      * @param method Algorithm of the SVD (default: JACOBI).
+     * @param n_threads Thread budget of the Eigen products of the PCA, at least 1 (default: the library's).
      *
      * @return PCAResult with scores, loadings, and explained variances.
      */
     static PCAResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
         Eigen::Index n_components = -1,
-        ctrex::cml_methods::svd::SVDMethod method = ctrex::cml_methods::svd::SVDMethod::JACOBI
+        ctrex::cml_methods::svd::SVDMethod method = ctrex::cml_methods::svd::SVDMethod::JACOBI,
+        int n_threads = ctrex::cutils::openmp::get_num_threads()
     ) {
         using ctrex::cutils::types::MatrixXcd;
+
+        if (n_threads < 1) {
+            throw std::invalid_argument("PCA: n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        }
+        // Eigen's products run on the budget for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         const Eigen::Index n = X.rows();
         if (n < 2) {
@@ -86,7 +95,7 @@ public:
             Xc.col(j).array() -= Xc.col(j).mean();
         }
 
-        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc, method);
+        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc, method, n_threads);
 
         Eigen::Index r = svd_result.S.size();
         if (n_components > 0 && n_components < r) {

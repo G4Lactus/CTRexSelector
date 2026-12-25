@@ -136,8 +136,25 @@ public:
     using VectorXd = ctrex::cutils::types::VectorXd;
     using SparseK = Eigen::SparseMatrix<Scalar>;
 
-    /** @brief Default constructor. */
-    InformedElasticNet() = default;
+    /** @brief Constructs the model with a thread budget for the Eigen products of fit() and predict()
+     *  (default: the budget of the library).
+     *  @throws std::invalid_argument if @p n_threads is below 1. */
+    explicit InformedElasticNet(int n_threads = ctrex::cutils::openmp::get_num_threads()) {
+        set_num_threads(n_threads);
+    }
+
+    /** @brief Sets the thread budget of the Eigen products of fit() and predict().
+     *  @throws std::invalid_argument if @p n_threads is below 1 (the budget stays). */
+    void set_num_threads(int n_threads) {
+        if (n_threads < 1) {
+            throw std::invalid_argument(
+                "InformedElasticNet: n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        }
+        n_threads_ = n_threads;
+    }
+
+    /** @brief Returns the thread budget of the Eigen products of fit() and predict(). */
+    [[nodiscard]] int get_num_threads() const noexcept { return n_threads_; }
 
     /**
      * @brief Fit the IEN path with the group-mean penalty (CTIENET geometry).
@@ -178,6 +195,8 @@ public:
              double fdev = 0.0,
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid);
         setup_group_penalty(groups, X.cols());
         preprocess(X, y);
@@ -199,6 +218,8 @@ public:
              double fdev = 0.0,
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid);
         setup_sparse_penalty(K, X.cols());
         preprocess(X, y);
@@ -256,6 +277,8 @@ public:
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         return (X_new * beta_).rowwise() + a0_.transpose();
     }
 
@@ -611,6 +634,7 @@ private:
     Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
     long num_sweeps_ = 0;
     int num_nonconverged_ = 0;
+    int n_threads_ = ctrex::cutils::openmp::get_num_threads();  ///< thread budget of the Eigen products
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
@@ -971,7 +995,7 @@ private:
         {
             MatrixXcd warm_ref;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
-                InformedElasticNet ref;
+                InformedElasticNet ref(/*n_threads=*/1);  // a fit inside the CV stays at one thread
                 if (k2 > 0) { ref.set_warm_start(&warm_ref); }
                 if (use_group_) {
                     ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
@@ -1019,7 +1043,7 @@ private:
             MatrixXcd warm_fold;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
-                InformedElasticNet en;
+                InformedElasticNet en(/*n_threads=*/1);
                 if (k2 > 0) { en.set_warm_start(&warm_fold); }
                 if (use_group_) {
                     en.fit(X_tr, y_tr, lambdas_(k2), groups_,

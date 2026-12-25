@@ -73,7 +73,22 @@ public:
     using VectorXd = ctrex::cutils::types::VectorXd;
 
     /** @brief Default constructor. */
-    ElasticNet() = default;
+    /** @brief Constructs the model with a thread budget for the Eigen products of fit() and predict()
+     *  (default: the budget of the library).
+     *  @throws std::invalid_argument if @p n_threads is below 1. */
+    explicit ElasticNet(int n_threads = ctrex::cutils::openmp::get_num_threads()) { set_num_threads(n_threads); }
+
+    /** @brief Sets the thread budget of the Eigen products of fit() and predict().
+     *  @throws std::invalid_argument if @p n_threads is below 1 (the budget stays). */
+    void set_num_threads(int n_threads) {
+        if (n_threads < 1) {
+            throw std::invalid_argument("ElasticNet: n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        }
+        n_threads_ = n_threads;
+    }
+
+    /** @brief Returns the thread budget of the Eigen products of fit() and predict(). */
+    [[nodiscard]] int get_num_threads() const noexcept { return n_threads_; }
 
     /**
      * @brief Fit the elastic-net path over an auto-generated glmnet-style grid.
@@ -100,6 +115,8 @@ public:
              bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate_inputs(X, y, alpha);
         preprocess(X, y, standardize, intercept);
 
@@ -142,6 +159,8 @@ public:
              bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate_inputs(X, y, alpha);
         if (lambda_grid.size() == 0) {
             throw std::invalid_argument("ElasticNet: fit(): lambda_grid must not be empty.");
@@ -176,6 +195,8 @@ public:
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
+        // Eigen's products run on the budget of this object for the scope of the call
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         return (X_new * beta_).rowwise() + a0_.transpose();
     }
 
@@ -408,6 +429,7 @@ private:
     VectorXcd a0_;        ///< intercepts (n_lambda)
     VectorXd dev_ratio_;  ///< fraction of null deviance explained per lambda
     int num_nonconverged_ = 0;
+    int n_threads_ = ctrex::cutils::openmp::get_num_threads();  ///< thread budget of the Eigen products
 };
 
 // ===================================================================================
@@ -503,7 +525,7 @@ public:
 
         // ---- full-data grid (descending), reused across folds --------------
         {
-            ElasticNet full;
+            ElasticNet full(/*n_threads=*/1);  // a fit inside the CV stays at one thread
             full.fit(X, y, alpha, n_lambda, lambda_min_ratio, standardize,
                      intercept, /*use_strong_rule=*/false, max_iter, tol);
             lambdas_ = full.get_lambdas();
@@ -548,7 +570,7 @@ public:
             }
 
             // Fit CD path on the training fold at the SHARED full-data grid.
-            ElasticNet en;
+            ElasticNet en(/*n_threads=*/1);
             en.fit(X_tr, y_tr, lambdas_, alpha, standardize, intercept,
                    /*use_strong_rule=*/false, max_iter, tol);
 

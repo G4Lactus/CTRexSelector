@@ -32,6 +32,7 @@
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -52,19 +53,28 @@ public:
      * @param X Complex predictor matrix (n x p).
      * @param y Complex response vector (n).
      * @param lambda Non-negative L2 regularization strength.
+     * @param n_threads Thread budget of the Eigen products of the solve, at least 1 (default: the library's).
      *
      * @return Complex coefficient vector beta (p).
      *
-     * @throws std::invalid_argument on dimension mismatch, or a negative or NaN lambda.
+     * @throws std::invalid_argument on dimension mismatch, a negative or NaN lambda, or n_threads below 1.
      */
     static ctrex::cutils::types::VectorXcd solve(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
         const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
-        double lambda
+        double lambda,
+        int n_threads = ctrex::cutils::openmp::get_num_threads()
     ) {
         using ctrex::cutils::types::MatrixXcd;
         using ctrex::cutils::types::Scalar;
         using ctrex::cutils::types::VectorXcd;
+
+        if (n_threads < 1) {
+            throw std::invalid_argument(
+                "Ridge: solve(): n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        }
+        // Eigen's products run on the budget for the scope of the solve
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
