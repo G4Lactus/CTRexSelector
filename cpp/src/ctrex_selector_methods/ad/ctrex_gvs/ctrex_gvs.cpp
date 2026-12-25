@@ -35,6 +35,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/random/portable_distributions.hpp>
 
 // ============================================================================
@@ -281,6 +282,9 @@ void CTRexGVSSelector::on_select_begin() {
     // 2. Per-cluster complex Cholesky factors of the (uncentered) Hermitian
     //    within-cluster moment matrices (R complex_cov semantics)
     cluster_chol_.clear();
+    // One Eigen thread from here to the end of the setup: Eigen splits a product by the team size, and the
+    // factors of a seeded run do not depend on the thread count
+    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
     for (const auto& cluster : clusters_) {
         const auto size = static_cast<Eigen::Index>(cluster.size());
         ct::MatrixXcd X_sub(n_, size);
@@ -436,6 +440,8 @@ void CTRexGVSSelector::on_select_begin() {
 ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
     const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
+    // One Eigen thread: a cluster of about 200 columns would give other last bits for another thread count
+    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
 
     // Draw order: clusters ascending, W column by column. Column c of the
     // colored draw of a cluster goes to the position of its c-th member, so

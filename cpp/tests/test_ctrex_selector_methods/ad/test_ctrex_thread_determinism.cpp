@@ -1,13 +1,16 @@
 // A selection is bitwise independent of the thread options. Every selector runs a seeded problem under six
 // settings: experiments in sequence with an inner budget of 1, 2 and 4, experiments in parallel on 2 and on 4
 // threads, and both options at 4. Each result holds the bits of the run in sequence on one thread.
-// After the reference's test_trex_thread_determinism.cpp.
+// The cluster dummies of T-Rex+GVS and the distances that the selectors cluster on hold the same bits for
+// every thread count of Eigen as well. After the reference's test_trex_thread_determinism.cpp.
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <cstring>
 #include <iterator>
+#include <numeric>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -17,6 +20,7 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
+#include "../../support/eigen_threads.hpp"
 #include "../../support/quiet_control.hpp"
 
 namespace ct = ctrex::cutils::types;
@@ -107,6 +111,39 @@ void expect_same_selection(const tc::CTRexResult& sequential, const tc::CTRexRes
     EXPECT_TRUE(same_bits(sequential.Phi_prime, run.Phi_prime)) << "Phi_prime";
 }
 
+/** @brief A design of 200 rows and 200 columns that share one factor, so they form one cluster. At this size
+ *  the moment of the cluster, its colored draw and the distance matrix each gave other last bits under two
+ *  Eigen threads before their products were held at one. */
+struct OneCluster {
+    ct::MatrixXcd X{200, 200};
+    ct::VectorXcd y{200};
+    OneCluster() {
+        ct::MatrixXcd factor(200, 1);
+        dg::generate_dummies(X, 200, 200, 7);
+        dg::generate_dummies(factor, 200, 1, 8);
+        X = 0.6 * X + factor * Eigen::RowVectorXcd::Ones(200);
+        y = X.col(3) + factor.col(0);
+    }
+};
+
+/** @brief Probe that runs the setup and one design of T-Rex+GVS and reads its factors and dummy blocks. */
+class ClusterDummyProbe : public tg::CTRexGVSSelector {
+public:
+    using tg::CTRexGVSSelector::CTRexGVSSelector;
+    using tg::CTRexGVSSelector::build_design;
+    using tg::CTRexGVSSelector::cluster_chol_;
+    using tg::CTRexGVSSelector::clusters_;
+    using tg::CTRexGVSSelector::on_select_begin;
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return runner_->get_dummy_blocks(); }
+};
+
+/** @brief Probe that reads the distance matrix a selector clusters on. */
+class DistanceProbe : public tc::CTRexSelector {
+public:
+    using tc::CTRexSelector::CTRexSelector;
+    using tc::CTRexSelector::raw_coherence_distance_matrix;
+};
+
 /** @brief Runs every setting and compares it with the first. */
 template <class Run>
 void check_every_setting(Run run) {
@@ -152,6 +189,66 @@ TEST(CTRexThreadDeterminism, GroupedVariableSelector) {
         control.lambda2 = 1.0;
         return select_on<tg::CTRexGVSSelector>(problem, control);
     });
+}
+
+/** @brief The Cholesky factor of a cluster of 200 columns and the dummies drawn from it are the same bits
+ *  under one and under two Eigen threads. Live in a build without BLAS. */
+TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const OneCluster design;
+    struct Drawn {
+        ct::MatrixXcd factor, dummies;
+    };
+    const auto draw_under = [&](int eigen_threads) {
+        const fx::EigenThreads threads(eigen_threads);
+        ct::MatrixXcd X = design.X;
+        ct::VectorXcd y = design.y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, 42);
+        control.K = 2;
+        control.gvs_type = tg::GVSType::EN;
+        control.lambda2 = 1.0;
+        ClusterDummyProbe selector(Xm, ym, control);
+        selector.on_select_begin();
+        selector.build_design(X.cols(), /*lloop_iteration=*/1);
+        EXPECT_EQ(selector.clusters_.size(), 1u);
+        return Drawn{selector.cluster_chol_.front(), selector.dummy_blocks().front()};
+    };
+
+    const Drawn one = draw_under(1);
+    const Drawn two = draw_under(2);
+    ASSERT_EQ(one.factor.rows(), 200);
+    EXPECT_TRUE(same_bits(one.factor, two.factor)) << "the Cholesky factor of the cluster";
+    EXPECT_TRUE(same_bits(one.dummies, two.dummies)) << "the dummy block of the first experiment";
+}
+
+/** @brief The distance matrix that T-Rex+GVS and T-Rex+DA cluster on, whole and for a subset of the columns,
+ *  is the same bits under one and under two Eigen threads. Live in a build without BLAS. */
+TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const OneCluster design;
+    std::vector<Eigen::Index> every_column(200);
+    std::iota(every_column.begin(), every_column.end(), Eigen::Index{0});
+    struct Distances {
+        ct::MatrixXd whole, subset;
+    };
+    const auto distances_under = [&](int eigen_threads) {
+        const fx::EigenThreads threads(eigen_threads);
+        ct::MatrixXcd X = design.X;
+        ct::VectorXcd y = design.y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        const DistanceProbe selector(Xm, ym, fx::quiet_control<tc::CTRexControl>(0.2, 42));
+        return Distances{selector.raw_coherence_distance_matrix(),
+                         selector.raw_coherence_distance_matrix(every_column)};
+    };
+
+    const Distances one = distances_under(1);
+    const Distances two = distances_under(2);
+    ASSERT_EQ(one.whole.rows(), 200);
+    EXPECT_TRUE(same_bits(one.whole, two.whole)) << "the whole matrix";
+    EXPECT_TRUE(same_bits(one.subset, two.subset)) << "the matrix of a subset of the columns";
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */

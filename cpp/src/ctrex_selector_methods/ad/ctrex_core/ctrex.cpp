@@ -33,6 +33,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
+#include <cutils/openmp/utils_eigen_threads.hpp>
 
 // ============================================================================
 
@@ -287,6 +288,9 @@ CTRexSelector::~CTRexSelector() {
 
 ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix() const {
     namespace stats = ctrex::cml_methods::stats;
+    // One Eigen thread: Eigen splits a product by the team size, and the distances that the selectors
+    // cluster on are the same for every thread count
+    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
     if (!X_is_normalized_) {
         return stats::corr_distance_matrix(*X_);
     }
@@ -299,6 +303,8 @@ ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix() const {
 ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix(
     const std::vector<Eigen::Index>& cols) const {
     namespace stats = ctrex::cml_methods::stats;
+    // One Eigen thread, as for the whole matrix
+    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
 
     const auto size = static_cast<Eigen::Index>(cols.size());
     ct::MatrixXcd sub(n_, size);

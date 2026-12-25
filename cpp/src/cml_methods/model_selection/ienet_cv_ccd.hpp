@@ -112,6 +112,7 @@
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
+#include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -815,6 +816,9 @@ private:
                Eigen::Index n_lambda1, double lambda1_min_ratio,
                unsigned int seed, int max_iter, double tol,
                double dfmax_ratio) {
+        // One Eigen thread for both fits: Eigen splits a product by the team size, and the CV numbers are
+        // the same for every thread count
+        const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): y must have one entry per row of X. Got: " +
