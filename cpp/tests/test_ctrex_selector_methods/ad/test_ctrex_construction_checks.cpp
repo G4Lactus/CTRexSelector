@@ -150,8 +150,8 @@ TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefuse
             ADD_FAILURE() << "a selector was built on columns that a live selector holds";
         } catch (const std::logic_error& e) {
             EXPECT_TRUE(starts_with(e.what(), "CTRexSelector: the input matrix X is already held by another live "
-                                              "CT-Rex selector, which normalizes X in place, also through a view"))
-                << e.what();
+                                              "CT-Rex selector or CT-solver, which preprocesses X in place, also "
+                                              "through a view")) << e.what();
         }
         EXPECT_NO_THROW({ const tc::CTRexSelector third(beside, c.y_map, control); });
     }

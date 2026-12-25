@@ -229,6 +229,9 @@ public:
      */
     template<class Archive>
     void serialize(Archive& archive) {
+        // A load into a wrapper that holds an inner solver lets that solver go first: an inner writer gives
+        // its copies back at destruction, and they must be the buffers it worked on
+        if constexpr (Archive::is_loading::value) { inner_.reset(); }
         archive(CEREAL_NVP(lambda2_),
                 CEREAL_NVP(d2_),
                 CEREAL_NVP(eps_),

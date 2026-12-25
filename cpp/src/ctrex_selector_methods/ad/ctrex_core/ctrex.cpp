@@ -55,7 +55,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 
 // A selector normalizes X in place at construction and gives it back when select() ends, at restore() or at
 // destruction. A second writer on the same bytes would corrupt both, so the selector claims the byte range
-// of X in the registry of the library (cutils/buffer_registry.hpp).
+// of X in the registry that it shares with the solvers (cutils/buffer_registry.hpp).
 namespace {
 
 namespace bufreg = ctrex::cutils::buffer_registry;
@@ -63,10 +63,10 @@ namespace bufreg = ctrex::cutils::buffer_registry;
 /** @brief Claims the bytes of X for the selector, or throws std::logic_error if a live writer holds any. */
 void claim_buffer_or_throw(const void* ptr, std::size_t bytes, const std::string& owner) {
     bufreg::claim_or_throw(ptr, bytes,
-        owner + ": the input matrix X is already held by another live CT-Rex selector, which normalizes X "
-        "in place, also through a view that shares its memory. Constructing a second selector on the same "
-        "matrix would corrupt both. Give each selector its own copy of X, or run them one at a time "
-        "(construct, select, and let each selector go out of scope before creating the next).");
+        owner + ": the input matrix X is already held by another live CT-Rex selector or CT-solver, which "
+        "preprocesses X in place, also through a view that shares its memory. Constructing a second one on "
+        "the same matrix would corrupt both. Give each its own copy of X, restore() the holder first, or "
+        "run them one at a time (construct, select, and let each go out of scope before creating the next).");
 }
 
 /** @brief Releases the claim of a selector on X. */

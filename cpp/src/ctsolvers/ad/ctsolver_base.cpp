@@ -36,6 +36,7 @@ namespace ctrex::ctsolvers::ad {
 // Alias namespaces
 namespace su_preproc = ctrex::ctsolvers::ad::solver_utils::preprocessing;
 namespace fpc = ctrex::cutils::fp_classify;
+namespace bufreg = ctrex::cutils::buffer_registry;
 
 // ===================================================================================
 
@@ -156,10 +157,27 @@ void CTSolverBase::preprocess() {
     // A non-finite entry would turn its whole column into NaN under the
     // in-place standardization below, so it is refused before any write.
     refuse_non_finite("X", *X_);
-    if (D_.has_value() && num_dummies_ > 0) { refuse_non_finite("D", *D_); }
+    const bool with_dummies = D_.has_value() && num_dummies_ > 0;
+    if (with_dummies) { refuse_non_finite("D", *D_); }
+
+    // This solver is about to write into the caller's X and D, so it claims both ranges until restore()
+    // or its destruction. A second writer on any of their bytes throws.
+    const auto bytes_of = [](const Eigen::Map<Eigen::MatrixXcd>& M) {
+        return static_cast<std::size_t>(M.size()) * sizeof(Scalar);
+    };
+    claim_x_ = bufreg::BufferClaim(X_->data(), bytes_of(*X_), writer_claim_message("X"));
+    if (with_dummies) { claim_d_ = bufreg::BufferClaim(D_->data(), bytes_of(*D_), writer_claim_message("D")); }
 
     // intercept_ centers X, D and y, normalize_ scales the columns of X and D
     const bool center = intercept_;
+
+    // The root mean square of every column as given, the measure for a mean that is zero already
+    const auto rms_of = [center](const Eigen::Map<Eigen::MatrixXcd>& M) -> Eigen::VectorXd {
+        if (!center) { return {}; }
+        return M.colwise().norm().transpose() / std::sqrt(static_cast<double>(M.rows()));
+    };
+    const Eigen::VectorXd x_rms = rms_of(*X_);
+    const Eigen::VectorXd d_rms = with_dummies ? rms_of(*D_) : Eigen::VectorXd();
 
     // 1. Preprocess original predictors X
     su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
@@ -181,8 +199,10 @@ void CTSolverBase::preprocess() {
     if (center) { su_preproc::center_response(y_, y_mean_); }
 
     // 4. From here on this object's preprocessing is in effect on the
-    //    caller's X and D: restore() writes back, once.
+    //    caller's X and D: restore() or the destructor writes back, once.
     holds_preprocessed_.value = true;
+    warn_if_already_preprocessed("X", X_means_, X_scales_, x_rms);
+    if (with_dummies) { warn_if_already_preprocessed("D", D_means_, D_scales_, d_rms); }
 
     // 5. Log any dropped columns due to low variance
     if (normalize_ && !dropped_indices_.empty()) {
@@ -236,19 +256,71 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
         );
     }
 
-    const bool centered = intercept_;
-    su_preproc::restore_mat_statistics(
-        X, centered, X_means_, normalize_, X_scales_);
-
-    if (num_dummies_ > 0) {
-        su_preproc::restore_mat_statistics(
-            D, centered, D_means_, normalize_, D_scales_);
-    }
-    holds_preprocessed_.value = false;
-
     // NOTE: y is NOT modified. The constructor copies the response into y_
     // and centers only the internal copy, so the caller's y buffer was never
     // preprocessed in place — adding y_mean_ back would corrupt it.
+    write_back_owned_buffers();
+    gave_back_ = true;
+}
+
+
+CTSolverBase::~CTSolverBase() {
+    // A writer that was never restored gives X and D back here, also when a derived constructor threw
+    // after this base had preprocessed them. Nothing happens for a reader.
+    write_back_owned_buffers();
+}
+
+
+void CTSolverBase::write_back_owned_buffers() const noexcept {
+    if (!holds_preprocessed_.value) { return; }
+    try {
+        // The stored views are the caller's writable buffers, the casts undo the constness of this method
+        if (X_.has_value()) {
+            Eigen::Map<Eigen::MatrixXcd> X(const_cast<Scalar*>(X_->data()), X_->rows(), X_->cols());
+            su_preproc::restore_mat_statistics(X, intercept_, X_means_, normalize_, X_scales_);
+        }
+        if (D_.has_value() && num_dummies_ > 0) {
+            Eigen::Map<Eigen::MatrixXcd> D(const_cast<Scalar*>(D_->data()), D_->rows(), D_->cols());
+            su_preproc::restore_mat_statistics(D, intercept_, D_means_, normalize_, D_scales_);
+        }
+    } catch (...) {
+        // Nothing leaves the destructor. The claims are released below.
+    }
+    // The buffers are in the caller's state again, so another writer may claim them
+    claim_x_.release();
+    claim_d_.release();
+    holds_preprocessed_.value = false;
+}
+
+
+std::string CTSolverBase::writer_claim_message(const char* which) const {
+    return concat_msg(
+        message_tag(), ": the input matrix ", which, " is already held by another live CT-solver or CT-Rex "
+        "selector, which preprocessed it in place, also through a view that shares its memory. A second "
+        "in-place preprocessing is not idempotent (it moves the data by rounding) and would corrupt both. "
+        "Standardize once in front and construct the solvers with normalize = false and intercept = false "
+        "(a reader claims no buffer), or restore() the holder, or let it go out of scope first.");
+}
+
+
+void CTSolverBase::warn_if_already_preprocessed(const char* which, const Eigen::VectorXcd& means,
+                                                const Eigen::VectorXd& scales,
+                                                const Eigen::VectorXd& rms) const {
+    constexpr double tolerance = 1e-10;
+    if (intercept_) {
+        // Relative to the column, so the test does not depend on the units of the data
+        if (means.size() == 0 || (means.array().abs() > tolerance * rms.array()).any()) { return; }
+    }
+    if (normalize_) {
+        if (scales.size() == 0 || ((scales.array() - 1.0).abs() > tolerance).any()) { return; }
+    }
+    log_warning(concat_msg(
+        "the input matrix ", which, " was already ",
+        (intercept_ && normalize_) ? "centered and at unit scale" : (intercept_ ? "centered" : "at unit scale"),
+        " (every column within 1e-10) before this solver preprocessed it in place. The second transformation "
+        "moves the data by rounding. If ", which, " was standardized in front, construct the solver with "
+        "normalize = false and intercept = false, and with precentered = true for centered data. If another "
+        "solver preprocessed it, call restore() on that solver first."));
 }
 
 
@@ -787,6 +859,12 @@ void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + 
 // ============================================================================
 
 void CTSolverBase::validate_connected() const {
+    if (gave_back_) {
+        throw std::logic_error(
+            concat_msg(message_tag(), ": execute_step(): restore() gave X and D back, and the state of the solver "
+                       "fits them standardized. Construct a new solver, or reconnect() it to matrices in that state.")
+        );
+    }
     if (!is_connected_ || !X_.has_value()) {
         throw std::logic_error(
             concat_msg(message_tag(), ": the solver is not connected to a design matrix. Call reconnect().")
@@ -805,6 +883,18 @@ void CTSolverBase::validate_connected() const {
 
 
 void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
+    // A writer writes X and D back through the stored views, so it binds only the matrices it holds.
+    // Another matrix would be written into at restore() while the held one stays standardized.
+    const bool other_x = X_.has_value() && X.data() != X_->data();
+    const bool other_d = num_dummies_ > 0 && D_.has_value() && D.data() != D_->data();
+    if (holds_preprocessed_.value && (other_x || other_d)) {
+        throw std::invalid_argument(
+            concat_msg(
+                message_tag(), ": reconnect(): the solver holds X and D preprocessed in place and writes them "
+                "back through its views, so it binds only the same matrices again. restore() gives them back first."
+            )
+        );
+    }
     if (static_cast<std::size_t>(X.cols()) != p_original_ || X.rows() == 0) {
         throw std::invalid_argument(
             concat_msg(
@@ -835,6 +925,7 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     X_.emplace(X);
     D_.emplace(D);
     is_connected_ = true;
+    gave_back_ = false;  // the caller vouches for the state of the new matrices
     log_info(
         concat_msg("[", solver_type_to_string(), "] reconnect successful: Unified space ready.")
     );

@@ -66,6 +66,7 @@ add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.c
 add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/ad/test_ctsolvers_ctomp.cpp)
 add_ctrex_test(test_ctsolvers_message_texts test_ctsolvers/ad/test_ctsolvers_message_texts.cpp)
 add_ctrex_test(test_ctsolvers_flags test_ctsolvers/ad/test_ctsolvers_flags.cpp)
+add_ctrex_test(test_ctsolvers_buffer_guard test_ctsolvers/ad/test_ctsolvers_buffer_guard.cpp)
 
 # 5. R-reference fixture tests
 add_ctrex_test(test_cml_methods_r_fixtures test_cml_methods/test_cml_methods_r_fixtures.cpp)

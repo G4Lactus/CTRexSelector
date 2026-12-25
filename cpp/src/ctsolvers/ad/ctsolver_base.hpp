@@ -52,6 +52,7 @@
 #include <Eigen/Dense>
 
 // Utils includes
+#include <cutils/buffer_registry.hpp>
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -266,8 +267,10 @@ protected:
         MoveResetFlag() = default;
         MoveResetFlag(MoveResetFlag&& other) noexcept : value(other.value) { other.value = false; }
         MoveResetFlag& operator=(MoveResetFlag&& other) noexcept {
-            value = other.value;
-            other.value = false;
+            if (this != &other) {
+                value = other.value;
+                other.value = false;
+            }
             return *this;
         }
         MoveResetFlag(const MoveResetFlag&) = delete;
@@ -275,8 +278,19 @@ protected:
     };
 
     /** @brief True while this object's in-place preprocessing is in effect on the caller's X and D: set by
-     *  preprocess(), cleared by restore(). Not serialized (a loaded solver never preprocessed them). */
+     *  preprocess(), cleared by restore() and by the write-back of the destructor. Not serialized (a loaded
+     *  solver never preprocessed them). */
     mutable MoveResetFlag holds_preprocessed_{};
+
+    /** @brief Claims on the caller's X and D while this solver holds them preprocessed in place: taken in
+     *  preprocess(), released by restore() and by the destructor. A reader and a loaded solver hold none.
+     *  See cutils/buffer_registry.hpp. */
+    mutable ctrex::cutils::buffer_registry::BufferClaim claim_x_{};
+    mutable ctrex::cutils::buffer_registry::BufferClaim claim_d_{};
+
+    /** @brief True after restore() gave X and D back: the state of the solver fits them standardized, so a
+     *  step refuses until reconnect() binds matrices again. */
+    mutable bool gave_back_{false};
 
     /** @brief Maximum number of steps allowed. Default is 0. */
     std::size_t max_steps_{0};
@@ -332,8 +346,9 @@ protected:
                  const CTSolverOptions& options);
 
 public:
-    /** @brief Virtual default destructor. (X_, D_ are non-owning views). */
-    virtual ~CTSolverBase() = default;
+    /** @brief Writes X and D back if this solver still holds them preprocessed in place (a writer that was
+     *  never restored, also when a derived constructor threw), and releases its claims. */
+    virtual ~CTSolverBase();
 
     /** @brief Deleted copy constructor. */
     CTSolverBase(const CTSolverBase&) = delete;
@@ -448,14 +463,20 @@ public:
     /** @brief Return the estimated Mallow's Cp values at each step with provided sigma squared. */
     std::vector<double> get_cp(double sigma_hat_sq) const;
 
+    /** @brief Returns whether this solver holds the caller's X and D preprocessed in place. A solver built
+     *  with normalize or intercept is such a writer: it claims both matrices until restore() or its
+     *  destruction, which write them back, and a second writer on a claimed matrix throws. A reader (both
+     *  flags off) and a loaded solver never write or claim. */
+    [[nodiscard]] bool holds_preprocessed() const noexcept { return holds_preprocessed_.value; }
+
     /**
      * @brief Reverse the in-place preprocessing (centering/scaling) applied to
-     * the design matrices at construction.
+     * the design matrices at construction, and release the claims on them.
      *
      * @details Idempotent: only the object whose preprocessing is in effect
      * writes back, once. A no-op for readers (normalize = false, intercept = false), the
      * augmented wrappers (they standardize own copies), a loaded solver and a
-     * moved-from object.
+     * moved-from object. Afterwards execute_step() throws until reconnect() binds matrices.
      *
      * @param X Reference to the design matrix (n x p), un-preprocessed in place;
      *          must be the matrix the solver was constructed on.
@@ -478,7 +499,8 @@ public:
      *          response (any n for a solver without one, the augmented wrappers).
      * @param D Reference to the new dummy design matrix (n x num_dummies).
      *
-     * @throws std::invalid_argument if a dimension differs (the solver stays bound to its matrices).
+     * @throws std::invalid_argument if a dimension differs, or if a writer that holds X and D preprocessed
+     *         is given other matrices: it writes back through its views (the solver stays bound).
      */
     virtual void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D);
 
@@ -613,6 +635,22 @@ protected:
      * @throws std::invalid_argument naming the first such entry (0-based indices).
      */
     void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
+
+    /** @brief Writes X and D back through the stored views if this solver holds them preprocessed, and
+     *  releases its claims. Does nothing otherwise. */
+    void write_back_owned_buffers() const noexcept;
+
+    /** @brief Returns the text of the refusal of a writer on a matrix (@p which: "X" or "D") that another
+     *  live writer holds. */
+    std::string writer_claim_message(const char* which) const;
+
+    /**
+     * @brief Logs a warning when @p which was standardized before this solver standardized it again: under
+     * intercept every mean is zero relative to the root mean square @p rms of its column, and under
+     * normalize every scale is 1, both within 1e-10.
+     */
+    void warn_if_already_preprocessed(const char* which, const Eigen::VectorXcd& means,
+                                      const Eigen::VectorXd& scales, const Eigen::VectorXd& rms) const;
 
     /** @brief Validate that the solver is connected to data. */
     void validate_connected() const;
