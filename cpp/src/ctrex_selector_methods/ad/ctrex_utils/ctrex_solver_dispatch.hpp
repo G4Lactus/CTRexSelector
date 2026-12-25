@@ -129,6 +129,10 @@ struct SolverConfig {
     /** @brief Tie-break seed for the fresh solver, handed on as CTSolverOptions::tie_seed. < 0 (default
      *  here, the selector without a seed): seeded from std::random_device. */
     long long tie_seed = -1;
+
+    /** @brief Thread budget of the regions of the fresh solver, handed on as CTSolverOptions::n_threads
+     *  (default 1, at least 1). */
+    int n_threads = 1;
 };
 
 // ===================================================================================
@@ -140,7 +144,8 @@ namespace detail {
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
-/** @brief Returns the options of a solver for the config: its flags, its hyperparameters and its tie seed. */
+/** @brief Returns the options of a solver for the config: its flags, its hyperparameters, its tie seed and
+ *  its thread budget. */
 inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg) {
     ctrex::ctsolvers::ad::CTSolverOptions options;
     options.normalize = cfg.normalize;
@@ -150,6 +155,7 @@ inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg)
     options.scaling_mode = cfg.scaling_mode;
     options.tol = cfg.hyperparams.tol;
     options.tie_seed = cfg.tie_seed;
+    options.n_threads = cfg.n_threads;
     options.exch_tie_alpha = cfg.hyperparams.exch_tie_alpha;
     options.exch_tie_floor = cfg.hyperparams.exch_tie_floor;
     options.lambda2 = cfg.hyperparams.lambda2;
@@ -158,7 +164,8 @@ inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg)
 }
 
 /** @brief Construct a solver of concrete type TSolver from the config. The constructor applies the
- *  tolerance, the tie seed and the tie band of the options, for a wrapper also to its inner solver. */
+ *  tolerance, the tie seed, the tie band and the thread budget of the options, for a wrapper also to its
+ *  inner solver. */
 template <typename TSolver>
 std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
     const ctrex::ctsolvers::ad::CTSolverOptions options = options_of(cfg);

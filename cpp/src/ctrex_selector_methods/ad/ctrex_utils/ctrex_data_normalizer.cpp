@@ -106,8 +106,13 @@ static_assert(constant_column_ratio * constant_column_ratio == std::numeric_limi
 Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
                        bool center,
                        ScalingMode mode,
+                       int n_threads,
                        const char* owner) {
     const Eigen::Index p = X.cols();
+
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(X.rows()) * static_cast<double>(p));
 
     // The lowest failing column wins, so the message does not depend on the
     // thread schedule. ScalingMode::NONE also counts the columns whose norm
@@ -118,8 +123,9 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>&
     ColumnCheck dead_check;
     Eigen::Index stray_columns = 0;
 
-    #pragma omp parallel for if (p > 100) reduction(+ : stray_columns)
+    #pragma omp parallel for num_threads(nt) if (nt > 1) reduction(+ : stray_columns)
     for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
         const auto col = X.col(j);
         const Eigen::Index row = first_non_finite(col);
         if (row >= 0) {
@@ -186,22 +192,29 @@ void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
                 NormalizationParams& params,
                 bool center,
                 ScalingMode mode,
+                int n_threads,
                 const char* owner) {
     // Pass 1: validation on the untouched matrix, so X keeps its bits when
     // it throws (non-finite entry or dead column).
-    const Eigen::Index stray_columns = validate_X(X, center, mode, owner);
+    const Eigen::Index stray_columns = validate_X(X, center, mode, n_threads, owner);
 
     const Eigen::Index p = X.cols();
     const Eigen::Index n = X.rows();
     const double sd_factor = sd_divisor(n, mode);
+
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(n) * static_cast<double>(p));
 
     params.X_means.resize(p);
     params.X_scales.resize(p);
 
     // Pass 2: optional centering -> scale divisor -> divide. Pass 1 refused
     // every dead column, so every divisor is positive.
-    #pragma omp parallel for if (p > 100)
+    #pragma omp parallel for num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
+
         // Optional centering (intercept absorption); zero mean stored
         // otherwise so denormalize_X inverts both variants uniformly.
         if (center) {
@@ -240,13 +253,19 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
                      bool center,
                      double eps,
                      bool verbose,
-                     ScalingMode mode) {
+                     ScalingMode mode,
+                     int n_threads) {
     const Eigen::Index p = M.cols();
     const Eigen::Index n = M.rows();
     const double sd_factor = sd_divisor(n, mode);
 
-    #pragma omp parallel for if (p > 100)
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(n) * static_cast<double>(p));
+
+    #pragma omp parallel for num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
         if (center) {
             M.col(j).array() -= M.col(j).mean();
         }
@@ -270,11 +289,17 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
 
 
 void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
-                  const NormalizationParams& params) {
+                  const NormalizationParams& params,
+                  int n_threads) {
     const Eigen::Index p = X.cols();
 
-    #pragma omp parallel for schedule(static) if (p > 100)
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(X.rows()) * static_cast<double>(p));
+
+    #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
         X.col(j) *= params.X_scales(j);
         X.col(j).array() += params.X_means(j);
     }

@@ -78,8 +78,7 @@ private:
 class VotingRunner : public er::ExperimentRunner {
 public:
     VotingRunner(int K, std::vector<int> votes)
-        : er::ExperimentRunner(K, static_cast<Eigen::Index>(votes.size()), 1e-12,
-                               /*parallel=*/false),
+        : er::ExperimentRunner(K, static_cast<Eigen::Index>(votes.size()), 1e-12),
           n_experiments_(K), votes_(std::move(votes)) {}
 
     /** Runs T = 1 on a zero design (the scripted solvers never read it). */
@@ -124,7 +123,7 @@ private:
 class PathRunner : public er::ExperimentRunner {
 public:
     PathRunner(int K, Eigen::Index p, ctrex::ctsolvers::ad::SparseBetaPath path)
-        : er::ExperimentRunner(K, p, 1e-12, /*parallel=*/false), path_(std::move(path)) {}
+        : er::ExperimentRunner(K, p, 1e-12), path_(std::move(path)) {}
 
 protected:
     std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int /*k*/) override {
@@ -177,8 +176,8 @@ public:
 
     /** Replaces the runner by one whose solver factory throws for experiment k. */
     void fail_in_the_first_run(int k) {
-        auto runner = std::make_unique<ThrowingRunner>(
-            static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
+        auto runner = std::make_unique<ThrowingRunner>(static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps);
+        runner->set_thread_options(runner_->get_max_outer_threads(), runner_->get_max_inner_threads());
         runner->throw_at = k;
         runner_ = std::move(runner);
     }
@@ -249,7 +248,7 @@ protected:
 
 TEST_F(ExperimentRunnerTest, TheRunnerSpeaksAsAPartOfASelector) {
     const std::string who = "CT-Rex selector (experiment runner): ";
-    er::ExperimentRunner runner(K_, p_, 1e-12, /*parallel=*/false);
+    er::ExperimentRunner runner(K_, p_, 1e-12);
     try {
         (void)runner.run(1);
         FAIL() << "expected std::logic_error";
@@ -257,7 +256,7 @@ TEST_F(ExperimentRunnerTest, TheRunnerSpeaksAsAPartOfASelector) {
         EXPECT_EQ(std::string(e.what()), who + "run() called before set_design().");
     }
     try {
-        er::ExperimentRunner none(0, p_, 1e-12, /*parallel=*/false);
+        er::ExperimentRunner none(0, p_, 1e-12);
         FAIL() << "expected std::invalid_argument";
     } catch (const std::invalid_argument& e) {
         EXPECT_EQ(std::string(e.what()), who + "K must be >= 1. Got: 0");
@@ -267,7 +266,7 @@ TEST_F(ExperimentRunnerTest, TheRunnerSpeaksAsAPartOfASelector) {
 TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
     // The runner hands its statement on to every solver it builds
     for (const bool precentered : {false, true}) {
-        SolverProbeRunner runner(K_, p_, 1e-12, /*parallel=*/false);
+        SolverProbeRunner runner(K_, p_, 1e-12);
         runner.set_precentered(precentered);
         set_design(runner);
         const auto solver = runner.make_solver(0);
@@ -290,7 +289,7 @@ TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
 
 TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
     // With a base, the solver of experiment k holds the engine of the seed mix_seed64(base, k)
-    SolverProbeRunner seeded(K_, p_, 1e-12, /*parallel=*/false);
+    SolverProbeRunner seeded(K_, p_, 1e-12);
     seeded.set_tie_seed_base(1234);
     set_design(seeded);
     for (int k = 0; k < K_; ++k) {
@@ -300,8 +299,8 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
     }
 
     // Without a base, by default and after -1, every solver seeds its engine from std::random_device
-    SolverProbeRunner untouched(K_, p_, 1e-12, /*parallel=*/false);
-    SolverProbeRunner unseeded(K_, p_, 1e-12, /*parallel=*/false);
+    SolverProbeRunner untouched(K_, p_, 1e-12);
+    SolverProbeRunner unseeded(K_, p_, 1e-12);
     unseeded.set_tie_seed_base(-1);
     for (SolverProbeRunner* runner : {&untouched, &unseeded}) {
         set_design(*runner);
@@ -326,7 +325,8 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
 TEST_F(ExperimentRunnerTest, RunsAndAggregates) {
     // Baseline smoke for the make_solver seam: identical behavior through the
     // virtual factory (the selector-level suites cover the statistics).
-    er::ExperimentRunner runner(K_, p_, 1e-12, /*parallel=*/true);
+    er::ExperimentRunner runner(K_, p_, 1e-12);
+    runner.set_thread_options(/*max_outer_threads=*/2, /*max_inner_threads=*/1);
     set_design(runner);
     const auto results = runner.run(1);
     EXPECT_EQ(results.phi_T_mat.rows(), p_);
@@ -338,7 +338,8 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesParallel) {
     // Regression: an exception thrown inside the OpenMP experiment loop used
     // to escape the structured block and std::terminate() the process. It
     // must surface as the original exception at the call site.
-    ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/true);
+    ThrowingRunner runner(K_, p_, 1e-12);
+    runner.set_thread_options(/*max_outer_threads=*/2, /*max_inner_threads=*/1);
     set_design(runner);
     try {
         runner.run(1);
@@ -353,7 +354,7 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesSerial) {
     // The serial path still executes inside an (inactive) OpenMP region —
     // if(false) creates the region on a single thread, so an unguarded throw
     // terminates there too. Both paths must behave identically.
-    ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/false);
+    ThrowingRunner runner(K_, p_, 1e-12);
     set_design(runner);
     EXPECT_THROW(runner.run(1), std::invalid_argument);
 }
@@ -361,7 +362,8 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesSerial) {
 TEST_F(ExperimentRunnerTest, UsableErrorFreeExperimentsAfterThrow) {
     // After a propagated failure the error-free experiments remain warm;
     // a probe that stops throwing can finish the remaining one.
-    ThrowingRunner runner(K_, p_, 1e-12, /*parallel=*/true);
+    ThrowingRunner runner(K_, p_, 1e-12);
+    runner.set_thread_options(/*max_outer_threads=*/2, /*max_inner_threads=*/1);
     set_design(runner);
     EXPECT_THROW(runner.run(1), std::invalid_argument);
     runner.throw_at = -1;
@@ -486,6 +488,7 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
         ctrl.K = K_;
         ctrl.center = true;
         ctrl.parallel_rnd_experiments = parallel;
+        ctrl.max_outer_threads = 2;
 
         FailingSelector selector(Xm, ym, ctrl);
         ASSERT_FALSE(X.isApprox(X0, 1e-12)) << "normalized in place";

@@ -1,19 +1,24 @@
 // The thread budget of the library (cutils/openmp): the default budget of 1 and its setter, the team size of
-// a region from a budget and its work, the probe that records team sizes, and the guard of Eigen's thread
-// count. After the reference's test_utils_thread_budget.cpp.
+// a region from a budget and its work, the probe that records team sizes, the guard of Eigen's thread count,
+// and the dummy generator as a kernel that takes a budget. After the reference's test_utils_thread_budget.cpp.
 
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cstddef>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
 #include <Eigen/Core>
 
+#include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
+namespace ct = ctrex::cutils::types;
+namespace dg = ctrex::cutils::datageneration::dummygen;
 namespace omp_utils = ctrex::cutils::openmp;
 
 namespace ctrex::test::utils {
@@ -40,6 +45,34 @@ bool eigen_keeps_two_threads() {
     const bool keeps = Eigen::nbThreads() == 2;
     Eigen::setNbThreads(before);
     return keeps;
+}
+
+/** @brief Sets the default team of the OpenMP runtime while an instance lives. Under a team of two a region
+ *  that took the team of the runtime shows as two threads, under a team of one as one thread. */
+struct RuntimeTeam {
+    int former = omp_get_max_threads();
+    explicit RuntimeTeam(int threads) { omp_set_num_threads(threads); }
+    ~RuntimeTeam() { omp_set_num_threads(former); }
+    RuntimeTeam(const RuntimeTeam&) = delete;
+    RuntimeTeam& operator=(const RuntimeTeam&) = delete;
+};
+
+/** @brief Returns the largest team that the regions of the library ran on while @p run was executed. */
+template <typename Run>
+int largest_team_during(Run&& run) {
+    omp_utils::team_probe::enable(true);
+    omp_utils::team_probe::reset();
+    run();
+    const int team = omp_utils::team_probe::max_team();
+    omp_utils::team_probe::enable(false);
+    omp_utils::team_probe::reset();
+    return team;
+}
+
+/** @brief True when two matrices hold the same bits. */
+bool same_bits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
+    return A.rows() == B.rows() && A.cols() == B.cols() &&
+           std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
 }
 
 } // namespace
@@ -151,6 +184,72 @@ TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
         EXPECT_EQ(Eigen::nbThreads(), 2);
     }
     Eigen::setNbThreads(before);
+}
+
+/** @brief The work of a loop of seeded engines counts every draw and every seeding, in entries of a plain
+ *  pass: 5,000 columns of 150 complex entries lie above the threshold, 20 columns of 25 below it. */
+TEST(ThreadBudget, TheWorkOfASeededLoopCountsDrawsAndSeedings) {
+    EXPECT_EQ(dg::draw_work, 80.0);
+    EXPECT_EQ(dg::seed_seq_engine_work, 32'000.0);
+    EXPECT_EQ(dg::seeded_loop_work(3, 10, 100.0), 3.0 * (10.0 * 80.0 + 100.0));
+    EXPECT_EQ(dg::seeded_loop_work(10, 0, dg::seed_seq_engine_work), 320'000.0);
+    EXPECT_GE(dg::seeded_loop_work(5000, 2 * 150, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
+    EXPECT_LT(dg::seeded_loop_work(20, 2 * 25, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
+}
+
+/** @brief The dummy generator runs on one thread by default, also where the OpenMP runtime would give a team.
+ *  Under a budget of its own or of the library it forms a team, also where the runtime would give none, and
+ *  it draws the same numbers there. */
+TEST(ThreadBudget, TheDummyGeneratorFollowsItsBudget) {
+    const std::size_t n = 400;
+    const std::size_t p = 300;
+    for (const auto& dist : {dg::DummyDistribution::complex_gaussian(),
+                             dg::DummyDistribution::complex_circular_uniform()}) {
+        ct::MatrixXcd serial(n, p);
+        {
+            const RuntimeTeam runtime(2);
+            EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(serial, n, p, 11, dist); }), 1);
+        }
+
+        if (size_of_a_team_of_two() < 2) { continue; }
+        const RuntimeTeam runtime(1);
+        ct::MatrixXcd own_budget(n, p);
+        EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(own_budget, n, p, 11, dist, 0, 2); }), 2);
+        EXPECT_TRUE(same_bits(own_budget, serial));
+
+        ct::MatrixXcd library_budget(n, p);
+        const int former = omp_utils::set_num_threads(2);
+        EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(library_budget, n, p, 11, dist); }), 2);
+        EXPECT_EQ(omp_utils::set_num_threads(former), 2);
+        EXPECT_TRUE(same_bits(library_budget, serial));
+    }
+    EXPECT_EQ(omp_utils::get_num_threads(), 1);
+}
+
+/** @brief A matrix of 150 by 5,000 has fewer entries than the work threshold, yet its draws and its 5,000
+ *  seedings lie far above it, so the generator forms a team. 20 columns form one from 150 rows on, because
+ *  a complex entry counts as two draws, and stay on one thread with 25 rows. */
+TEST(ThreadBudget, AGeneratorThatSeedingDominatesFormsATeam) {
+    if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
+    const RuntimeTeam runtime(1);
+    const std::size_t n = 150;
+    const std::size_t p = 5000;
+    ASSERT_LT(static_cast<double>(n * p), omp_utils::parallel_work_threshold);
+    ct::MatrixXcd wide(n, p);
+    EXPECT_EQ(largest_team_during([&] {
+                  dg::generate_dummies(wide, n, p, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+              }), 2);
+
+    // 20 * (2 * 150 * 80 + 32,000) = 1.12e6, and 8.8e5 if an entry were one draw
+    ct::MatrixXcd narrow(n, 20);
+    EXPECT_EQ(largest_team_during([&] {
+                  dg::generate_dummies(narrow, n, 20, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+              }), 2);
+
+    ct::MatrixXcd small(25, 20);
+    EXPECT_EQ(largest_team_during([&] {
+                  dg::generate_dummies(small, 25, 20, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+              }), 1);
 }
 
 } /* End of namespace ctrex::test::utils */

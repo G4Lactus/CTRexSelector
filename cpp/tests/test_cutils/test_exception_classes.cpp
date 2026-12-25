@@ -159,7 +159,7 @@ TEST(ExceptionClasses, AWrongStateIsALogicError) {
     EXPECT_TRUE(throws_exactly<std::logic_error>([&] { (void)unbound_enet.get_beta(); }));
 
     Data d;
-    er::ExperimentRunner runner(/*K=*/4, d.X.cols(), 1e-12, /*parallel=*/false);
+    er::ExperimentRunner runner(/*K=*/4, d.X.cols(), 1e-12);
     EXPECT_TRUE(throws_exactly<std::logic_error>([&] { (void)runner.run(/*T_stop=*/1); }));
 
     tc::CTRexSelector selector(d.X_map, d.y_map, short_run());

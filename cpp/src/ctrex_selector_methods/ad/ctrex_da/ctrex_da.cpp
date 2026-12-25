@@ -29,6 +29,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
+#include <cutils/openmp/utils_openmp.hpp>
 
 // ============================================================================
 
@@ -381,8 +382,14 @@ void CTRexDASelector::setup_da_nn() {
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
-    #pragma omp parallel for schedule(dynamic) if(p_ > 100)
+    // Team of the neighbor scan: the inner budget of the selector, or 1 below the work threshold (p * p
+    // entries of the distance matrix)
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        ctrex_control_.max_inner_threads, static_cast<double>(p_) * static_cast<double>(p_));
+
+    #pragma omp parallel for schedule(dynamic) num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p_; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
         for (Eigen::Index k = 0; k < p_; ++k) {
             if (k == j) { continue; }
             const double abs_cor = 1.0 - dist(j, k);

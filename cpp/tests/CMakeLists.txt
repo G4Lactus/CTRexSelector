@@ -85,6 +85,8 @@ add_ctrex_test(test_ctrex_stagnation test_ctrex_selector_methods/ad/test_ctrex_s
 add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/ad/test_ctrex_gvs.cpp)
 add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/ad/test_ctrex_da.cpp)
 add_ctrex_test(test_ctrex_selector_shape test_ctrex_selector_methods/ad/test_ctrex_selector_shape.cpp)
+add_ctrex_test(test_ctrex_thread_budget test_ctrex_selector_methods/ad/test_ctrex_thread_budget.cpp)
+add_ctrex_test(test_ctrex_thread_determinism test_ctrex_selector_methods/ad/test_ctrex_thread_determinism.cpp)
 
 # 7. Calls that must not compile: a derived control at the plain selector
 #    (compile_refusals/refused_control.cpp). Case 0, the calls that compile,

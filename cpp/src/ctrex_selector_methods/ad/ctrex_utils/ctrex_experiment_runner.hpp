@@ -10,8 +10,8 @@
  * @brief K random experiments driver for the Complex T-Rex selector.
  *
  * @details Owns the per-experiment dummy blocks and warm-startable CT-LARS
- * solvers, runs the K experiments (optionally OpenMP-parallel), and
- * aggregates the relative-occurrence statistics of
+ * solvers, runs the K experiments (in sequence by default, in parallel on a
+ * team of its own when asked), and aggregates the relative-occurrence statistics of
  * CTrex complex_random_experiments.R:
  *
  * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
@@ -42,6 +42,7 @@
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <complex>
 #include <cstdint>
 #include <memory>
@@ -109,11 +110,9 @@ public:
      * @param p_original Number of original variables (occurrences are
      * computed over the FIRST p_original solver coefficients).
      * @param eps Numerical zero threshold for |beta| > eps occurrence tests.
-     * @param parallel If true, run the K experiments OpenMP-parallel.
      */
-    ExperimentRunner(int K, Eigen::Index p_original, double eps,
-                     bool parallel = true)
-        : K_(K), p_original_(p_original), eps_(eps), parallel_(parallel) {
+    ExperimentRunner(int K, Eigen::Index p_original, double eps)
+        : K_(K), p_original_(p_original), eps_(eps) {
         if (K_ < 1) {
             throw std::invalid_argument(
                 "CT-Rex selector (experiment runner): K must be >= 1. Got: " + std::to_string(K_));
@@ -147,6 +146,29 @@ public:
 
     /** @brief Returns whether the design is stated as centered (see set_precentered()). */
     [[nodiscard]] bool get_precentered() const noexcept { return precentered_; }
+
+    /** @brief Sets the threads of the K-loop and the thread budget of a fresh solver, both 1 by default.
+     *  Above one outer thread the experiments run on a team of that size, capped at K, and every solver
+     *  stays serial inside it. Solvers that exist keep their budget, so call before set_design().
+     *  @throws std::invalid_argument if a value is below 1 (both stay). */
+    void set_thread_options(int max_outer_threads, int max_inner_threads) {
+        auto check = [](int value, const char* name) {
+            if (value < 1) {
+                throw std::invalid_argument(std::string("CT-Rex selector (experiment runner): ") + name +
+                                            " must be >= 1. Got: " + std::to_string(value));
+            }
+        };
+        check(max_outer_threads, "max_outer_threads");
+        check(max_inner_threads, "max_inner_threads");
+        max_outer_threads_ = max_outer_threads;
+        max_inner_threads_ = max_inner_threads;
+    }
+
+    /** @brief Returns the threads of the K-loop (see set_thread_options()), 1 for experiments in sequence. */
+    [[nodiscard]] int get_max_outer_threads() const noexcept { return max_outer_threads_; }
+
+    /** @brief Returns the thread budget of a fresh solver (see set_thread_options()). */
+    [[nodiscard]] int get_max_inner_threads() const noexcept { return max_inner_threads_; }
 
     /**
      * @brief Select the solver type (and its hyperparameters) used for
@@ -233,20 +255,31 @@ public:
         region_error::RegionError error;
         std::vector<ExperimentSummary> summaries(static_cast<std::size_t>(K_));
 
-        #pragma omp parallel for schedule(dynamic) if(parallel_)
-        for (int k = 0; k < K_; ++k) {
-            if (error.raised()) { continue; }
-            try {
-                auto& solver = solvers_[static_cast<std::size_t>(k)];
-                if (!solver) { solver = make_solver(k); }
-                solver->execute_step(T_stop, /*early_stop=*/true);
-                // Streaming reduction: summarize this experiment's path right
-                // here (the sparse path itself stays inside the solver for
-                // warm starts; only the summary leaves the loop).
-                summaries[static_cast<std::size_t>(k)] =
-                    summarize_path(solver->get_beta_path(), T_stop);
-            } catch (...) {
-                error.capture();
+        // One owner of the cores: the K-loop takes its team from the outer option, capped at K. Inside the
+        // team every solver stays serial (its regions test omp_in_parallel()), so no nested team forms.
+        // With one thread the region is inactive and the budget of the solvers is live.
+        const int outer_threads = std::min(max_outer_threads_, K_);
+        [[maybe_unused]] const bool do_parallel = outer_threads > 1;
+
+        #pragma omp parallel if(do_parallel) num_threads(outer_threads)
+        {
+            ctrex::cutils::openmp::team_probe::record();
+
+            #pragma omp for schedule(dynamic)
+            for (int k = 0; k < K_; ++k) {
+                if (error.raised()) { continue; }
+                try {
+                    auto& solver = solvers_[static_cast<std::size_t>(k)];
+                    if (!solver) { solver = make_solver(k); }
+                    solver->execute_step(T_stop, /*early_stop=*/true);
+                    // Streaming reduction: summarize this experiment's path right
+                    // here (the sparse path itself stays inside the solver for
+                    // warm starts; only the summary leaves the loop).
+                    summaries[static_cast<std::size_t>(k)] =
+                        summarize_path(solver->get_beta_path(), T_stop);
+                } catch (...) {
+                    error.capture();
+                }
             }
         }
         error.rethrow();
@@ -298,7 +331,8 @@ protected:
             /*normalize=*/false, /*intercept=*/false, precentered_, /*verbose=*/false,
             ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
             solver_params_,
-            tie_seed};
+            tie_seed,
+            max_inner_threads_};
         return sd::make_solver_by_type(solver_type_, cfg);
     }
 
@@ -394,7 +428,12 @@ private:
     int K_;
     Eigen::Index p_original_;
     double eps_;
-    bool parallel_;
+
+    /** @brief Threads of the K-loop: 1 runs the experiments in sequence. */
+    int max_outer_threads_ = 1;
+
+    /** @brief Thread budget of a fresh solver. */
+    int max_inner_threads_ = 1;
 
     /** @brief Base for per-experiment tie-break seeds (< 0 = nondeterministic). */
     long long tie_seed_base_ = -1;

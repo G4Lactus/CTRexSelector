@@ -153,6 +153,29 @@ inline std::mt19937 make_column_engine(std::uint64_t base_seed, std::uint64_t co
 
 
 // ============================================
+// Work of a loop of seeded engines
+// ============================================
+
+// The unit is that of cutils::openmp::parallel_work_threshold: one entry of a plain pass over a matrix,
+// about 0.2 ns. A loop of seeded engines reaches the threshold from a few thousand draws.
+
+/** @brief Cost of one random draw, in entries of a plain pass. */
+inline constexpr double draw_work = 80.0;
+
+/** @brief Cost of seeding one std::mt19937 through a std::seed_seq, in entries of a plain pass. */
+inline constexpr double seed_seq_engine_work = 32'000.0;
+
+/** @brief Returns the work of a loop of seeded engines, to compare with the parallel work threshold.
+ *  @param engines Number of engines seeded (the columns of the loop).
+ *  @param draws_per_engine Draws that each engine makes.
+ *  @param engine_work Cost of one seeding (seed_seq_engine_work). */
+[[nodiscard]] inline double seeded_loop_work(std::size_t engines, std::size_t draws_per_engine,
+                                             double engine_work) noexcept {
+    return static_cast<double>(engines) * (static_cast<double>(draws_per_engine) * draw_work + engine_work);
+}
+
+
+// ============================================
 // Unified Distribution Configuration
 // ============================================
 
@@ -270,6 +293,8 @@ struct DummyDistribution {
  * @param dist Distribution configuration.
  * @param col_offset Global column index of D's first column within the
  *                   base's seed domain (0 for standalone matrices).
+ * @param n_threads Thread budget of the column loop (default: the budget of the library). The draws do
+ *                  not depend on it.
  */
 template<typename MatrixType>
 inline void generate_dummies(
@@ -278,7 +303,8 @@ inline void generate_dummies(
     std::size_t p,
     std::uint64_t base_seed,
     const DummyDistribution& dist = DummyDistribution::complex_gaussian(),
-    std::size_t col_offset = 0
+    std::size_t col_offset = 0,
+    int n_threads = ctrex::cutils::openmp::get_num_threads()
 ) {
     using Scalar = ctrex::cutils::types::Scalar;
 
@@ -288,14 +314,19 @@ inline void generate_dummies(
     // per column WITHIN a base (injective; cross-base collisions are 2^-64).
     // Threads cannot generate duplicates or race on the PRNG state.
 
+    // Team of the column loop: the budget, or 1 below the work threshold. A complex entry is two draws.
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, seeded_loop_work(p, 2 * n, seed_seq_engine_work));
+
     // Choose generation method based on distribution type
     switch (dist.get_type()) {
 
         /** @brief Generate circularly-symmetric complex Gaussian dummies. */
         case DummyDistribution::Type::COMPLEX_GAUSSIAN: {
             const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
-            #pragma omp parallel for schedule(static)
+            #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
             for (std::size_t j = 0; j < p; ++j) {
+                ctrex::cutils::openmp::team_probe::record();
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
                 for (std::size_t i = 0; i < n; ++i) {
                     const auto [re, im] =
@@ -309,8 +340,9 @@ inline void generate_dummies(
 
         /** @brief Generate unit-modulus uniform-phase dummies. */
         case DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM: {
-            #pragma omp parallel for schedule(static)
+            #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
             for (std::size_t j = 0; j < p; ++j) {
+                ctrex::cutils::openmp::team_probe::record();
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
                 for (std::size_t i = 0; i < n; ++i) {
                     const double phase = ctrex::cutils::random::uniform_real(

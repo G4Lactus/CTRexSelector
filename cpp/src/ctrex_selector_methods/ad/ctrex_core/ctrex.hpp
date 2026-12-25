@@ -143,8 +143,18 @@ struct CTRexControl {
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
     LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
 
-    /** @brief Run the K random experiments OpenMP-parallel. */
-    bool parallel_rnd_experiments = true;
+    /** @brief Run the K random experiments in parallel (default false: in sequence). Inside a parallel
+     *  K-loop every solver runs serially, so no nested team forms. */
+    bool parallel_rnd_experiments = false;
+
+    /** @brief Threads of the parallel K-loop (default 1, at least 1), capped at K. Not read while
+     *  parallel_rnd_experiments is false. */
+    int max_outer_threads = 1;
+
+    /** @brief Thread budget of the solvers (CTSolverOptions::n_threads) and of the column passes of the
+     *  selector: normalization, dummy draws, the neighbor scan of T-Rex+DA (default 1, at least 1).
+     *  A region stays serial below the parallel work threshold and inside a parallel K-loop. */
+    int max_inner_threads = 1;
 
     /** @brief Center X and y before scaling (complex intercept absorption).
      *  Centering is a MODEL statement: it implicitly fits an unpenalized

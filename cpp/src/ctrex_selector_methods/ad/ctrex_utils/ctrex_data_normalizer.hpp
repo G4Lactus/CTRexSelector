@@ -33,6 +33,7 @@
 #include <Eigen/Dense>
 
 // utils includes
+#include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -84,6 +85,9 @@ struct NormalizationParams {
  *  residue of the mean. */
 inline constexpr double constant_column_ratio = 0x1p-26;
 
+// Every column pass below takes a thread budget and stays serial while the matrix has fewer entries than
+// the parallel work threshold. One thread computes a column, so no result depends on the budget.
+
 /**
  * @brief Checks a design matrix before anything is written to it.
  *
@@ -96,6 +100,7 @@ inline constexpr double constant_column_ratio = 0x1p-26;
  * @param X Complex design matrix (n x p).
  * @param center Whether the working column is centered.
  * @param mode Column scaling convention.
+ * @param n_threads Thread budget of the column pass (default: the budget of the library).
  * @param owner Name that starts the error texts.
  *
  * @return The number of columns whose norm lies outside [0.25, 4] under
@@ -105,6 +110,7 @@ Eigen::Index validate_X(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     bool center,
     ScalingMode mode = ScalingMode::L2,
+    int n_threads = ctrex::cutils::openmp::get_num_threads(),
     const char* owner = "validate_X");
 
 /**
@@ -122,6 +128,7 @@ Eigen::Index validate_X(
  * divisors (1.0 in ScalingMode::NONE).
  * @param center Subtract the complex column means (intercept absorption).
  * @param mode Column scaling convention (default L2).
+ * @param n_threads Thread budget of the column passes (default: the budget of the library).
  * @param owner Name that starts the error texts.
  */
 void normalize_X(
@@ -129,6 +136,7 @@ void normalize_X(
     NormalizationParams& params,
     bool center,
     ScalingMode mode = ScalingMode::L2,
+    int n_threads = ctrex::cutils::openmp::get_num_threads(),
     const char* owner = "normalize_X");
 
 /**
@@ -144,22 +152,26 @@ void normalize_X(
  * @param eps Tolerance for zero-scale detection.
  * @param verbose Warn about near-zero-scale columns.
  * @param mode Column scaling convention (default L2).
+ * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void normalize_matrix(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
     bool center,
     double eps = std::numeric_limits<double>::epsilon(),
     bool verbose = false,
-    ScalingMode mode = ScalingMode::L2);
+    ScalingMode mode = ScalingMode::L2,
+    int n_threads = ctrex::cutils::openmp::get_num_threads());
 
 /**
  * @brief Reverses the column normalization: X = X_normalized * scale + mean.
  *
  * @param X Complex matrix to denormalize (modified in place).
  * @param params Parameters from a prior normalize_X call.
+ * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
-                  const NormalizationParams& params);
+                  const NormalizationParams& params,
+                  int n_threads = ctrex::cutils::openmp::get_num_threads());
 
 /**
  * @brief Optionally centers y in place; stores the complex mean in params.

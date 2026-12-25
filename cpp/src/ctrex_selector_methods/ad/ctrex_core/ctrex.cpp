@@ -9,6 +9,7 @@
 // ============================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -157,6 +158,16 @@ CTRexSelector::CTRexSelector(
             ". Got: max_dummy_multiplier = " + std::to_string(ctrex_control_.max_dummy_multiplier) +
             ", p = " + std::to_string(p_));
     }
+    for (const auto& [threads, name] : {std::pair{ctrex_control_.max_outer_threads, "max_outer_threads"},
+                                        std::pair{ctrex_control_.max_inner_threads, "max_inner_threads"}}) {
+        if (threads < 1) {
+            throw std::invalid_argument(
+                selector_name_ + ": " + name + " must be >= 1. Got: " + std::to_string(threads));
+        }
+    }
+    // The K-loop has no use for more threads than experiments (K fits an int, checked above)
+    ctrex_control_.max_outer_threads =
+        std::min(ctrex_control_.max_outer_threads, static_cast<int>(ctrex_control_.K));
     if (fpc::isnan(ctrex_control_.opt_thresh) || ctrex_control_.opt_thresh < 0.0 ||
         ctrex_control_.opt_thresh > 1.0) {
         throw std::invalid_argument(
@@ -226,7 +237,7 @@ CTRexSelector::CTRexSelector(
     y_centered_ = y;
     dn::center_y(y_centered_, norm_params_, ctrex_control_.center, selector_name_.c_str());
     dn::normalize_X(*X_, norm_params_, ctrex_control_.center, ctrex_control_.scaling_mode,
-                   selector_name_.c_str());
+                   ctrex_control_.max_inner_threads, selector_name_.c_str());
     X_is_normalized_ = true;
 
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
@@ -239,8 +250,12 @@ CTRexSelector::CTRexSelector(
            | static_cast<std::uint64_t>(std::random_device{}()))
         : static_cast<std::uint64_t>(user_seed_);
 
-    runner_ = std::make_unique<tu::ExperimentRunner>(
-        static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
+    runner_ = std::make_unique<tu::ExperimentRunner>(static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps);
+    // The K-loop runs on max_outer_threads only when the experiments are parallel. The budget of the
+    // solvers is max_inner_threads in both modes, and inert inside a parallel K-loop.
+    runner_->set_thread_options(
+        ctrex_control_.parallel_rnd_experiments ? ctrex_control_.max_outer_threads : 1,
+        ctrex_control_.max_inner_threads);
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs seed the solvers from std::random_device.
     runner_->set_tie_seed_base(static_cast<long long>(user_seed_));
@@ -304,7 +319,7 @@ ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix(
 
 void CTRexSelector::denormalize_and_release_X() {
     if (X_is_normalized_) {
-        dn::denormalize_X(*X_, norm_params_);
+        dn::denormalize_X(*X_, norm_params_, ctrex_control_.max_inner_threads);
         X_is_normalized_ = false;
         release_buffer(X_->data());
     }
@@ -409,9 +424,10 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                                  derive_block_seed64(k, /*l_tag=*/0),
                                  ctrex_control_.dummy_distribution,
                                  /*col_offset=*/
-                                 static_cast<std::size_t>(old_cols));
+                                 static_cast<std::size_t>(old_cols),
+                                 ctrex_control_.max_inner_threads);
             dn::normalize_matrix(fresh, /*center=*/true, ctrex_control_.eps, verbose_,
-                                dummy_mode);
+                                dummy_mode, ctrex_control_.max_inner_threads);
 
             ct::MatrixXcd block(n_, num_dummies);
             block << retained_dummies_[k], fresh;
@@ -431,9 +447,11 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
             dg::generate_dummies(block, static_cast<std::size_t>(n_),
                                  static_cast<std::size_t>(num_dummies),
                                  derive_block_seed64(k, l_tag),
-                                 ctrex_control_.dummy_distribution);
+                                 ctrex_control_.dummy_distribution,
+                                 /*col_offset=*/0,
+                                 ctrex_control_.max_inner_threads);
             dn::normalize_matrix(block, /*center=*/true, ctrex_control_.eps, verbose_,
-                                dummy_mode);
+                                dummy_mode, ctrex_control_.max_inner_threads);
             blocks[k] = std::move(block);
         }
     }

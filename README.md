@@ -129,9 +129,14 @@ library's own distribution transforms over the standard engines
 (`cutils/random/portable_distributions.hpp`: 53-bit uniforms,
 Marsaglia-polar normals, unbiased index sampling, Fisher–Yates shuffles) —
 `std::normal_distribution` and friends are implementation-defined, so a
-seeded run would otherwise differ between Linux, macOS and Windows. The K
-experiments run in parallel under OpenMP and exceptions thrown inside them
-propagate to the caller.
+seeded run would otherwise differ between Linux, macOS and Windows.
+
+The K experiments run in sequence by default. With `parallel_rnd_experiments`
+they run in parallel under OpenMP on `max_outer_threads` threads, while
+`max_inner_threads` is the thread budget of the solvers and of the column
+passes of a selector. Every budget is one thread by default, and a selection
+does not depend on these options. An exception thrown inside the experiments
+propagates to the caller.
 
 ## Scope notes (deliberate differences from the real-valued reference)
 
