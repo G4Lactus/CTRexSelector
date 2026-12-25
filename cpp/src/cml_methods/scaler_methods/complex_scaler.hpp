@@ -26,12 +26,15 @@
 
 // std includes
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
 
 // utils includes
+#include <cutils/buffer_registry.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -40,6 +43,30 @@
 namespace ctrex::cml_methods::scaler_methods {
 
 // ===================================================================================
+
+namespace detail {
+
+/** @brief Refuses a write into memory that a live CT-Rex selector or CT-solver holds preprocessed in place
+ *  (cutils/buffer_registry.hpp): throws std::logic_error that starts with @p owner if any byte between the
+ *  first and the last entry of @p x is held. An expression without direct access to its memory cannot be
+ *  asked and passes. */
+template <typename Derived>
+void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& owner) {
+    if constexpr (requires(const Derived& d) { d.data(); d.innerStride(); d.outerStride(); }) {
+        const Derived& d = x.derived();
+        if (d.size() == 0) { return; }
+        const Eigen::Index last = (d.outerSize() - 1) * d.outerStride() + (d.innerSize() - 1) * d.innerStride();
+        const std::size_t bytes = (static_cast<std::size_t>(last) + 1) * sizeof(typename Derived::Scalar);
+        if (ctrex::cutils::buffer_registry::is_claimed(d.data(), bytes)) {
+            throw std::logic_error(
+                owner + " shares memory with a matrix that a live CT-Rex selector or CT-solver holds "
+                "preprocessed in place, so a write into it would corrupt both. Transform a copy, or restore() "
+                "that object first.");
+        }
+    }
+}
+
+} // namespace detail
 
 /**
  * @brief Center and scale a complex matrix in place (scale_x semantics).
@@ -51,6 +78,8 @@ namespace ctrex::cml_methods::scaler_methods {
  *
  * @return Vector of the magnitude-based column standard deviations that were
  * applied (entries of near-constant columns hold the unscaled std).
+ *
+ * @throws std::logic_error if a live selector or solver holds memory of x (nothing is written).
  */
 template <typename Derived>
 inline ctrex::cutils::types::VectorXd scale_X_in_place(
@@ -65,6 +94,7 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
     if (n < 1) {
         throw std::invalid_argument("scale_X_in_place: X must have at least one row. Got: 0 rows.");
     }
+    detail::refuse_held_memory(x, "scale_X_in_place: X");
 
     const double denum = (n < 2) ? static_cast<double>(n)
                                  : static_cast<double>(n - 1);
@@ -99,9 +129,12 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
  * @param y Complex response vector, modified in place.
  *
  * @return The complex mean that was subtracted.
+ *
+ * @throws std::logic_error if a live selector or solver holds memory of y (nothing is written).
  */
 template <typename Derived>
 inline ctrex::cutils::types::Scalar center_y_in_place(Eigen::MatrixBase<Derived>& y) {
+    detail::refuse_held_memory(y, "center_y_in_place: y");
     const ctrex::cutils::types::Scalar mean = y.mean();
     y.array() -= mean;
     return mean;
