@@ -109,13 +109,15 @@ void CTSolverIENETAug::build_maps() {
 
 void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept, bool precentered,
                                          bool verbose,
-                                         CTSolverScalingMode scaling_mode) {
+                                         CTSolverScalingMode scaling_mode, long long tie_seed) {
     CTSolverOptions inner_options;
     inner_options.normalize = normalize;
     inner_options.intercept = intercept;
     inner_options.precentered = precentered;
     inner_options.verbose = verbose;
     inner_options.scaling_mode = scaling_mode;
+    // The inner engine breaks the ties: a seed below 0 must reach it, the default of its options is fixed
+    inner_options.tie_seed = tie_seed;
     if (use_lars_inner_) {
         inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
     } else {
@@ -271,7 +273,8 @@ CTSolverIENETAug::CTSolverIENETAug(
     }
 
     build_maps();
-    build_inner_solver(inner_normalize, inner_intercept, inner_precentered, verbose, scaling_mode);
+    build_inner_solver(inner_normalize, inner_intercept, inner_precentered, verbose, scaling_mode,
+                       options.tie_seed);
     sync_diagnostics_from_inner();
 
     // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one

@@ -63,8 +63,11 @@ struct CTSolverOptions {
     double tol = std::numeric_limits<double>::epsilon();
 
     /** @brief Seed of the tie-break engine (the shuffle of tied dummies, the exchangeable-tie draw).
-     *  < 0 (default): seeded from std::random_device. */
-    long long tie_seed = -1;
+     *  >= 0: a fixed seed (default 0), so a run repeats also where exact ties occur. < 0: seeded from
+     *  std::random_device, so two runs can break a tie differently. Solvers that run as repeated
+     *  experiments need a tie seed each, as a selector gives them: with one seed for all of them, every
+     *  experiment draws the same member of a tie. */
+    long long tie_seed = 0;
 
     /** @brief Width of the exchangeable-tie band of the greedy solvers, in units of the pairwise
      *  ranking-noise sd. 0 (default): off. The path solvers ignore it. */

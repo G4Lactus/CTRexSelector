@@ -133,10 +133,13 @@ public:
      * @details Pass the user's selector seed: when >= 0, every freshly
      * constructed solver of experiment k gets the tie-break seed
      * mix_seed64(base, k), so reproducible runs get reproducible tie-break
-     * shuffles in prune_tied_dummies. When < 0 (default), solvers keep their
-     * nondeterministic random_device tie-break seeding.
+     * shuffles in prune_tied_dummies. When < 0 (default), every solver gets
+     * the tie seed -1 and seeds its engine from std::random_device.
      */
     void set_tie_seed_base(long long base) { tie_seed_base_ = base; }
+
+    /** @brief Returns the base of the tie seeds (see set_tie_seed_base()), below 0 without a selector seed. */
+    [[nodiscard]] long long get_tie_seed_base() const noexcept { return tie_seed_base_; }
 
     /** @brief States that X, y and the dummy blocks of the design are centered: every fresh solver then
      *  counts the intercept (CTSolverOptions::precentered). Default false. Call before set_design(). */
@@ -277,7 +280,7 @@ protected:
             y_.size());
 
         // Per-experiment deterministic tie-break seed (user-seeded runs);
-        // tie_seed_base_ < 0 keeps the solver's random_device default. Only
+        // tie_seed_base_ < 0 hands on -1: the solver seeds from std::random_device. Only
         // on fresh construction — warm-started solvers must keep their
         // tie-break stream across the T-loop. The dispatch factory applies
         // the seed (the AUG wrappers forward it to their inner solver).

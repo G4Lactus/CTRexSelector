@@ -360,9 +360,10 @@ public:
      */
     virtual void set_tie_seed(uint32_t seed) { rng_.seed(seed); }
 
-    /** @brief Returns the seed of the tie-break engine for a tie seed >= 0 of the options: its low 31 bits. */
+    /** @brief Returns the seed of the tie-break engine for a tie seed >= 0 of the options: its low 32 bits,
+     *  so a tie seed below 2^32 gives the engine of set_tie_seed() with that number. */
     static std::uint32_t tie_engine_seed(long long tie_seed) noexcept {
-        return static_cast<std::uint32_t>(static_cast<std::uint64_t>(tie_seed) & 0x7FFFFFFFULL);
+        return static_cast<std::uint32_t>(tie_seed);
     }
 
     /** @brief Get the current random engine state (for serialization and reporting). */

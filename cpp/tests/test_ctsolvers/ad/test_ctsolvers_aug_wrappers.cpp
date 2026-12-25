@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <random>
+#include <set>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -282,56 +284,132 @@ struct TiedDummyProblem {
     }
 };
 
+/** @brief Runs the first step with T_stop = 1 and returns the tied dummy that survives, p or p + 1. */
+std::size_t surviving_dummy(ctrex::ctsolvers::ad::CTSolverBase& solver) {
+    const auto p = static_cast<std::size_t>(TiedDummyProblem::p);
+    solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+    const auto& act = solver.get_actives();
+    const bool d0 = std::find(act.begin(), act.end(), p) != act.end();
+    const bool d1 = std::find(act.begin(), act.end(), p + 1) != act.end();
+    EXPECT_NE(d0, d1) << "exactly one of the tied dummies survives";
+    return d0 ? p : p + 1;
+}
+
 } // namespace
 
 TEST(TieSeedDispatch, AugmentedWrappersForwardThroughBasePointer) {
-    // set_tie_seed() through a CTSolverBase pointer must reach the inner
-    // solver's engine and give the pruned dummy tie the outcome of the call
-    // on the concrete type; across seeds both dummies survive at times.
+    // set_tie_seed() through a CTSolverBase pointer and the tie seed of the options must reach the inner
+    // solver's engine and give the pruned dummy tie the outcome of the call on the concrete type; across
+    // seeds both dummies survive at times.
     using ctrex::ctsolvers::ad::CTSolverBase;
     TiedDummyProblem pb;
     const auto p = static_cast<std::size_t>(TiedDummyProblem::p);
     Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
     Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
-
-    // The surviving dummy (p or p + 1) after the first step with T_stop = 1
-    const auto survivor = [&](CTSolverBase& s) {
-        s.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        const auto& act = s.get_actives();
-        const bool d0 = std::find(act.begin(), act.end(), p) != act.end();
-        const bool d1 = std::find(act.begin(), act.end(), p + 1) != act.end();
-        EXPECT_NE(d0, d1) << "exactly one of the tied dummies survives";
-        return d0 ? p : p + 1;
-    };
+    const CTSolverOptions reader{.normalize = false, .intercept = false, .lambda2 = 0.5};
 
     std::vector<std::size_t> seen_enet, seen_ienet;
     for (std::uint32_t seed = 0; seed < 16; ++seed) {
-        lars::CTSolverENETAug concrete(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
+        CTSolverOptions seeded = reader;
+        seeded.tie_seed = static_cast<long long>(seed);
+
+        lars::CTSolverENETAug concrete(Xm, Dm, ym, reader);
         concrete.set_tie_seed(seed);
-        const std::size_t k = survivor(concrete);
-        std::unique_ptr<CTSolverBase> base =
-            std::make_unique<lars::CTSolverENETAug>(Xm, Dm, ym,
-                CTSolverOptions{.normalize = false, .intercept = false, .lambda2 = 0.5});
+        const std::size_t k = surviving_dummy(concrete);
+        std::unique_ptr<CTSolverBase> base = std::make_unique<lars::CTSolverENETAug>(Xm, Dm, ym, reader);
         base->set_tie_seed(seed);
-        EXPECT_EQ(survivor(*base), k) << "CTENETAug through the base pointer, seed " << seed;
+        EXPECT_EQ(surviving_dummy(*base), k) << "CTENETAug through the base pointer, seed " << seed;
+        lars::CTSolverENETAug constructed(Xm, Dm, ym, seeded);
+        EXPECT_EQ(surviving_dummy(constructed), k) << "CTENETAug through the options, seed " << seed;
         seen_enet.push_back(k);
 
-        lars::CTSolverIENETAug concrete_g(Xm, Dm, ym, pb.groups,
-                                          {.normalize = false, .intercept = false, .lambda2 = 0.5});
+        lars::CTSolverIENETAug concrete_g(Xm, Dm, ym, pb.groups, reader);
         concrete_g.set_tie_seed(seed);
-        const std::size_t kg = survivor(concrete_g);
+        const std::size_t kg = surviving_dummy(concrete_g);
         std::unique_ptr<CTSolverBase> base_g =
-            std::make_unique<lars::CTSolverIENETAug>(Xm, Dm, ym, pb.groups,
-                CTSolverOptions{.normalize = false, .intercept = false, .lambda2 = 0.5});
+            std::make_unique<lars::CTSolverIENETAug>(Xm, Dm, ym, pb.groups, reader);
         base_g->set_tie_seed(seed);
-        EXPECT_EQ(survivor(*base_g), kg) << "CTIENETAug through the base pointer, seed " << seed;
+        EXPECT_EQ(surviving_dummy(*base_g), kg) << "CTIENETAug through the base pointer, seed " << seed;
+        lars::CTSolverIENETAug constructed_g(Xm, Dm, ym, pb.groups, seeded);
+        EXPECT_EQ(surviving_dummy(constructed_g), kg) << "CTIENETAug through the options, seed " << seed;
         seen_ienet.push_back(kg);
     }
     for (const auto* seen : {&seen_enet, &seen_ienet}) {
         EXPECT_NE(std::find(seen->begin(), seen->end(), p), seen->end()) << "the seed must decide the tie";
         EXPECT_NE(std::find(seen->begin(), seen->end(), p + 1), seen->end()) << "the seed must decide the tie";
     }
+}
+
+/** @brief The tie seed of the options is 0 by default, so two solvers built alike hold the same tie engine. A
+ *  seed below 0 seeds each engine from std::random_device. */
+TEST(TieSeedDispatch, TheDefaultTieSeedIsFixed) {
+    TiedDummyProblem pb;
+    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+
+    const CTSolverOptions reader{.normalize = false, .intercept = false};
+    EXPECT_EQ(reader.tie_seed, 0);
+    lars::CTSolverLARS a(Xm, Dm, ym, reader);
+    lars::CTSolverLARS b(Xm, Dm, ym, reader);
+    EXPECT_TRUE(a.get_rng() == b.get_rng());
+
+    CTSolverOptions entropy = reader;
+    entropy.tie_seed = -1;
+    lars::CTSolverLARS c(Xm, Dm, ym, entropy);
+    lars::CTSolverLARS d(Xm, Dm, ym, entropy);
+    EXPECT_FALSE(c.get_rng() == d.get_rng());  // equal with probability 2^-32
+}
+
+/** @brief A tie seed of the options below 2^32 gives the engine of set_tie_seed() with that number, also from
+ *  2^31 on. */
+TEST(TieSeedDispatch, ATieSeedOfTheOptionsGivesTheEngineOfTheSetter) {
+    TiedDummyProblem pb;
+    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+
+    const CTSolverOptions reader{.normalize = false, .intercept = false};
+    for (const std::uint32_t seed : {7u, 2147483648u, 3000000000u}) {
+        CTSolverOptions seeded = reader;
+        seeded.tie_seed = static_cast<long long>(seed);
+        lars::CTSolverLARS by_options(Xm, Dm, ym, seeded);
+        lars::CTSolverLARS by_setter(Xm, Dm, ym, reader);
+        by_setter.set_tie_seed(seed);
+        EXPECT_TRUE(by_options.get_rng() == by_setter.get_rng()) << "seed " << seed;
+        EXPECT_TRUE(by_options.get_rng() == std::mt19937(seed)) << "seed " << seed;
+    }
+}
+
+/** @brief The inner solver of a wrapper breaks the ties, and it takes the tie seed of the options: with the
+ *  default every build decides the two tied dummies alike, with a seed below 0 both survive at times. */
+TEST(TieSeedDispatch, TheInnerSolverOfAWrapperTakesTheTieSeedOfTheOptions) {
+    TiedDummyProblem pb;
+    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    const CTSolverOptions fixed{.normalize = false, .intercept = false, .lambda2 = 0.5};
+    CTSolverOptions entropy = fixed;
+    entropy.tie_seed = -1;
+
+    std::set<std::size_t> enet_fixed, enet_entropy, ienet_fixed, ienet_entropy;
+    for (int build = 0; build < 32; ++build) {
+        lars::CTSolverENETAug by_default(Xm, Dm, ym, fixed);
+        enet_fixed.insert(surviving_dummy(by_default));
+        lars::CTSolverENETAug by_entropy(Xm, Dm, ym, entropy);
+        enet_entropy.insert(surviving_dummy(by_entropy));
+
+        lars::CTSolverIENETAug by_default_g(Xm, Dm, ym, pb.groups, fixed);
+        ienet_fixed.insert(surviving_dummy(by_default_g));
+        lars::CTSolverIENETAug by_entropy_g(Xm, Dm, ym, pb.groups, entropy);
+        ienet_entropy.insert(surviving_dummy(by_entropy_g));
+    }
+    EXPECT_EQ(enet_fixed.size(), 1u);
+    EXPECT_EQ(ienet_fixed.size(), 1u);
+    // One survivor in all 32 builds has probability 2^-31
+    EXPECT_EQ(enet_entropy.size(), 2u);
+    EXPECT_EQ(ienet_entropy.size(), 2u);
 }
 
 TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {

@@ -119,9 +119,10 @@ class CTSolverENETAug : public CTSolverBase {
      */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver with the given preprocessing flags. */
+    /** @brief Create the inner solver with the given preprocessing flags and the tie seed of the options
+     *  (CTSolverOptions::tie_seed: below 0 its engine is seeded from std::random_device). */
     void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
-                          CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE);
+                          CTSolverScalingMode scaling_mode, long long tie_seed);
 
 public:
     // ========================================================================

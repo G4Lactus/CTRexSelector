@@ -116,13 +116,15 @@ void CTSolverENETAug::build_maps() {
 
 void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept, bool precentered,
                                         bool verbose,
-                                        CTSolverScalingMode scaling_mode) {
+                                        CTSolverScalingMode scaling_mode, long long tie_seed) {
     CTSolverOptions inner_options;
     inner_options.normalize = normalize;
     inner_options.intercept = intercept;
     inner_options.precentered = precentered;
     inner_options.verbose = verbose;
     inner_options.scaling_mode = scaling_mode;
+    // The inner engine breaks the ties: a seed below 0 must reach it, the default of its options is fixed
+    inner_options.tie_seed = tie_seed;
     if (use_lars_inner_) {
         // Pure CT-LARS inner solver: never drops variables.
         inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
@@ -208,7 +210,8 @@ CTSolverENETAug::CTSolverENETAug(
     build_maps();
     // The inner solver counts the intercept of data that the caller centered: the vector that is 1 on the
     // data rows and 0 on the ridge rows then lies in the left null space of the augmented system
-    build_inner_solver(inner_normalize, inner_intercept, options.precentered, verbose, inner_scaling);
+    build_inner_solver(inner_normalize, inner_intercept, options.precentered, verbose, inner_scaling,
+                       options.tie_seed);
     sync_diagnostics_from_inner();
 
     // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one

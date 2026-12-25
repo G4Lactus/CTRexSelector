@@ -264,7 +264,7 @@ CTRexSelector::CTRexSelector(
     runner_ = std::make_unique<tu::ExperimentRunner>(
         static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps, ctrex_control_.parallel_rnd_experiments);
     // User-seeded runs get deterministic per-experiment solver tie-break
-    // shuffles; unseeded runs keep the solvers' random_device default.
+    // shuffles; unseeded runs seed the solvers from std::random_device.
     runner_->set_tie_seed_base(static_cast<long long>(user_seed_));
     // Under center X and y are centered, and the dummy blocks always are: the solvers then run on data of
     // rank at most n - 1 and count the intercept.

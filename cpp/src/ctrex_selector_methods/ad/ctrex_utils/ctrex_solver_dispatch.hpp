@@ -126,8 +126,8 @@ struct SolverConfig {
 
     CTSolverParams hyperparams{};
 
-    /** @brief Tie-break seed for the fresh solver (< 0: keep the
-     *  random_device default), handed on as CTSolverOptions::tie_seed. */
+    /** @brief Tie-break seed for the fresh solver, handed on as CTSolverOptions::tie_seed. < 0 (default
+     *  here, the selector without a seed): seeded from std::random_device. */
     long long tie_seed = -1;
 };
 

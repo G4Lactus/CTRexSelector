@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -157,6 +159,7 @@ class RunnerStateProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
     bool runner_is_precentered() const { return runner_->get_precentered(); }
+    long long runner_tie_seed_base() const { return runner_->get_tie_seed_base(); }
 };
 
 /** Probe exposing the selector's voting grid. */
@@ -282,6 +285,41 @@ TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
         ctrl.center = center;
         const RunnerStateProbe selector(Xm, ym, ctrl);
         EXPECT_EQ(selector.runner_is_precentered(), center) << "center = " << center;
+    }
+}
+
+TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
+    // With a base, the solver of experiment k holds the engine of the seed mix_seed64(base, k)
+    SolverProbeRunner seeded(K_, p_, 1e-12, /*parallel=*/false);
+    seeded.set_tie_seed_base(1234);
+    set_design(seeded);
+    for (int k = 0; k < K_; ++k) {
+        const std::uint64_t mixed = dg::mix_seed64(1234u, static_cast<std::uint64_t>(k)) & 0x7FFFFFFFULL;
+        EXPECT_TRUE(seeded.make_solver(k)->get_rng() == std::mt19937(static_cast<std::uint32_t>(mixed)))
+            << "experiment " << k;
+    }
+
+    // Without a base, by default and after -1, every solver seeds its engine from std::random_device
+    SolverProbeRunner untouched(K_, p_, 1e-12, /*parallel=*/false);
+    SolverProbeRunner unseeded(K_, p_, 1e-12, /*parallel=*/false);
+    unseeded.set_tie_seed_base(-1);
+    for (SolverProbeRunner* runner : {&untouched, &unseeded}) {
+        set_design(*runner);
+        const auto first = runner->make_solver(0);
+        const auto second = runner->make_solver(0);
+        EXPECT_FALSE(first->get_rng() == second->get_rng());  // equal with probability 2^-32
+    }
+
+    // The selector hands its seed to the runner as the base, and -1 where it has none
+    for (const std::int64_t seed : {std::int64_t{7}, std::int64_t{-1}}) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, seed);
+        ctrl.K = K_;
+        const RunnerStateProbe selector(Xm, ym, ctrl);
+        EXPECT_EQ(selector.runner_tie_seed_base(), seed) << "seed = " << seed;
     }
 }
 
