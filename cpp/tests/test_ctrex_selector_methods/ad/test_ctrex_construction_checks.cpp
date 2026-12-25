@@ -20,6 +20,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
+#include <cutils/buffer_registry.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -131,6 +132,33 @@ void expect_refused(const Data& d, const typename Kind::Control& control, const 
 
 }  // namespace
 
+
+/** @brief The claim of a selector is the address range of X: a second selector on a view that shares columns
+ *  with a held design is refused, one on the columns beside it is built, and X is given back in the end. */
+TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefused) {
+    const Data d;
+    Copy c(d);
+    const Eigen::Index n = c.X.rows();
+    Eigen::Map<Eigen::MatrixXcd> left(c.X.data(), n, 20);              // columns 0 to 19
+    Eigen::Map<Eigen::MatrixXcd> overlap(c.X.data() + 10 * n, n, 20);  // columns 10 to 29
+    Eigen::Map<Eigen::MatrixXcd> beside(c.X.data() + 20 * n, n, 10);   // columns 20 to 29
+    const auto control = small_control<tc::CTRexControl>();
+    {
+        const tc::CTRexSelector first(left, c.y_map, control);
+        try {
+            const tc::CTRexSelector second(overlap, c.y_map, control);
+            ADD_FAILURE() << "a selector was built on columns that a live selector holds";
+        } catch (const std::logic_error& e) {
+            EXPECT_TRUE(starts_with(e.what(), "CTRexSelector: the input matrix X is already held by another live "
+                                              "CT-Rex selector, which normalizes X in place, also through a view"))
+                << e.what();
+        }
+        EXPECT_NO_THROW({ const tc::CTRexSelector third(beside, c.y_map, control); });
+    }
+    EXPECT_TRUE(c.X.isApprox(c.X_before, 1e-12));
+    EXPECT_FALSE(ctrex::cutils::buffer_registry::is_claimed(
+        c.X.data(), static_cast<std::size_t>(c.X.size()) * sizeof(ct::Scalar)));
+}
 
 /** @brief An option of a derived selector is refused before X is claimed and normalized: X keeps its bits,
  *  and its buffer is free for the next selector. Before, the base had normalized X in place and gave it

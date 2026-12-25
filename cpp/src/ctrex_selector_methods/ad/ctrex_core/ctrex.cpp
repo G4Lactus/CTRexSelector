@@ -10,12 +10,11 @@
 
 // std includes
 #include <cmath>
+#include <cstddef>
 #include <exception>
 #include <limits>
 #include <locale>
-#include <mutex>
 #include <random>
-#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -29,6 +28,7 @@
 #include <cml_methods/stats/complex_moments.hpp>
 
 // utils includes
+#include <cutils/buffer_registry.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
@@ -50,48 +50,27 @@ namespace fpc = ctrex::cutils::fp_classify;
 // ============================================================================
 
 // ---------------------------------------------------------------------------
-// Shared-buffer claim registry
+// Claim on X
 // ---------------------------------------------------------------------------
-// CTRexSelector normalizes X in place (via an Eigen::Map into caller memory)
-// at construction and restores it when select() finishes or on destruction.
-// Two selectors mapped onto the SAME buffer therefore corrupt each other: the
-// first to restore leaves the buffer raw, so the second silently runs on
-// unnormalized data. This registry enforces the contract that at most one
-// live selector may hold a given buffer in its normalized state, turning the
-// silent corruption into a clear, immediate error. Keyed on the buffer base
-// pointer; mutex-guarded so concurrent construction (e.g. under OpenMP) is
-// safe.
+
+// A selector normalizes X in place at construction and gives it back when select() ends, at restore() or at
+// destruction. A second writer on the same bytes would corrupt both, so the selector claims the byte range
+// of X in the registry of the library (cutils/buffer_registry.hpp).
 namespace {
 
-std::mutex& buffer_registry_mutex() {
-    static std::mutex m;
-    return m;
+namespace bufreg = ctrex::cutils::buffer_registry;
+
+/** @brief Claims the bytes of X for the selector, or throws std::logic_error if a live writer holds any. */
+void claim_buffer_or_throw(const void* ptr, std::size_t bytes, const std::string& owner) {
+    bufreg::claim_or_throw(ptr, bytes,
+        owner + ": the input matrix X is already held by another live CT-Rex selector, which normalizes X "
+        "in place, also through a view that shares its memory. Constructing a second selector on the same "
+        "matrix would corrupt both. Give each selector its own copy of X, or run them one at a time "
+        "(construct, select, and let each selector go out of scope before creating the next).");
 }
 
-std::set<const void*>& buffer_registry() {
-    static std::set<const void*> reg;
-    return reg;
-}
-
-void claim_buffer_or_throw(const void* ptr, const std::string& owner) {
-    if (ptr == nullptr) { return; }
-    std::lock_guard<std::mutex> lock(buffer_registry_mutex());
-    if (!buffer_registry().insert(ptr).second) {
-        throw std::logic_error(
-            owner + ": the input matrix X is already held by another "
-            "live Complex T-Rex selector, which normalizes X in place. "
-            "Constructing a second selector on the same matrix would corrupt "
-            "both. Give each selector its own copy of X, or run them one at "
-            "a time (construct, select, and let each selector go out of "
-            "scope before creating the next).");
-    }
-}
-
-void release_buffer(const void* ptr) {
-    if (ptr == nullptr) { return; }
-    std::lock_guard<std::mutex> lock(buffer_registry_mutex());
-    buffer_registry().erase(ptr);
-}
+/** @brief Releases the claim of a selector on X. */
+void release_buffer(const void* ptr) noexcept { bufreg::release(ptr); }
 
 } // namespace
 
@@ -220,12 +199,11 @@ CTRexSelector::CTRexSelector(
     // The checks of a derived selector, behind those of the base and before X is touched
     if (derived_check) { derived_check(ctrex_control_, n_, p_); }
 
-    // Claim X's buffer BEFORE mutating it: throws if another live selector
-    // already holds this matrix normalized. Released when X is denormalized
-    // (end of select() or destructor). No destructor runs for a constructor
-    // that throws, so the scope guard gives X back (when it was normalized)
-    // and releases the claim.
-    claim_buffer_or_throw(X_->data(), selector_name_);
+    // Claim the bytes of X before the first write: throws if a live writer holds any of them. Released
+    // when X is denormalized (end of select(), restore() or destructor). No destructor runs for a
+    // constructor that throws, so the scope guard gives X back (when it was normalized) and releases
+    // the claim.
+    claim_buffer_or_throw(X_->data(), static_cast<std::size_t>(X_->size()) * sizeof(ct::Scalar), selector_name_);
     struct ClaimGuard {
         CTRexSelector& selector;
         bool armed = true;

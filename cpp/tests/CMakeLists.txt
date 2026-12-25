@@ -44,6 +44,7 @@ add_ctrex_test(test_cutils_openmp test_cutils/test_cutils_openmp.cpp)
 add_ctrex_test(test_cutils_logging test_cutils/test_cutils_logging.cpp)
 add_ctrex_test(test_exception_classes test_cutils/test_exception_classes.cpp)
 add_ctrex_test(test_cutils_number_text test_cutils/test_cutils_number_text.cpp)
+add_ctrex_test(test_cutils_buffer_registry test_cutils/test_cutils_buffer_registry.cpp)
 add_ctrex_test(test_message_texts test_cutils/test_message_texts.cpp)
 
 # 3. Add tests for ML Methods

@@ -21,7 +21,7 @@
 # 1. Library Target
 # ==================================================================================
 # Create a unified static library for foundational utilities
-add_library(ctrex_cutils STATIC "version.cpp")
+add_library(ctrex_cutils STATIC "version.cpp" "buffer_registry.cpp")
 
 # Add alias for consistent naming (mirrors C++ namespace)
 add_library(ctrex::cutils ALIAS ctrex_cutils)
@@ -101,6 +101,7 @@ target_sources(ctrex_cutils PUBLIC
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/version.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/number_text.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/buffer_registry.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/types/ctrex_types.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_datagen.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/datageneration/utils_dummygen.hpp
