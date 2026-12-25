@@ -31,13 +31,15 @@ int size_of_a_team_of_two() {
     return team;
 }
 
-/** @brief Returns whether Eigen keeps a thread count that is set, which it does in a build with OpenMP. */
-bool eigen_thread_count_is_live() {
+/** @brief Returns whether Eigen keeps a thread count of two. It does in a build with OpenMP and without
+ *  BLAS, where the runtime offers two threads: Eigen caps a count at the threads of the OpenMP runtime, and
+ *  under BLAS its count is always 1. */
+bool eigen_keeps_two_threads() {
     const int before = Eigen::nbThreads();
-    Eigen::setNbThreads(3);
-    const bool live = Eigen::nbThreads() == 3;
+    Eigen::setNbThreads(2);
+    const bool keeps = Eigen::nbThreads() == 2;
     Eigen::setNbThreads(before);
-    return live;
+    return keeps;
 }
 
 } // namespace
@@ -114,21 +116,28 @@ TEST(ThreadBudget, TheTeamProbeRecordsTheLargestTeam) {
 }
 
 /** @brief The guard sets Eigen's thread count to its budget, takes 1 for a budget below 1, and restores the
- *  former count. Inside a team of a caller it writes nothing. */
+ *  former count. Inside a team of a caller it writes nothing. The counts stay within two threads, because
+ *  Eigen caps a count at the threads of the OpenMP runtime, which are three or four on a test machine. */
 TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
-    if (!eigen_thread_count_is_live()) { GTEST_SKIP() << "Eigen's thread count is inert in this build"; }
+    if (!eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
     const int before = Eigen::nbThreads();
-    Eigen::setNbThreads(5);
+    Eigen::setNbThreads(2);
     {
-        const omp_utils::EigenThreadBudgetGuard guard(3);
-        EXPECT_EQ(Eigen::nbThreads(), 3);
+        const omp_utils::EigenThreadBudgetGuard guard(1);
+        EXPECT_EQ(Eigen::nbThreads(), 1);
         {
-            const omp_utils::EigenThreadBudgetGuard inner(0);
-            EXPECT_EQ(Eigen::nbThreads(), 1);
+            const omp_utils::EigenThreadBudgetGuard wider(2);
+            EXPECT_EQ(Eigen::nbThreads(), 2);
         }
-        EXPECT_EQ(Eigen::nbThreads(), 3);
+        EXPECT_EQ(Eigen::nbThreads(), 1);  // the inner guard gave the count of the outer one back
     }
-    EXPECT_EQ(Eigen::nbThreads(), 5);
+    EXPECT_EQ(Eigen::nbThreads(), 2);
+    {
+        // Eigen reads a count of 0 as every thread of the runtime, the guard takes 1 for it
+        const omp_utils::EigenThreadBudgetGuard below_one(0);
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+    }
+    EXPECT_EQ(Eigen::nbThreads(), 2);
 
     if (size_of_a_team_of_two() == 2) {
         std::array<int, 2> under_the_guard{0, 0};
@@ -137,9 +146,9 @@ TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
             const omp_utils::EigenThreadBudgetGuard inert(1);
             under_the_guard[static_cast<std::size_t>(omp_get_thread_num())] = Eigen::nbThreads();
         }
-        EXPECT_EQ(under_the_guard[0], 5);  // no member of the team wrote the count
-        EXPECT_EQ(under_the_guard[1], 5);
-        EXPECT_EQ(Eigen::nbThreads(), 5);
+        EXPECT_EQ(under_the_guard[0], 2);  // no member of the team wrote the count
+        EXPECT_EQ(under_the_guard[1], 2);
+        EXPECT_EQ(Eigen::nbThreads(), 2);
     }
     Eigen::setNbThreads(before);
 }
