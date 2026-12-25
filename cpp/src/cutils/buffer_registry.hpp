@@ -7,8 +7,7 @@
 /**
  * @file buffer_registry.hpp
  *
- * @brief Process-wide registry of the data buffers that a live writer holds preprocessed in place. Port of
- * the reference's utils/buffer_registry.hpp.
+ * @brief Process-wide registry of the data buffers that a live writer holds preprocessed in place.
  */
 // =================================================================================
 
@@ -17,12 +16,10 @@
 
 // =================================================================================
 
-/**
- * @brief A writer transforms a buffer of the caller in place and gives it back later. A second in-place
- * transformation of the same bytes is not idempotent: it moves the data by rounding. A writer therefore
- * claims the bytes of a buffer for as long as it holds them, and a second claim on any of them throws.
- * A claim is an address range, so two views that share memory meet each other. Readers never claim.
- */
+/** @brief A writer transforms a buffer of the caller in place and gives it back later. A second in-place
+ *  transformation of the same bytes moves the data by rounding, so a writer claims its bytes while it
+ *  holds them, and a second claim on any of them throws. A claim is an address range, so two views that
+ *  share memory meet. Readers never claim. Port of the reference's utils/buffer_registry.hpp. */
 namespace ctrex::cutils::buffer_registry {
 
 // =================================================================================
