@@ -542,7 +542,6 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     namespace sdisp = ctrex_core::sd;
     sdisp::CTSolverParams hp;
     hp.lambda2 = gvs_result_.lambda2_used;
-    hp.aug_use_lars = gvs_control_.aug_use_lars;
 
     sdisp::CTSolverType type;
     if (gvs_control_.gvs_type == GVSType::EN) {

@@ -7,21 +7,25 @@
 /**
  * @file ctsolver_enet.hpp
  *
- * @brief Complex Terminating Elastic Net (CT-ENET) solver via the
- * CT-LARS-EN algorithm with L2-modified Hermitian Cholesky updates and
- * dummy variables.
+ * @brief Complex Terminating Elastic Net (CT-ENET) solver: complex LARS on
+ * the ridge-augmented system, with L2-modified Hermitian Cholesky updates
+ * and dummy variables.
  *
- * @details Native Gram-modification elastic net, port of the real-valued
- * TSolverENET reference (Zou & Hastie 2005 LARS-EN):
+ * @details This solver is a forward selector and no solver of the
+ * elastic-net criterion. It follows the complex LARS path of the
+ * ridge-augmented system, on which variables only enter. From the second
+ * active variable on, its points are in general not minimizers of that
+ * criterion, because the exact complex path is curved between two knots.
+ *
+ * Native Gram modification after the real-valued TSolverENET reference
+ * (Zou & Hastie 2005 LARS-EN), without its LASSO modification:
  *  - Dummy variable augmentation for FDR-controlled variable selection,
  *    early stopping when T_stop dummies enter the active set
- *  - L1 penalty (LASSO): variable removal via the complex modulus-minimum
- *    drop rule (shared CT-LARS drop machinery)
  *  - L2 penalty (ridge): Hermitian Gram modification
  *    G_A -> (X_A^H X_A + lambda2 I) / (1 + lambda2)
- *  - When lambda2 = 0, reduces exactly to CT-LASSO
+ *  - When lambda2 = 0, the path is the one of CT-LARS below the row bound
  *
- * The algorithm is equivalent to CT-LASSO on the implicitly augmented
+ * The algorithm is CT-LARS on the implicitly augmented
  * columns x~_j = [d2 * x_j ; d1 * d2 * e_j] with d1 = sqrt(lambda2),
  * d2 = 1/sqrt(1 + lambda2) and REAL penalty basis vectors e_j — which
  * fixes every conjugate below: correlations gain a d1 * r_coef(j) term
@@ -64,8 +68,8 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // ============================================================================
 
 /**
- * @brief Complex Terminating Elastic Net (CT-ENET) solver via CT-LARS-EN
- * with L1 + L2 (ridge) regularization and dummy variables.
+ * @brief Complex Terminating Elastic Net (CT-ENET) solver: complex LARS on
+ * the ridge-augmented system, with dummy variables.
  */
 class CTSolverENET : public CTSolverLARS {
 
@@ -232,13 +236,6 @@ protected:
      */
     Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew,
                              double eps) override;
-
-    /**
-     * @brief Refresh the correlation of a dropped variable with the
-     * EN-specific augmented-residual formula (overrides the plain-residual
-     * default used by CT-LASSO).
-     */
-    void refresh_dropped_correlation(std::size_t dropped_var) override;
 
 private:
     // ============================================================================

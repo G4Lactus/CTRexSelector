@@ -8,12 +8,17 @@
  * @file ctsolver_enet_aug.hpp
  *
  * @brief Complex Terminating Elastic Net via data augmentation
- * (CT-ENET-AUG): thin wrapper around an inner CT-LASSO solver on the
+ * (CT-ENET-AUG): thin wrapper around an inner CT-LARS solver on the
  * row-augmented system encoding the ridge penalty.
  *
- * @details Delegates all LARS logic to an inner CTSolverLASSO (or a pure
- * CTSolverLARS via use_lars_inner) running on the augmented
- * (n+p+L)-row system
+ * @details This solver is a forward selector and no solver of the
+ * elastic-net criterion. It follows the complex LARS path of the
+ * ridge-augmented system, on which variables only enter. From the second
+ * active variable on, its points are in general not minimizers of that
+ * criterion, because the exact complex path is curved between two knots.
+ *
+ * Delegates all LARS logic to an inner CTSolverLARS running on the
+ * augmented (n+p+L)-row system
  *   X_aug = d2 * [X ; d1*I_p ; 0_L],
  *   D_aug = d2 * [D ; 0_p ; d1*I_L],
  *   y_aug = [y ; 0_{p+L}],
@@ -23,7 +28,7 @@
  * equivalence the real-valued reference validates between TENET and
  * TENETAug.
  *
- * lambda2 == 0 collapses to CT-LASSO on the original data (no
+ * lambda2 == 0 collapses to CT-LARS on the original data (no
  * augmentation rows — the augmented system would inflate effective_n_
  * from n to n+p+L and corrupt the active-set caps).
  *
@@ -45,7 +50,7 @@
 #include <cereal/types/base_class.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lasso.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 
 // ============================================================================
 
@@ -55,7 +60,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
 /**
  * @brief Complex T-ElasticNet solver via data augmentation (inner
- * CT-LASSO on the ridge-augmented system).
+ * CT-LARS on the ridge-augmented system).
  */
 class CTSolverENETAug : public CTSolverBase {
 
@@ -78,15 +83,8 @@ class CTSolverENETAug : public CTSolverBase {
     // ========================================================================
     // Inner forward-selection solver
     // ========================================================================
-    /** @brief Inner solver run on the augmented system. Held by CTLARS base
-     *  pointer so it can be either a CTSolverLASSO (LARS-LASSO with drops —
-     *  the default, matching the augmented-lasso EN recipe) or a plain
-     *  CTSolverLARS (pure LARS; never drops). */
+    /** @brief Inner solver run on the augmented system: CT-LARS, variables only enter. */
     std::unique_ptr<CTSolverLARS> inner_;
-
-    /** @brief If true, the inner solver is a pure CTSolverLARS instead of
-     *  the default CTSolverLASSO. Diagnostic / parity option. */
-    bool use_lars_inner_{false};
 
     // ========================================================================
     // Static helpers
@@ -131,7 +129,7 @@ public:
     // ========================================================================
 
     /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
-     *  never writes X or D. It reads lambda2 (>= 0) and aug_use_lars of the options. With lambda2 > 0 the
+     *  never writes X or D. It reads lambda2 (>= 0) of the options. With lambda2 > 0 the
      *  system is built from X, D and y as given: normalize and intercept are not applied there, and
      *  precentered states that the caller centered the data. */
     CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
@@ -166,7 +164,7 @@ public:
     // ========================================================================
 
     /**
-     * @brief Execute the CT-LASSO solution path on the augmented system.
+     * @brief Execute the CT-LARS path on the augmented system.
      *
      * Delegates to the inner solver; warm-starting is supported (calling
      * again with a larger T_stop continues the path).
@@ -211,7 +209,7 @@ public:
     void set_num_threads(int n_threads) override;
 
     /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
-     *  CT-LASSO / CT-LARS, which never read it). */
+     *  CT-LARS, which never reads it). */
     void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
     /** @brief Get the ridge parameter. */
@@ -240,7 +238,6 @@ public:
         archive(CEREAL_NVP(lambda2_),
                 CEREAL_NVP(d2_),
                 CEREAL_NVP(eps_),
-                CEREAL_NVP(use_lars_inner_),
                 CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
                 CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
                 CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),

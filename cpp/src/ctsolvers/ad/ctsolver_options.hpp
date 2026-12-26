@@ -84,12 +84,8 @@ struct CTSolverOptions {
     double exch_tie_floor = 0.5;
 
     /** @brief L2 (ridge or group-ridge) penalty weight, >= 0. Read by CTENET, CTENETAug, CTIENET and
-     *  CTIENETAug. With 0 the elastic nets reduce to their lasso. */
+     *  CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. */
     double lambda2 = 0.1;
-
-    /** @brief CTENETAug and CTIENETAug: run the augmented system with a pure CT-LARS inner path, which
-     *  never drops a variable, in place of the CT-LASSO inner path. */
-    bool aug_use_lars = false;
 };
 
 } // namespace ctrex::ctsolvers::ad

@@ -86,9 +86,17 @@ cpp/
 | --- | --- | --- |
 | CT-LARS | `CTSolverLARS` | complex LARS, rank-1 Cholesky updates, Kahan correlations; matches R `ctlars` |
 | CT-LASSO | `CTSolverLASSO` | LASSO drops at the **modulus minimum** along the step (exact real degeneration); drop is its own breakpoint |
-| CT-ENet | `CTSolverENET` / `CTSolverENETAug` | native Gram-modification elastic net / row-augmented wrapper (paths agree to machine precision) |
-| CT-IENet | `CTSolverIENET` / `CTSolverIENETAug` | informed elastic net (group penalty) — native pathwise / Theorem-1 group augmentation |
+| CT-ENet | `CTSolverENET` / `CTSolverENETAug` | complex LARS on the ridge-augmented system — native Gram modification / row-augmented wrapper |
+| CT-IENet | `CTSolverIENET` / `CTSolverIENETAug` | complex LARS on the group-augmented system — native pathwise / Theorem-1 augmentation |
 | CT-OMP | `CTSolverOMP` | complex orthogonal matching pursuit with an optional exchangeability-calibrated tie-break |
+
+CT-ENet and CT-IENet are forward selectors and no solvers of the elastic-net
+criterion. They follow the complex LARS path of the ridge-augmented system
+(CT-IENet of the group-augmented one), on which variables only enter. From the
+second active variable on, their points are in general not minimizers of that
+criterion, because the exact complex path is curved between two knots. Below the
+row bound the coefficient paths of the native and the augmented form agree to
+machine precision.
 
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in
@@ -210,8 +218,8 @@ cmake --install build/release-portable   # -> cpp/install
 ## Validation
 
 The test suite combines property tests (LARS equi-correlation
-invariant up to the first drop, KKT stationarity oracles for CT-LASSO /
-CT-ENet / CT-IENet, native-vs-augmented path equivalence, warm start ≡ cold
+invariant along the paths of CT-ENet and CT-IENet, KKT stationarity oracles for
+CT-LASSO on real-valued data, native-vs-augmented path equivalence, warm start ≡ cold
 start, least-squares convergence, FDR control on synthetic data, scaling-mode
 invariance of the selections, seeding and tie-break properties, OpenMP
 exception propagation) with **cross-language equivalence fixtures** exported
@@ -235,9 +243,11 @@ of the T-Rex paper, point i being the one division (K + 2i) / (2K) while below 1
 It lacks the closing level 1 - eps (eps the machine epsilon) that the R grid
 `seq(0.5, 1 - eps, by = 1 / K)` carries for an even K.
 
-Solvers without an R original (CT-LASSO, CT-ENet, CT-IENet, CT-OMP) are
-validated by their optimality conditions and by exact degeneration to the
-real-valued case.
+Solvers without an R original are validated by the conditions of their path.
+CT-ENet and CT-IENet are checked against the complex LARS path of their
+augmented system and by the agreement of the native and the augmented form.
+CT-LASSO and CT-OMP are checked by their optimality conditions and by exact
+degeneration to the real-valued case.
 
 ## Python package
 

@@ -7,22 +7,26 @@
 /**
  * @file ctsolver_ienet.hpp
  *
- * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver via
- * the native pathwise CT-LARS-IEN algorithm.
+ * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver:
+ * complex LARS on the group-augmented system, in its native pathwise form.
  *
- * @details Solves the complex IEN Lagrangian
+ * @details This solver is a forward selector and no solver of the informed
+ * elastic-net criterion
  *   1/2 ||y - X beta||^2 + lambda1 ||beta||_1
- *     + (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m
- * natively along the LARS path — no row augmentation. The group penalty
- * is absorbed into the path machinery via the Wirtinger gradient of the
- * group term (sigma_m = sum of the running coefficients in group m,
- * COMPLEX):
+ *     + (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m.
+ * It follows the complex LARS path of the group-augmented system, on which
+ * variables only enter. From the second active variable on, its points are
+ * in general not minimizers of that criterion, because the exact complex
+ * path is curved between two knots.
+ *
+ * No row augmentation is built. The group penalty is absorbed into the
+ * path machinery via the Wirtinger gradient of the group term
+ * (sigma_m = sum of the running coefficients in group m, COMPLEX):
  *   - Gram/Cholesky: within-group coupling lambda2/p_m added to the
  *     diagonal and to same-group cross products (update_R_ienet)
  *   - correlations: c_j = x_j^H r - (lambda2/p_m) sigma_{m(j)}
  *   - joining rates: a_j = x_j^H u + (lambda2/p_m) tau_{m(j)} with the
  *     COMPLEX group direction sums tau_m = sum of w_A over group m
- *   - sigma drift along the step: sigma_m += gamma * tau_m
  * Exactly equivalent to the CTSolverIENETAug row-augmented path (the
  * same equivalence the real-valued reference proves for TIENET vs
  * TIENETAug).
@@ -30,9 +34,6 @@
  * Group sizes p_m are the REAL group sizes — dummy copies do not enlarge
  * p_m; dummy layer li*p + j inherits variable j's group (contract
  * L % p == 0 when lambda2 > 0).
- *
- * Reuses the shared CT-LASSO drop machinery (modulus-minimum rule) with
- * the IEN-specific refresh_dropped_correlation.
  */
 // ============================================================================
 
@@ -71,16 +72,7 @@ protected:
     std::vector<int> group_of_unified_; ///< Group id per column of [X D]
     Eigen::VectorXd group_size_;       ///< REAL group sizes p_m
     Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group
-    Eigen::VectorXcd group_sums_;      ///< sigma_m: complex within-group coefficient sums
     Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums
-
-    /** @brief Accumulated zeroed-coefficient values per group (complex
-     *  drops zero nonzero-modulus coefficients; the residual keeps the
-     *  phantom contribution, so the refresh rebuild of sigma_m must keep
-     *  it too — otherwise the native path diverges from the row-augmented
-     *  twin, whose penalty residual is consistently stale. Exactly zero
-     *  in real arithmetic.) */
-    Eigen::VectorXcd sigma_drop_offset_;
 
 public:
     // ============================================================================
@@ -159,9 +151,7 @@ public:
             CEREAL_NVP(group_of_unified_),
             CEREAL_NVP(group_size_),
             CEREAL_NVP(l2_over_pm_),
-            CEREAL_NVP(group_sums_),
-            CEREAL_NVP(group_dir_sums_),
-            CEREAL_NVP(sigma_drop_offset_)
+            CEREAL_NVP(group_dir_sums_)
         );
     }
 
@@ -226,20 +216,6 @@ protected:
      */
     void update_correlations_ienet(double gamma,
                                const Eigen::Ref<const Eigen::VectorXcd>& a);
-
-    /**
-     * @brief Refresh a dropped variable's modified correlation (IEN
-     * formula) with Kahan compensation reset.
-     */
-    void refresh_dropped_correlation(std::size_t dropped_var) override;
-
-    /**
-     * @brief Accumulate the zeroed coefficient into sigma_drop_offset_ so
-     * the refresh rebuild of sigma_m stays consistent with the (stale)
-     * residual convention. No-op in real arithmetic.
-     */
-    void on_coefficient_dropped(std::size_t dropped_var,
-                              const Scalar& value) override;
 };
 
 // ============================================================================

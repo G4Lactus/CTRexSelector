@@ -8,10 +8,16 @@
  * @file ctsolver_ienet_aug.hpp
  *
  * @brief Complex Terminating Informed Elastic Net via group-informed row
- * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LASSO (or
- * CT-LARS) on the Theorem-1 augmented system.
+ * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LARS on the
+ * Theorem-1 augmented system.
  *
- * @details The Informed Elastic Net (Machkour et al., CAMSAP 2023)
+ * @details This solver is a forward selector and no solver of the informed
+ * elastic-net criterion. It follows the complex LARS path of the
+ * group-augmented system, on which variables only enter. From the second
+ * active variable on, its points are in general not minimizers of that
+ * criterion, because the exact complex path is curved between two knots.
+ *
+ * The Informed Elastic Net (Machkour et al., CAMSAP 2023)
  * penalizes within-group coefficient sums:
  *   (lambda2 / 2) * sum_m |1_m^H beta|^2 / p_m.
  * Theorem 1 realizes it by appending M group rows to the design:
@@ -26,7 +32,7 @@
  * pathwise CT-IENET (deliberate deviation from R lm_dummy.R, which
  * rescales the augmented system and thereby solves a perturbed problem).
  *
- * lambda2 == 0 collapses to CT-LASSO / CT-LARS on the original data.
+ * lambda2 == 0 collapses to CT-LARS on the original data.
  */
 // ============================================================================
 
@@ -42,7 +48,7 @@
 #include <cereal/types/base_class.hpp>
 
 // ctsolvers includes
-#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lasso.hpp>
+#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
 
 // ============================================================================
 
@@ -52,7 +58,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
 /**
  * @brief Complex T-Informed-ElasticNet solver via group-informed data
- * augmentation (inner CT-LASSO on the Theorem-1 augmented system).
+ * augmentation (inner CT-LARS on the Theorem-1 augmented system).
  */
 class CTSolverIENETAug : public CTSolverBase {
 
@@ -74,12 +80,8 @@ class CTSolverIENETAug : public CTSolverBase {
     // ========================================================================
     // Inner forward-selection solver
     // ========================================================================
-    /** @brief Inner solver on the augmented system (CTLASSO default,
-     *  CTLARS via use_lars_inner). */
+    /** @brief Inner solver on the augmented system: CT-LARS, variables only enter. */
     std::unique_ptr<CTSolverLARS> inner_;
-
-    /** @brief If true, the inner solver is a pure CTSolverLARS. */
-    bool use_lars_inner_{false};
 
     // ========================================================================
     // Static helpers
@@ -124,7 +126,7 @@ public:
 
     /** @brief Constructs a CT-IENET solver by row augmentation on the data and the groups (one 0-based id per
      *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X or D. It
-     *  reads lambda2 (>= 0) and aug_use_lars of the options. */
+     *  reads lambda2 (>= 0) of the options. */
     CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                      Eigen::Map<Eigen::MatrixXcd>& D,
                      Eigen::Map<Eigen::VectorXcd>& y,
@@ -189,7 +191,7 @@ public:
     void set_num_threads(int n_threads) override;
 
     /** @brief Sets the exchangeable tie band on the wrapper and on the inner solver (inert for the inner
-     *  CT-LASSO / CT-LARS, which never read it). */
+     *  CT-LARS, which never reads it). */
     void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
     /** @brief Get the group-penalty parameter. */
@@ -217,7 +219,6 @@ public:
                 CEREAL_NVP(groups_),
                 CEREAL_NVP(M_),
                 CEREAL_NVP(eps_),
-                CEREAL_NVP(use_lars_inner_),
                 CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
                 CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
                 CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),

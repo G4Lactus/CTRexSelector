@@ -127,18 +127,20 @@ TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
     }
 }
 
-TEST_F(CTIENETTest, Lambda2ZeroCollapsesToCTLASSO) {
+/** @brief At lambda2 = 0 the group penalty is gone, so the path is the one of CT-LARS. */
+TEST_F(CTIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverLASSO lasso(Xm, Dm, ym, {.normalize = false, .intercept = false});
-    lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    lars::CTSolverLARS lars_path(Xm, Dm, ym, {.normalize = false, .intercept = false});
+    lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
     lars::CTSolverIENET ien(Xm2, Dm2, ym2, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.0});
     ien.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    EXPECT_EQ(ien.get_actions(), lasso.get_actions());
+    EXPECT_EQ(ien.get_actions(), lars_path.get_actions());
     EXPECT_TRUE(ien.get_beta_path().dense().isApprox(
-        lasso.get_beta_path().dense(), 1e-10));
+        lars_path.get_beta_path().dense(), 1e-10));
+    EXPECT_EQ(ien.get_num_removals(), 0u);
 }
 
 TEST_F(CTIENETTest, GroupValidationThrows) {
@@ -254,14 +256,11 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     // precentered, and the active set saturates at n - 1 + M = 25 with singleton groups. At the bound no
     // variable joins and the terminal Cmax/A step is taken: the entry roots of spanned columns are 0/0 there.
 
-    // Seed 27 has its first drop before the bound, and without precentered its path reaches 26 actives on
-    // arm64 with Accelerate. At the bound this solver takes its terminal step and goes on after a drop: of
-    // the seeds 1 to 60, 9 then end with a coefficient between 1e3 and 4e5 there. So the test asks for a
-    // finite path within the bound, not for a size of the coefficients or an exact number of actives.
+    // Without precentered the path of seed 27 reaches 26 actives on arm64 with Accelerate. So the test asks
+    // for a finite path within the bound, not for an exact number of actives.
 
-    // Oracles: the bound is reached, the path ends well within the step budget, every coefficient is finite,
-    // and up to the first drop all actives share one level |z_j^H (y - Z b) - (lambda2 / p_m) sigma_g(j)|.
-    // After a drop they cannot: a complex coefficient leaves at its modulus minimum, which is not 0.
+    // Oracles: the bound is reached, no variable leaves, every coefficient is finite, and before the
+    // terminal step all actives share one level |z_j^H (y - Z b) - (lambda2 / p_m) sigma_g(j)|.
     constexpr Eigen::Index n = 16, p = 10, L = 20;
     std::mt19937_64 rng(27u);
     rnd::Normal gauss;
@@ -297,29 +296,16 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
     // Saturation reached (beyond the plain effective-n limit, so the
-    // +M rank extension and the terminal branch were exercised), and the
-    // path terminated well inside the step budget (8 * max_actives).
-    const auto& actions = native.get_actions();
-    std::size_t actives = 0, max_actives_seen = 0;
-    Eigen::Index first_drop_knot = -1;
-    for (std::size_t s = 0; s < actions.size(); ++s) {
-        for (int action : actions[s]) {
-            if (action > 0) { ++actives; }
-            else if (action < 0) {
-                --actives;
-                if (first_drop_knot < 0) {
-                    first_drop_knot = static_cast<Eigen::Index>(s) + 1;
-                }
-            }
-        }
-        max_actives_seen = std::max(max_actives_seen, actives);
-    }
-    ASSERT_GE(max_actives_seen, static_cast<std::size_t>(n) + 2u)
+    // +M rank extension and the terminal branch were exercised). Every
+    // step enters one variable, so the path has as many steps as actives.
+    const std::size_t actives = native.get_actives().size();
+    ASSERT_GE(actives, static_cast<std::size_t>(n) + 2u)
         << "rank bound not reached; retune the design seed";
-    EXPECT_LE(max_actives_seen, static_cast<std::size_t>(n - 1 + p)) << "at most n - 1 + M actives, M = p";
-    EXPECT_LT(native.get_num_steps(), 200u) << "step-budget runaway";
+    EXPECT_LE(actives, static_cast<std::size_t>(n - 1 + p)) << "at most n - 1 + M actives, M = p";
+    EXPECT_EQ(native.get_num_removals(), 0u);
+    EXPECT_EQ(native.get_num_steps(), actives) << "one entry per step, and no variable leaves";
 
-    // Finite path (see the seed note above for why no magnitude bound).
+    // Finite path
     namespace fpc = ctrex::cutils::fp_classify;
     const Eigen::MatrixXcd bp = native.get_beta_path().dense();
     for (Eigen::Index c = 0; c < bp.cols(); ++c) {
@@ -330,12 +316,10 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
         }
     }
 
-    // Equi-correlation invariant at every knot before the first drop.
-    ASSERT_GT(first_drop_knot, 3) << "drops start too early on this seed";
+    // The largest and the smallest level |z_j^H (y - Z b) - (lambda2 / p_m) sigma_g(j)| of the actives at a knot
     ct::MatrixXcd Z(n, p + L);
     Z << X, D;
-    for (Eigen::Index k = 1; k < std::min<Eigen::Index>(first_drop_knot,
-                                                        bp.cols()); ++k) {
+    const auto levels = [&](Eigen::Index k) {
         const ct::VectorXcd beta = bp.col(k);
         const ct::VectorXcd resid = y - Z * beta;
         ct::VectorXcd sigma = ct::VectorXcd::Zero(p);
@@ -345,15 +329,25 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
         double lo = std::numeric_limits<double>::max(), hi = 0.0;
         for (Eigen::Index j = 0; j < p + L; ++j) {
             if (std::abs(beta(j)) > 1e-12) {
-                const double level = std::abs(Z.col(j).dot(resid) -
-                                              lambda2 * sigma(j % p));
+                const double level = std::abs(Z.col(j).dot(resid) - lambda2 * sigma(j % p));
                 lo = std::min(lo, level);
                 hi = std::max(hi, level);
             }
         }
+        return std::pair<double, double>(lo, hi);
+    };
+
+    // Equi-correlation invariant at every knot before the terminal step
+    ASSERT_GT(bp.cols(), 4);
+    for (Eigen::Index k = 1; k + 1 < bp.cols(); ++k) {
+        const auto [lo, hi] = levels(k);
         EXPECT_LT((hi - lo) / std::max(hi, 1e-12), 1e-6)
             << "equi-correlation violated at knot " << k;
     }
+
+    // The terminal step ends at level 0
+    const double first_level = (Z.adjoint() * y).cwiseAbs().maxCoeff();
+    EXPECT_LE(levels(bp.cols() - 1).second, 1e-10 * first_level) << "the terminal step was not taken";
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

@@ -54,7 +54,7 @@ enum class CTSolverType : int {
     CTLARS = 0,       ///< Complex terminating LARS (default)
     CTLASSO = 1,      ///< Complex terminating LASSO (modulus-minimum drops)
     CTENET = 2,       ///< Native Gram-modification complex elastic net
-    CTENET_AUG = 3,   ///< Row-augmented complex elastic net (inner CT-LASSO)
+    CTENET_AUG = 3,   ///< Row-augmented complex elastic net (inner CT-LARS)
     CTIENET = 4,      ///< Native pathwise complex informed EN (GVS-only)
     CTIENET_AUG = 5,  ///< Group-augmented complex informed EN (GVS-only)
     CTOMP = 6         ///< Complex terminating orthogonal matching pursuit
@@ -85,10 +85,6 @@ struct CTSolverParams {
     /** @brief Numerical tolerance of the solver (CTSolverOptions::tol).
      *  Default: machine epsilon, the default of the solver. */
     double tol = std::numeric_limits<double>::epsilon();
-
-    /** @brief AUG wrappers: use a pure CT-LARS inner solver instead of
-     *  the default CT-LASSO. */
-    bool aug_use_lars = false;
 
     /** @brief Exchangeable tie-break band width (greedy solvers under
      *  CT-Rex DA; recommended 0.25 there). 0 = off. Applied to every
@@ -159,7 +155,6 @@ inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg)
     options.exch_tie_alpha = cfg.hyperparams.exch_tie_alpha;
     options.exch_tie_floor = cfg.hyperparams.exch_tie_floor;
     options.lambda2 = cfg.hyperparams.lambda2;
-    options.aug_use_lars = cfg.hyperparams.aug_use_lars;
     return options;
 }
 

@@ -220,7 +220,7 @@ TEST(CTSolverFlagsOfTheTwins, APrecenteredCTENETAugCountsAsItsTwin) {
 }
 
 
-/** @brief At lambda2 = 0 a solver by row augmentation runs CT-LASSO on its copy. It hands precentered to that
+/** @brief At lambda2 = 0 a solver by row augmentation runs CT-LARS on its copy. It hands precentered to that
  *  solver, which then counts the intercept and stops at n - 1 actives. */
 TEST(CTSolverFlagsOfTheTwins, AtLambdaTwoZeroPrecenteredReachesTheInnerSolver) {
     const CenteredData data;
@@ -232,9 +232,9 @@ TEST(CTSolverFlagsOfTheTwins, AtLambdaTwoZeroPrecenteredReachesTheInnerSolver) {
     ct::VectorXcd ya = data.y0;
     MatMap Xa_map(Xa.data(), n, p), Da_map(Da.data(), n, L);
     VecMap ya_map(ya.data(), n);
-    auto lasso = make_solver<lars::CTSolverLASSO>(Xa_map, Da_map, ya_map, precentered_reader());
-    lasso->execute_step(T_stop, /*early_stop=*/true);
-    ASSERT_EQ(lasso->get_dof().front(), 1u);
+    auto lars_path = make_solver<lars::CTSolverLARS>(Xa_map, Da_map, ya_map, precentered_reader());
+    lars_path->execute_step(T_stop, /*early_stop=*/true);
+    ASSERT_EQ(lars_path->get_dof().front(), 1u);
 
     auto check = [&]<typename T>(const char* name) {
         SCOPED_TRACE(name);
@@ -244,8 +244,8 @@ TEST(CTSolverFlagsOfTheTwins, AtLambdaTwoZeroPrecenteredReachesTheInnerSolver) {
         VecMap yb_map(yb.data(), n);
         auto augmented = make_solver<T>(Xb_map, Db_map, yb_map, precentered_reader(), /*lambda2=*/0.0);
         augmented->execute_step(T_stop, /*early_stop=*/true);
-        EXPECT_EQ(augmented->get_actions(), lasso->get_actions());
-        EXPECT_EQ(augmented->get_dof(), lasso->get_dof());
+        EXPECT_EQ(augmented->get_actions(), lars_path->get_actions());
+        EXPECT_EQ(augmented->get_dof(), lars_path->get_dof());
         EXPECT_LE(augmented->get_num_actives(), static_cast<std::size_t>(n - 1));
     };
     check.template operator()<lars::CTSolverENETAug>("CTENETAug");

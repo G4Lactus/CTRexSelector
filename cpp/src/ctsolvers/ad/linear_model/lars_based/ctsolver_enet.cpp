@@ -60,7 +60,7 @@ CTSolverENET::CTSolverENET(
         max_actives_ = std::min(pcols_available, effective_n_);
     }
 
-    // Max steps setup (8x is the Hastie rule supporting variable cycling)
+    // Max steps setup (the factor 8 of CT-LARS)
     max_steps_ = 8 * max_actives_;
 
     // EN-specific: initialize augmented residuals r = [y; 0_{p_total}]
@@ -103,103 +103,6 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         actives_.size() < max_actives_ &&
         (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
-
-        // ========================================================
-        // STEP 0: Drop-recovery step (R-lars drop-breakpoint
-        // semantics, as in the real-valued reference; see
-        // CTSolverLASSO::execute_step). No variable joins: the path
-        // moves along the REDUCED active set with the EN-modified
-        // correlation level until an inactive genuinely catches up.
-        // ========================================================
-        if (drop_recovery_pending_ && !actives_.empty()) {
-            drop_recovery_pending_ = false;
-
-            // EN-modified correlation level of the reduced active set
-            const Eigen::Index n_obs = y_.size();
-            double Cmax_active = 0.0;
-            for (std::size_t a_idx : actives_) {
-                const Scalar corr_obs =
-                    get_column(a_idx).dot(r_.head(n_obs));
-                const Scalar corr_pen =
-                    d1_ * r_(n_obs + static_cast<Eigen::Index>(a_idx));
-                Cmax_active = std::max(
-                    Cmax_active, std::abs((corr_obs + corr_pen) * d2_));
-            }
-            if (Cmax_active < 100 * eps_) {
-                log_info("The correlation of the active set is about 0 after a drop, so the path ends here.");
-                break;
-            }
-
-            current_step_++;
-            actions_.emplace_back();  // no ADD; cascading drops append
-
-            // Exclude the just-dropped variables from candidacy for THIS
-            // step (see last_dropped_vars_); re-added before the exact
-            // EN correlation recompute below.
-            std::vector<std::size_t> excluded;
-            for (std::size_t v : last_dropped_vars_) {
-                auto it = std::find(inactives_.begin(), inactives_.end(), v);
-                if (it != inactives_.end()) {
-                    excluded.push_back(v);
-                    inactives_.erase(it);
-                }
-            }
-
-            Eigen::VectorXcd phase_vec = phase_vector();
-            Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
-            Eigen::VectorXcd u1 = equiangular_vector_u1(w_A);
-            Eigen::VectorXcd u2 = equiangular_vector_u2(w_A);
-
-            double gamma_entry = compute_step_size_enet(Cmax_active, u1, u2);
-
-            // The excluded variables cannot be ADDED this step, but they
-            // still BOUND it (genuine mid-step catch-up on near-tie data)
-            std::vector<std::pair<Scalar, Scalar>> excluded_ac;
-            for (std::size_t v : excluded) {
-                const Eigen::Index vi = static_cast<Eigen::Index>(v);
-                excluded_ac.emplace_back(
-                    d2_ * (get_column(v).dot(u1) + d1_ * u2(vi)),
-                    correlations_(vi));
-            }
-            gamma_entry = cap_gamma_by_excluded(gamma_entry, Cmax_active,
-                                             excluded_ac);
-
-            std::vector<bool> drops(actives_.size(), false);
-            double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
-
-            update_beta_path(w_A, gamma);
-            r_.head(u1.size()) -= gamma * u1;
-            r_.tail(u2.size()) -= gamma * u2;
-
-            double next_lambda = lambda_.back() - std::abs(gamma * A_A_);
-            lambda_.push_back(std::max(0.0, next_lambda));
-
-            double rss_rec = r_.head(y_.size()).squaredNorm();
-            rss_.push_back(rss_rec);
-            r2_.push_back(1.0 - rss_rec / rss_[0]);
-
-            l1_norm_ = 0.0;
-            for (std::size_t j : actives_) {
-                l1_norm_ += std::abs(running_beta(j));
-            }
-            l1_norm_ /= d2_;
-
-            // Re-admit the excluded variables; the full EN recompute
-            // below refreshes their correlations exactly.
-            for (std::size_t v : excluded) { inactives_.push_back(v); }
-
-            update_correlations_enet();
-            const std::size_t removals_before = num_removals_;
-            process_lasso_drops(drops);
-            record_beta_step();
-            drop_recovery_pending_ = (num_removals_ > removals_before);
-
-            update_dummy_tracking();
-            dof_.push_back(actives_.size() + intercept_dof());
-            update_inactive_set();
-            continue;
-        }
-        drop_recovery_pending_ = false;  // actives emptied: fall through
 
         // ========================================================
         // STEP 1: Max correlation modulus among inactives
@@ -264,17 +167,15 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         }
 
         // ========================================================
-        // STEP 6: Compute step size gamma (entry + drop candidates)
+        // STEP 6: Compute step size gamma (the next variable to enter)
         // ========================================================
-        std::vector<bool> drops(actives_.size(), false);
-        double gamma_entry = compute_step_size_enet(Cmax, u1, u2);
-        double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
+        const double gamma = compute_step_size_enet(Cmax, u1, u2);
 
         // ========================================================
         // STEP 7: State updates
         // ========================================================
 
-        // Update beta path (running coefficients; snapshot after drops)
+        // Update beta path (running coefficients)
         update_beta_path(w_A, gamma);
 
         // Update augmented residuals
@@ -291,8 +192,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
 
-        // L1 norm (sum of moduli) of the active coefficients (running
-        // state holds this step's values; drops below zero their entries)
+        // L1 norm (sum of moduli) of the active coefficients
         l1_norm_ = 0.0;
         for (std::size_t j : actives_) {
             l1_norm_ += std::abs(running_beta(j));
@@ -300,19 +200,12 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         l1_norm_ /= d2_;
 
         // ========================================================
-        // STEP 8: EN correlation refresh, drops, snapshot
+        // STEP 8: EN correlation refresh and snapshot
         // ========================================================
         update_correlations_enet();
-        const std::size_t removals_before = num_removals_;
-        process_lasso_drops(drops);
-        // Record after the drops so this step's snapshot has the dropped
-        // coefficients at exactly zero (absent from the support).
         record_beta_step();
-        // A drop ends the breakpoint: the NEXT iteration is a recovery
-        // step along the reduced active set (no addition; see STEP 0).
-        drop_recovery_pending_ = (num_removals_ > removals_before);
 
-        // CT-ENET: record dummy count and DoF after all adds/removes
+        // CT-ENET: record dummy count and DoF of the step
         update_dummy_tracking();
         dof_.push_back(actives_.size() + intercept_dof());
 
@@ -476,18 +369,6 @@ double CTSolverENET::compute_step_size_enet(
     }
 
     return gamma_min;
-}
-
-
-void CTSolverENET::refresh_dropped_correlation(std::size_t dropped_var) {
-    // EN-specific correlation for potential re-entry over the augmented
-    // residual: C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2
-    Eigen::Index n = X_->rows();
-    Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
-    Scalar corr_obs = get_column(dropped_var).dot(r_.head(n));
-    Scalar corr_pen = d1_ * r_(n + j);
-    correlations_(j) = (corr_obs + corr_pen) * d2_;
-    correlation_compensation_(j) = Scalar(0.0, 0.0);
 }
 
 

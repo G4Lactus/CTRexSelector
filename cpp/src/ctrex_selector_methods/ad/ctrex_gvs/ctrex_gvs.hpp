@@ -45,9 +45,9 @@
  * select() start with seed-deterministic folds (R re-runs the CV with
  * fresh random folds at every L iteration — a fold-noise artifact); the
  * dynamic tree cut is not ported; the R reference's re-standardization of
- * the AUGMENTED system is gone with the augmentation itself (the
- * solver-encapsulated architecture solves the exact EN/IEN Lagrangian
- * instead of R's per-column-reweighted variant).
+ * the AUGMENTED system is gone with the augmentation itself (the solvers
+ * follow the LARS path of the system augmented by the EN/IEN penalty as
+ * defined, instead of R's per-column-reweighted variant).
  *
  * @note Deviation from the real-valued C++ reference (documented): the
  * reference hands the IEN-AUG wrapper RAW dummy blocks and lets the
@@ -96,7 +96,7 @@ enum class GVSType {
  */
 enum class ENSolverType {
     CTENET,      // Native Gram-modification CT-LARS-EN (default)
-    CTENET_AUG   // Row-augmented wrapper (inner CT-LASSO)
+    CTENET_AUG   // Row-augmented wrapper (inner CT-LARS)
 };
 
 
@@ -152,10 +152,6 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief IEN solver realization (default: CTIENET_AUG,
      *  reference-demo-faithful). */
     IENSolverType ien_solver = IENSolverType::CTIENET_AUG;
-
-    /** @brief AUG wrappers only: use a pure CT-LARS inner solver instead
-     *  of the default CT-LASSO (diagnostic / parity option). */
-    bool aug_use_lars = false;
 
     /** @brief Optional prior cluster assignment (length p, ids from 0 to
      *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2

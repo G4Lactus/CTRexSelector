@@ -5,7 +5,7 @@
  * @file ctsolver_ienet_aug.cpp
  *
  * @brief Implementation of CTSolverIENETAug: thin wrapper around an inner
- * CT-LASSO / CT-LARS on the group-informed row-augmented system encoding
+ * CT-LARS on the group-informed row-augmented system encoding
  * the Informed Elastic Net (IEN) penalty.
  */
 // ============================================================================
@@ -120,11 +120,8 @@ void CTSolverIENETAug::build_inner_solver(bool normalize, bool intercept, bool p
     inner_options.tie_seed = tie_seed;
     // The regions of a wrapper are the ones of its inner solver
     inner_options.n_threads = n_threads_;
-    if (use_lars_inner_) {
-        inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
-    } else {
-        inner_ = std::make_unique<CTSolverLASSO>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
-    }
+    // The inner solver is CT-LARS: variables only enter
+    inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
     // The inner solver speaks under the tag of this solver
     hand_over_message_tag(*inner_, solver_type_to_string());
 }
@@ -145,7 +142,6 @@ CTSolverIENETAug::CTSolverIENETAug(
     const bool intercept = options.intercept;
     const bool verbose = options.verbose;
     const CTSolverScalingMode scaling_mode = options.scaling_mode;
-    const bool use_lars_inner = options.aug_use_lars;
 
     validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
@@ -189,7 +185,6 @@ CTSolverIENETAug::CTSolverIENETAug(
     lambda2_        = lambda2;
     groups_         = groups;
     M_              = M;
-    use_lars_inner_ = use_lars_inner;
 
     // Populate the inherited static metadata so the base getters and the
     // synced diagnostics operate in the original (p + L) index space.
@@ -209,7 +204,7 @@ CTSolverIENETAug::CTSolverIENETAug(
 
     if (lambda2_ == 0.0) {
         // lambda2 = 0: the group penalty vanishes. CTIENETAug collapses to
-        // a plain CT-LASSO / CT-LARS on the original data — no
+        // a plain CT-LARS on the original data — no
         // augmentation rows (mirror of CTSolverENETAug's degenerate path;
         // the (n+M)-row system would inflate effective_n_).
         X_aug_owned_ = Eigen::MatrixXcd(X);

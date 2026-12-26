@@ -44,7 +44,7 @@
  * Shared drop machinery: like the real-valued TSolverLARS reference, this
  * class HOSTS the LASSO-style drop machinery (compute_gamma_sign_change /
  * process_lasso_drops / refresh_dropped_correlation) for its cycling
- * descendants (CT-LASSO, CT-ENET, CT-IENET); CT-LARS never calls it.
+ * descendant CT-LASSO; CT-LARS never calls it.
  *
  * Complex phase bookkeeping: the reference stores entry-time signs in a
  * Sign_ vector (pushed on activation, erased on drop). CT-LARS instead
@@ -105,12 +105,12 @@ protected:
     std::size_t kahan_refresh_interval_{20};
 
     /** @brief Monotonic counter of variable removals. Stays 0 in plain
-     *  CT-LARS; maintained by cycling descendants (CT-LASSO, CT-ENET). */
+     *  CT-LARS; maintained by the cycling descendant CT-LASSO. */
     std::size_t num_removals_{0};
 
     /** @brief Pending drop-recovery step (the drop-breakpoint semantics of
-     *  the real-valued reference), shared by the cycling
-     *  descendants (CT-LASSO, CT-ENET, CT-IENET): set when the previous
+     *  the real-valued reference), used by the cycling
+     *  descendant CT-LASSO: set when the previous
      *  step ended in a drop. The next execute_step iteration then adds NO
      *  variable and moves along the REDUCED active set until an inactive
      *  genuinely catches up — the R-lars / CRAN-tlars drop-breakpoint
@@ -392,8 +392,8 @@ protected:
         const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
     // ============================================================================
-    // Shared LASSO-style drop machinery (used by cycling descendants:
-    // CT-LASSO, CT-ENET, CT-IENET; CT-LARS itself never calls it)
+    // LASSO-style drop machinery (used by the cycling descendant
+    // CT-LASSO; CT-LARS itself never calls it)
     // ============================================================================
 
     /**
@@ -472,8 +472,6 @@ protected:
      * @details Default: plain Hermitian correlation with the current residual
      * plus a Kahan-compensation reset (mandatory — the incremental stream
      * would otherwise apply a stale compensation to the fresh value).
-     * Penalized descendants (CT-ENET, CT-IENET) override with their
-     * augmented formulas.
      */
     virtual void refresh_dropped_correlation(std::size_t dropped_var);
 
@@ -485,10 +483,9 @@ protected:
      * generically NONZERO modulus; the residual keeps the phantom
      * contribution (matching the reference, which never adjusts r_ on
      * drops — a no-op in real arithmetic where drops occur at exact
-     * zeros). Descendants maintaining state derived from the running
-     * coefficients (CT-IENET's group sums) override this to keep their
-     * derived state consistent with the residual convention. Default:
-     * no-op.
+     * zeros). A descendant that maintains state derived from the running
+     * coefficients overrides this to keep that state consistent with the
+     * residual convention. Default: no-op.
      */
     virtual void on_coefficient_dropped(std::size_t /*dropped_var*/,
                                       const Scalar& /*value*/) {}

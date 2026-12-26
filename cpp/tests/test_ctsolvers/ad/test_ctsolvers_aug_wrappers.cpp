@@ -126,40 +126,49 @@ TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
     }
 }
 
-TEST_F(AugWrapperTest, Lambda2ZeroCollapsesToCTLASSO) {
+/** @brief At lambda2 = 0 no row is appended, so both wrappers follow the path of CT-LARS on the data. */
+TEST_F(AugWrapperTest, AtLambda2ZeroTheWrappersFollowCTLARS) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverLASSO lasso(Xm, Dm, ym, {.normalize = false, .intercept = false});
-    lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-    const Eigen::MatrixXcd bp_lasso = lasso.get_beta_path().dense();
+    lars::CTSolverLARS lars_path(Xm, Dm, ym, {.normalize = false, .intercept = false});
+    lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    const Eigen::MatrixXcd bp_lars = lars_path.get_beta_path().dense();
 
     {
         auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverENETAug aug(Xm2, Dm2, ym2, {.normalize = false, .intercept = false, .lambda2 = 0.0});
         aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-        EXPECT_EQ(aug.get_actions(), lasso.get_actions());
-        EXPECT_TRUE(aug.get_beta_path().dense().isApprox(bp_lasso, 1e-12));
+        EXPECT_EQ(aug.get_actions(), lars_path.get_actions());
+        EXPECT_TRUE(aug.get_beta_path().dense().isApprox(bp_lars, 1e-12));
     }
     {
         auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
         lars::CTSolverIENETAug aug(Xm2, Dm2, ym2, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.0});
         aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-        EXPECT_EQ(aug.get_actions(), lasso.get_actions());
-        EXPECT_TRUE(aug.get_beta_path().dense().isApprox(bp_lasso, 1e-12));
+        EXPECT_EQ(aug.get_actions(), lars_path.get_actions());
+        EXPECT_TRUE(aug.get_beta_path().dense().isApprox(bp_lars, 1e-12));
     }
 }
 
-TEST_F(AugWrapperTest, LarsInnerNeverDrops) {
-    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    lars::CTSolverENETAug aug(Xm, Dm, ym,
-                              {.normalize = false, .intercept = false, .lambda2 = 0.5, .aug_use_lars = true});
-    aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-
-    for (const auto& step : aug.get_actions()) {
-        for (int a : step) {
-            EXPECT_GT(a, 0) << "pure-LARS inner must never emit drops";
+/** @brief The inner solver of both wrappers is CT-LARS: along the full path every action is an entry. */
+TEST_F(AugWrapperTest, TheWrappersNeverDrop) {
+    const auto only_entries = [](const ctrex::ctsolvers::ad::CTSolverBase& solver, const char* name) {
+        for (const auto& step : solver.get_actions()) {
+            for (int a : step) { EXPECT_GT(a, 0) << name << ": a variable left the active set"; }
         }
+        EXPECT_GT(solver.get_num_steps(), 0u) << name;
+    };
+    {
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
+        lars::CTSolverENETAug aug(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
+        aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+        only_entries(aug, "CTENETAug");
     }
-    EXPECT_GT(aug.get_num_steps(), 0u);
+    {
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
+        lars::CTSolverIENETAug aug(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
+        aug.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+        only_entries(aug, "CTIENETAug");
+    }
 }
 
 TEST_F(AugWrapperTest, IENGroupValidationThrows) {
@@ -479,28 +488,23 @@ TEST_F(AugWrapperTest, IENSmokeAndDiagnosticsSync) {
 }
 
 TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
-    for (bool lars_inner : {false, true}) {
+    {
         auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-        lars::CTSolverENETAug cold(Xm, Dm, ym,
-            {.normalize = false, .intercept = false, .lambda2 = 0.5, .aug_use_lars = lars_inner});
+        lars::CTSolverENETAug cold(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
         cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
         auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
-        lars::CTSolverENETAug warm(Xm2, Dm2, ym2,
-            {.normalize = false, .intercept = false, .lambda2 = 0.5, .aug_use_lars = lars_inner});
+        lars::CTSolverENETAug warm(Xm2, Dm2, ym2, {.normalize = false, .intercept = false, .lambda2 = 0.5});
         warm.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
-        const std::string path = ::testing::TempDir() +
-            "ctenet_aug_checkpoint_" + (lars_inner ? "lars" : "lasso") +
-            ".bin";
+        const std::string path = ::testing::TempDir() + "ctenet_aug_checkpoint.bin";
         warm.save(path);
 
         auto Xm3 = map_X(); auto Dm3 = map_D();
         auto loaded = lars::CTSolverENETAug::load(path, Xm3, Dm3);
         loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-        EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps())
-            << "inner = " << (lars_inner ? "CTLARS" : "CTLASSO");
+        EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps());
         EXPECT_EQ(loaded.get_actives(), cold.get_actives());
         EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
             cold.get_beta_path().dense(), 1e-12));

@@ -15,18 +15,18 @@
 #   - CTLASSO: Complex Terminating LASSO (CT-LASSO). CT-LARS plus the
 #              complex modulus-minimum drop rule (LASSO modification with
 #              cycling; drop machinery hosted in the CT-LARS layer).
-#   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Native CT-LARS-EN
-#              with the Hermitian Gram modification (X^H X + l2 I)/(1+l2),
-#              augmented residual, and the shared drop machinery.
+#   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Complex LARS on
+#              the ridge-augmented system, native form with the Hermitian
+#              Gram modification (X^H X + l2 I)/(1+l2). Variables only enter.
 #   - CTENETAug:  CT-ENET via row augmentation (wrapper over an inner
-#              CT-LASSO on d2*[X; d1*I]); machine-precision equivalent to
-#              the native CTENET.
+#              CT-LARS on d2*[X; d1*I]); its coefficient path equals the
+#              one of the native CTENET to machine precision.
 #   - CTIENET: Complex Terminating Informed Elastic Net (native pathwise
 #              CT-LARS-IEN; group penalty absorbed into Gram/correlations
 #              via complex sigma_m/tau_m group sums).
 #   - CTIENETAug: Complex Informed Elastic Net via the Theorem-1
-#              group-block augmentation [X; B] (wrapper over CT-LASSO);
-#              machine-precision equivalent to the native CTIENET.
+#              group-block augmentation [X; B] (wrapper over CT-LARS); its
+#              coefficient path equals the one of the native CTIENET.
 #
 #   OMP (Orthogonal Matching Pursuit) based solvers:
 #   - CTOMP:   Complex Terminating OMP. Greedy selection by |x^H r|,

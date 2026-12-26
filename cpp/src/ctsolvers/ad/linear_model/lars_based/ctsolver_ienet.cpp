@@ -68,9 +68,7 @@ CTSolverIENET::CTSolverIENET(
         group_size_(groups_(static_cast<Eigen::Index>(j))) += 1.0;
     }
     l2_over_pm_ = lambda2_ * group_size_.cwiseInverse();
-    group_sums_ = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
     group_dir_sums_ = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
-    sigma_drop_offset_ = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
 
     // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M ---------
     std::size_t pcols_available = p + L - dropped_indices_.size();
@@ -154,95 +152,6 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
            (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
-        // STEP 0: Drop-recovery step (R-lars drop-breakpoint
-        // semantics, as in the real-valued reference; see
-        // CTSolverLASSO::execute_step). No variable joins: the path
-        // moves along the REDUCED active set with the IEN-modified
-        // correlation level until an inactive genuinely catches up.
-        // ========================================================
-        if (drop_recovery_pending_ && !actives_.empty()) {
-            drop_recovery_pending_ = false;
-
-            // IEN-modified correlation level of the reduced active set
-            double Cmax_active = 0.0;
-            for (std::size_t a_idx : actives_) {
-                const int g_a = group_of_unified_[a_idx];
-                const Scalar c_a = get_column(a_idx).dot(r_) -
-                                   l2_over_pm_(g_a) * group_sums_(g_a);
-                Cmax_active = std::max(Cmax_active, std::abs(c_a));
-            }
-            if (Cmax_active < 100 * eps_) {
-                log_info("The correlation of the active set is about 0 after a drop, so the path ends here.");
-                break;
-            }
-
-            current_step_++;
-            lambda_.push_back(Cmax_active);
-            actions_.emplace_back();  // no ADD; cascading drops append
-
-            // Exclude the just-dropped variables from candidacy for THIS
-            // step (see last_dropped_vars_); re-added with an exact
-            // correlation refresh after the move.
-            std::vector<std::size_t> excluded;
-            for (std::size_t v : last_dropped_vars_) {
-                auto it = std::find(inactives_.begin(), inactives_.end(), v);
-                if (it != inactives_.end()) {
-                    excluded.push_back(v);
-                    inactives_.erase(it);
-                }
-            }
-
-            Eigen::VectorXcd phase_vec = phase_vector();
-            Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
-            Eigen::VectorXcd u = equiangular_vector(w_A);
-            compute_group_dir_sums(w_A);
-
-            auto [gamma_entry, a] = compute_step_size_ienet(Cmax_active, u);
-
-            // The excluded variables cannot be ADDED this step, but they
-            // still BOUND it (genuine mid-step catch-up on near-tie data)
-            std::vector<std::pair<Scalar, Scalar>> excluded_ac;
-            for (std::size_t v : excluded) {
-                const int g_v = group_of_unified_[v];
-                excluded_ac.emplace_back(
-                    get_column(v).dot(u) +
-                        l2_over_pm_(g_v) * group_dir_sums_(g_v),
-                    correlations_(static_cast<Eigen::Index>(v)));
-            }
-            gamma_entry = cap_gamma_by_excluded(gamma_entry, Cmax_active,
-                                             excluded_ac);
-
-            std::vector<bool> drops(actives_.size(), false);
-            double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
-
-            update_beta_path(w_A, gamma);
-            r_ -= gamma * u;
-            group_sums_ += gamma * group_dir_sums_;
-
-            update_correlations_ienet(gamma, a);
-
-            // Re-admit the excluded variables with EXACT correlations
-            for (std::size_t v : excluded) {
-                inactives_.push_back(v);
-                refresh_dropped_correlation(v);
-            }
-
-            const std::size_t removals_before = num_removals_;
-            process_lasso_drops(drops);
-            record_beta_step();
-            drop_recovery_pending_ = (num_removals_ > removals_before);
-
-            double rss_rec = r_.squaredNorm();
-            rss_.push_back(rss_rec);
-            r2_.push_back(1.0 - rss_rec / rss_[0]);
-            update_dummy_tracking();
-            dof_.push_back(actives_.size() + intercept_dof());
-            update_inactive_set();
-            continue;
-        }
-        drop_recovery_pending_ = false;  // actives emptied: fall through
-
-        // ========================================================
         // STEP 1: Max modified-correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
@@ -290,40 +199,22 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 5: Compute IEN step size and projection
         // ========================================================
-        auto [gamma_entry, a] = compute_step_size_ienet(Cmax, u);
+        auto [gamma, a] = compute_step_size_ienet(Cmax, u);
 
         // ========================================================
-        // STEP 6: CT-LASSO modification - modulus-minimum drop check
-        // ========================================================
-        std::vector<bool> drops(actives_.size(), false);
-        double gamma = compute_gamma_sign_change(gamma_entry, drops, w_A);
-
-        // ========================================================
-        // STEP 7: Update beta coefficients, residuals, group sums
+        // STEP 6: Update beta coefficients and residuals
         // ========================================================
         update_beta_path(w_A, gamma);
         r_ -= gamma * u;
-        group_sums_ += gamma * group_dir_sums_;  // sigma_m drift along step
 
         // ========================================================
-        // STEP 8: Update modified correlations
+        // STEP 7: Update modified correlations, then snapshot
         // ========================================================
         update_correlations_ienet(gamma, a);
-
-        // ========================================================
-        // STEP 9: CT-LASSO drops, then snapshot
-        // ========================================================
-        const std::size_t removals_before = num_removals_;
-        process_lasso_drops(drops);
-        // Record after the drops so this step's snapshot has the dropped
-        // coefficients at exactly zero (absent from the support).
         record_beta_step();
-        // A drop ends the breakpoint: the NEXT iteration is a recovery
-        // step along the reduced active set (no addition; see STEP 0).
-        drop_recovery_pending_ = (num_removals_ > removals_before);
 
         // ========================================================
-        // STEP 10: Update diagnostics and tracking
+        // STEP 8: Update diagnostics and tracking
         // ========================================================
         double rss = r_.squaredNorm();
         rss_.push_back(rss);
@@ -333,7 +224,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
-        // STEP 11: Update inactive set for next iteration (collinearity)
+        // STEP 9: Update inactive set for next iteration (collinearity)
         // ========================================================
         update_inactive_set();
     }
@@ -449,8 +340,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     double gamma = std::numeric_limits<double>::max();
 
     // Active set saturated at the rank bound: joining is disabled, but the
-    // path still owes the terminal LS segment -- a zero crossing can
-    // truncate it and re-open the bound (R lars: gamhat <- Cmax / A at
+    // path still owes the terminal LS segment (R lars: gamhat <- Cmax / A at
     // saturation). The joining rates are still needed for the incremental
     // correlation update, so only the entry roots are skipped.
     const bool saturated = actives_.size() >= max_actives_;
@@ -531,20 +421,12 @@ void CTSolverIENET::update_correlations_ienet(
     std::size_t num_inactives = inactives_.size();
 
     if ((current_step_ % kahan_refresh_interval_) == 0) {
-        // Full refresh: recompute the complex group sums from the running
-        // sparse coefficients first (removes incremental fp drift in
-        // sigma), then the modified correlations
+        // Full refresh: the complex group sums sigma_m of the running
+        // sparse coefficients first, then the modified correlations
         // c_j = x_j^H r - (lambda2/p_m) sigma_m.
-        //
-        // The drop offset keeps the rebuild consistent with the residual
-        // convention: complex drops zero nonzero-modulus coefficients
-        // whose phantom contribution stays in r_ (never adjusted on
-        // drops), so it must stay in sigma too — this is what makes the
-        // native path agree with the row-augmented twin to machine
-        // precision. The offset is exactly zero in real arithmetic.
-        group_sums_ = sigma_drop_offset_;
+        Eigen::VectorXcd group_sums = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
         for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
-            group_sums_(group_of_unified_[beta_idx_[s]]) += beta_val_[s];
+            group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s];
         }
 
         [[maybe_unused]] const int nt =
@@ -556,7 +438,7 @@ void CTSolverIENET::update_correlations_ienet(
             const int g_j = group_of_unified_[j];
             Eigen::Index ji = static_cast<Eigen::Index>(j);
             correlations_(ji) = get_column(j).dot(r_) -
-                                l2_over_pm_(g_j) * group_sums_(g_j);
+                                l2_over_pm_(g_j) * group_sums(g_j);
             correlation_compensation_(ji) = Scalar(0.0, 0.0);
         }
     } else {
@@ -570,21 +452,6 @@ void CTSolverIENET::update_correlations_ienet(
             correlations_(j) = temp;
         }
     }
-}
-
-
-void CTSolverIENET::refresh_dropped_correlation(std::size_t dropped_var) {
-    const int g_j = group_of_unified_[dropped_var];
-    Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
-    correlations_(j) = get_column(dropped_var).dot(r_) -
-                       l2_over_pm_(g_j) * group_sums_(g_j);
-    correlation_compensation_(j) = Scalar(0.0, 0.0);
-}
-
-
-void CTSolverIENET::on_coefficient_dropped(std::size_t dropped_var,
-                                          const Scalar& value) {
-    sigma_drop_offset_(group_of_unified_[dropped_var]) += value;
 }
 
 

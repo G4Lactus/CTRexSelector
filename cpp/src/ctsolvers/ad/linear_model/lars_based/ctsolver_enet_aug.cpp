@@ -5,7 +5,7 @@
  * @file ctsolver_enet_aug.cpp
  *
  * @brief Implementation of CTSolverENETAug: thin wrapper around an inner
- * CT-LASSO solver on a data-augmented system encoding the EN ridge
+ * CT-LARS solver on a data-augmented system encoding the EN ridge
  * penalty.
  */
 // ============================================================================
@@ -127,14 +127,8 @@ void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept, bool pr
     inner_options.tie_seed = tie_seed;
     // The regions of a wrapper are the ones of its inner solver
     inner_options.n_threads = n_threads_;
-    if (use_lars_inner_) {
-        // Pure CT-LARS inner solver: never drops variables.
-        inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
-    } else {
-        // Default CT-LASSO inner solver: can drop variables at the
-        // modulus-minimum crossing.
-        inner_ = std::make_unique<CTSolverLASSO>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
-    }
+    // The inner solver is CT-LARS: variables only enter
+    inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
     // The inner solver speaks under the tag of this solver
     hand_over_message_tag(*inner_, solver_type_to_string());
 }
@@ -154,7 +148,6 @@ CTSolverENETAug::CTSolverENETAug(
     const bool intercept = options.intercept;
     const bool verbose = options.verbose;
     const CTSolverScalingMode scaling_mode = options.scaling_mode;
-    const bool use_lars_inner = options.aug_use_lars;
 
     validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
@@ -162,7 +155,6 @@ CTSolverENETAug::CTSolverENETAug(
             concat_msg("CTENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
     }
     lambda2_ = lambda2;
-    use_lars_inner_ = use_lars_inner;
     const double d1 = std::sqrt(lambda2_);
     d2_ = 1.0 / std::sqrt(1.0 + lambda2_);
 
@@ -189,7 +181,7 @@ CTSolverENETAug::CTSolverENETAug(
     CTSolverScalingMode inner_scaling = scaling_mode;
 
     if (lambda2_ == 0.0) {
-        // lambda2 = 0: no ridge penalty. CTENETAug collapses to CT-LASSO
+        // lambda2 = 0: no ridge penalty. CTENETAug collapses to CT-LARS
         // on the original data — no augmentation rows, d2_ = 1.0 (already
         // set). Using the augmented (n+p+L)-row system here would inflate
         // effective_n_ from n to n+p+L, corrupting the active-set caps.
@@ -202,7 +194,7 @@ CTSolverENETAug::CTSolverENETAug(
         D_aug_owned_ = build_D_aug(D, p, L, d1, d2_);
         y_aug_owned_ = build_y_aug(y, p + L);
 
-        // The inner CT-LASSO is a reader on the augmented system: the equivalence with the Gram-based
+        // The inner CT-LARS is a reader on the augmented system: the equivalence with the Gram-based
         // CTSolverENET needs the augmented columns as built, a second scaling makes the paths diverge.
         // The caller scales X and D, centers X, D and y, and states the centering with precentered.
         inner_normalize = false;
@@ -284,7 +276,7 @@ void CTSolverENETAug::set_exchangeable_tie(double alpha, double floor) {
 
 
 SparseBetaPath CTSolverENETAug::get_beta_path() const {
-    // Inner LASSO betas are in the augmented space (scaled by d2).
+    // Inner betas are in the augmented space (scaled by d2).
     // Divide by d2 (= multiply by sqrt(1+lambda2)) to recover
     // original-scale (naive-EN) coefficients.
     SparseBetaPath sp = inner_->get_beta_path();

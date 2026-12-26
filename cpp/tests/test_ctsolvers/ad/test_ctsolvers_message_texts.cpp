@@ -135,7 +135,7 @@ TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
 }
 
 
-/** @brief The inner CT-LASSO of a solver by row augmentation speaks under the tag of that solver. */
+/** @brief The inner CT-LARS of a solver by row augmentation speaks under the tag of that solver. */
 TEST(CTSolverMessageTexts, TheInnerSolverSpeaksUnderTheTagOfItsWrapper) {
     Data d;
     lars::CTSolverENETAug augmented(d.X_map, d.D_map, d.y_map,

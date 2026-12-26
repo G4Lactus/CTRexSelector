@@ -26,19 +26,18 @@ namespace fx = ctrex::test::support;
 namespace ctrex::test::ctsolvers {
 
 /**
- * @brief CT-ENET fixture: AR(1)-correlated design (drops exercised),
- * pre-standardized, real-degenerate or complex.
+ * @brief CT-ENET fixture: AR(1)-correlated design, pre-standardized,
+ * real-degenerate or complex.
  *
- * The EN oracle is the KKT system of the equivalent augmented lasso: with
+ * The oracle is the LARS path of the augmented system: with
  * the augmented design [d2*Z; d1*d2*I] and coefficients beta_aug (solver
  * coordinates; the exported path is beta_orig = beta_aug / d2), the
  * augmented residual is
  *   r_obs  = y - d2^2 * Z * beta_orig,
  *   r_coef = -d1 * d2^2 * beta_orig,
- * and the EN correlation C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2. On
- * real-degenerate data every nonzero coefficient must sit at the maximal
- * |C| (equicorrelation) with sign(beta_j) == sign(C_j) — gated STRICTLY
- * under the drop-recovery semantics.
+ * and the EN correlation C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2. Every
+ * nonzero coefficient must sit at the maximal |C| (equal moduli), and no
+ * variable leaves the active set.
  */
 class CTENETTest : public ::testing::Test {
 protected:
@@ -100,11 +99,11 @@ protected:
         return lars::CTSolverENET(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = lambda2});
     }
 
-    lars::CTSolverLASSO make_lasso() {
+    lars::CTSolverLARS make_lars() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return lars::CTSolverLASSO(Xm, Dm, ym, {.normalize = false, .intercept = false});
+        return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
     ct::MatrixXcd full_design() const {
@@ -115,64 +114,59 @@ protected:
 
 };
 
-TEST_F(CTENETTest, Lambda2ZeroCollapsesToCTLASSO) {
+/** @brief At lambda2 = 0 the augmented system is the data, so the path is the one of CT-LARS. */
+TEST_F(CTENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto enet = make_enet(0.0);
     enet.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    auto lasso = make_lasso();
-    lasso.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    auto lars_path = make_lars();
+    lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-    EXPECT_EQ(enet.get_actions(), lasso.get_actions());
+    EXPECT_EQ(enet.get_actions(), lars_path.get_actions());
     EXPECT_TRUE(enet.get_beta_path().dense().isApprox(
-        lasso.get_beta_path().dense(), 1e-10));
-    EXPECT_EQ(enet.get_num_removals(), lasso.get_num_removals());
+        lars_path.get_beta_path().dense(), 1e-10));
+    EXPECT_EQ(enet.get_num_removals(), 0u);
 }
 
-TEST_F(CTENETTest, RealPathSatisfiesENKKT) {
-    build_data(/*real_valued=*/true, /*seed=*/20260815u);
-
-    const double lambda2 = 0.5;
-    const double d1 = std::sqrt(lambda2);
-    const double d2 = 1.0 / std::sqrt(1.0 + lambda2);
-
-    auto solver = make_enet(lambda2);
-    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-
-    ASSERT_GE(solver.get_num_removals(), 1u)
-        << "fixture produced no drops; weak coverage of the EN drop path";
-
+/** @brief CT-ENET follows the LARS path of the ridge-augmented system on complex data: one variable enters per
+ *  step, none leaves, and after every step the active columns share the largest correlation modulus. */
+TEST_F(CTENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
     const ct::MatrixXcd Z = full_design();
-    const Eigen::MatrixXcd path = solver.get_beta_path().dense();
-    ASSERT_GE(path.cols(), 3);
 
-    const double corr_tol = 1e-8;
-    const double beta_tol = 1e-10;
+    for (const double lambda2 : {0.05, 0.5}) {
+        const double d1 = std::sqrt(lambda2);
+        const double d2 = 1.0 / std::sqrt(1.0 + lambda2);
 
-    for (Eigen::Index k = 1; k < path.cols(); ++k) {
-        const ct::VectorXcd beta_orig = path.col(k);
-        EXPECT_LE(beta_orig.imag().cwiseAbs().maxCoeff(), 1e-12)
-            << "step " << k;
+        auto solver = make_enet(lambda2);
+        solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-        // Augmented-lasso residuals in original-path coordinates
-        const ct::VectorXcd r_obs = y_ - d2 * d2 * (Z * beta_orig);
-        const ct::VectorXcd r_coef = -d1 * d2 * d2 * beta_orig;
-        const ct::VectorXcd C =
-            d2 * (Z.adjoint() * r_obs + d1 * r_coef);
+        EXPECT_EQ(solver.get_num_removals(), 0u) << "lambda2 = " << lambda2;
+        std::size_t entered = 0;
+        for (const auto& step : solver.get_actions()) {
+            ASSERT_EQ(step.size(), 1u) << "lambda2 = " << lambda2;
+            EXPECT_GT(step.front(), 0) << "a variable left the active set, lambda2 = " << lambda2;
+            ++entered;
+        }
+        EXPECT_EQ(entered, solver.get_actives().size());
 
-        const double Cmax = C.cwiseAbs().maxCoeff();
-        if (Cmax <= 1e-10) { continue; }
-
-        for (Eigen::Index j = 0; j < beta_orig.size(); ++j) {
-            if (std::abs(beta_orig(j)) <= beta_tol) { continue; }
-            EXPECT_NEAR(std::abs(C(j)), Cmax, corr_tol * std::max(1.0, Cmax))
-                << "step " << k << " variable " << j;
-            if (std::abs(C(j)) <= 1e-10) { continue; }
-            // STRICT — no re-entry exemption (drop-recovery semantics)
-            EXPECT_GT(beta_orig(j).real() * C(j).real(), 0.0)
-                << "step " << k << " variable " << j
-                << ": sign(beta) != sign(C) — EN KKT violated";
+        const Eigen::MatrixXcd path = solver.get_beta_path().dense();
+        ASSERT_GE(path.cols(), 3);
+        // The last step ends at correlation 0, so the level is compared up to the step before it
+        for (Eigen::Index k = 1; k + 1 < path.cols(); ++k) {
+            const ct::VectorXcd beta_orig = path.col(k);
+            // The residual of the augmented system in the coordinates of the exported path
+            const ct::VectorXcd r_obs = y_ - d2 * d2 * (Z * beta_orig);
+            const ct::VectorXcd r_coef = -d1 * d2 * d2 * beta_orig;
+            const ct::VectorXcd C = d2 * (Z.adjoint() * r_obs + d1 * r_coef);
+            const double Cmax = C.cwiseAbs().maxCoeff();
+            for (Eigen::Index j = 0; j < beta_orig.size(); ++j) {
+                if (beta_orig(j) == ct::Scalar(0.0, 0.0)) { continue; }
+                EXPECT_NEAR(std::abs(C(j)), Cmax, 1e-8 * std::max(1.0, Cmax))
+                    << "lambda2 = " << lambda2 << ", step " << k << ", variable " << j;
+            }
         }
     }
 }
