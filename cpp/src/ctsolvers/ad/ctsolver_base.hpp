@@ -191,9 +191,6 @@ protected:
     /** @brief Degrees of freedom at each step. */
     std::vector<std::size_t> dof_{};
 
-    /** @brief Number of variable additions at each step. */
-    std::size_t num_additions_{0};
-
     /** @brief Indices of active variables at each step. */
     std::vector<std::size_t> actives_{};
 
@@ -514,8 +511,8 @@ public:
      * @brief Return the actions taken at each step.
      *
      * @details Entries follow the R `lars` convention: 1-based signed indices,
-     * i.e. +(j+1) records the addition and -(j+1) the removal of 0-based
-     * variable j. This keeps the sign meaningful for variable 0 and lets a
+     * i.e. +(j+1) records the entry of 0-based variable j and -(j+1) its
+     * refusal as collinear. This keeps the sign meaningful for variable 0 and lets a
      * future R interface pass the values through unchanged; 0-based consumers
      * decode with |a| - 1.
      */
@@ -572,7 +569,7 @@ protected:
         return static_cast<int>(j) + 1;
     }
 
-    /** @brief Encode the removal of 0-based variable @p j for actions_
+    /** @brief Encode the refusal of the collinear 0-based variable @p j for actions_
      *  (1-based signed, R lars convention; see get_actions()). */
     static constexpr int action_drop(std::size_t j) noexcept {
         return -(static_cast<int>(j) + 1);
@@ -665,9 +662,8 @@ protected:
     /** @brief Initialize inactives_ to all predictor indices not in dropped_indices_. */
     void initialize_inactives();
 
-    /** @brief Rebuild inactives_ after drop event, exluding actives_ and dropped_indices_.
-     * In no-dropping solvers this a no-op. Derived classes that perform active-set cycling
-     * should call this after every removal.
+    /** @brief Rebuild inactives_ after a column was refused as collinear, excluding actives_ and
+     * dropped_indices_. A no-op when no column was refused in the step.
      */
     void update_inactive_set();
 
@@ -689,13 +685,6 @@ protected:
      * inserting a zero entry if @p j is not yet in the support.
      */
     Scalar& running_beta_ref(std::size_t j);
-
-    /**
-     * @brief Remove @p j from the running support (coefficient becomes exactly
-     * zero). LASSO-style drop machinery; a re-entering variable gets a fresh
-     * zero entry via running_beta_ref().
-     */
-    void remove_running_beta(std::size_t j);
 
     /** @brief Clear the running support (all coefficients exactly zero). */
     void clear_running_beta();
@@ -773,25 +762,6 @@ protected:
      * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor.
      */
     virtual Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
-
-    /**
-     * @brief Cholesky rank-1 downdate removing the k-th variable from R.
-     *
-     * @details
-     * Restores upper-triangular form after column removal via complex Givens
-     * rotations (keeping the diagonal real positive). Not used by plain
-     * CT-LARS (no drop step); provided for future cycling descendants.
-     *
-     * @param R    Current upper-triangular Cholesky factor.
-     * @param k    Index (within active set) of the variable to remove.
-     * @param eps  Numerical tolerance to prevent zeros on the diagonal.
-     *
-     * @return     Updated (k-1 x k-1) upper-triangular Cholesky factor,
-     *             or an empty matrix if the last variable is removed.
-     */
-    static Eigen::MatrixXcd downdate_R(const Eigen::Ref<const Eigen::MatrixXcd>& R,
-                                      std::size_t k,
-                                      double eps);
 
     // ==========================================================================
     // Triangular Solvers (stateless)
@@ -1016,7 +986,7 @@ protected:
             // Active set
             CEREAL_NVP(actives_), CEREAL_NVP(inactives_),
             CEREAL_NVP(dropped_indices_), CEREAL_NVP(max_actives_),
-            CEREAL_NVP(num_additions_), CEREAL_NVP(any_dropped_),
+            CEREAL_NVP(any_dropped_),
 
             // Cholesky Factor
             CEREAL_NVP(R_), CEREAL_NVP(last_update_R_rank_),

@@ -116,7 +116,7 @@ TEST_F(CTSolverBufferGuardTest, ASecondWriterOnAHeldMatrixIsRefused) {
     EXPECT_TRUE(x_is_claimed());
     EXPECT_TRUE(d_is_claimed());
 
-    EXPECT_THROW(lars::CTSolverLASSO second(Xm, Dm, ym, writer()), std::logic_error);
+    EXPECT_THROW(lars::CTSolverLARS second(Xm, Dm, ym, writer()), std::logic_error);
     EXPECT_THROW(lars::CTSolverENET third(Xm, Dm, ym, writer()), std::logic_error);
     EXPECT_THROW(omp_ns::CTSolverOMP fourth(Xm, Dm, ym, writer()), std::logic_error);
     try {

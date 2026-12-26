@@ -403,24 +403,6 @@ Scalar& CTSolverBase::running_beta_ref(std::size_t j) {
 }
 
 
-void CTSolverBase::remove_running_beta(std::size_t j) {
-    auto it = beta_pos_.find(j);
-    if (it == beta_pos_.end()) { return; }
-
-    // Swap-remove; fix the lookup of the entry moved into the freed slot.
-    std::size_t slot = it->second;
-    std::size_t last = beta_idx_.size() - 1;
-    if (slot != last) {
-        beta_idx_[slot] = beta_idx_[last];
-        beta_val_[slot] = beta_val_[last];
-        beta_pos_[beta_idx_[slot]] = slot;
-    }
-    beta_idx_.pop_back();
-    beta_val_.pop_back();
-    beta_pos_.erase(it);
-}
-
-
 void CTSolverBase::clear_running_beta() {
     beta_idx_.clear();
     beta_val_.clear();
@@ -573,63 +555,6 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
 
     last_update_R_rank_ = new_rank;
     return new_R;
-}
-
-
-Eigen::MatrixXcd CTSolverBase::downdate_R(const Eigen::Ref<const Eigen::MatrixXcd>& R,
-                                         std::size_t k,
-                                         double eps
-) {
-    std::size_t p = R.rows();
-    if (p == 1) { return Eigen::MatrixXcd(); } // Dropping last variable
-
-    // 1. Delete k-th column (row count unchanged for the rotation sweep)
-    Eigen::MatrixXcd Rnew(R.rows(), R.cols() - 1);
-    if (k > 0) {
-        Rnew.leftCols(k) = R.leftCols(k);
-    }
-    if (k < static_cast<std::size_t>(R.cols()) - 1) {
-        Rnew.rightCols(R.cols() - k - 1) = R.rightCols(R.cols() - k - 1);
-    }
-
-    // 2. Restore upper-triangular form via complex Givens rotations.
-    //    For a = Rnew(i, i), b = Rnew(i+1, i) the unitary rotation
-    //    G = 1/r [[conj(a), conj(b)], [-b, a]] with r = sqrt(|a|^2 + |b|^2)
-    //    maps [a; b] -> [r; 0] and keeps the new diagonal real positive.
-    for (std::size_t i = k; i < p - 1; ++i) {
-        if (i < static_cast<std::size_t>(Rnew.cols())) {
-            Scalar a = Rnew(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(i));
-            Scalar b = Rnew(static_cast<Eigen::Index>(i + 1), static_cast<Eigen::Index>(i));
-            double r = std::sqrt(std::norm(a) + std::norm(b));
-
-            if (r > eps) {
-                const Scalar ca = std::conj(a) / r;
-                const Scalar cb = std::conj(b) / r;
-                for (std::size_t j = i; j < static_cast<std::size_t>(Rnew.cols()); ++j) {
-
-                    Scalar temp_i = Rnew(static_cast<Eigen::Index>(i),
-                                         static_cast<Eigen::Index>(j));
-
-                    Scalar temp_ip1 = Rnew(static_cast<Eigen::Index>(i + 1),
-                                           static_cast<Eigen::Index>(j));
-
-                    Rnew(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j)) =
-                        ca * temp_i + cb * temp_ip1;
-
-                    Rnew(static_cast<Eigen::Index>(i + 1), static_cast<Eigen::Index>(j)) =
-                        (-b * temp_i + a * temp_ip1) / r;
-                }
-            } else {
-                // Prevent zeros on the diagonal
-                Rnew(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(i)) =
-                    Scalar(eps, 0.0);
-            }
-        }
-    }
-
-    // 3. Drop bottom row
-    Rnew.conservativeResize(static_cast<Eigen::Index>(p) - 1, Rnew.cols());
-    return Rnew;
 }
 
 

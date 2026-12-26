@@ -91,12 +91,7 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
         auto s = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
                                       make_config());
         EXPECT_NE(dynamic_cast<lars::CTSolverLARS*>(s.get()), nullptr);
-        EXPECT_EQ(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
-    }
-    {
-        auto s = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
-                                      make_config());
-        EXPECT_NE(dynamic_cast<lars::CTSolverLASSO*>(s.get()), nullptr);
+        EXPECT_EQ(dynamic_cast<lars::CTSolverENET*>(s.get()), nullptr);
     }
     {
         sd::CTSolverParams hp; hp.lambda2 = 0.5;
@@ -156,14 +151,14 @@ TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
 }
 
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
-    auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLASSO,
+    auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
                                            make_config());
     dispatched->execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    lars::CTSolverLASSO direct(Xm, Dm, ym, {.normalize = false, .intercept = false});
+    lars::CTSolverLARS direct(Xm, Dm, ym, {.normalize = false, .intercept = false});
     direct.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(dispatched->get_actives(), direct.get_actives());
@@ -216,11 +211,6 @@ protected:
         }
     }
 };
-
-TEST_F(SelectorSolverTypeTest, SelectsWithCTLASSO) {
-    auto res = run_selector(sd::CTSolverType::CTLASSO);
-    expect_support_recovered(res, "CTLASSO");
-}
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTENET) {
     sd::CTSolverParams hp;

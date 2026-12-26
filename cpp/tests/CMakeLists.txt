@@ -61,8 +61,6 @@ add_ctrex_test(test_cml_methods_thread_budget test_cml_methods/test_cml_methods_
 
 # 4. Add tests for CTSolvers
 add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/ad/test_ctsolvers_ctlars.cpp)
-add_ctrex_test(test_ctsolvers_drop_machinery test_ctsolvers/ad/test_ctsolvers_drop_machinery.cpp)
-add_ctrex_test(test_ctsolvers_real_degeneration test_ctsolvers/ad/test_ctsolvers_real_degeneration.cpp)
 add_ctrex_test(test_ctsolvers_ctenet test_ctsolvers/ad/test_ctsolvers_ctenet.cpp)
 add_ctrex_test(test_ctsolvers_aug_wrappers test_ctsolvers/ad/test_ctsolvers_aug_wrappers.cpp)
 add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.cpp)

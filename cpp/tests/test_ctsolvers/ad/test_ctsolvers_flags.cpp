@@ -143,8 +143,8 @@ template <typename T>
 class CTSolverFlags : public ::testing::Test {};
 
 // CTENETAug with lambda2 > 0 builds its system from the data as given, so it has no writer: see its own test
-using CenteringSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverLASSO, lars::CTSolverENET,
-                                          lars::CTSolverIENET, lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+using CenteringSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverIENET,
+                                          lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverFlags, CenteringSolvers);
 
 /** @brief A reader with precentered on data that the caller centered counts the intercept as intercept = true

@@ -88,7 +88,6 @@ namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
 inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
     switch (st) {
         case sd::CTSolverType::CTLARS:
-        case sd::CTSolverType::CTLASSO:
         case sd::CTSolverType::CTENET:
         case sd::CTSolverType::CTENET_AUG:
         case sd::CTSolverType::CTIENET:

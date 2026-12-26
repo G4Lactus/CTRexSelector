@@ -12,7 +12,6 @@
 // ===================================================================================
 
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>       // IWYU pragma: export
-#include <ctsolvers/ad/linear_model/lars_based/ctsolver_lasso.hpp>      // IWYU pragma: export
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_enet.hpp>       // IWYU pragma: export
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_enet_aug.hpp>   // IWYU pragma: export
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_ienet.hpp>      // IWYU pragma: export

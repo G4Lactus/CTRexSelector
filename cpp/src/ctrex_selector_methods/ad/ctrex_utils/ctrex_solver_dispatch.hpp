@@ -52,19 +52,17 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch {
  */
 enum class CTSolverType : int {
     CTLARS = 0,       ///< Complex terminating LARS (default)
-    CTLASSO = 1,      ///< Complex terminating LASSO (modulus-minimum drops)
-    CTENET = 2,       ///< Native Gram-modification complex elastic net
-    CTENET_AUG = 3,   ///< Row-augmented complex elastic net (inner CT-LARS)
-    CTIENET = 4,      ///< Native pathwise complex informed EN (GVS-only)
-    CTIENET_AUG = 5,  ///< Group-augmented complex informed EN (GVS-only)
-    CTOMP = 6         ///< Complex terminating orthogonal matching pursuit
+    CTENET = 1,       ///< Native Gram-modification complex elastic net
+    CTENET_AUG = 2,   ///< Row-augmented complex elastic net (inner CT-LARS)
+    CTIENET = 3,      ///< Native pathwise complex informed EN (GVS-only)
+    CTIENET_AUG = 4,  ///< Group-augmented complex informed EN (GVS-only)
+    CTOMP = 5         ///< Complex terminating orthogonal matching pursuit
 };
 
 /** @brief Human-readable solver-type name. */
 inline const char* solver_type_name(CTSolverType t) {
     switch (t) {
         case CTSolverType::CTLARS:     return "CTLARS";
-        case CTSolverType::CTLASSO:    return "CTLASSO";
         case CTSolverType::CTENET:     return "CTENET";
         case CTSolverType::CTENET_AUG: return "CTENET_AUG";
         case CTSolverType::CTIENET:    return "CTIENET";
@@ -79,7 +77,7 @@ inline const char* solver_type_name(CTSolverType t) {
  */
 struct CTSolverParams {
     /** @brief Ridge / group penalty for the EN/IEN families (working
-     *  column scale). Ignored by CTLARS/CTLASSO/CTOMP. */
+     *  column scale). Ignored by CTLARS/CTOMP. */
     double lambda2 = 0.1;
 
     /** @brief Numerical tolerance of the solver (CTSolverOptions::tol).
@@ -171,7 +169,6 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
     } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP>) {
         return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, options, omp::SolverTypeOMPBased::CTOMP);
     } else if constexpr (std::is_same_v<TSolver, lars::CTSolverLARS> ||
-                         std::is_same_v<TSolver, lars::CTSolverLASSO> ||
                          std::is_same_v<TSolver, lars::CTSolverENET> ||
                          std::is_same_v<TSolver, lars::CTSolverENETAug>) {
         return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, options);
@@ -199,8 +196,6 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
     switch (type) {
         case CTSolverType::CTLARS:
             return detail::make_solver_for_config<lars::CTSolverLARS>(cfg);
-        case CTSolverType::CTLASSO:
-            return detail::make_solver_for_config<lars::CTSolverLASSO>(cfg);
         case CTSolverType::CTENET:
             return detail::make_solver_for_config<lars::CTSolverENET>(cfg);
         case CTSolverType::CTENET_AUG:

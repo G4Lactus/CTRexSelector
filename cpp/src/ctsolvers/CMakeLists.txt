@@ -12,9 +12,6 @@
 #              Math per Graff et al. (LARS4DMD, Algorithm 2); architecture per
 #              the real-valued TRexSelector TLARS solver (rank-1 Hermitian
 #              Cholesky updates, Kahan-compensated correlations).
-#   - CTLASSO: Complex Terminating LASSO (CT-LASSO). CT-LARS plus the
-#              complex modulus-minimum drop rule (LASSO modification with
-#              cycling; drop machinery hosted in the CT-LARS layer).
 #   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Complex LARS on
 #              the ridge-augmented system, native form with the Hermitian
 #              Gram modification (X^H X + l2 I)/(1+l2). Variables only enter.
@@ -50,7 +47,6 @@ add_library(ctrex_ctsolvers STATIC
     "ad/ctsolver_base.cpp"
     "ad/solver_utils/solver_preprocessing.cpp"
     "ad/linear_model/lars_based/ctsolver_lars.cpp"
-    "ad/linear_model/lars_based/ctsolver_lasso.cpp"
     "ad/linear_model/lars_based/ctsolver_enet.cpp"
     "ad/linear_model/lars_based/ctsolver_enet_aug.cpp"
     "ad/linear_model/lars_based/ctsolver_ienet.cpp"
@@ -137,7 +133,6 @@ target_sources(ctrex_ctsolvers PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/solver_utils/solver_preprocessing.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_lars.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_lasso.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet_aug.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_ienet.hpp

@@ -140,7 +140,6 @@ TEST_F(CTIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     EXPECT_EQ(ien.get_actions(), lars_path.get_actions());
     EXPECT_TRUE(ien.get_beta_path().dense().isApprox(
         lars_path.get_beta_path().dense(), 1e-10));
-    EXPECT_EQ(ien.get_num_removals(), 0u);
 }
 
 TEST_F(CTIENETTest, GroupValidationThrows) {
@@ -302,7 +301,6 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     ASSERT_GE(actives, static_cast<std::size_t>(n) + 2u)
         << "rank bound not reached; retune the design seed";
     EXPECT_LE(actives, static_cast<std::size_t>(n - 1 + p)) << "at most n - 1 + M actives, M = p";
-    EXPECT_EQ(native.get_num_removals(), 0u);
     EXPECT_EQ(native.get_num_steps(), actives) << "one entry per step, and no variable leaves";
 
     // Finite path

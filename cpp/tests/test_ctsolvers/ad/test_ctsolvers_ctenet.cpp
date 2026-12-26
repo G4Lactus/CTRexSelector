@@ -127,7 +127,6 @@ TEST_F(CTENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     EXPECT_EQ(enet.get_actions(), lars_path.get_actions());
     EXPECT_TRUE(enet.get_beta_path().dense().isApprox(
         lars_path.get_beta_path().dense(), 1e-10));
-    EXPECT_EQ(enet.get_num_removals(), 0u);
 }
 
 /** @brief CT-ENET follows the LARS path of the ridge-augmented system on complex data: one variable enters per
@@ -143,7 +142,6 @@ TEST_F(CTENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
         auto solver = make_enet(lambda2);
         solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
 
-        EXPECT_EQ(solver.get_num_removals(), 0u) << "lambda2 = " << lambda2;
         std::size_t entered = 0;
         for (const auto& step : solver.get_actions()) {
             ASSERT_EQ(step.size(), 1u) << "lambda2 = " << lambda2;

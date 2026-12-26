@@ -272,9 +272,8 @@ TEST(CTSolverThreadBudget, ThePreprocessingGivesTheSameBitsOnATeam) {
 template <typename T>
 class CTSolverThreadBudgetOfEverySolver : public ::testing::Test {};
 
-using EverySolver = ::testing::Types<lars::CTSolverLARS, lars::CTSolverLASSO, lars::CTSolverENET,
-                                     lars::CTSolverENETAug, lars::CTSolverIENET, lars::CTSolverIENETAug,
-                                     omp_ns::CTSolverOMP>;
+using EverySolver = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug,
+                                     lars::CTSolverIENET, lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverThreadBudgetOfEverySolver, EverySolver);
 
 /** @brief A solver with a budget of 4 standardizes the design to the same bits and takes the same path, bit

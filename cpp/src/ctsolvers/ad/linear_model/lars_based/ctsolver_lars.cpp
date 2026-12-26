@@ -230,7 +230,6 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
             R_ = new_R;
             actives_.push_back(j_new);
             actions_this_step.push_back(action_add(j_new));
-            num_additions_++;
             std::erase(inactives_, j_new);
 
             if (j_new >= dummy_start_index_) num_active_dummies_++;
@@ -242,8 +241,7 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
 
 void CTSolverLARS::update_beta_path(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
     // Advance the running sparse coefficients in place; the caller records
-    // the step snapshot (after any same-step LASSO drops in cycling
-    // descendants) via record_beta_step().
+    // the step snapshot via record_beta_step().
     for (std::size_t k = 0; k < actives_.size(); ++k) {
         running_beta_ref(actives_[k]) += gamma * w_A(static_cast<Eigen::Index>(k));
     }
@@ -364,130 +362,6 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     }
 
     return {gamma, a};
-}
-
-
-// ============================================================================
-// Shared LASSO-style drop machinery
-// ============================================================================
-
-double CTSolverLARS::compute_gamma_sign_change(
-    double gamhat,
-    std::vector<bool>& drops,
-    const Eigen::Ref<const Eigen::VectorXcd>& w_A) const
-{
-    // The running sparse coefficients still hold the previous step here —
-    // update_beta_path() has not run yet for this step.
-    //
-    // Complex modulus-minimum rule: along beta_i + gamma * w_i the modulus
-    // attains its minimum at z_i = -Re(conj(w_i) beta_i) / |w_i|^2 (the
-    // path's closest approach to zero). For real data this reduces exactly
-    // to the reference zero crossing -beta / w.
-    const Eigen::Index m = static_cast<Eigen::Index>(actives_.size());
-    Eigen::VectorXd z(m);
-    for (Eigen::Index i = 0; i < m; ++i) {
-        const Scalar beta_i = running_beta(actives_[static_cast<std::size_t>(i)]);
-        const Scalar w_i = w_A(i);
-        z(i) = -(std::conj(w_i) * beta_i).real() / std::norm(w_i);
-    }
-
-    // Find the smallest positive candidate before the next variable entry
-    // (a zero w_i yields a non-finite z_i and is filtered here).
-    double zmin = gamhat;
-    bool any_crossing = false;
-    for (Eigen::Index i = 0; i < m; ++i) {
-        if (fpc::isfinite(z(i)) && z(i) > eps_ && z(i) < zmin) {
-            zmin = z(i);
-            any_crossing = true;
-        }
-    }
-
-    if (any_crossing) {
-        gamhat = zmin;
-        for (Eigen::Index i = 0; i < m; ++i) {
-            drops[static_cast<std::size_t>(i)] =
-                fpc::isfinite(z(i)) && (std::abs(z(i) - zmin) <= eps_);
-        }
-    }
-    return gamhat;
-}
-
-
-void CTSolverLARS::process_lasso_drops(std::vector<bool>& drops) {
-    // Track this call's drops for the recovery-step candidate exclusion
-    last_dropped_vars_.clear();
-
-    // Process drops in reverse order to maintain index stability
-    for (std::size_t i = actives_.size(); i-- > 0;) {
-        if (!drops[i]) { continue; }
-        std::size_t dropped_var = actives_[i];
-        last_dropped_vars_.push_back(dropped_var);
-
-        // Track if dropping a dummy (inverts the update_active_set increment)
-        if (dropped_var >= dummy_start_index_ && num_active_dummies_ > 0) {
-            num_active_dummies_--;
-            log_info(concat_msg("Dummy variable ", dropped_var,
-                              " removed from active set (count: ",
-                              num_active_dummies_, ")"));
-        }
-
-        // Downdate Cholesky factor and zero the coefficient at this step
-        // (the drop happens before the caller's record_beta_step(), so the
-        // recorded snapshot omits the dropped variable). Descendants that
-        // maintain state derived from the running coefficients observe the
-        // zeroed value first (complex drops zero a nonzero-modulus
-        // coefficient — the discontinuity must stay accounted for).
-        R_ = downdate_R(R_, i, eps_);
-        on_coefficient_dropped(dropped_var, running_beta(dropped_var));
-        remove_running_beta(dropped_var);
-
-        // Record negative action (removal) and re-add to inactives_
-        // (cycling re-entry). NOTE: deliberately NOT touching any_dropped_ /
-        // dropped_indices_ — those carry collinearity-rejection semantics.
-        actions_.back().push_back(action_drop(dropped_var));
-        inactives_.push_back(dropped_var);
-
-        // Refresh correlation for potential re-entry
-        refresh_dropped_correlation(dropped_var);
-
-        actives_.erase(actives_.begin() + static_cast<Eigen::Index>(i));
-        num_removals_++;
-    }
-}
-
-
-double CTSolverLARS::cap_gamma_by_excluded(
-    double gamma, double Cmax,
-    const std::vector<std::pair<Scalar, Scalar>>& ac,
-    double floor_rel) const {
-
-    const double floor = floor_rel * (Cmax / A_A_);
-    for (const auto& [a_v, c_v] : ac) {
-        // Complex equi-correlation quadratic (same guards as
-        // compute_step_size); keep the smallest root above the relative
-        // floor — the gamma ~ 0 root is the excluded variable's own
-        // fp-noise crossing at the breakpoint it just left.
-        const double qa = std::norm(a_v) - A_A_ * A_A_ + eps_;
-        const double qb = -2.0 * (std::real(std::conj(a_v) * c_v) -
-                                  Cmax * A_A_);
-        const double qc = std::norm(c_v) - Cmax * Cmax;
-        const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
-                                     1e-2 * eps_);
-        const double sqrt_disc = std::sqrt(disc);
-        const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
-        const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
-
-        if (g1 > floor && fpc::isfinite(g1) && g1 < gamma) { gamma = g1; }
-        if (g2 > floor && fpc::isfinite(g2) && g2 < gamma) { gamma = g2; }
-    }
-    return gamma;
-}
-
-
-void CTSolverLARS::refresh_dropped_correlation(std::size_t dropped_var) {
-    Eigen::Index j = static_cast<Eigen::Index>(dropped_var);
-    correlations_(j) = get_column(dropped_var).dot(r_);
-    correlation_compensation_(j) = Scalar(0.0, 0.0);
 }
 
 

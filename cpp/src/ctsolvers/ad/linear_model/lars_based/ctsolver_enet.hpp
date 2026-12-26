@@ -37,7 +37,7 @@
  * n + p_total (observation part first, penalty part after), not the
  * n-vector returned by the sibling solvers.
  *
- * @note lambda path convention differs from CT-LARS/CT-LASSO: lambda_
+ * @note lambda path convention differs from CT-LARS: lambda_
  * holds the initial penalty plus one entry per step (size steps + 1),
  * decreasing by |gamma * A_A| per step (R enet convention).
  *

@@ -291,7 +291,6 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         const Eigen::VectorXi no_groups(0);
         EXPECT_THROW(lars::CTSolverLARS(Xm, Dm, ym), std::invalid_argument);
-        EXPECT_THROW(lars::CTSolverLASSO(Xm, Dm, ym), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
@@ -322,7 +321,6 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         } catch (const std::invalid_argument& e) {
             EXPECT_NE(std::string(e.what()).find("X(5, 2)"), std::string::npos) << e.what();
         }
-        EXPECT_THROW(lars::CTSolverLASSO(Xm, Dm, ym), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
@@ -575,7 +573,6 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         Eigen::Map<Eigen::MatrixXcd> Dw(Dc.data(), Dc.rows(), Dc.cols());
         Eigen::Map<Eigen::VectorXcd> yw(yc.data(), yc.size());
         Eigen::VectorXi groups = Eigen::VectorXi::Zero(X_.cols());
-        lars::CTSolverLASSO(Xw, Dw, yw).execute_step(1, true);
         lars::CTSolverENET(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);
         lars::CTSolverIENET(Xw, Dw, yw, groups, {.lambda2 = 0.5}).execute_step(1, true);
         lars::CTSolverENETAug(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);

@@ -174,7 +174,6 @@ std::vector<int> CTSolverOMP::update_active_set(
             R_ = new_R;
             actives_.push_back(j_new);
             actions_this_step.push_back(action_add(j_new));
-            num_additions_++;
             std::erase(inactives_, j_new);
             if (j_new >= dummy_start_index_) num_active_dummies_++;
         }

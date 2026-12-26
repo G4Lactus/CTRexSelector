@@ -37,8 +37,8 @@ cpp/
 │   ├── cml_methods/            # complex scalers, Hermitian moments + coherence
 │   │                           # distance, hclust/cutree, ridge (+CV), EN/IEN CCD (+CV),
 │   │                           # SVD, PCA
-│   ├── ctsolvers/              # terminating solvers: lars_based/ (CT-LARS, CT-LASSO,
-│   │                           # CT-ENet, CT-IENet, augmented wrappers), omp_based/ (CT-OMP)
+│   ├── ctsolvers/              # terminating solvers: lars_based/ (CT-LARS, CT-ENet,
+│   │                           # CT-IENet, augmented wrappers), omp_based/ (CT-OMP)
 │   └── ctrex_selector_methods/ # CTRex core + GVS + dependency-aware (DA) selectors,
 │                               # data normalizer, solver dispatch, experiment runner
 ├── demos/                      # demo_ctrex, demo_ctrex_da
@@ -85,7 +85,6 @@ cpp/
 | Solver | Class | Notes |
 | --- | --- | --- |
 | CT-LARS | `CTSolverLARS` | complex LARS, rank-1 Cholesky updates, Kahan correlations; matches R `ctlars` |
-| CT-LASSO | `CTSolverLASSO` | LASSO drops at the **modulus minimum** along the step (exact real degeneration); drop is its own breakpoint |
 | CT-ENet | `CTSolverENET` / `CTSolverENETAug` | complex LARS on the ridge-augmented system — native Gram modification / row-augmented wrapper |
 | CT-IENet | `CTSolverIENET` / `CTSolverIENETAug` | complex LARS on the group-augmented system — native pathwise / Theorem-1 augmentation |
 | CT-OMP | `CTSolverOMP` | complex orthogonal matching pursuit with an optional exchangeability-calibrated tie-break |
@@ -96,7 +95,8 @@ criterion. They follow the complex LARS path of the ridge-augmented system
 second active variable on, their points are in general not minimizers of that
 criterion, because the exact complex path is curved between two knots. Below the
 row bound the coefficient paths of the native and the augmented form agree to
-machine precision.
+machine precision. For the same reason the library has no LASSO variant that drops
+variables. A straight LARS segment does not bring a complex coefficient to zero.
 
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in
@@ -218,8 +218,8 @@ cmake --install build/release-portable   # -> cpp/install
 ## Validation
 
 The test suite combines property tests (LARS equi-correlation
-invariant along the paths of CT-ENet and CT-IENet, KKT stationarity oracles for
-CT-LASSO on real-valued data, native-vs-augmented path equivalence, warm start ≡ cold
+invariant along the paths of CT-LARS, CT-ENet and CT-IENet,
+native-vs-augmented path equivalence, warm start ≡ cold
 start, least-squares convergence, FDR control on synthetic data, scaling-mode
 invariance of the selections, seeding and tie-break properties, OpenMP
 exception propagation) with **cross-language equivalence fixtures** exported
@@ -246,8 +246,8 @@ It lacks the closing level 1 - eps (eps the machine epsilon) that the R grid
 Solvers without an R original are validated by the conditions of their path.
 CT-ENet and CT-IENet are checked against the complex LARS path of their
 augmented system and by the agreement of the native and the augmented form.
-CT-LASSO and CT-OMP are checked by their optimality conditions and by exact
-degeneration to the real-valued case.
+CT-OMP is checked by its optimality conditions and by exact degeneration to the
+real-valued case.
 
 ## Python package
 
