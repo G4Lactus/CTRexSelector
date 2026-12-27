@@ -164,15 +164,15 @@ struct CTRexControl {
      *  centered norm is at most sqrt(machine epsilon) times its raw norm,
      *  whatever its value or units. Enable only when the model contains a
      *  complex intercept to be absorbed.
-     *  Applies to X and y ONLY: the white dummy blocks are ALWAYS centered
-     *  (synthetic nulls with exact zero mean, reference convention —
-     *  random draws are never constant atoms).
+     *  A dummy keeps the share min(1, largest relative column mean of X) of its mean
+     *  (dn::relative_column_means()): a centered dummy cannot follow a constant offset in y, which a column
+     *  with a mean can. Without center the constructor warns about column means that speak for an intercept.
      *  Under center the solvers count the intercept: at most n - 1 active variables, the rank of the centered
-     *  design. Data that the caller centered are stated the same way, centering them again changes nothing. */
+     *  design. An X and y that the caller centered need center = true for that count too. */
     bool center = false;
 
     /** @brief Column scaling convention applied to X (in place) and to the
-     *  dummy blocks (which are additionally always centered). Default L2;
+     *  dummy blocks. Default L2;
      *  ZSCORE divides by the sample SD instead of the norm (both yield
      *  identical selections for the plain CTRex — uniform column rescaling
      *  leaves the LARS path order invariant); NONE leaves the DESIGN
@@ -516,9 +516,8 @@ protected:
      * @details Default (plain CTRex): the shared working X block, the working
      * copy of y (centered only under CTRexControl::center), and per-experiment
      * complex dummy blocks per the configured distribution and L-loop strategy —
-     * white dummies are ALWAYS centered and scaled to
-     * the working convention (exact zero mean + exact norms, independent of
-     * CTRexControl::center; reference convention). GVS overrides this with center-only
+     * white dummies are scaled to the working convention and keep the
+     * share dummy_mean_share_ of their mean. GVS overrides this with
      * cluster-MVN dummies (realized norms kept) and the EN/IEN solver spec.
      *
      * @param num_dummies Number of dummies of this L iteration.
@@ -629,6 +628,10 @@ protected:
     /** @brief Tracks whether X is currently in normalized state; guards
      *  against double denormalization (select() end + destructor). */
     bool X_is_normalized_{false};
+
+    /** @brief Share of its mean that a dummy keeps: 0 under CTRexControl::center (centered dummies), else
+     *  the largest modulus of dn::relative_column_means() of X, at most 1. */
+    double dummy_mean_share_{0.0};
 
     /** @brief True after restore() gave X back before a run. */
     bool released_{false};

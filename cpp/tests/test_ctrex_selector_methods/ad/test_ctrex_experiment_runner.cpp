@@ -273,7 +273,7 @@ TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
         EXPECT_EQ(solver->get_dof().front(), precentered ? 1u : 0u) << "precentered = " << precentered;
     }
 
-    // The selector states its own centering: X and y are centered under center, the dummy blocks always
+    // The selector states its own centering: X and y are centered under center, and the dummy blocks then too
     for (const bool center : {false, true}) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;

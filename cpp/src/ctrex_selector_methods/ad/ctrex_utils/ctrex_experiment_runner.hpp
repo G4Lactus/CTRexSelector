@@ -30,7 +30,7 @@
  * termination; skipping is the conservative choice).
  *
  * Design-matrix convention: set_design() receives the ALREADY STANDARDIZED
- * shared X block, the centered (possibly row-extended) response, and the
+ * shared X block, the working (possibly row-extended) response, and the
  * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run as readers
  * (normalize = false, intercept = false). Standardizing once outside is numerically equivalent to
  * the R reference (which lets each ctlars learner re-standardize its own
@@ -192,7 +192,7 @@ public:
      * viewed ZERO-COPY: the caller's buffer must stay alive AND unchanged
      * until the next set_design() call or the runner's destruction (solvers
      * keep non-owning maps into it; they never write through the view).
-     * @param y Centered (and possibly row-extended) response (n_aug),
+     * @param y Working (and possibly row-extended) response (n_aug),
      * likewise viewed zero-copy.
      * @param D_blocks K standardized per-experiment dummy blocks
      * (n_aug x num_dummies each); moved in and owned.

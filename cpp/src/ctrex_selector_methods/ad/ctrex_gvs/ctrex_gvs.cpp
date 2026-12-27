@@ -472,7 +472,7 @@ ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) cons
 
 
 // ============================================================================
-// build_design: MVN dummies (center-only) + per-L-iteration solver spec
+// build_design: MVN dummies (realized norms kept) + per-L-iteration solver spec
 // ============================================================================
 
 void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
@@ -522,16 +522,17 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         retained_raw_dummies_ = raw;
     }
 
-    // 2. Center-only dummy blocks: subtract the complex column means and
-    //    KEEP the realized column norms — the chi fluctuation of a dummy
-    //    draw is part of the dummy null (reference convention; the old
-    //    R-style re-normalization is gone with the row augmentation).
+    // 2. Dummy blocks with the share s = dummy_mean_share_ of their mean and with their realized column
+    //    norms KEPT: the chi fluctuation of a draw is part of the dummy null (reference convention).
+    //    A draw with entries of variance v has the expected squared norm (n - 1 + s^2) v. The moment of a
+    //    cluster is divided by n - 1, which fits s = 0, so the factor below gives (n - 1) v for every s.
+    const double s = dummy_mean_share_;
+    const double norm_factor = std::sqrt(static_cast<double>(n_ - 1) / (static_cast<double>(n_ - 1) + s * s));
     std::vector<ct::MatrixXcd> blocks(ctrex_control_.K);
     for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
         ct::MatrixXcd block = std::move(raw[k]);
-        for (Eigen::Index j = 0; j < block.cols(); ++j) {
-            block.col(j).array() -= block.col(j).mean();
-        }
+        dn::shrink_column_means(block, s, ctrex_control_.max_inner_threads);
+        if (s > 0.0) { block *= norm_factor; }
         blocks[k] = std::move(block);
     }
 

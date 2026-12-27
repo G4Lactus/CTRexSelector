@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <iomanip>
 #include <limits>
 #include <locale>
 #include <random>
@@ -20,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
@@ -73,6 +75,76 @@ void claim_buffer_or_throw(const void* ptr, std::size_t bytes, const std::string
 
 /** @brief Releases the claim of a selector on X. */
 void release_buffer(const void* ptr) noexcept { bufreg::release(ptr); }
+
+/** @brief Returns the lower median of the values (at least one). */
+double lower_median(ct::VectorXd values) {
+    const Eigen::Index middle = (values.size() - 1) / 2;
+    std::nth_element(values.data(), values.data() + middle, values.data() + values.size());
+    return values(middle);
+}
+
+/** @brief Returns a number as text with three significant digits. */
+std::string three_digits(double value) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(3) << value;
+    return out.str();
+}
+
+/** @brief Returns the warning about the column means of X under center = false, empty when none is due. A
+ *  constant column models an offset by itself and is judged by neither warning.
+ *  @param X The working design.
+ *  @param means Its relative column means (dn::relative_column_means()). */
+std::string column_mean_warning(const Eigen::Ref<const ct::MatrixXcd>& X, const ct::VectorXcd& means) {
+    const double constant_level = dn::constant_mean_level_ratio * std::sqrt(static_cast<double>(X.rows()));
+    std::vector<Eigen::Index> judged;
+    for (Eigen::Index j = 0; j < means.size(); ++j) {
+        if (std::abs(means(j)) < constant_level) { judged.push_back(j); }
+    }
+    if (judged.empty()) { return {}; }
+    const auto q = static_cast<Eigen::Index>(judged.size());
+    ct::VectorXd levels(q);
+    ct::Scalar sum_of_means(0.0, 0.0);
+    Eigen::Index centered = 0, first = -1;
+    for (Eigen::Index k = 0; k < q; ++k) {
+        const ct::Scalar mean = means(judged[static_cast<std::size_t>(k)]);
+        levels(k) = std::abs(mean);
+        sum_of_means += mean;
+        if (levels(k) <= dn::centered_mean_level) { ++centered; }
+        else if (first < 0) { first = judged[static_cast<std::size_t>(k)]; }
+    }
+
+    // Columns with a mean beside a majority of centered ones
+    if (first >= 0 && 2 * centered > q) {
+        return "center = false, and the columns of X are centered only in part: " + std::to_string(centered) +
+               " are and " + std::to_string(q - centered) + " are not (the first: column " + std::to_string(first) +
+               ", 0-based). In a dictionary whose atoms have such means by construction, nothing is to be done. "
+               "In data that were centered in part, a constant offset in y can exceed the target FDR or lose "
+               "the power: center the other columns as well, or set center = true if the model has an intercept.";
+    }
+
+    const double typical = lower_median(levels);
+    const double common = std::abs(sum_of_means) / static_cast<double>(q);
+    const double common_bound = std::max(dn::common_mean_level_warning,
+                                         dn::common_mean_level_sigmas / std::sqrt(static_cast<double>(q)));
+    // A common mean makes the average of the scaled columns nearly constant. A factor that the columns
+    // share gives the same average of the means, and leaves that column random.
+    bool common_mean = false;
+    if (common > common_bound) {
+        ct::VectorXcd average = ct::VectorXcd::Zero(X.rows());
+        for (const Eigen::Index j : judged) { average += X.col(j) / X.col(j).norm(); }
+        common_mean = std::abs(average.sum()) > dn::average_column_level_warning * average.norm();
+    }
+    if (typical > dn::typical_mean_level_warning || common_mean) {
+        return "center = false, and the columns of X carry a mean. Relative to the mean of a random column, the "
+               "typical column has " + three_digits(typical) + " (warning above " +
+               three_digits(dn::typical_mean_level_warning) + ") and the average over the columns is " +
+               three_digits(common) + " (warning above " + three_digits(common_bound) + "). Such columns "
+               "correlate with each other through their mean, and the selection can exceed the target FDR. "
+               "Set center = true if the model has an intercept.";
+    }
+    return {};
+}
 
 } // namespace
 
@@ -241,6 +313,15 @@ CTRexSelector::CTRexSelector(
                    ctrex_control_.max_inner_threads, selector_name_.c_str());
     X_is_normalized_ = true;
 
+    // The dummies keep the share of their mean that the columns of X have at most, measured against a
+    // random column: none for centered columns, all of it for random ones.
+    if (!ctrex_control_.center) {
+        const ct::VectorXcd means = dn::relative_column_means(*X_, ctrex_control_.max_inner_threads);
+        dummy_mean_share_ = std::min(1.0, means.cwiseAbs().maxCoeff());
+        const std::string warning = column_mean_warning(*X_, means);
+        if (!warning.empty()) { CTREX_WARN(selector_name_ << ": " << warning); }
+    }
+
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
     // seeds >= 2^32 must not alias), or two packed hardware-entropy draws so
     // unseeded runs get a full 64-bit base (a single random_device draw would
@@ -260,8 +341,8 @@ CTRexSelector::CTRexSelector(
     // User-seeded runs get deterministic per-experiment solver tie-break
     // shuffles; unseeded runs seed the solvers from std::random_device.
     runner_->set_tie_seed_base(static_cast<long long>(user_seed_));
-    // Under center X and y are centered, and the dummy blocks always are: the solvers then run on data of
-    // rank at most n - 1 and count the intercept.
+    // Under center X, y and the dummy blocks are centered: the solvers then run on data of rank at most
+    // n - 1 and count the intercept. Without center they do not, also on an X that the caller centered.
     runner_->set_precentered(ctrex_control_.center);
     // Route the configured solver type + hyperparameters to every fresh
     // experiment solver (default CTLARS = pre-dispatch behavior).
@@ -394,16 +475,10 @@ std::uint64_t CTRexSelector::derive_block_seed64(std::size_t experiment_k,
 void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) {
     std::vector<ct::MatrixXcd> blocks(ctrex_control_.K);
 
-    // White dummy blocks are synthetic nulls and follow the reference
-    // convention: ALWAYS centered and scaled — exact
-    // zero mean and exact working-scale norms by construction, independent
-    // of CTRexControl::center, which remains purely the X/y intercept statement
-    // (dummies are random draws, never constant atoms). Under
-    // ScalingMode::NONE (user-managed design) they follow the unit-L2
-    // standard, so a unit-L2-commensurate design behaves identically to
-    // ScalingMode::L2; L2/ZSCORE keep the design's own convention. GVS
-    // overrides build_design with center-only cluster-MVN dummies (realized
-    // norms kept).
+    // White dummy blocks follow the working columns of X: scaled as X, with the share of their mean that
+    // the columns have (dummy_mean_share_). With an offset in y a centered dummy loses against a column
+    // that has a mean, and a dummy with a mean wins against a column that has none. Under
+    // ScalingMode::NONE the dummies have unit L2 norm. GVS overrides build_design (cluster-MVN dummies).
     const dn::ScalingMode dummy_mode =
         (ctrex_control_.scaling_mode == dn::ScalingMode::NONE)
             ? dn::ScalingMode::L2
@@ -432,7 +507,8 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                                  /*col_offset=*/
                                  static_cast<std::size_t>(old_cols),
                                  ctrex_control_.max_inner_threads);
-            dn::normalize_matrix(fresh, /*center=*/true, ctrex_control_.eps, verbose_,
+            dn::shrink_column_means(fresh, dummy_mean_share_, ctrex_control_.max_inner_threads);
+            dn::normalize_matrix(fresh, /*center=*/false, ctrex_control_.eps, verbose_,
                                 dummy_mode, ctrex_control_.max_inner_threads);
 
             ct::MatrixXcd block(n_, num_dummies);
@@ -456,7 +532,8 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                                  ctrex_control_.dummy_distribution,
                                  /*col_offset=*/0,
                                  ctrex_control_.max_inner_threads);
-            dn::normalize_matrix(block, /*center=*/true, ctrex_control_.eps, verbose_,
+            dn::shrink_column_means(block, dummy_mean_share_, ctrex_control_.max_inner_threads);
+            dn::normalize_matrix(block, /*center=*/false, ctrex_control_.eps, verbose_,
                                 dummy_mode, ctrex_control_.max_inner_threads);
             blocks[k] = std::move(block);
         }

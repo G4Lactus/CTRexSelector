@@ -26,10 +26,11 @@
  *    after the other; the two layouts agree only for index-contiguous
  *    clusters in index order).
  * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
- *    working X, CENTER-ONLY dummy blocks (the realized column norms
- *    are KEPT — the chi fluctuation is part of the dummy null, reference
- *    convention), and the working response (X and y centered only under
- *    CTRexControl::center); the penalty lives in the solver:
+ *    working X, dummy blocks whose realized column norms are KEPT (the
+ *    chi fluctuation is part of the dummy null, reference convention),
+ *    and the working response. X and y are centered only under
+ *    CTRexControl::center, and a dummy keeps the share of its mean that
+ *    the base selector reads from X. The penalty lives in the solver:
  *    - EN:  en_solver knob — native CTENET (Gram modification) or
  *            CTENET_AUG (row-augmented wrapper); machine-precision
  *            equivalent paths.
@@ -52,8 +53,8 @@
  * @note Deviation from the real-valued C++ reference (documented): the
  * reference hands the IEN-AUG wrapper RAW dummy blocks and lets the
  * wrapper center its owned copies; the runner constructs all solvers with
- * normalize=false/intercept=false, so GVS centers ALL dummy blocks itself
- * — mathematically identical, one centering site.
+ * normalize=false/intercept=false, so GVS treats the means of the dummy
+ * blocks itself, by the share of the base selector — one site.
  */
 // ===================================================================================
 
@@ -314,7 +315,7 @@ protected:
      *  Cholesky factors, and lambda2 CV. */
     void on_select_begin() override;
 
-    /** @brief Cluster-MVN dummies (center-only, realized norms kept) +
+    /** @brief Cluster-MVN dummies (with the mean share of the base, realized norms kept) +
      *  per-L-iteration solver spec (penalty lives in the solver). */
     void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) override;
 

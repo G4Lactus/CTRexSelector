@@ -22,7 +22,9 @@
  * Fourier dictionaries) have no intercept, and centering annihilates any
  * constant atom (e.g. the broadside steering vector), leaving zero or rounding
  * residue, which normalize_X() refuses. Centering is therefore an explicit opt-in
- * (CTRexControl::center), applied to X and y together or not at all.
+ * (CTRexControl::center), applied to X and y together or not at all. The dummy
+ * blocks follow the columns of X: relative_column_means() reads their means, and
+ * shrink_column_means() leaves the dummies the same share of theirs.
  */
 // ===================================================================================
 
@@ -85,6 +87,29 @@ struct NormalizationParams {
  *  residue of the mean. */
 inline constexpr double constant_column_ratio = 0x1p-26;
 
+// Bounds of the warnings about the column means under center = false. They change no result. The level of a
+// column is the modulus of its relative mean (relative_column_means()), 1 for a random column.
+
+/** @brief Level of the typical column (the lower median) above which the columns count as carrying a mean. */
+inline constexpr double typical_mean_level_warning = 2.0;
+
+/** @brief Modulus of the average relative mean above which the columns can carry a common mean. For q
+ *  independent random columns it is about 1 / sqrt(q), so few columns need more:
+ *  common_mean_level_sigmas / sqrt(q). */
+inline constexpr double common_mean_level_warning = 0.75;
+inline constexpr double common_mean_level_sigmas = 3.0;
+
+/** @brief Level of the average of the scaled columns above which a large average mean counts as a common
+ *  mean. A factor of mean zero that the columns share leaves this level near 1. */
+inline constexpr double average_column_level_warning = 3.0;
+
+/** @brief Level up to which a column counts as centered beside others that are not. It covers centering in
+ *  single precision and z-scored data stored with three decimals. */
+inline constexpr double centered_mean_level = 3e-3;
+
+/** @brief Fraction of the largest level sqrt(n) from which a column counts as constant. */
+inline constexpr double constant_mean_level_ratio = 1.0 - 1e-6;
+
 // Every column pass below takes a thread budget and stays serial while the matrix has fewer entries than
 // the parallel work threshold. One thread computes a column, so no result depends on the budget.
 
@@ -112,6 +137,32 @@ Eigen::Index validate_X(
     ScalingMode mode = ScalingMode::L2,
     int n_threads = ctrex::cutils::openmp::get_num_threads(),
     const char* owner = "validate_X");
+
+/**
+ * @brief Returns the relative mean of each column, n mean_j / ||x_j||: its mean measured against that of a
+ * random column of the same norm.
+ *
+ * @details The modulus is 1 in root mean square for a column of independent entries with mean zero, 0 up to
+ * rounding for a centered column, sqrt(n) for a constant one and 0 for a zero column. Reads X only.
+ *
+ * @param X Complex matrix (n x p) with finite entries.
+ * @param n_threads Thread budget of the column pass (default: the budget of the library).
+ */
+ctrex::cutils::types::VectorXcd relative_column_means(
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    int n_threads = ctrex::cutils::openmp::get_num_threads());
+
+/**
+ * @brief Leaves each column the given share of its mean: subtracts (1 - share) * mean_j in place.
+ *
+ * @param M Complex matrix (modified in place).
+ * @param share Share of the mean that a column keeps, in [0, 1]: 0 centers the columns, 1 changes nothing.
+ * @param n_threads Thread budget of the column pass (default: the budget of the library).
+ */
+void shrink_column_means(
+    Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
+    double share,
+    int n_threads = ctrex::cutils::openmp::get_num_threads());
 
 /**
  * @brief Scales (and optionally centers) the columns of X in place, storing

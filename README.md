@@ -115,9 +115,34 @@ process-wide buffer registry rejects a second live selector on the same buffer.
 statement of an unpenalized intercept, not data hygiene, and for no-intercept
 designs (steering, Vandermonde and Fourier dictionaries) it would annihilate
 constant atoms. `y` follows the same switch, and the caller's `y` is never
-modified. The grouped selector and the dependency-aware methods `BT` and
-`PRIOR_GROUPS` cluster on the coherence of the raw column directions, and the
-method `NN` takes its neighbors from it, whatever the centering setting.
+modified.
+
+The dummies follow the means of the columns of `X`. Each dummy keeps a share of
+the mean of its draw, and this share is the largest column mean of `X`, measured
+against the mean of a random column of the same norm and at most 1. So centered
+columns get centered dummies, whether the selector or the caller centered them,
+and a dictionary whose atoms have small means lies in between. Random columns
+get dummies as they are drawn, in full from about ten columns on, and so does a
+dictionary that holds the constant atom or atoms close to it. The reason is a
+constant offset in `y`. A column with a mean can correlate with the offset while
+a centered dummy cannot, so centered dummies on random columns would then not
+hold the target FDR. In contrast, a dummy with a mean that no column has would
+enter first and cost the power.
+
+In a dictionary with the constant atom, a source at that atom is such an offset.
+The dummies as drawn treat it as a source at any other atom. Centered dummies
+could not see it, which finds this one source more easily and can exceed the
+target FDR on a dense grid.
+
+An offset that stays in `y` acts as noise on columns with a mean and costs power
+there. Columns that carry a common mean also correlate with each other through
+it, and these dummies do not repair that. A model with an intercept therefore
+needs `center = true`. Without it, the constructor warns when the typical column
+or the average over the columns shows a clear mean, and when columns with a mean
+stand among a majority of centered ones. The grouped selector and the
+dependency-aware methods `BT` and `PRIOR_GROUPS` cluster on the coherence of the
+raw column directions, and the method `NN` takes its neighbors from it, whatever
+the centering setting.
 
 Before anything is written to `X`, the constructor refuses with
 `std::invalid_argument` an empty `X`, a `y` of another length, a non-finite
@@ -199,9 +224,9 @@ CT-LARS, and with CT-OMP and the exchangeable tie band 0.25) on the same
 strongly correlated design, n = 200 and p = 60 in 12 groups of 5, the first
 member of 3 groups active, each shadow at a coherence of about 0.89 to its
 active member, tFDR 0.2. Over the seeds 1 to 100 the plain selector exceeds
-the target in 97 runs (mean FDP 0.48), while both T-Rex+DA variants hold it
+the target in 98 runs (mean FDP 0.48), while both T-Rex+DA variants hold it
 (mean FDP 0.02). With CT-LARS T-Rex+DA pays in power, finding 57% of the active
-members on average, and with CT-OMP it recovers the full support in 96 runs:
+members on average, and with CT-OMP it recovers the full support in 97 runs:
 
 ```sh
 ./build/release/bin/demo_ctrex_da        # or: demo_ctrex_da n p group_size active_groups tFDR seed

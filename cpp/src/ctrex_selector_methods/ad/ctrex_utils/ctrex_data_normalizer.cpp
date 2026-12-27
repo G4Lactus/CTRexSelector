@@ -188,6 +188,47 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>&
 }
 
 
+ctrex::cutils::types::VectorXcd relative_column_means(
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    int n_threads) {
+    using ctrex::cutils::types::Scalar;
+    const Eigen::Index p = X.cols();
+    ctrex::cutils::types::VectorXcd means(p);
+
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(X.rows()) * static_cast<double>(p));
+
+    #pragma omp parallel for num_threads(nt) if (nt > 1)
+    for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
+        // n * mean is the column sum
+        const double norm_j = std::sqrt(X.col(j).squaredNorm());
+        means(j) = (norm_j > 0.0) ? Scalar(X.col(j).sum() / norm_j) : Scalar(0.0, 0.0);
+    }
+    return means;
+}
+
+
+void shrink_column_means(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
+                        double share,
+                        int n_threads) {
+    if (share >= 1.0) { return; }
+    const Eigen::Index p = M.cols();
+
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(M.rows()) * static_cast<double>(p));
+
+    #pragma omp parallel for num_threads(nt) if (nt > 1)
+    for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
+        const ctrex::cutils::types::Scalar removed = (1.0 - share) * M.col(j).mean();
+        M.col(j).array() -= removed;
+    }
+}
+
+
 void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
                 NormalizationParams& params,
                 bool center,

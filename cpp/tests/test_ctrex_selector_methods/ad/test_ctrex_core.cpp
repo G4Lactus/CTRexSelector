@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -11,7 +15,11 @@
 #include <vector>
 
 #include <cutils/datageneration/utils_datagen.hpp>
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/logging/logger.hpp>
+#include <cutils/random/portable_distributions.hpp>
 #include <cmetrics/metrics.hpp>
+#include <ctsolvers/ctsolvers.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
@@ -310,45 +318,301 @@ public:
 };
 }  // namespace
 
-TEST_F(CTRexCoreTest, WhiteDummiesAlwaysCenteredAndScaled) {
-    // Reference convention (TRexSelector-beyond): white dummies are exact
-    // zero-mean with exact working-scale norms, INDEPENDENT of ctrl.center
-    // (which is purely the X/y intercept statement).
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+namespace {
+namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
+namespace rnd = ctrex::cutils::random;
+namespace dgen = ctrex::cutils::datageneration::dummygen;
+namespace lg = ctrex::cutils::logging;
 
-    {
+/** @brief Draws a proper complex Gaussian value with unit variance. */
+ct::Scalar draw_proper(rnd::Normal& normal, std::mt19937_64& gen) {
+    const double re = normal(gen);
+    const double im = normal(gen);
+    return ct::Scalar(re, im) / std::sqrt(2.0);
+}
+
+/** @brief Returns X with the mean of each column removed up to the fraction keep of it. */
+ct::MatrixXcd with_column_means_removed(ct::MatrixXcd X, double keep) {
+    for (Eigen::Index j = 0; j < X.cols(); ++j) { X.col(j).array() -= (1.0 - keep) * X.col(j).mean(); }
+    return X;
+}
+}  // namespace
+
+/** @brief The relative mean of a column is n mean / norm. Its modulus is 1 in root mean square for a random
+ *  column, 0 up to rounding for a centered one, sqrt(n) for a constant one, 0 for a zero column, and the
+ *  same on every scale. */
+TEST(CTRexNormalizerTest, TheRelativeMeanMeasuresTheMeanAgainstARandomColumn) {
+    constexpr Eigen::Index n = 64, p = 400;
+    std::mt19937_64 gen(11);
+    rnd::Normal normal;
+    ct::MatrixXcd X(n, p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) { X(i, j) = draw_proper(normal, gen); }
+    }
+    const ct::VectorXcd means = tc::dn::relative_column_means(X);
+    ASSERT_EQ(means.size(), p);
+    EXPECT_NEAR(std::sqrt(means.squaredNorm() / static_cast<double>(p)), 1.0, 0.1);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        const ct::Scalar expected = static_cast<double>(n) * X.col(j).mean() / X.col(j).norm();
+        EXPECT_LT(std::abs(means(j) - expected), 1e-12) << "column " << j;
+    }
+
+    ct::MatrixXcd scaled = X;
+    scaled.col(0) *= 1e100;
+    scaled.col(1) *= 1e-100;
+    const ct::VectorXcd scaled_means = tc::dn::relative_column_means(scaled);
+    EXPECT_LT(std::abs(scaled_means(0) - means(0)), 1e-12);
+    EXPECT_LT(std::abs(scaled_means(1) - means(1)), 1e-12);
+
+    const ct::MatrixXcd centered = with_column_means_removed(X, 0.0);
+    EXPECT_LT(tc::dn::relative_column_means(centered).cwiseAbs().maxCoeff(), 1e-12);
+
+    ct::MatrixXcd special = ct::MatrixXcd::Zero(n, 2);
+    special.col(0).setConstant(ct::Scalar(0.3, -2.0));
+    const ct::VectorXcd special_means = tc::dn::relative_column_means(special);
+    EXPECT_NEAR(std::abs(special_means(0)), std::sqrt(static_cast<double>(n)), 1e-12);
+    EXPECT_EQ(special_means(1), ct::Scalar(0.0, 0.0));
+}
+
+/** @brief A column keeps the given share of its mean and nothing else changes: the share 0 centers it, the
+ *  share 1 leaves every bit. */
+TEST(CTRexNormalizerTest, ShrinkingLeavesTheShareOfTheMean) {
+    constexpr Eigen::Index n = 30, p = 6;
+    std::mt19937_64 gen(12);
+    rnd::Normal normal;
+    ct::MatrixXcd M(n, p);
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) { M(i, j) = draw_proper(normal, gen) + ct::Scalar(0.5, -1.0); }
+    }
+    for (const double share : {0.0, 0.3, 1.0}) {
+        ct::MatrixXcd shrunk = M;
+        tc::dn::shrink_column_means(shrunk, share);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            const ct::Scalar mean = M.col(j).mean();
+            EXPECT_LT(std::abs(shrunk.col(j).mean() - share * mean), 1e-14) << "share " << share;
+            const ct::VectorXcd moved = shrunk.col(j).array() + (1.0 - share) * mean;
+            EXPECT_LT((moved - M.col(j)).cwiseAbs().maxCoeff(), 1e-14) << "share " << share;
+        }
+        if (share == 1.0) { EXPECT_TRUE((shrunk.array() == M.array()).all()); }
+    }
+}
+
+/** @brief The white dummies follow the working columns of X: scaled as X in every case, with the share
+ *  min(1, largest relative column mean of X) of the mean of their draw. The share is 1 for random columns,
+ *  0 for centered ones, by the selector or by the caller, and lies in between for small means. Every L-loop
+ *  strategy, scaling mode and dummy distribution follows, and so do the columns that HCONCAT appends. */
+TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
+    struct Design {
+        const char* name;
+        ct::MatrixXcd X;
+        double low, high;  // range of the share that this design is meant to have
+    };
+    ct::MatrixXcd four_decimals = with_column_means_removed(data_.X, 0.0);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        four_decimals.col(j) *= std::sqrt(static_cast<double>(n_ - 1)) / four_decimals.col(j).norm();
+        for (Eigen::Index i = 0; i < n_; ++i) {
+            const ct::Scalar value = four_decimals(i, j);
+            four_decimals(i, j) = {std::round(value.real() * 1e4) / 1e4, std::round(value.imag() * 1e4) / 1e4};
+        }
+    }
+    ct::MatrixXcd last_with_a_mean = with_column_means_removed(data_.X, 0.0);
+    const double last_rms = last_with_a_mean.col(p_ - 1).norm() / std::sqrt(static_cast<double>(n_));
+    last_with_a_mean.col(p_ - 1).array() += 0.05 * last_rms;
+    const std::vector<Design> designs = {
+        {"centered by the caller", with_column_means_removed(data_.X, 0.0), 0.0, 1e-12},
+        {"centered by the caller, four decimals", four_decimals, 1e-6, 1e-3},
+        {"a tenth of each mean left", with_column_means_removed(data_.X, 0.1), 0.05, 0.5},
+        {"the last column alone has a small mean", last_with_a_mean, 0.05, 0.9},
+    };
+    using Distribution = dgen::DummyDistribution::Type;
+    const lg::ScopedWarningsOff quiet(true);  // the warnings have their own test
+
+    // The blocks of a probe on a copy of X, after two L iterations
+    const auto blocks_of = [&](ct::MatrixXcd X, bool center, tc::dn::ScalingMode mode, tc::LLoopStrategy strategy,
+                               Distribution distribution) {
+        ct::VectorXcd y = data_.y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
-        ctrl.K = 4;
-        ctrl.center = false;  // the DESIGN stays uncentered ...
+        ctrl.K = 2;
+        ctrl.center = center;
+        ctrl.scaling_mode = mode;
+        ctrl.lloop_strategy = strategy;
+        ctrl.dummy_distribution = dgen::DummyDistribution(distribution);
         DummyConventionProbe probe(Xm, ym, ctrl);
         probe.build_design(/*num_dummies=*/p_, /*lloop_iteration=*/1);
-        for (const auto& block : probe.dummy_blocks()) {
-            for (Eigen::Index j = 0; j < block.cols(); ++j) {
-                EXPECT_LT(std::abs(block.col(j).mean()), 1e-13)
-                    << "... but dummy column " << j
-                    << " must be exactly centered anyway";
-                EXPECT_NEAR(block.col(j).norm(), 1.0, 1e-12)
-                    << "unit-L2 dummy norm, column " << j;
+        probe.build_design(2 * p_, 2);
+        return probe.dummy_blocks();
+    };
+
+    for (const auto mode : {tc::dn::ScalingMode::L2, tc::dn::ScalingMode::ZSCORE, tc::dn::ScalingMode::NONE}) {
+        const double norm = mode == tc::dn::ScalingMode::ZSCORE ? std::sqrt(static_cast<double>(n_ - 1)) : 1.0;
+        for (const auto strategy :
+             {tc::LLoopStrategy::STANDARD, tc::LLoopStrategy::SKIPL, tc::LLoopStrategy::HCONCAT}) {
+            for (const auto distribution : {Distribution::COMPLEX_GAUSSIAN, Distribution::COMPLEX_CIRCULAR_UNIFORM}) {
+                const std::string setting = ", mode " + std::to_string(static_cast<int>(mode)) + ", strategy " +
+                    std::to_string(static_cast<int>(strategy)) + ", distribution " +
+                    std::to_string(static_cast<int>(distribution));
+
+                // Random columns: the draw keeps its mean, the relative mean is 1 in root mean square.
+                // Under HCONCAT the last p columns are the appended ones.
+                const auto drawn = blocks_of(data_.X, false, mode, strategy, distribution);
+                for (const auto& block : drawn) {
+                    ASSERT_EQ(block.cols(), 2 * p_) << setting;
+                    for (const Eigen::Index first : {Eigen::Index{0}, p_}) {
+                        const ct::VectorXcd means = tc::dn::relative_column_means(block.middleCols(first, p_));
+                        EXPECT_NEAR(std::sqrt(means.squaredNorm() / static_cast<double>(p_)), 1.0, 0.25)
+                            << setting << ", from column " << first;
+                    }
+                }
+
+                // The same draws with the share s: the part 1 - s of the mean removed, then scaled again
+                const auto expect_the_share = [&](const std::vector<ct::MatrixXcd>& blocks, double s,
+                                                  const std::string& where) {
+                    ASSERT_EQ(blocks.size(), drawn.size()) << where;
+                    for (std::size_t k = 0; k < blocks.size(); ++k) {
+                        ct::MatrixXcd expected = with_column_means_removed(drawn[k], s);
+                        for (Eigen::Index j = 0; j < expected.cols(); ++j) {
+                            expected.col(j) *= norm / expected.col(j).norm();
+                        }
+                        ASSERT_EQ(blocks[k].cols(), expected.cols()) << where;
+                        EXPECT_LT((blocks[k] - expected).cwiseAbs().maxCoeff(), 1e-12 * norm) << where;
+                    }
+                };
+                for (const Design& design : designs) {
+                    double s = 0.0;
+                    for (Eigen::Index j = 0; j < p_; ++j) {
+                        s = std::max(s, std::abs(design.X.col(j).sum()) / design.X.col(j).norm());
+                    }
+                    ASSERT_GE(s, design.low) << design.name;
+                    ASSERT_LE(s, design.high) << design.name;
+                    expect_the_share(blocks_of(design.X, false, mode, strategy, distribution), s,
+                                     design.name + setting);
+                }
+                expect_the_share(blocks_of(data_.X, /*center=*/true, mode, strategy, distribution), 0.0,
+                                 "center = true" + setting);
             }
         }
     }
+}
 
-    // ZSCORE working scale: centered unit-SD dummy columns.
-    {
-        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
-        ctrl.K = 4;
-        ctrl.center = false;
-        ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
-        DummyConventionProbe probe(Xm, ym, ctrl);
-        probe.build_design(p_, 1);
-        const double sd_norm = std::sqrt(static_cast<double>(n_ - 1));
-        for (const auto& block : probe.dummy_blocks()) {
-            for (Eigen::Index j = 0; j < block.cols(); ++j) {
-                EXPECT_LT(std::abs(block.col(j).mean()), 1e-13);
-                EXPECT_NEAR(block.col(j).norm(), sd_norm, 1e-10);
+/** @brief The reason for the rule, at the solver: X and y are not centered and y carries a constant offset
+ *  of one noise standard deviation. A centered dummy cannot correlate with the offset, so the null
+ *  variables enter far ahead of the dummies. Dummies that are not centered enter on equal terms, where the
+ *  number of null variables before the first dummy has the mean p / (L + 1). */
+TEST(CTRexDummyCentering, ACenteredDummyLosesAgainstUncenteredNullVariables) {
+    constexpr Eigen::Index n = 100, p = 40, L = 40;
+    constexpr int data_sets = 300;
+    const auto mean_nulls_before_the_first_dummy = [&](const bool centered_dummies) {
+        double sum = 0.0;
+        for (int k = 0; k < data_sets; ++k) {
+            std::mt19937_64 gen(static_cast<std::uint64_t>(2000 + k));
+            rnd::Normal normal;
+            ct::MatrixXcd X(n, p), D(n, L);
+            ct::VectorXcd y(n);
+            for (Eigen::Index j = 0; j < p; ++j) {
+                for (Eigen::Index i = 0; i < n; ++i) { X(i, j) = draw_proper(normal, gen); }
+                X.col(j) /= X.col(j).norm();
+            }
+            for (Eigen::Index i = 0; i < n; ++i) { y(i) = draw_proper(normal, gen) + 1.0; }
+            for (Eigen::Index j = 0; j < L; ++j) {
+                for (Eigen::Index i = 0; i < n; ++i) { D(i, j) = draw_proper(normal, gen); }
+                if (centered_dummies) { D.col(j).array() -= D.col(j).mean(); }
+                D.col(j) /= D.col(j).norm();
+            }
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p), Dm(D.data(), n, L);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            lars::CTSolverLARS solver(Xm, Dm, ym, {.normalize = false, .intercept = false});
+            solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+            for (const std::size_t j : solver.get_actives()) {
+                if (j < static_cast<std::size_t>(p)) { sum += 1.0; }
             }
         }
+        return sum / data_sets;
+    };
+    const double expected = static_cast<double>(p) / static_cast<double>(L + 1);
+    EXPECT_NEAR(mean_nulls_before_the_first_dummy(/*centered_dummies=*/false), expected, 0.25);
+    EXPECT_GT(mean_nulls_before_the_first_dummy(/*centered_dummies=*/true), 3.0);
+}
+
+namespace {
+/** @brief The columns of X in the offset tests: random, random and centered by the caller, or the steering
+ *  vectors of a linear array at 20 to 70 degrees, whose means are small and not zero. */
+enum class OffsetDesign { RANDOM, CENTERED_BY_THE_CALLER, STEERING };
+
+/** @brief Mean FDP and TPP of the plain selector over data sets with five true variables among 40 columns
+ *  and a constant offset in y, given in noise standard deviations. */
+struct OffsetRates {
+    double fdp = 0.0;
+    double tpp = 0.0;
+};
+OffsetRates rates_with_an_offset(bool center, OffsetDesign design, double offset, double tFDR) {
+    constexpr Eigen::Index n = 100, p = 40;
+    constexpr double pi = 3.14159265358979323846;
+    constexpr std::array<Eigen::Index, 5> active = {2, 10, 18, 26, 34};
+    constexpr int data_sets = 40;
+    constexpr double sigma = 0.25;
+    OffsetRates mean;
+    for (int k = 0; k < data_sets; ++k) {
+        std::mt19937_64 gen(static_cast<std::uint64_t>(3000 + k));
+        rnd::Normal normal;
+        ct::MatrixXcd X(n, p);
+        ct::VectorXcd y = ct::VectorXcd::Zero(n);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            const double angle = (20.0 + 50.0 * static_cast<double>(j) / static_cast<double>(p - 1)) * pi / 180.0;
+            for (Eigen::Index i = 0; i < n; ++i) {
+                X(i, j) = design == OffsetDesign::STEERING
+                    ? std::polar(1.0, pi * static_cast<double>(i) * std::sin(angle)) : draw_proper(normal, gen);
+            }
+            if (design == OffsetDesign::CENTERED_BY_THE_CALLER) { X.col(j).array() -= X.col(j).mean(); }
+            X.col(j) /= X.col(j).norm();
+        }
+        for (const Eigen::Index j : active) { y += X.col(j); }
+        for (Eigen::Index i = 0; i < n; ++i) { y(i) += sigma * draw_proper(normal, gen) + offset * sigma; }
+
+        auto ctrl = fx::quiet_control(tFDR, k + 1);
+        ctrl.K = 10;
+        ctrl.center = center;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        tc::CTRexSelector selector(Xm, ym, ctrl);
+        const tc::CTRexResult result = selector.select();
+        double selected = 0.0, hits = 0.0;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            if (result.selected_var(j) == 1) {
+                selected += 1.0;
+                if (std::find(active.begin(), active.end(), j) != active.end()) { hits += 1.0; }
+            }
+        }
+        mean.fdp += (selected > 0.0 ? (selected - hits) / selected : 0.0) / data_sets;
+        mean.tpp += hits / static_cast<double>(active.size()) / data_sets;
+    }
+    return mean;
+}
+}  // namespace
+
+/** @brief A constant offset in y of one noise standard deviation leaves the selection calibrated, with and
+ *  without centering: the mean FDP stays below the target and most true variables are found. Without
+ *  centering the offset stays in the data and costs some power. Dummies that are centered on such
+ *  columns lie far above the target. */
+TEST(CTRexDummyCentering, AnOffsetInYLeavesTheSelectionCalibrated) {
+    constexpr double tFDR = 0.2;
+    for (const bool center : {false, true}) {
+        const OffsetRates rates = rates_with_an_offset(center, OffsetDesign::RANDOM, /*offset=*/1.0, tFDR);
+        EXPECT_LT(rates.fdp, tFDR) << "center = " << center;
+        EXPECT_GT(rates.tpp, center ? 0.8 : 0.5) << "center = " << center;
+    }
+}
+
+/** @brief Columns without a mean cannot correlate with an offset in y, and columns with small means hardly
+ *  can. With dummies that keep the same share an offset of three noise standard deviations costs no power,
+ *  on columns that the caller centered and on a steering dictionary. Dummies as drawn would enter first. */
+TEST(CTRexDummyCentering, AnOffsetInYCostsNoPowerWhenTheColumnsHaveNoOrSmallMeans) {
+    constexpr double tFDR = 0.2;
+    for (const auto design : {OffsetDesign::CENTERED_BY_THE_CALLER, OffsetDesign::STEERING}) {
+        const OffsetRates rates = rates_with_an_offset(/*center=*/false, design, /*offset=*/3.0, tFDR);
+        EXPECT_LT(rates.fdp, tFDR) << "design " << static_cast<int>(design);
+        EXPECT_GT(rates.tpp, 0.8) << "design " << static_cast<int>(design);
     }
 }
 

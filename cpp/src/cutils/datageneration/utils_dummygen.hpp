@@ -28,8 +28,9 @@
  * - COMPLEX_CIRCULAR_UNIFORM: unit-modulus phase noise exp(i U(0, 2*pi)),
  *   uniformly distributed on the complex unit circle.
  *
- * Note: In the Complex T-Rex, dummy variables are centered and standardized
- * after generation per the configured scaling mode (unit L2 or z-score).
+ * Note: In the Complex T-Rex, dummy variables are scaled after generation per
+ * the configured scaling mode (unit L2 or z-score), and they keep the share of
+ * their mean that the columns of X have.
  *
  * Draws go through the portable transforms of
  * cutils/random/portable_distributions.hpp (the engine is std::mt19937,

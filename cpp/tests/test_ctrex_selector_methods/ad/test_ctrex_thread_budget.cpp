@@ -249,6 +249,7 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
     dn::NormalizationParams serial_params;
     ct::MatrixXcd serial_normalized;
     ct::MatrixXcd serial_block = raw;
+    ct::MatrixXcd serial_shrunk = raw;
     {
         const RuntimeTeam runtime(2);
         EXPECT_EQ(largest_team_during([&] { (void)dn::validate_X(serial, /*center=*/true); }), 1);
@@ -256,6 +257,8 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
         serial_normalized = serial;
         EXPECT_EQ(largest_team_during([&] { dn::denormalize_X(serial, serial_params); }), 1);
         EXPECT_EQ(largest_team_during([&] { dn::normalize_matrix(serial_block, /*center=*/true); }), 1);
+        EXPECT_EQ(largest_team_during([&] { (void)dn::relative_column_means(raw); }), 1);
+        EXPECT_EQ(largest_team_during([&] { dn::shrink_column_means(serial_shrunk, 0.25); }), 1);
     }
 
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
@@ -275,6 +278,12 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
                   dn::normalize_matrix(team_block, /*center=*/true, ct::epsilon, /*verbose=*/false, mode, 2);
               }), 2);
     EXPECT_TRUE(same_bits(team_block, serial_block));
+    ct::VectorXcd team_means;
+    EXPECT_EQ(largest_team_during([&] { team_means = dn::relative_column_means(raw, 2); }), 2);
+    EXPECT_TRUE(same_bits(team_means, dn::relative_column_means(raw)));
+    ct::MatrixXcd team_shrunk = raw;
+    EXPECT_EQ(largest_team_during([&] { dn::shrink_column_means(team_shrunk, 0.25, 2); }), 2);
+    EXPECT_TRUE(same_bits(team_shrunk, serial_shrunk));
 
     ct::MatrixXcd below = raw.topRows(raw.rows() - 1);
     dn::NormalizationParams below_params;

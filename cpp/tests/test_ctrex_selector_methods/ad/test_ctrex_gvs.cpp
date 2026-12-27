@@ -39,7 +39,7 @@ public:
     using tg::CTRexGVSSelector::clusters_;
     using tg::CTRexGVSSelector::cluster_chol_;
 
-    /** @brief Returns the centered dummy blocks the runner holds. */
+    /** @brief Returns the dummy blocks the runner holds. */
     const std::vector<ct::MatrixXcd>& dummy_blocks() const { return runner_->get_dummy_blocks(); }
 
     /** @brief Returns a copy of the working (normalized) design. */
@@ -983,76 +983,183 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
 // its members, also when a cluster is not an index-contiguous block.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
-    // Interleaved prior groups (id i % M) on the IEN track. The expected
-    // blocks are recomputed from the same stream and the stored Cholesky
-    // factors: per layer, cluster by cluster, column c of the colored draw at
-    // the c-th member. The columns of one group carry its covariance, the
-    // columns of different groups are independent draws.
-    ct::MatrixXcd X = interleaved_design();
-    ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    // Interleaved prior groups (id i % M). The expected blocks are recomputed from the same stream and the
+    // stored Cholesky factors: per layer, cluster by cluster, column c of the colored draw at the c-th
+    // member. The columns of one group carry its covariance, those of different groups are independent.
 
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
-    ctrl.K = 3;
-    ctrl.gvs_type = tg::GVSType::IEN;
-    ctrl.lambda2 = 0.1;  // fixed: no cross-validation
-    ctrl.prior_groups = interleaved_groups();
+    // Four settings, on both tracks: a dummy keeps the share s = min(1, largest relative column mean of X)
+    // of its mean, and the block is scaled by sqrt((n - 1) / (n - 1 + s^2)) to the norms of the columns.
+    struct Setting {
+        const char* name;
+        bool center;
+        double kept_by_the_caller;  // part of each column mean that the caller leaves in X
+    };
+    const std::vector<Setting> settings = {{"as drawn", false, 1.0},
+                                           {"center = true", true, 1.0},
+                                           {"centered by the caller", false, 0.0},
+                                           {"a fifth of each mean left", false, 0.2}};
+    for (const Setting& setting : settings) {
+        for (const auto type : {tg::GVSType::IEN, tg::GVSType::EN}) {
+            ct::MatrixXcd X = interleaved_design();
+            double share = 0.0;
+            for (Eigen::Index j = 0; j < p_; ++j) {
+                X.col(j).array() -= (1.0 - setting.kept_by_the_caller) * X.col(j).mean();
+                share = std::max(share, std::abs(X.col(j).sum()) / X.col(j).norm());
+            }
+            share = setting.center ? 0.0 : std::min(1.0, share);
+            if (setting.kept_by_the_caller == 0.2) {
+                ASSERT_GT(share, 0.1);
+                ASSERT_LT(share, 0.9);
+            }
+            ct::VectorXcd y = y_;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
 
-    constexpr Eigen::Index layers = 2;
-    constexpr int lloop_iteration = 1;
-    GVSDummyProbe probe(Xm, ym, ctrl);
-    probe.on_select_begin();
-    probe.build_design(layers * p_, lloop_iteration);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+            ctrl.K = 3;
+            ctrl.gvs_type = type;
+            ctrl.lambda2 = 0.1;  // fixed: no cross-validation
+            ctrl.prior_groups = interleaved_groups();
+            ctrl.center = setting.center;
+            const std::string where = std::string(setting.name) + ", type " + std::to_string(static_cast<int>(type));
 
-    // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
-    // factor is the one of these columns of the working design.
-    ASSERT_EQ(probe.clusters_.size(), static_cast<std::size_t>(n_groups_));
-    const ct::MatrixXcd X_work = probe.working_X();
-    for (Eigen::Index m = 0; m < n_groups_; ++m) {
-        const auto& members = probe.clusters_[static_cast<std::size_t>(m)];
-        ASSERT_EQ(members.size(), static_cast<std::size_t>(grp_size_));
-        ct::MatrixXcd X_m(n_, grp_size_);
-        for (Eigen::Index c = 0; c < grp_size_; ++c) {
-            ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * n_groups_);
-            X_m.col(c) = X_work.col(m + c * n_groups_);
-        }
-        const ct::MatrixXcd& chol = probe.cluster_chol_[static_cast<std::size_t>(m)];
-        EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitian_second_moment(X_m), 1e-12))
-            << "group " << m;
-    }
+            constexpr Eigen::Index layers = 2;
+            constexpr int lloop_iteration = 1;
+            GVSDummyProbe probe(Xm, ym, ctrl);
+            probe.on_select_begin();
+            probe.build_design(layers * p_, lloop_iteration);
 
-    const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
-    const auto& blocks = probe.dummy_blocks();
-    ASSERT_EQ(blocks.size(), 3u);
-    for (int k = 0; k < 3; ++k) {
-        std::mt19937 rng = probe.dummy_stream(k, lloop_iteration);
-        ct::MatrixXcd expected(n_, layers * p_);
-        for (Eigen::Index w = 0; w < layers; ++w) {
+            // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
+            // factor is the one of these columns of the working design.
+            ASSERT_EQ(probe.clusters_.size(), static_cast<std::size_t>(n_groups_));
+            const ct::MatrixXcd X_work = probe.working_X();
             for (Eigen::Index m = 0; m < n_groups_; ++m) {
-                ct::MatrixXcd W(n_, grp_size_);
+                const auto& members = probe.clusters_[static_cast<std::size_t>(m)];
+                ASSERT_EQ(members.size(), static_cast<std::size_t>(grp_size_));
+                ct::MatrixXcd X_m(n_, grp_size_);
                 for (Eigen::Index c = 0; c < grp_size_; ++c) {
-                    for (Eigen::Index i = 0; i < n_; ++i) {
-                        const auto [re, im] = rnd::normal_pair(rng);
-                        W(i, c) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
+                    ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * n_groups_);
+                    X_m.col(c) = X_work.col(m + c * n_groups_);
+                }
+                const ct::MatrixXcd& chol = probe.cluster_chol_[static_cast<std::size_t>(m)];
+                EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitian_second_moment(X_m), 1e-12))
+                    << where << ", group " << m;
+            }
+
+            const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
+            const auto& blocks = probe.dummy_blocks();
+            ASSERT_EQ(blocks.size(), 3u);
+            for (int k = 0; k < 3; ++k) {
+                std::mt19937 rng = probe.dummy_stream(k, lloop_iteration);
+                ct::MatrixXcd expected(n_, layers * p_);
+                for (Eigen::Index w = 0; w < layers; ++w) {
+                    for (Eigen::Index m = 0; m < n_groups_; ++m) {
+                        ct::MatrixXcd W(n_, grp_size_);
+                        for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                            for (Eigen::Index i = 0; i < n_; ++i) {
+                                const auto [re, im] = rnd::normal_pair(rng);
+                                W(i, c) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
+                            }
+                        }
+                        const ct::MatrixXcd colored =
+                            W * probe.cluster_chol_[static_cast<std::size_t>(m)].transpose();
+                        for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                            expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
+                        }
                     }
                 }
-                const ct::MatrixXcd colored =
-                    W * probe.cluster_chol_[static_cast<std::size_t>(m)].transpose();
-                for (Eigen::Index c = 0; c < grp_size_; ++c) {
-                    expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
+                for (Eigen::Index j = 0; j < expected.cols(); ++j) {
+                    expected.col(j).array() -= (1.0 - share) * expected.col(j).mean();
                 }
+                expected *= std::sqrt(static_cast<double>(n_ - 1) / (static_cast<double>(n_ - 1) + share * share));
+
+                const ct::MatrixXcd& block = blocks[static_cast<std::size_t>(k)];
+                ASSERT_EQ(block.rows(), n_);
+                ASSERT_EQ(block.cols(), layers * p_);
+                const double scale = expected.cwiseAbs().maxCoeff();
+                EXPECT_LE((block - expected).cwiseAbs().maxCoeff(), 1e-12 * scale)
+                    << where << ", experiment " << k;
             }
         }
-        for (Eigen::Index j = 0; j < expected.cols(); ++j) {
-            expected.col(j).array() -= expected.col(j).mean();
-        }
+    }
+}
 
-        const ct::MatrixXcd& block = blocks[static_cast<std::size_t>(k)];
-        ASSERT_EQ(block.rows(), n_);
-        ASSERT_EQ(block.cols(), layers * p_);
-        const double scale = expected.cwiseAbs().maxCoeff();
-        EXPECT_LE((block - expected).cwiseAbs().maxCoeff(), 1e-12 * scale) << "experiment " << k;
+/** @brief A cluster dummy has the squared norm of its column of X on average, whether it is centered, keeps
+ *  its mean or a part of it, also in the layers that HCONCAT appends, under ZSCORE and with the clusters of
+ *  the selector. Small n, where a divisor of n in place of n - 1 shows: 12 rows make a difference of 9 %. */
+TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
+    constexpr Eigen::Index n = 12, p = 24, group_size = 2;
+    std::mt19937 gen(71);
+    rnd::Normal normal;
+    ct::MatrixXcd X0(n, p);
+    ct::VectorXcd y0(n);
+    std::vector<Eigen::Index> groups(static_cast<std::size_t>(p));
+    for (Eigen::Index j = 0; j < p; ++j) {
+        groups[static_cast<std::size_t>(j)] = j / group_size;
+        for (Eigen::Index i = 0; i < n; ++i) { X0(i, j) = fx::draw_complex(normal, gen); }
+        // The second member of a group shares half of its direction with the first
+        if (j % group_size == 1) { X0.col(j) = 0.7 * X0.col(j - 1) + 0.7 * X0.col(j); }
+    }
+    for (Eigen::Index i = 0; i < n; ++i) { y0(i) = fx::draw_complex(normal, gen); }
+
+    // Centered by the selector, as drawn, and with a quarter of each mean left by the caller
+    struct Setting {
+        bool center;
+        double kept_by_the_caller;
+        tc::dn::ScalingMode mode = tc::dn::ScalingMode::L2;
+        bool prior_groups = true;
+    };
+    const std::vector<Setting> settings = {{true, 1.0},
+                                           {false, 1.0},
+                                           {false, 0.25},
+                                           {false, 0.25, tc::dn::ScalingMode::ZSCORE},
+                                           {false, 0.25, tc::dn::ScalingMode::L2, /*prior_groups=*/false}};
+    for (const auto& [center, kept, mode, prior_groups] : settings) {
+        ct::MatrixXcd X = X0;
+        double share = 0.0;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            X.col(j).array() -= (1.0 - kept) * X.col(j).mean();
+            share = std::max(share, std::abs(X.col(j).sum()) / X.col(j).norm());
+        }
+        share = center ? 0.0 : std::min(1.0, share);
+        ct::VectorXcd y = y0;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 5);
+        ctrl.K = 20;
+        ctrl.lambda2 = 0.1;
+        if (prior_groups) { ctrl.prior_groups = groups; }
+        ctrl.center = center;
+        ctrl.scaling_mode = mode;
+        ctrl.lloop_strategy = tc::LLoopStrategy::HCONCAT;
+        GVSDummyProbe probe(Xm, ym, ctrl);
+        probe.on_select_begin();
+        const std::string where = "share " + std::to_string(share) + ", mode " +
+            std::to_string(static_cast<int>(mode)) + (prior_groups ? "" : ", clusters of the selector");
+        constexpr Eigen::Index layers = 4;
+        for (Eigen::Index layer = 1; layer <= layers; ++layer) {
+            probe.build_design(layer * p, static_cast<std::size_t>(layer));
+        }
+        const ct::MatrixXcd X_work = probe.working_X();
+        // Per layer, relative to the squared norm of the column: the mean of the squared norm of a dummy, and
+        // that of its squared column sum, which is s^2 n / (n - 1 + s^2) for the share s
+        const double expected_mean = share * share * n / (n - 1 + share * share);
+        for (Eigen::Index layer = 0; layer < layers; ++layer) {
+            double ratio = 0.0, squared_mean = 0.0;
+            for (const auto& block : probe.dummy_blocks()) {
+                ASSERT_EQ(block.cols(), layers * p);
+                for (Eigen::Index j = 0; j < p; ++j) {
+                    const double column_norm = X_work.col(j).squaredNorm();
+                    ratio += block.col(layer * p + j).squaredNorm() / column_norm;
+                    squared_mean += std::norm(block.col(layer * p + j).sum()) / column_norm;
+                }
+            }
+            const auto dummies = static_cast<double>(probe.dummy_blocks().size() * static_cast<std::size_t>(p));
+            ratio /= dummies;
+            squared_mean /= dummies;
+            EXPECT_NEAR(ratio, 1.0, 0.05) << where << ", layer " << layer;
+            EXPECT_NEAR(squared_mean, expected_mean, 0.25 * expected_mean + 1e-20) << where << ", layer " << layer;
+        }
     }
 }
 

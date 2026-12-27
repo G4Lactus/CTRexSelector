@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstring>
 #include <exception>
@@ -413,6 +415,263 @@ TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
         build(/*set_off=*/true);
     }
     EXPECT_TRUE(collector.take().empty()) << "the switch mutes the warning";
+}
+
+
+namespace {
+constexpr double pi = 3.14159265358979323846;
+
+/** @brief A run of columns with one relative mean: its modulus is the level, a negative level turns the
+ *  phase by pi, and spread phases walk once around the circle, so their means cancel. */
+struct MeanBlock {
+    Eigen::Index count;
+    double level;
+    bool spread = false;
+};
+
+/** @brief The data with every column of X centered and then given the relative mean of its block, exactly:
+ *  a centered column of norm r takes the mean level * r / sqrt(n * (n - level^2)). */
+Data with_relative_means(const Data& d, const std::vector<MeanBlock>& blocks) {
+    Data out = d;
+    const auto n = static_cast<double>(d.X.rows());
+    Eigen::Index j = 0;
+    for (const MeanBlock& block : blocks) {
+        for (Eigen::Index c = 0; c < block.count; ++c, ++j) {
+            out.X.col(j).array() -= out.X.col(j).mean();
+            const double size = block.level * out.X.col(j).norm() / std::sqrt(n * (n - block.level * block.level));
+            const double turn = static_cast<double>(c) / static_cast<double>(block.count);
+            const double phase = block.spread ? 2.0 * pi * turn : 0.0;
+            out.X.col(j).array() += size * std::polar(1.0, phase);
+        }
+    }
+    if (j != d.X.cols()) { throw std::logic_error("with_relative_means: the blocks do not cover the columns"); }
+    return out;
+}
+
+/** @brief The data with the columns of X centered, except the last ones, which stay as drawn. */
+Data centered_but_the_last(const Data& d, Eigen::Index last) {
+    Data out = d;
+    for (Eigen::Index j = 0; j < d.X.cols() - last; ++j) { out.X.col(j).array() -= out.X.col(j).mean(); }
+    return out;
+}
+
+/** @brief The data with a Fourier dictionary as X: atom j has the frequency j / grid. The grid of n rows
+ *  holds the constant atom beside atoms of mean zero, a finer grid also holds atoms with a mean. */
+Data dictionary(const Data& d, double grid) {
+    Data out = d;
+    for (Eigen::Index j = 0; j < d.X.cols(); ++j) {
+        for (Eigen::Index i = 0; i < d.X.rows(); ++i) {
+            out.X(i, j) = std::polar(1.0, 2.0 * pi * static_cast<double>(i * j) / grid);
+        }
+    }
+    return out;
+}
+
+/** @brief The warnings of the construction of a selector. */
+template <class Kind>
+std::vector<std::string> warnings_of(const Data& data, bool center = false) {
+    Copy c(data);
+    auto control = valid_control<Kind>();
+    control.center = center;
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    const typename Kind::Selector selector(c.X_map, c.y_map, control);
+    return collector.take();
+}
+
+const std::string mean_advice = " Set center = true if the model has an intercept.";
+
+/** @brief The text of the warning about columns that carry a mean, behind the name of the selector. */
+std::string mean_text(const std::string& typical, const std::string& common, const std::string& common_bound) {
+    return ": center = false, and the columns of X carry a mean. Relative to the mean of a random column, the "
+           "typical column has " + typical + " (warning above 2) and the average over the columns is " + common +
+           " (warning above " + common_bound + "). Such columns correlate with each other through their mean, "
+           "and the selection can exceed the target FDR." + mean_advice;
+}
+
+/** @brief The text of the warning about columns that are centered only in part. */
+std::string part_text(const std::string& centered, const std::string& others, const std::string& first) {
+    return ": center = false, and the columns of X are centered only in part: " + centered + " are and " + others +
+           " are not (the first: column " + first + ", 0-based). In a dictionary whose atoms have such means by "
+           "construction, nothing is to be done. In data that were centered in part, a constant offset in y can "
+           "exceed the target FDR or lose the power: center the other columns as well, or set center = true if "
+           "the model has an intercept.";
+}
+
+/** @brief Every selector warns once under its name about columns with a mean, and about a part of the
+ *  columns that is not centered. Centering and the switch of the logger mute both. */
+template <class Kind>
+void expect_the_mean_warnings() {
+    const Data d;
+    const std::string name(Kind::selector);
+    const Data with_a_mean = with_relative_means(d, {{30, 4.0}});
+    const Data partly_centered = centered_but_the_last(d, 2);
+
+    const std::vector<std::string> about_the_mean = warnings_of<Kind>(with_a_mean);
+    ASSERT_EQ(about_the_mean.size(), 1u) << name;
+    EXPECT_EQ(about_the_mean.front(), name + mean_text("4", "4", "0.75"));
+    const std::vector<std::string> about_a_part = warnings_of<Kind>(partly_centered);
+    ASSERT_EQ(about_a_part.size(), 1u) << name;
+    EXPECT_EQ(about_a_part.front(), name + part_text("28", "2", "28"));
+
+    EXPECT_TRUE(warnings_of<Kind>(with_a_mean, /*center=*/true).empty()) << name;
+    EXPECT_TRUE(warnings_of<Kind>(partly_centered, /*center=*/true).empty()) << name;
+    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+    EXPECT_TRUE(warnings_of<Kind>(with_a_mean).empty()) << name;
+}
+
+/** @brief Expects the one warning with this text from the plain selector, or none for an empty text. */
+void expect_warning(const Data& data, const std::string& text, const char* what) {
+    const std::vector<std::string> taken = warnings_of<Plain>(data);
+    if (text.empty()) {
+        EXPECT_TRUE(taken.empty()) << what << ": " << (taken.empty() ? "" : taken.front());
+        return;
+    }
+    ASSERT_EQ(taken.size(), 1u) << what;
+    EXPECT_EQ(taken.front(), "CTRexSelector" + text) << what;
+}
+}  // namespace
+
+TEST(ConstructionChecks, ColumnsWithAMeanGiveAWarningWithoutCentering) {
+    expect_the_mean_warnings<Plain>();
+    expect_the_mean_warnings<DependencyAware>();
+    expect_the_mean_warnings<Grouped>();
+}
+
+/** @brief The two statistics of the warning about columns with a mean, each on both sides of its bound.
+ *  The typical column is the lower median of the moduli. The average over the columns sees a small common
+ *  mean, and its bound rises to 3 / sqrt(q) for few columns. */
+TEST(ConstructionChecks, TheMeanWarningReadsTheTypicalColumnAndTheCommonMean) {
+    const Data d;
+    const Data built = with_relative_means(d, {{10, 0.0}, {13, 2.5}, {7, -2.5}});
+    const ct::VectorXcd means = dn::relative_column_means(built.X);
+    for (const Eigen::Index j : {Eigen::Index{0}, Eigen::Index{10}, Eigen::Index{23}}) {
+        EXPECT_LT(std::abs(means(j) - (j == 0 ? 0.0 : j == 10 ? 2.5 : -2.5)), 1e-12) << "column " << j;
+    }
+
+    // Means of opposite phases cancel in the average, a third is left: the typical column decides. The text
+    // has three digits: 2.1234 and 2.1234 * (20 - 10) / 30 = 0.7078.
+    expect_warning(with_relative_means(d, {{20, 1.9}, {10, -1.9}}), "", "typical column below 2");
+    expect_warning(with_relative_means(d, {{20, 2.1234}, {10, -2.1234}}), mean_text("2.12", "0.708", "0.75"),
+                   "typical column above 2");
+    // 20 of 30 columns with a mean, and their average is 2.5 * (13 - 7) / 30
+    expect_warning(built, mean_text("2.5", "0.5", "0.75"), "a majority with a mean");
+    expect_warning(with_relative_means(d, {{16, 0.5, true}, {7, 2.5}, {7, -2.5}}), "", "a minority with a mean");
+
+    // A common mean below the scatter of the typical column
+    expect_warning(with_relative_means(d, {{30, 0.7}}), "", "common mean below 0.75");
+    expect_warning(with_relative_means(d, {{30, 0.8}}), mean_text("0.8", "0.8", "0.75"), "common mean above 0.75");
+    Data few = d;
+    few.X = d.X.leftCols(4).eval();
+    expect_warning(with_relative_means(few, {{4, 1.4}}), "", "four columns, below 3 / sqrt(4)");
+    expect_warning(with_relative_means(few, {{4, 1.9}}), mean_text("1.9", "1.9", "1.5"), "four columns, above");
+}
+
+/** @brief Columns that share a factor have a large average mean in most data sets, also when the factor has
+ *  the mean zero in expectation. No centering repairs that, so no warning comes: the average of the scaled
+ *  columns is then a random column and not a nearly constant one. */
+TEST(ConstructionChecks, ColumnsThatShareAFactorGiveNoMeanWarning) {
+    const Data d;
+    // Column 0 is the factor with the given relative mean, every other column is the factor plus half as much
+    // of its own
+    const auto sharing = [](const Data& data, double level) {
+        const Eigen::Index p = data.X.cols();
+        const Data base = with_relative_means(data, {{1, level}, {p - 1, 0.0}});
+        Data shared = base;
+        for (Eigen::Index j = 1; j < p; ++j) {
+            shared.X.col(j) = base.X.col(0) + 0.5 * base.X.col(0).norm() / base.X.col(j).norm() * base.X.col(j);
+        }
+        return shared;
+    };
+    const auto average_column_level = [](const ct::MatrixXcd& X) {
+        ct::VectorXcd average = ct::VectorXcd::Zero(X.rows());
+        for (Eigen::Index j = 0; j < X.cols(); ++j) { average += X.col(j) / X.col(j).norm(); }
+        return std::abs(average.sum()) / average.norm();
+    };
+
+    // A relative mean of 1.5, which a random column has in one draw of ten
+    const Data shared = sharing(d, 1.5);
+    const ct::VectorXcd means = dn::relative_column_means(shared.X);
+    EXPECT_GT(std::abs(means.mean()), 1.2) << "far above the bound 0.75 of the average";
+    EXPECT_LT(means.cwiseAbs().maxCoeff(), 2.0) << "the typical column stays below its bound";
+    EXPECT_LT(average_column_level(shared.X), 2.0) << "the average column is no constant";
+    expect_warning(shared, "", "a shared factor");
+    // The same average mean as a common mean of every column: the average column is nearly constant
+    expect_warning(with_relative_means(d, {{30, 1.3}}), mean_text("1.3", "1.3", "0.75"), "a common mean");
+
+    // Four columns that share a factor beside a column of ones, which is left out of the average column
+    Data five = d;
+    five.X = d.X.leftCols(5).eval();
+    Data beside_ones = sharing(five, 1.9);
+    beside_ones.X.col(0) = beside_ones.X.col(4);
+    beside_ones.X.col(4).setOnes();
+    const ct::VectorXcd four_means = dn::relative_column_means(beside_ones.X.leftCols(4));
+    EXPECT_GT(std::abs(four_means.mean()), 1.6) << "above the bound 3 / sqrt(4) of the average";
+    EXPECT_LT(four_means.cwiseAbs().maxCoeff(), 2.0);
+    EXPECT_LT(average_column_level(beside_ones.X.leftCols(4)), 2.5);
+    EXPECT_GT(average_column_level(beside_ones.X), 3.3) << "with the column of ones it would count as constant";
+    expect_warning(beside_ones, "", "a shared factor beside a column of ones");
+}
+
+/** @brief The warning about a part of the columns: a majority counts as centered, up to a relative mean of
+ *  3e-3, and at least one other column is no constant. */
+TEST(ConstructionChecks, AFewColumnsWithAMeanAmongCenteredOnesGiveAWarning) {
+    const Data d;
+    expect_warning(with_relative_means(d, {{28, 0.0}, {2, 2e-3}}), "", "every column below the line");
+    expect_warning(with_relative_means(d, {{28, 0.0}, {2, 4e-3}}), part_text("28", "2", "28"), "two above the line");
+    expect_warning(with_relative_means(d, {{3, 0.0}, {1, 1.0}, {26, 0.0}}), part_text("29", "1", "3"), "one column");
+    expect_warning(with_relative_means(d, {{16, 0.0}, {14, 1.0, true}}), part_text("16", "14", "16"), "16 of 30");
+    expect_warning(with_relative_means(d, {{15, 0.0}, {15, 1.0, true}}), "", "half is no majority");
+}
+
+/** @brief A constant column models an offset by itself and is judged by neither warning: it is no column
+ *  with a mean beside centered ones, and it does not count in the typical column, in the average or in the
+ *  number of columns. A column that is nearly constant is judged. */
+TEST(ConstructionChecks, AConstantColumnIsNotJudgedByTheMeanWarnings) {
+    const Data d;
+    const double largest = std::sqrt(static_cast<double>(d.X.rows()));
+    Data ones_beside_centered = with_relative_means(d, {{30, 0.0}});
+    ones_beside_centered.X.col(7).setConstant(ct::Scalar(0.3, -2.0));
+    expect_warning(ones_beside_centered, "", "a column of ones beside centered columns");
+    // The warning names the column by its place in X, also behind a constant column
+    Data ones_and_one_mean = with_relative_means(d, {{20, 0.0}, {1, 1.0}, {9, 0.0}});
+    ones_and_one_mean.X.col(7).setConstant(ct::Scalar(0.3, -2.0));
+    expect_warning(ones_and_one_mean, part_text("28", "1", "20"), "one column with a mean behind a constant one");
+    expect_warning(with_relative_means(d, {{7, 0.0}, {1, 0.9 * largest}, {22, 0.0}}), part_text("29", "1", "7"),
+                   "a nearly constant column beside centered ones");
+
+    // Eight atoms of the orthogonal Fourier grid: the constant atom alone would give the average sqrt(80) / 8
+    Data eight_atoms = dictionary(d, 80.0);
+    eight_atoms.X = eight_atoms.X.leftCols(8).eval();
+    expect_warning(eight_atoms, "", "eight atoms of the grid with the constant atom");
+
+    // Without the constant column 9 columns are left: 6 of them with the mean 2.1 are the majority, and the
+    // bound of the average is 3 / sqrt(9)
+    Data ten = d;
+    ten.X = d.X.leftCols(10).eval();
+    Data judged = with_relative_means(ten, {{1, 0.0}, {3, 0.5, true}, {6, 2.1}});
+    judged.X.col(0).setConstant(ct::Scalar(1.0, 0.0));
+    expect_warning(judged, mean_text("2.1", "1.4", "1"), "nine columns are judged");
+}
+
+/** @brief No warning comes for random columns, for columns that the caller centered, also when z-scored and
+ *  stored with three decimals, and for Fourier dictionaries with the constant atom. */
+TEST(ConstructionChecks, RandomCenteredAndDictionaryColumnsGiveNoMeanWarning) {
+    const Data d;
+    expect_warning(d, "", "random columns");
+    const Data centered = centered_but_the_last(d, 0);
+    expect_warning(centered, "", "centered by the caller");
+    Data three_decimals = centered;
+    for (Eigen::Index j = 0; j < d.X.cols(); ++j) {
+        three_decimals.X.col(j) *= std::sqrt(static_cast<double>(d.X.rows() - 1)) / centered.X.col(j).norm();
+        for (Eigen::Index i = 0; i < d.X.rows(); ++i) {
+            const ct::Scalar value = three_decimals.X(i, j);
+            three_decimals.X(i, j) = {std::round(value.real() * 1e3) / 1e3, std::round(value.imag() * 1e3) / 1e3};
+        }
+    }
+    expect_warning(three_decimals, "", "centered by the caller, three decimals");
+    expect_warning(dictionary(d, 80.0), "", "orthogonal dictionary with the constant atom");
+    expect_warning(dictionary(d, 160.0), "", "dictionary, two times oversampled");
+    expect_warning(dictionary(d, 60.0), "", "dictionary, coarser than the rows");
 }
 
 }  // namespace ctrex::test::ctrex_selector_methods
