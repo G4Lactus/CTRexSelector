@@ -148,16 +148,29 @@ void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const E
 }
 
 
+void CTSolverBase::refuse_non_finite(const Eigen::Ref<const Eigen::VectorXcd>& y) const {
+    for (Eigen::Index i = 0; i < y.size(); ++i) {
+        if (!fpc::isfinite(y(i))) {
+            throw std::invalid_argument(concat_msg(
+                message_tag(), ": y(", i, ") is not finite (NaN or Inf in the real or imaginary part; 0-based "
+                "index). Got: ", ctrex::cutils::text::number(y(i)),
+                ". Clean or impute this entry before constructing the solver."));
+        }
+    }
+}
+
+
 // ============================================================================
 // Internal Tools & Utilities
 // ============================================================================
 
 void CTSolverBase::preprocess() {
-    // A non-finite entry would turn its whole column into NaN under the
-    // in-place standardization below, so it is refused before any write.
+    // A non-finite entry of X or D would turn its whole column into NaN under the in-place standardization
+    // below, and one of y leaves no finite correlation, so each is refused before any write.
     refuse_non_finite("X", *X_);
     const bool with_dummies = D_.has_value() && num_dummies_ > 0;
     if (with_dummies) { refuse_non_finite("D", *D_); }
+    refuse_non_finite(y_);
 
     // This solver is about to write into the caller's X and D, so it claims both ranges until restore()
     // or its destruction. A second writer on any of their bytes throws.
@@ -207,7 +220,7 @@ void CTSolverBase::preprocess() {
     if (with_dummies) { warn_if_already_preprocessed("D", D_means_, D_scales_, d_rms); }
 
     // 5. Log any dropped columns due to low variance
-    if (normalize_ && !dropped_indices_.empty()) {
+    if (!dropped_indices_.empty()) {
         std::sort(dropped_indices_.begin(), dropped_indices_.end());
         for (std::size_t j : dropped_indices_) {
             log_warning(
@@ -664,10 +677,10 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
 // Getters and Diagnostics
 // ============================================================================
 
-Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
+std::size_t CTSolverBase::checked_path_step(int step, const char* method) const {
     if (beta_path_sparse_.empty()) {
         throw std::logic_error(
-            concat_msg(message_tag(), ": get_beta(): no path is available.")
+            concat_msg(message_tag(), ": ", method, ": no path is available.")
         );
     }
     // -1 reads the last step; another negative step is no step of the path
@@ -675,10 +688,16 @@ Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
                                       : static_cast<std::size_t>(step);
     if (step < -1 || use_step >= beta_path_sparse_.size()) {
         throw std::out_of_range(
-            concat_msg(message_tag(), ": get_beta(): step must be in [0, ", beta_path_sparse_.size() - 1,
+            concat_msg(message_tag(), ": ", method, ": step must be in [0, ", beta_path_sparse_.size() - 1,
                       "], or -1 for the last step. Got: ", step)
         );
     }
+    return use_step;
+}
+
+
+Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
+    const std::size_t use_step = checked_path_step(step, "get_beta()");
 
     Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
@@ -696,6 +715,8 @@ Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
 
 Scalar CTSolverBase::get_intercept(int step) const {
     if (!intercept_) return Scalar(0.0, 0.0);
+    // Checked here first, so that a refusal names this method and not get_beta()
+    checked_path_step(step, "get_intercept()");
     Eigen::VectorXcd beta_orig = get_beta(step);
 
     // Intercept = y_mean - sum_j mean_j * beta_j (plain product, no conjugate:

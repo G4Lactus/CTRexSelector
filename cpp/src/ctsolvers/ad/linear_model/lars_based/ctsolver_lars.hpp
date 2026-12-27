@@ -102,6 +102,19 @@ protected:
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
     std::size_t kahan_refresh_interval_{20};
 
+    /** @brief Data constructor for a derived solver: the public one, with @p tag in front of the texts from the
+     *  preprocessing on. The derived class does not exist yet while this one is built, so its
+     *  solver_type_to_string() cannot name it. An empty tag stands for the type of the solver. */
+    CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
+                 Eigen::Map<Eigen::MatrixXcd>& D,
+                 Eigen::Map<Eigen::VectorXcd>& y,
+                 const CTSolverOptions& options,
+                 std::string tag);
+
+    /** @brief Writes the progress header of a new sequence, with the step limit in force. The constructor of
+     *  the solver that is built calls it once its limits stand. */
+    void log_sequence_header() const;
+
 public:
 
     // ============================================================================
@@ -109,8 +122,8 @@ public:
     // ============================================================================
 
     /** @brief Constructs a CT-LARS solver on the data. X and D are not copied: a writer (normalize or intercept)
-     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
-     *  intercept a constant one. */
+     *  changes them in place and drops a column without variation: a zero column, and with intercept a
+     *  constant one. */
     CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,

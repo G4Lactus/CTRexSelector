@@ -82,8 +82,8 @@ public:
     // ============================================================================
 
     /** @brief Constructs a CT-OMP solver on the data. X and D are not copied: a writer (normalize or intercept)
-     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
-     *  intercept a constant one. */
+     *  changes them in place and drops a column without variation: a zero column, and with intercept a
+     *  constant one. */
     CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
                 Eigen::Map<Eigen::MatrixXcd>& D,
                 Eigen::Map<Eigen::VectorXcd>& y,

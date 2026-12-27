@@ -80,8 +80,9 @@ public:
     // ============================================================================
 
     /** @brief Constructs a CT-IENET solver on the data and the groups (one 0-based id per predictor, ids 0 to
-     *  M - 1 without gaps). It reads lambda2 of the options (>= 0). X and D are not copied: a writer
-     *  (normalize or intercept) changes them in place. */
+     *  M - 1 without gaps). It reads lambda2 of the options (finite and >= 0). X and D are not copied: a
+     *  writer (normalize or intercept) changes them in place and drops a column without variation: a zero
+     *  column, and with intercept a constant one. A dropped column still counts in the size of its group. */
     CTSolverIENET(Eigen::Map<Eigen::MatrixXcd>& X,
                   Eigen::Map<Eigen::MatrixXcd>& D,
                   Eigen::Map<Eigen::VectorXcd>& y,
@@ -130,6 +131,9 @@ public:
 
     /** @brief Get the group assignment (0-based, length p). */
     const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
+
+    /** @brief Get the number of groups M. */
+    std::size_t get_num_groups() const noexcept { return M_; }
 
     // ============================================================================
     // De-/Serialization

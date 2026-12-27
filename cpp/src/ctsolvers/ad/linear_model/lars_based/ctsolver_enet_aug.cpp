@@ -154,6 +154,10 @@ CTSolverENETAug::CTSolverENETAug(
         throw std::invalid_argument(
             concat_msg("CTENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
     }
+    if (!fpc::isfinite(lambda2)) {
+        throw std::invalid_argument(
+            concat_msg("CTENETAug: lambda2 must be finite. Got: ", ctrex::cutils::text::number(lambda2)));
+    }
     lambda2_ = lambda2;
     const double d1 = std::sqrt(lambda2_);
     d2_ = 1.0 / std::sqrt(1.0 + lambda2_);

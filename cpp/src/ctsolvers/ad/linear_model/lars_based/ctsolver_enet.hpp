@@ -83,7 +83,6 @@ protected:
     double lambda2_{0.0}; ///< L2 regularization parameter
     double d1_{0.0};      ///< Derived parameter: sqrt(lambda2)
     double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2)
-    double l1_norm_{0.0};  ///< L1 norm (sum of moduli) of active coefficients, /d2
     std::optional<double> lambda_current_;  ///< current lambda1 of the R enet recursion, unset before a step
 
 public:
@@ -92,8 +91,8 @@ public:
     // ============================================================================
 
     /** @brief Constructs a CT-ENET solver on the data. X and D are not copied: a writer (normalize or intercept)
-     *  changes them in place. Under normalize a column without variation is dropped: a zero column, and with
-     *  intercept a constant one. It reads lambda2 of the options (>= 0). */
+     *  changes them in place and drops a column without variation: a zero column, and with intercept a
+     *  constant one. It reads lambda2 of the options (finite and >= 0). */
     CTSolverENET(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,
@@ -166,9 +165,8 @@ public:
      */
     double get_alpha() const;
 
-    /** @brief Get the running L1 norm (sum of moduli) of the active
-     *  coefficients on the original scale (already divided by d2). */
-    double get_l1_norm() const noexcept { return l1_norm_; }
+    /** @brief Get the ridge parameter. */
+    double get_lambda2() const noexcept { return lambda2_; }
 
     // ============================================================================
     // Serialization & State Management
@@ -187,7 +185,6 @@ public:
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(d1_),
             CEREAL_NVP(d2_),
-            CEREAL_NVP(l1_norm_),
             CEREAL_NVP(lambda_current_)
         );
     }
@@ -246,7 +243,7 @@ private:
     /**
      * @brief Returns @p X after checking the CT-ENET arguments. Static, so it runs in the
      * base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
-     * @throws std::invalid_argument if lambda2 is negative or NaN.
+     * @throws std::invalid_argument if lambda2 is negative or not finite.
      */
     static Eigen::Map<Eigen::MatrixXcd>& checked_design(Eigen::Map<Eigen::MatrixXcd>& X, double lambda2);
 

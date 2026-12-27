@@ -62,17 +62,22 @@ enum class CTSolverScalingMode {
 // =============================================================================
 
 /**
- * @brief Centers and/or normalizes a complex data matrix in-place.
+ * @brief Centers and/or normalizes a complex data matrix in-place and reports its columns without variation.
+ *
+ * @details A column has no variation when its norm lies below eps * sqrt(n) or, after centering, below
+ * eps * n * |mean| or below 2^-53 * n^1.5 * |mean|, the rounding error of its mean: a zero column, and with
+ * @p center a constant one. The test runs when @p center or @p normalize is set. A call with both off tests
+ * nothing.
  *
  * @param X Complex matrix to transform (in-place).
  * @param center If true, subtracts complex column means.
  * @param normalize If true, scales columns (see @p mode).
- * @param eps Tolerance threshold for dropping zero-variance columns.
+ * @param eps Tolerance of the test for variation.
  *
  * @param[out] X_means Populated with complex column means.
  * @param[out] X_scales Populated with the real divisor actually applied per
  *             column (L2-norm for ScalingMode::L2, sample SD for ZSCORE).
- * @param[in,out] dropped_indices Appended with indices of zero-variance columns.
+ * @param[in,out] dropped_indices Appended with the indices of the columns without variation, then sorted.
  * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
  * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */

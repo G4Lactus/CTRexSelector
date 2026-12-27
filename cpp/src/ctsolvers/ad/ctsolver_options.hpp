@@ -83,8 +83,8 @@ struct CTSolverOptions {
      *  exch_tie_alpha > 0. */
     double exch_tie_floor = 0.5;
 
-    /** @brief L2 (ridge or group-ridge) penalty weight, >= 0. Read by CTENET, CTENETAug, CTIENET and
-     *  CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. */
+    /** @brief L2 (ridge or group-ridge) penalty weight, finite and >= 0. Read by CTENET, CTENETAug, CTIENET
+     *  and CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. */
     double lambda2 = 0.1;
 };
 

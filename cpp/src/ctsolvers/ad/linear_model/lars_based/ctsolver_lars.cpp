@@ -14,6 +14,8 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 // ctsolvers includes
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
@@ -47,7 +49,21 @@ CTSolverLARS::CTSolverLARS(
     Eigen::Map<Eigen::VectorXcd>& y,
     const CTSolverOptions& options
     )
+    : CTSolverLARS(X, D, y, options, std::string()) {
+    log_sequence_header();
+}
+
+
+CTSolverLARS::CTSolverLARS(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& D,
+    Eigen::Map<Eigen::VectorXcd>& y,
+    const CTSolverOptions& options,
+    std::string tag
+    )
     : CTSolverBase(X, D, y, options) {
+
+    message_tag_ = std::move(tag);
 
     // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
     dropped_indices_.clear();
@@ -58,15 +74,6 @@ CTSolverLARS::CTSolverLARS(
     std::size_t p_total = p_original_ + num_dummies_;
     max_actives_ = std::min(p_total - dropped_indices_.size(), effective_n_);
     max_steps_ = 8 * std::min(max_actives_, effective_n_);
-
-    log_info(concat_msg(
-            solver_type_to_string(), " sequence\n",
-            "  Samples (n): ", X.rows(), "\n",
-            "  Features (p): ", p_total, " (",
-            p_original_, " real + ",
-            num_dummies_, " dummies)\n",
-            "  Max steps: ", max_steps_, "\n"
-    ));
 
     // 3. Initialize shared path state variables
     r_ = y_;
@@ -88,6 +95,18 @@ CTSolverLARS::CTSolverLARS(
 
 
 CTSolverLARS::CTSolverLARS() : CTSolverBase() {}
+
+
+void CTSolverLARS::log_sequence_header() const {
+    log_info(concat_msg(
+            message_tag(), " sequence\n",
+            "  Samples (n): ", y_.size(), "\n",
+            "  Features (p): ", p_original_ + num_dummies_, " (",
+            p_original_, " real + ",
+            num_dummies_, " dummies)\n",
+            "  Max steps: ", max_steps_, "\n"
+    ));
+}
 
 
 // ============================================================================

@@ -42,11 +42,10 @@ CTSolverENET::CTSolverENET(
     Eigen::Map<Eigen::VectorXcd>& y,
     const CTSolverOptions& options
 )
-    : CTSolverLARS(checked_design(X, options.lambda2), D, y, options),
+    : CTSolverLARS(checked_design(X, options.lambda2), D, y, options, "CTENET"),
       lambda2_(options.lambda2),
       d1_(std::sqrt(options.lambda2)),
-      d2_(1.0 / std::sqrt(1.0 + options.lambda2)),
-      l1_norm_(0.0) {
+      d2_(1.0 / std::sqrt(1.0 + options.lambda2)) {
 
     std::size_t p_total = p_original_ + num_dummies_;
 
@@ -62,6 +61,7 @@ CTSolverENET::CTSolverENET(
 
     // Max steps setup (the factor 8 of CT-LARS)
     max_steps_ = 8 * max_actives_;
+    log_sequence_header();
 
     // EN-specific: initialize augmented residuals r = [y; 0_{p_total}]
     r_.resize(static_cast<Eigen::Index>(y_.size()) +
@@ -83,6 +83,9 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverENET::checked_design(Eigen::Map<Eigen::Mat
         std::ostringstream msg;
         msg << "CTENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
+    }
+    if (!fpc::isfinite(lambda2)) {
+        throw std::invalid_argument("CTENET: lambda2 must be finite. Got: " + ctrex::cutils::text::number(lambda2));
     }
     return X;
 }
@@ -191,13 +194,6 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         double rss = r_.head(y_.size()).squaredNorm();
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
-
-        // L1 norm (sum of moduli) of the active coefficients
-        l1_norm_ = 0.0;
-        for (std::size_t j : actives_) {
-            l1_norm_ += std::abs(running_beta(j));
-        }
-        l1_norm_ /= d2_;
 
         // ========================================================
         // STEP 8: EN correlation refresh and snapshot
@@ -377,20 +373,7 @@ double CTSolverENET::compute_step_size_enet(
 // ============================================================================
 
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
-    if (beta_path_sparse_.empty()) {
-        throw std::logic_error(
-            concat_msg(message_tag(), ": get_beta(): no path is available.")
-        );
-    }
-    // -1 reads the last step; another negative step is no step of the path
-    std::size_t use_step = (step < 0) ? beta_path_sparse_.size() - 1
-                                      : static_cast<std::size_t>(step);
-    if (step < -1 || use_step >= beta_path_sparse_.size()) {
-        throw std::out_of_range(
-            concat_msg(message_tag(), ": get_beta(): step must be in [0, ", beta_path_sparse_.size() - 1,
-                      "], or -1 for the last step. Got: ", step)
-        );
-    }
+    const std::size_t use_step = checked_path_step(step, "get_beta()");
 
     // Recover the corrected elastic-net coefficients (beta_aug / d2)
     // BEFORE de-normalization — the order is load-bearing.

@@ -439,7 +439,8 @@ public:
      */
     virtual Eigen::VectorXcd get_beta(int step = -1) const;
 
-    /** @brief Return the estimated complex intercept at a given step. */
+    /** @brief Return the estimated complex intercept at a given step, 0 for every step without an intercept.
+     *  With one it takes the steps of get_beta() and throws for another step as get_beta() does. */
     virtual Scalar get_intercept(int step = -1) const;
 
     /** @brief Return the sparse coefficient path on the original scale (the
@@ -647,6 +648,10 @@ protected:
      */
     void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
 
+    /** @brief Refuses a response with a non-finite entry (real or imaginary part), which leaves no finite
+     *  correlation for the path. Throws std::invalid_argument that names the first such entry (0-based). */
+    void refuse_non_finite(const Eigen::Ref<const Eigen::VectorXcd>& y) const;
+
     /** @brief Writes X and D back through the stored views if this solver holds them preprocessed, and
      *  releases its claims. Does nothing otherwise. */
     void write_back_owned_buffers() const noexcept;
@@ -686,6 +691,13 @@ protected:
      * Call once at the end of construction.
      */
     void init_beta_path_storage();
+
+    /**
+     * @brief Returns the path column of @p step: the step itself, and the last one for -1.
+     *
+     * @throws std::out_of_range for any other step, std::logic_error without a path, both naming @p method.
+     */
+    std::size_t checked_path_step(int step, const char* method) const;
 
     /** @brief Current coefficient of global variable @p j (0 if not in support). */
     Scalar running_beta(std::size_t j) const;
@@ -882,8 +894,8 @@ protected:
     /** @brief The owner in the text of a check that a constructor runs before the tag of the solver is known. */
     static constexpr const char* shared_check_owner = "CT-solver";
 
-    /** @brief The tag that a wrapper handed over, empty for a solver that speaks for itself. It is no part
-     *  of a saved state, so a wrapper hands it over again after a load. */
+    /** @brief The tag that a wrapper or the constructor of a derived solver handed over, empty for a solver
+     *  that speaks for itself. It is no part of a saved state, so a wrapper hands it over again after a load. */
     std::string message_tag_{};
 
     /** @brief Returns the tag in front of the errors and the warnings of this solver: its own type, or the

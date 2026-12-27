@@ -23,6 +23,13 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
 
 // ============================================================================
 
+namespace {
+
+/** @brief The largest relative error of one rounded sum of doubles, half the machine epsilon. */
+constexpr double rounding_unit = 0x1p-53;
+
+}  // namespace
+
 // Implementation of preprocessing functions
 
 void preprocess_mat_statistics(
@@ -75,9 +82,9 @@ void preprocess_mat_statistics(
         }
 
         // --------------------------------------------------------------------
-        // Phase 2: Normalization (real magnitude-based divisors)
+        // Phase 2: Test for variation, normalization (real magnitude-based divisors)
         // --------------------------------------------------------------------
-        if (normalize) {
+        if (center || normalize) {
             // Thread-local buffer to avoid critical section bottleneck
             std::vector<std::size_t> thread_dropped;
 
@@ -88,17 +95,16 @@ void preprocess_mat_statistics(
             for (Eigen::Index j = 0; j < pcols; ++j) {
                 double norm_j = X.col(j).norm();  // sqrt(sum |x|^2)
 
-                // Scale-aware degeneracy threshold: after centering, a
-                // numerically constant column keeps only rounding residue of
-                // order |mean| * eps per entry; the factor nrows gives
-                // headroom for error accumulation in the mean computation.
-                // Without centering, the absolute floor suffices (only truly
-                // zero columns are degenerate).
-                double min_norm = eps * std::sqrt(static_cast<double>(nrows));
+                // Bound below which a column has no variation. Without centering that is a zero column.
+                // After centering a constant column keeps the rounding error of its mean in every entry, up
+                // to n * 2^-53 * |mean|, so its norm reaches n^1.5 * 2^-53 * |mean|. This bound does not
+                // depend on the tolerance, which adds eps * n * |mean|.
+                const double rows = static_cast<double>(nrows);
+                double min_norm = eps * std::sqrt(rows);
                 if (center) {
-                    min_norm = std::max(
-                        min_norm,
-                        eps * static_cast<double>(nrows) * std::abs(X_means(j)));
+                    const double mean_modulus = std::abs(X_means(j));
+                    min_norm = std::max({min_norm, eps * rows * mean_modulus,
+                                         rounding_unit * rows * std::sqrt(rows) * mean_modulus});
                 }
 
                 // The drop test is on the raw L2-norm (variance proxy) and is
@@ -117,10 +123,11 @@ void preprocess_mat_statistics(
                     used_norm = norm_j;
                 }
 
-                X_scales(j) = used_norm / sd_factor;
-
                 // Scale column (real divisor on complex column)
-                X.col(j) /= X_scales(j);
+                if (normalize) {
+                    X_scales(j) = used_norm / sd_factor;
+                    X.col(j) /= X_scales(j);
+                }
             }
 
             // Merge thread-local drops safely
@@ -138,7 +145,7 @@ void preprocess_mat_statistics(
     } // End of #pragma omp parallel
 
     // Ensure dropped indices are sorted for consistent downstream logic (C++20)
-    if (normalize && !dropped_indices.empty()) {
+    if ((center || normalize) && !dropped_indices.empty()) {
         std::ranges::sort(dropped_indices);
     }
 }

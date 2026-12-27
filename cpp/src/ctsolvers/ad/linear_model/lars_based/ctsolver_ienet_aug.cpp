@@ -148,6 +148,10 @@ CTSolverIENETAug::CTSolverIENETAug(
         throw std::invalid_argument(
             concat_msg("CTIENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
     }
+    if (!fpc::isfinite(lambda2)) {
+        throw std::invalid_argument(
+            concat_msg("CTIENETAug: lambda2 must be finite. Got: ", ctrex::cutils::text::number(lambda2)));
+    }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
     const std::size_t L = static_cast<std::size_t>(D.cols());

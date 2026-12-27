@@ -385,6 +385,35 @@ TEST(ConstructionChecks, TheLambda2OfTheSolverParametersIsCheckedWhereItIsRead) 
 }
 
 
+/** @brief An infinite lambda2 of the solver parameters is refused by the plain selector and by T-Rex+DA, minus
+ *  infinity as a negative value. X and y keep their bits. T-Rex+GVS does not read the field, so it builds. */
+TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItIsRead) {
+    const Data d;
+    const double inf = std::numeric_limits<double>::infinity();
+    const auto check = [&]<class Kind>(const Kind&) {
+        auto control = valid_control<Kind>();
+        control.solver_params.lambda2 = inf;
+        expect_refused<Kind>(d, control, "solver_params.lambda2 must be finite. Got: Inf");
+        Copy c(d);
+        EXPECT_THROW((typename Kind::Selector(c.X_map, c.y_map, control)), std::invalid_argument) << Kind::selector;
+        EXPECT_EQ(std::memcmp(c.y.data(), d.y.data(), static_cast<std::size_t>(d.y.size()) * sizeof(ct::Scalar)), 0);
+
+        control.solver_params.lambda2 = -inf;
+        expect_refused<Kind>(d, control, "solver_params.lambda2 must be >= 0. Got: -Inf");
+        control.solver_params.lambda2 = 1e10;
+        Copy large(d);
+        EXPECT_NO_THROW((typename Kind::Selector(large.X_map, large.y_map, control))) << Kind::selector;
+    };
+    check(Plain{});
+    check(DependencyAware{});
+
+    auto grouped = valid_control<Grouped>();
+    grouped.solver_params.lambda2 = inf;
+    Copy c(d);
+    EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, grouped));
+}
+
+
 /** @brief The warning about a stagnation stop that is switched off for a greedy solver is a warning and no
  *  progress line: it comes without verbose. The default (not set) gives none, and the switch mutes it. */
 TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {

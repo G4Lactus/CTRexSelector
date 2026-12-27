@@ -126,7 +126,7 @@ public:
 
     /** @brief Constructs a CT-IENET solver by row augmentation on the data and the groups (one 0-based id per
      *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X or D. It
-     *  reads lambda2 (>= 0) of the options. */
+     *  reads lambda2 (finite and >= 0) of the options. */
     CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                      Eigen::Map<Eigen::MatrixXcd>& D,
                      Eigen::Map<Eigen::VectorXcd>& y,
@@ -199,6 +199,9 @@ public:
 
     /** @brief Get the group assignment (0-based, length p). */
     const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
+
+    /** @brief Get the number of groups M. */
+    std::size_t get_num_groups() const noexcept { return M_; }
 
     // ========================================================================
     // Cereal serialization

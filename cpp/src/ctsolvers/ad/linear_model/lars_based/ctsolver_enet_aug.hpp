@@ -129,7 +129,7 @@ public:
     // ========================================================================
 
     /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
-     *  never writes X or D. It reads lambda2 (>= 0) of the options. With lambda2 > 0 the
+     *  never writes X or D. It reads lambda2 (finite and >= 0) of the options. With lambda2 > 0 the
      *  system is built from X, D and y as given: normalize and intercept are not applied there, and
      *  precentered states that the caller centered the data. */
     CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,

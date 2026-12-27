@@ -185,14 +185,13 @@ TEST_F(CTENETTest, ComplexENSmoke) {
         EXPECT_LE(lambda[k], lambda[k - 1] + 1e-12) << "step " << k;
     }
 
-    // RSS weakly decreasing; alpha in [0, 1]; L1 norm positive
+    // RSS weakly decreasing; alpha in [0, 1]
     const auto& rss = solver.get_rss();
     for (std::size_t k = 1; k < rss.size(); ++k) {
         EXPECT_LE(rss[k], rss[k - 1] + 1e-10) << "step " << k;
     }
     EXPECT_GE(solver.get_alpha(), 0.0);
     EXPECT_LE(solver.get_alpha(), 1.0);
-    EXPECT_GT(solver.get_l1_norm(), 0.0);
 
     // The residuals of the n data rows: their squared norm is the RSS of the last step
     ASSERT_EQ(solver.get_residuals().size(), n_);

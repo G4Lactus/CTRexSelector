@@ -43,7 +43,7 @@ CTSolverIENET::CTSolverIENET(
     const Eigen::VectorXi& groups,
     const CTSolverOptions& options
 )
-    : CTSolverLARS(checked_design(X, D, options.lambda2, groups), D, y, options),
+    : CTSolverLARS(checked_design(X, D, options.lambda2, groups), D, y, options, "CTIENET"),
       lambda2_(options.lambda2),
       groups_(groups) {
 
@@ -78,6 +78,7 @@ CTSolverIENET::CTSolverIENET(
         max_actives_ = std::min(pcols_available, effective_n_);
     }
     max_steps_ = 8 * max_actives_;
+    log_sequence_header();
 
     // The CTLARS base constructor already computed correlations_ = X^H y
     // over all inactive columns; at initialization sigma = 0, so the
@@ -93,6 +94,9 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
         std::ostringstream msg;
         msg << "CTIENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
+    }
+    if (!fpc::isfinite(lambda2)) {
+        throw std::invalid_argument("CTIENET: lambda2 must be finite. Got: " + ctrex::cutils::text::number(lambda2));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());

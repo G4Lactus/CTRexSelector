@@ -67,6 +67,7 @@ add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.c
 add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/ad/test_ctsolvers_ctomp.cpp)
 add_ctrex_test(test_ctsolvers_message_texts test_ctsolvers/ad/test_ctsolvers_message_texts.cpp)
 add_ctrex_test(test_ctsolvers_flags test_ctsolvers/ad/test_ctsolvers_flags.cpp)
+add_ctrex_test(test_ctsolvers_shared_rules test_ctsolvers/ad/test_ctsolvers_shared_rules.cpp)
 add_ctrex_test(test_ctsolvers_buffer_guard test_ctsolvers/ad/test_ctsolvers_buffer_guard.cpp)
 add_ctrex_test(test_ctsolvers_thread_budget test_ctsolvers/ad/test_ctsolvers_thread_budget.cpp)
 

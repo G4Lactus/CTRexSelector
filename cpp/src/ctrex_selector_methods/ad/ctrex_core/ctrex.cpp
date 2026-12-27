@@ -256,6 +256,11 @@ CTRexSelector::CTRexSelector(
             selector_name_ + ": solver_params.lambda2 must be >= 0. Got: " +
             ctrex::cutils::text::number(solver_lambda2));
     }
+    if (!fpc::isfinite(solver_lambda2)) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.lambda2 must be finite. Got: " +
+            ctrex::cutils::text::number(solver_lambda2));
+    }
     const double solver_tol = ctrex_control_.solver_params.tol;
     if (!fpc::isfinite(solver_tol) || solver_tol <= 0.0) {
         throw std::invalid_argument(

@@ -77,7 +77,7 @@ inline const char* solver_type_name(CTSolverType t) {
  */
 struct CTSolverParams {
     /** @brief Ridge / group penalty for the EN/IEN families (working
-     *  column scale). Ignored by CTLARS/CTOMP. */
+     *  column scale), finite and >= 0. Ignored by CTLARS/CTOMP. */
     double lambda2 = 0.1;
 
     /** @brief Numerical tolerance of the solver (CTSolverOptions::tol).
