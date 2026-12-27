@@ -33,13 +33,14 @@
  * carry no lambda2 off-diagonal contribution, and the diagonal gains
  * +lambda2.
  *
- * @note get_residuals() returns the AUGMENTED residual vector of length
- * n + p_total (observation part first, penalty part after), not the
- * n-vector returned by the sibling solvers.
+ * @note RSS, R2 and get_residuals() count the n data rows, and Mallows' Cp
+ * takes the rule of CTSolverBase::get_cp(). The p_total penalty rows of the
+ * augmented residual stay internal. These numbers belong to the fit of the
+ * naive elastic net, y - Z * get_beta() / (1 + lambda2).
  *
- * @note lambda path convention differs from CT-LARS: lambda_
- * holds the initial penalty plus one entry per step (size steps + 1),
- * decreasing by |gamma * A_A| per step (R enet convention).
+ * @note get_lambda() holds one knot per step, the level at its start, as
+ * CT-LARS and CT-IENET do. The current lambda1 of the R enet
+ * recursion (minus |gamma * A_A| per step) is kept apart, for get_alpha().
  *
  * References:
  *  - Zou & Hastie (2005), "Regularization and variable selection via the
@@ -48,12 +49,14 @@
 // ============================================================================
 
 // std includes
+#include <optional>
 #include <string>
 #include <vector>
 
 // Cereal includes
 #include <cereal/cereal.hpp>
 #include <cereal/archives/portable_binary.hpp>
+#include <cereal/types/optional.hpp>
 #include <cereal/types/vector.hpp>
 #include <cereal/types/base_class.hpp>
 
@@ -81,6 +84,7 @@ protected:
     double d1_{0.0};      ///< Derived parameter: sqrt(lambda2)
     double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2)
     double l1_norm_{0.0};  ///< L1 norm (sum of moduli) of active coefficients, /d2
+    std::optional<double> lambda_current_;  ///< current lambda1 of the R enet recursion, unset before a step
 
 public:
     // ============================================================================
@@ -138,18 +142,9 @@ public:
     // ============================================================================
 
     /**
-     * @brief Compute Mallows' Cp for each step of the solution path
-     * (R enet convention: residual variance from the final RSS with the
-     * full p_total in the denominator; NaN when undefined).
-     */
-    std::vector<double> get_cp() const override;
-
-    // The override above would hide get_cp(double sigma_hat_sq) of the base class
-    using CTSolverBase::get_cp;
-
-    /**
      * @brief Get EN-corrected coefficient vector at a given path step
-     * (naive elastic net: beta_pure = beta_aug / d2, then de-normalized).
+     * (the corrected coefficients of Zou and Hastie, beta_aug / d2, which are
+     * (1 + lambda2) times the naive ones, then de-normalized).
      *
      * @param step Path step index (-1 = last step).
      *
@@ -165,9 +160,9 @@ public:
 
     /**
      * @brief Get elastic net mixing parameter
-     * alpha = lambda1 / (lambda1 + lambda2).
+     * alpha = lambda1 / (lambda1 + lambda2), with the current lambda1.
      *
-     * @return Mixing parameter in [0, 1], or 1.0 if no regularization.
+     * @return Mixing parameter in [0, 1], or 1.0 before the first step and without regularization.
      */
     double get_alpha() const;
 
@@ -192,7 +187,8 @@ public:
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(d1_),
             CEREAL_NVP(d2_),
-            CEREAL_NVP(l1_norm_)
+            CEREAL_NVP(l1_norm_),
+            CEREAL_NVP(lambda_current_)
         );
     }
 
@@ -236,6 +232,11 @@ protected:
      */
     Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew,
                              double eps) override;
+
+    /** @brief Returns the p_total penalty rows that follow the n data rows of the augmented residual. */
+    Eigen::Index num_penalty_rows() const noexcept override {
+        return static_cast<Eigen::Index>(p_original_ + num_dummies_);
+    }
 
 private:
     // ============================================================================

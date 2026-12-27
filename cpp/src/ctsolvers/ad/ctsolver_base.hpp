@@ -27,6 +27,7 @@
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <fstream>
 #include <limits>
 #include <locale>
@@ -504,8 +505,13 @@ public:
     /** @brief Return the degrees of freedom at each step. */
     const std::vector<std::size_t>& get_dof() const noexcept { return dof_; }
 
-    /** @brief Return the complex residuals at the current step. */
-    Eigen::VectorXcd get_residuals() const { return r_; }
+    /** @brief Return the complex residuals of the n data rows at the current step, y minus the fit on the
+     *  scale of the solver. The penalty rows that a solver on an implicit augmented system carries are left
+     *  out, so the squared norm is the RSS of the step. A solver by row augmentation returns the residual
+     *  of its augmented system. */
+    Eigen::VectorXcd get_residuals() const {
+        return r_.head(std::max<Eigen::Index>(r_.size() - num_penalty_rows(), 0));
+    }
 
     /**
      * @brief Return the actions taken at each step.
@@ -595,6 +601,10 @@ protected:
      *  centering of the caller (precentered_), else 0. The row bound effective_n_, the degrees of freedom
      *  and Cp count it. */
     [[nodiscard]] std::size_t intercept_dof() const noexcept { return (intercept_ || precentered_) ? 1 : 0; }
+
+    /** @brief Returns the number of penalty rows that follow the n data rows in r_: 0 here, overridden by a
+     *  solver that runs on an augmented system. */
+    [[nodiscard]] virtual Eigen::Index num_penalty_rows() const noexcept { return 0; }
 
     /** @brief Preprocess the data as part of class constructor. */
     void preprocess();

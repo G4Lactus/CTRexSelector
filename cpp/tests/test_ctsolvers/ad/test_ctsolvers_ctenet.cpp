@@ -178,9 +178,9 @@ TEST_F(CTENETTest, ComplexENSmoke) {
     EXPECT_EQ(solver.get_num_active_dummies(), 3u);
     EXPECT_GT(solver.get_num_steps(), 0u);
 
-    // Lambda path convention: initial entry + one per step, non-increasing
+    // Lambda path: one knot per step, non-increasing
     const auto& lambda = solver.get_lambda();
-    ASSERT_EQ(lambda.size(), solver.get_num_steps() + 1);
+    ASSERT_EQ(lambda.size(), solver.get_num_steps());
     for (std::size_t k = 1; k < lambda.size(); ++k) {
         EXPECT_LE(lambda[k], lambda[k - 1] + 1e-12) << "step " << k;
     }
@@ -194,8 +194,135 @@ TEST_F(CTENETTest, ComplexENSmoke) {
     EXPECT_LE(solver.get_alpha(), 1.0);
     EXPECT_GT(solver.get_l1_norm(), 0.0);
 
-    // Augmented residual exposed (n + p_total)
-    EXPECT_EQ(solver.get_residuals().size(), n_ + p_ + num_dummies_);
+    // The residuals of the n data rows: their squared norm is the RSS of the last step
+    ASSERT_EQ(solver.get_residuals().size(), n_);
+    EXPECT_NEAR(solver.get_residuals().squaredNorm(), rss.back(), 1e-12 * rss.back());
+}
+
+/** @brief RSS and get_residuals() belong to the fit of the naive elastic net: the residuals of the n data rows
+ *  are y - Z * get_beta() / (1 + lambda2), after a few steps and along the full path. get_beta() holds the
+ *  corrected coefficients, whose own fit lies far from these residuals. */
+TEST_F(CTENETTest, TheResidualsBelongToTheNaiveFit) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+    const ct::MatrixXcd Z = full_design();
+    for (const double lambda2 : {0.1, 1.0}) {
+        for (const std::size_t T_stop : {std::size_t{3}, std::size_t{0}}) {
+            auto solver = make_enet(lambda2);
+            solver.execute_step(T_stop, /*early_stop=*/T_stop != 0);
+            const std::string where = "lambda2 " + std::to_string(lambda2) + ", T_stop " + std::to_string(T_stop);
+            const ct::VectorXcd residuals = solver.get_residuals();
+            ASSERT_EQ(residuals.size(), n_) << where;
+            const ct::VectorXcd fit = Z * solver.get_beta(-1);
+            EXPECT_LT((residuals - (y_ - fit / (1.0 + lambda2))).norm(), 1e-12 * y_.norm()) << where;
+            EXPECT_GT((residuals - (y_ - fit)).norm(), 1e-3 * y_.norm()) << where;
+            EXPECT_NEAR(residuals.squaredNorm(), solver.get_rss().back(), 1e-12 * solver.get_rss().front()) << where;
+        }
+    }
+}
+
+/** @brief get_lambda() holds one knot per step, the level at its start, as CT-LARS does: none before a step,
+ *  the largest correlation first, the knots of CT-LARS at lambda2 = 0, and one per step along a full path. */
+TEST_F(CTENETTest, TheLambdaPathHoldsOneKnotPerStep) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+
+    auto untouched = make_enet(0.5);
+    EXPECT_TRUE(untouched.get_lambda().empty());
+    EXPECT_EQ(untouched.get_alpha(), 1.0);
+
+    // The first knot: the largest correlation modulus of the augmented columns at the start
+    const double lambda2 = 0.5;
+    auto first = make_enet(lambda2);
+    first.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+    const double level = (full_design().adjoint() * y_).cwiseAbs().maxCoeff() / std::sqrt(1.0 + lambda2);
+    ASSERT_FALSE(first.get_lambda().empty());
+    EXPECT_NEAR(first.get_lambda().front(), level, 1e-12 * level);
+
+    // At lambda2 = 0 the path is the one of CT-LARS, knot for knot
+    auto plain = make_enet(0.0);
+    auto lars_path = make_lars();
+    plain.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    ASSERT_EQ(plain.get_num_steps(), lars_path.get_num_steps());
+    ASSERT_EQ(plain.get_lambda().size(), lars_path.get_lambda().size());
+    for (std::size_t k = 0; k < lars_path.get_lambda().size(); ++k) {
+        EXPECT_NEAR(plain.get_lambda()[k], lars_path.get_lambda()[k], 1e-10 * lars_path.get_lambda().front()) << k;
+    }
+
+    // A full path: every step has its knot, the knots fall, and the path ends at level 0
+    auto full = make_enet(0.05);
+    full.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    const std::vector<double>& knots = full.get_lambda();
+    EXPECT_EQ(knots.size(), full.get_num_steps());
+    EXPECT_EQ(full.get_rss().size(), full.get_num_steps() + 1);
+    for (std::size_t k = 1; k < knots.size(); ++k) { EXPECT_LE(knots[k], knots[k - 1]) << "step " << k; }
+    EXPECT_LT(full.get_alpha(), 1e-8);
+}
+
+/** @brief get_alpha() reads the current lambda1, which is kept apart from the knots: after k steps it is the
+ *  level that the path reached, the knot of step k + 1, and not the knot at the start of step k. */
+TEST_F(CTENETTest, AlphaReadsTheCurrentLambda1) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+
+    for (const double lambda2 : {0.05, 0.5}) {
+        // The knots of the full path, and runs that stop at T dummies after k steps
+        auto full = make_enet(lambda2);
+        full.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+        const std::vector<double> knots = full.get_lambda();
+        std::size_t stops_checked = 0;
+        for (const std::size_t T_stop : {1u, 2u, 3u, 5u, 8u}) {
+            auto stopped = make_enet(lambda2);
+            stopped.execute_step(T_stop, /*early_stop=*/true);
+            const std::size_t k = stopped.get_num_steps();
+            ASSERT_GE(k, 1u);
+            if (k >= knots.size()) { continue; }
+            ++stops_checked;
+            EXPECT_NEAR(stopped.get_alpha(), knots[k] / (knots[k] + lambda2), 1e-9)
+                << "lambda2 = " << lambda2 << ", T_stop = " << T_stop;
+            EXPECT_GT(knots[k - 1] / (knots[k - 1] + lambda2) - stopped.get_alpha(), 1e-6)
+                << "not the last knot, lambda2 = " << lambda2 << ", T_stop = " << T_stop;
+        }
+        EXPECT_GE(stops_checked, 4u) << "lambda2 = " << lambda2;
+    }
+}
+
+/** @brief Mallows' Cp of CT-ENET follows the rule of the solver base: the residual variance of the last
+ *  step with free degrees, also where the number of columns exceeds the rows, and at lambda2 = 0 the Cp of
+ *  CT-LARS. */
+TEST_F(CTENETTest, CpFollowsTheRuleOfTheBase) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+    auto solver = make_enet(0.5);
+    solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
+
+    const auto& rss = solver.get_rss();
+    const auto& dof = solver.get_dof();
+    const auto n = static_cast<double>(n_);
+    const double residual_variance = rss.back() / (n - static_cast<double>(dof.back()));
+    const std::vector<double> cp = solver.get_cp();
+    ASSERT_EQ(cp.size(), rss.size());
+    for (std::size_t k = 0; k < cp.size(); ++k) {
+        const double expected = rss[k] / residual_variance - n + 2.0 * static_cast<double>(dof[k]);
+        EXPECT_NEAR(cp[k], expected, 1e-9 * (1.0 + std::abs(expected))) << "step " << k;
+    }
+
+    // More columns than rows: the rule of the base still gives numbers (30 columns, 20 rows)
+    X_.conservativeResize(20, Eigen::NoChange);
+    D_.conservativeResize(20, Eigen::NoChange);
+    y_.conservativeResize(20);
+    auto wide = make_enet(0.5);
+    wide.execute_step(/*T_stop=*/2, /*early_stop=*/true);
+    for (const double value : wide.get_cp()) { EXPECT_TRUE(fpc::isfinite(value)); }
+
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+    auto plain = make_enet(0.0);
+    auto lars_path = make_lars();
+    plain.execute_step(/*T_stop=*/3, /*early_stop=*/true);
+    lars_path.execute_step(/*T_stop=*/3, /*early_stop=*/true);
+    const std::vector<double> cp_plain = plain.get_cp();
+    const std::vector<double> cp_lars = lars_path.get_cp();
+    ASSERT_EQ(cp_plain.size(), cp_lars.size());
+    for (std::size_t k = 0; k < cp_lars.size(); ++k) {
+        EXPECT_NEAR(cp_plain[k], cp_lars[k], 1e-8 * (1.0 + std::abs(cp_lars[k]))) << "step " << k;
+    }
 }
 
 TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
@@ -233,11 +360,21 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
     EXPECT_EQ(loaded.get_actives(), cold.get_actives());
     EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
         cold.get_beta_path().dense(), 1e-12));
+
+    // The archive keeps the knots and the current lambda1 apart: a loaded solver reports both as saved,
+    // and the continued run ends with the knots and the alpha of the run in one piece
+    auto reloaded = lars::CTSolverENET::load(path, Xm, Dm);
+    EXPECT_EQ(reloaded.get_lambda(), warm.get_lambda());
+    EXPECT_EQ(reloaded.get_alpha(), warm.get_alpha());
+    ASSERT_EQ(loaded.get_lambda().size(), cold.get_lambda().size());
+    for (std::size_t k = 0; k < cold.get_lambda().size(); ++k) {
+        EXPECT_NEAR(loaded.get_lambda()[k], cold.get_lambda()[k], 1e-12 * cold.get_lambda().front()) << k;
+    }
+    EXPECT_NEAR(loaded.get_alpha(), cold.get_alpha(), 1e-12);
 }
 
 TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
-    // get_cp(sigma_hat_sq) must be callable on a CTSolverENET object, whose
-    // get_cp() override must not hide the base overload; both forms are called.
+    // get_cp(sigma_hat_sq) is callable on a CTSolverENET object, beside the form without an argument.
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -252,7 +389,7 @@ TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
         EXPECT_NEAR(cp_unit[k] - cp[k], solver.get_rss()[k] / 2.0, 1e-9 * solver.get_rss()[k]) << "step " << k;
     }
 
-    // The no-argument form on the same object is the CT-ENET override (R enet rule)
+    // The form without an argument on the same object is the rule of the base as well
     EXPECT_EQ(solver.get_cp().size(), solver.get_rss().size());
 }
 

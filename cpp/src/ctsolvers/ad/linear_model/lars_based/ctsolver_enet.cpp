@@ -122,25 +122,26 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 2: Active set update
         // ========================================================
 
-        // Exact L1 tracking: initialize at step 0
-        // (matches R: penalty <- max(abs(Cvec)))
-        if (current_step_ == 0 && lambda_.empty()) {
-            lambda_.push_back(Cmax);
-        }
-
+        // The knot of this step: the level at its start
         current_step_++;
+        lambda_.push_back(Cmax);
         actions_.emplace_back(update_active_set(new_vars));
 
         if (actives_.empty() || R_.size() == 0) {
             log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
-            // Roll back the aborted step (the initial lambda_ entry is
-            // kept; rejections remain recorded in dropped_indices_) and
-            // rebuild inactives_ so dropped columns cannot be re-selected.
+            // Roll back the aborted step so actions_ and lambda_ stay aligned
+            // with the path statistics (rejections remain recorded in
+            // dropped_indices_) and rebuild inactives_ so dropped columns
+            // cannot be re-selected.
             actions_.pop_back();
+            lambda_.pop_back();
             current_step_--;
             update_inactive_set();
             break;
         }
+
+        // The current lambda1 starts at the first knot (R enet: penalty <- max(abs(Cvec)))
+        if (!lambda_current_) { lambda_current_ = Cmax; }
 
         // ========================================================
         // STEP 3: Equi-angular computation (phase-aligned)
@@ -182,10 +183,9 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         r_.head(u1.size()) -= gamma * u1;
         r_.tail(u2.size()) -= gamma * u2;
 
-        // Update penalty/lambda: penalty[k] = penalty[k-1] - |gamma * A|
-        // -> tracks the decreasing L1 constraint along the path
-        double next_lambda = lambda_.back() - std::abs(gamma * A_A_);
-        lambda_.push_back(std::max(0.0, next_lambda));
+        // The current lambda1 moves down by |gamma * A| (R enet: penalty[k] = penalty[k-1] - |gamma * A|).
+        // It is kept apart from the knots.
+        lambda_current_ = std::max(0.0, *lambda_current_ - std::abs(gamma * A_A_));
 
         // Update diagnostics (observation part only)
         double rss = r_.head(y_.size()).squaredNorm();
@@ -376,51 +376,6 @@ double CTSolverENET::compute_step_size_enet(
 // Output & Accessors
 // ============================================================================
 
-std::vector<double> CTSolverENET::get_cp() const {
-    std::vector<double> cp_out;
-
-    // If no RSS or DoF information, return empty
-    if (rss_.empty() || dof_.empty()) { return cp_out; }
-
-    // Derive n from serialized state so Cp is available on disconnected
-    // solvers
-    std::size_t n = effective_n_ + intercept_dof();
-    double rss_final = rss_.back();
-    double p_total = static_cast<double>(p_original_ + num_dummies_);
-
-    if (!fpc::isfinite(rss_final) || rss_final <= 0) {
-        cp_out.assign(rss_.size(), fpc::quiet_nan());
-        return cp_out;
-    }
-
-    // The residual-variance estimate rss_final / (n - p_total - 1)
-    // requires n > p_total + 1; in the high-dimensional regime (typical
-    // for CT-Rex) Cp is undefined — return NaN instead of garbage.
-    if (static_cast<double>(n) - p_total - 1.0 <= 0.0) {
-        cp_out.assign(rss_.size(), fpc::quiet_nan());
-        return cp_out;
-    }
-
-    cp_out.reserve(rss_.size());
-    for (std::size_t k = 0; k < rss_.size(); ++k) {
-        double dof = static_cast<double>(dof_[k]);
-
-        if (dof_[k] < n && rss_[k] > 0 && fpc::isfinite(rss_[k])) {
-            // Matches R enet: ((n - m - 1) * RSS) / RSS_final - n + 2 * df
-            double cp_val =
-                ((static_cast<double>(n) - p_total - 1.0) * rss_[k]) /
-                    rss_final -
-                static_cast<double>(n) + 2.0 * dof;
-            cp_out.push_back(cp_val);
-        } else {
-            cp_out.push_back(fpc::quiet_nan());
-        }
-    }
-
-    return cp_out;
-}
-
-
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     if (beta_path_sparse_.empty()) {
         throw std::logic_error(
@@ -437,7 +392,7 @@ Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
         );
     }
 
-    // Recover naive elastic-net coefficients (beta_pure = beta_aug / d2)
+    // Recover the corrected elastic-net coefficients (beta_aug / d2)
     // BEFORE de-normalization — the order is load-bearing.
     Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
@@ -464,14 +419,11 @@ SparseBetaPath CTSolverENET::get_beta_path() const {
 
 
 double CTSolverENET::get_alpha() const {
-    // Mixing parameter alpha = lambda1 / (lambda1 + lambda2)
-    if (lambda_.empty()) { return 1.0; }
+    // Mixing parameter alpha = lambda1 / (lambda1 + lambda2), lambda1 the current level (unset before
+    // the first step)
+    if (!lambda_current_) { return 1.0; }
 
-    // lambda_ holds the initial penalty plus one entry per step; the
-    // current value lives at index current_step_.
-    std::size_t idx = std::min(current_step_, lambda_.size() - 1);
-
-    double lambda1 = lambda_[idx];
+    double lambda1 = *lambda_current_;
     double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)
     if (total < eps_) { return 1.0; }
