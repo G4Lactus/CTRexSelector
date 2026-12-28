@@ -141,7 +141,7 @@ public:
 class DistanceProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    using tc::CTRexSelector::raw_coherence_distance_matrix;
+    using tc::CTRexSelector::coherence_distance_matrix;
 };
 
 /** @brief Runs every setting and compares it with the first. */
@@ -240,8 +240,8 @@ TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         const DistanceProbe selector(Xm, ym, fx::quiet_control<tc::CTRexControl>(0.2, 42));
-        return Distances{selector.raw_coherence_distance_matrix(),
-                         selector.raw_coherence_distance_matrix(every_column)};
+        return Distances{selector.coherence_distance_matrix(),
+                         selector.coherence_distance_matrix(every_column)};
     };
 
     const Distances one = distances_under(1);

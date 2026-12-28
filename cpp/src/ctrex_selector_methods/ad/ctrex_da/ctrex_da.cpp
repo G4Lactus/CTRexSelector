@@ -330,10 +330,8 @@ void CTRexDASelector::setup_da_equi() {
 void CTRexDASelector::setup_da_bt() {
     use_bt_style_ = true;
 
-    // Coherence clustering runs on the RAW column directions (correlation is
-    // scaling-invariant but not centering-invariant; computed via the rank-2
-    // Gram correction, no raw-matrix copy).
-    const ct::MatrixXd dist = raw_coherence_distance_matrix();
+    // Coherence clustering of the columns of the working design, which the solvers see
+    const ct::MatrixXd dist = coherence_distance_matrix();
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_control_.hc_linkage);
 
     // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
@@ -376,9 +374,9 @@ void CTRexDASelector::setup_da_nn() {
     }
     rho_grid_len_ = grid_len;
 
-    // Neighbors by the coherence of the RAW column directions, as BT and
-    // PRIOR_GROUPS cluster: |rho_jk| = 1 - d_jk does not depend on CTRexControl::center.
-    const ct::MatrixXd dist = raw_coherence_distance_matrix();
+    // Neighbors by the coherence of the columns of the working design, as BT and PRIOR_GROUPS cluster:
+    // |rho_jk| = 1 - d_jk is the one of the centered columns under CTRexControl::center
+    const ct::MatrixXd dist = coherence_distance_matrix();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
@@ -505,11 +503,9 @@ void CTRexDASelector::setup_da_prior_groups() {
 
 std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
     const std::vector<Eigen::Index>& cols) const {
-    // Subset coherence on the RAW column directions (rank-2 Gram correction,
-    // no raw-matrix copy); the correlation distance depends only on the two
-    // columns of each pair, so clustering the subset is exact.
-    return hac::hclust(raw_coherence_distance_matrix(cols),
-                       da_control_.hc_linkage);
+    // Subset coherence of the working design. The coherence of a pair depends on its two columns alone,
+    // so clustering the subset is exact.
+    return hac::hclust(coherence_distance_matrix(cols), da_control_.hc_linkage);
 }
 
 

@@ -74,35 +74,6 @@ TEST_F(ComplexMomentsTest, DistanceMatrixProperties) {
     EXPECT_NEAR(dist2(0, 1), 0.0, 1e-10);
 }
 
-TEST_F(ComplexMomentsTest, DenormalizedMomentMatchesRawMoment) {
-    // The rank-2 Gram correction must reproduce the raw second moment
-    // exactly (up to rounding) from the normalized working matrix plus the
-    // per-column affine parameters — without materializing the raw matrix.
-    ct::VectorXcd means(p_);
-    ct::VectorXd scales(p_);
-    ct::MatrixXcd X_work = X_;
-    for (Eigen::Index j = 0; j < p_; ++j) {
-        means(j) = X_work.col(j).mean();
-        X_work.col(j).array() -= means(j);
-        scales(j) = X_work.col(j).norm();
-        X_work.col(j) /= scales(j);
-    }
-
-    const ct::MatrixXcd from_working =
-        stats::hermitian_second_moment_denormalized(X_work, means, scales);
-    const ct::MatrixXcd from_raw = stats::hermitian_second_moment(X_);
-    EXPECT_TRUE(from_working.isApprox(from_raw, 1e-12));
-
-    // Zero means (no centering): pure diagonal rescaling of the working
-    // moment.
-    const ct::MatrixXcd no_center = stats::hermitian_second_moment_denormalized(
-        X_work, ct::VectorXcd::Zero(p_), scales);
-    const ct::MatrixXcd expected =
-        scales.asDiagonal() * stats::hermitian_second_moment(X_work) *
-        scales.asDiagonal();
-    EXPECT_TRUE(no_center.isApprox(expected, 1e-12));
-}
-
 TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
     // A zero column makes the correlation 0/0; the NaNs used to propagate
     // silently into the clustering distance (the demo-07 crash class). This

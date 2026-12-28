@@ -373,40 +373,22 @@ CTRexSelector::~CTRexSelector() {
 // Denormalize + release the shared-buffer claim (single source of truth)
 // ============================================================================
 
-ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix() const {
-    namespace stats = ctrex::cml_methods::stats;
+ct::MatrixXd CTRexSelector::coherence_distance_matrix() const {
     // One Eigen thread: Eigen splits a product by the team size, and the distances that the selectors
     // cluster on are the same for every thread count
     const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
-    if (!X_is_normalized_) {
-        return stats::corr_distance_matrix(*X_);
-    }
-    return stats::coherence_distance_from_moment(
-        stats::hermitian_second_moment_denormalized(
-            *X_, norm_params_.X_means, norm_params_.X_scales));
+    return ctrex::cml_methods::stats::corr_distance_matrix(*X_);
 }
 
 
-ct::MatrixXd CTRexSelector::raw_coherence_distance_matrix(
-    const std::vector<Eigen::Index>& cols) const {
-    namespace stats = ctrex::cml_methods::stats;
+ct::MatrixXd CTRexSelector::coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const {
     // One Eigen thread, as for the whole matrix
     const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
 
     const auto size = static_cast<Eigen::Index>(cols.size());
     ct::MatrixXcd sub(n_, size);
-    ct::VectorXcd sub_means = ct::VectorXcd::Zero(size);
-    ct::VectorXd sub_scales = ct::VectorXd::Ones(size);
-    for (Eigen::Index c = 0; c < size; ++c) {
-        const Eigen::Index j = cols[static_cast<std::size_t>(c)];
-        sub.col(c) = X_->col(j);
-        if (X_is_normalized_) {
-            sub_means(c) = norm_params_.X_means(j);
-            sub_scales(c) = norm_params_.X_scales(j);
-        }
-    }
-    return stats::coherence_distance_from_moment(
-        stats::hermitian_second_moment_denormalized(sub, sub_means, sub_scales));
+    for (Eigen::Index c = 0; c < size; ++c) { sub.col(c) = X_->col(cols[static_cast<std::size_t>(c)]); }
+    return ctrex::cml_methods::stats::corr_distance_matrix(sub);
 }
 
 

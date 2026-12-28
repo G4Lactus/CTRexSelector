@@ -12,8 +12,8 @@
  * @details Complex T-Rex GVS on the SOLVER-ENCAPSULATED architecture of
  * the real-valued TRexSelector reference:
  *
- * 1. Grouping: EITHER hierarchical clustering of the RAW column directions
- *    (whatever CTRexControl::center) on the coherence distance 1 - |rho| with a
+ * 1. Grouping: EITHER hierarchical clustering of the columns of the working
+ *    design (centered under CTRexControl::center) on the coherence distance 1 - |rho| with a
  *    fixed-height cut at 1 - corr_max (Route 2, default; the R reference's dynamic
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings

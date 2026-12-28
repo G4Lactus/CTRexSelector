@@ -144,8 +144,9 @@ needs `center = true`. Without it, the constructor warns when the typical column
 or the average over the columns shows a clear mean, and when columns with a mean
 stand among a majority of centered ones. The grouped selector and the
 dependency-aware methods `BT` and `PRIOR_GROUPS` cluster on the coherence of the
-raw column directions, and the method `NN` takes its neighbors from it, whatever
-the centering setting.
+columns that the solvers see, and the method `NN` takes its neighbors from it.
+Under `center = true` these are the centered columns, so a mean that the columns
+share forms no group.
 
 Before anything is written to `X`, the constructor refuses with
 `std::invalid_argument` an empty `X`, a `y` of another length, a non-finite

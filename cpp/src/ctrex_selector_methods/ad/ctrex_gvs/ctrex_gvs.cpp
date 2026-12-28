@@ -304,7 +304,7 @@ void CTRexGVSSelector::on_select_begin() {
     // 1. Grouping. Route 1 (prior_groups non-empty, checked at
     //    construction): the user labels are hard oracle groups — the
     //    clustering is skipped entirely. Route 2 (default): hierarchical
-    //    clustering on the coherence distance of the raw column directions,
+    //    clustering on the coherence distance of the working design,
     //    fixed cut at height 1 - corr_max.
 
     // 1-based labels of the clustering helpers; the result holds the 0-based ids
@@ -317,13 +317,9 @@ void CTRexGVSSelector::on_select_begin() {
         }
         gvs_result_.hc_linkage_used = "prior";
     } else {
-        // Cluster on the coherence of the RAW column directions: correlation
-        // is invariant to the column scaling but NOT to centering, and a
-        // centered constant atom (e.g. the broadside steering vector)
-        // degenerates to a zero column with 0/0 coherence. Computed via the
-        // rank-2 Gram correction — no raw-matrix copy; the working matrix
-        // *X_ stays untouched and the solvers see the preprocessed design.
-        const ct::MatrixXd dist = raw_coherence_distance_matrix();
+        // Cluster the columns that the solvers see and that the cluster dummies copy: under centering a
+        // mean that the columns share forms no group. A constant column is refused at construction then.
+        const ct::MatrixXd dist = coherence_distance_matrix();
         const auto merges = hc::hclust(dist, gvs_control_.hc_linkage);
         labels = hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max);
         gvs_result_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
@@ -352,12 +348,9 @@ void CTRexGVSSelector::on_select_begin() {
         }
         ct::MatrixXcd sigma = stats::hermitian_second_moment(X_sub);
 
-        // Robust complex Cholesky (ridge the diagonal on failure). The ridge
-        // needs a positive floor: a cluster of all-zero columns (e.g. a
-        // constant atom killed by opt-in centering) has an all-zero sigma,
-        // and a purely relative ridge would start at exactly 0 and never
-        // grow — an infinite retry loop. The floor also keeps the loop a
-        // terminating geometric escalation when maxCoeff is subnormal.
+        // Robust complex Cholesky (ridge the diagonal on failure). The ridge has a positive floor, so the
+        // loop also ends for a sigma whose largest entry is subnormal, where a purely relative ridge would
+        // start at 0. A zero column, and under centering a constant one, is refused at construction.
         Eigen::LLT<ct::MatrixXcd> llt(sigma);
         const double max_diag = sigma.diagonal().real().maxCoeff();
         double ridge = 1e-12 * std::max(max_diag, 1.0);

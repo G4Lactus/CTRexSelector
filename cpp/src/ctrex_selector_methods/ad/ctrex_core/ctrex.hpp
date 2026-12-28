@@ -598,22 +598,14 @@ protected:
      *  denormalizing directly, so the buffer claim is released. */
     void denormalize_and_release_X();
 
-    /** @brief Coherence distance matrix of the RAW column directions.
-     *  Coherence-based clustering must run on the raw columns: correlation
-     *  is invariant to the column scaling but NOT to centering, and a
-     *  centered constant atom degenerates to a zero column with 0/0
-     *  coherence. The raw Gram is computed from the working design via the
-     *  rank-2 normalization correction (means/scales in norm_params_) — the
-     *  raw n x p matrix is never materialized, so this stays O(p^2) extra
-     *  memory for huge designs. With centering off (the default) the
-     *  correction vanishes identically. */
-    ctrex::cutils::types::MatrixXd raw_coherence_distance_matrix() const;
+    /** @brief Coherence distance matrix 1 - |rho| of the columns of the working design, the one that the
+     *  solvers see: the centered columns under CTRexControl::center, the columns as given otherwise. The scale
+     *  of a column does not change its coherence. The derived selectors group and cluster on it. */
+    ctrex::cutils::types::MatrixXd coherence_distance_matrix() const;
 
-    /** @brief Same as raw_coherence_distance_matrix() restricted to a column
-     *  subset (the coherence of a pair depends only on the two columns, so
-     *  clustering a subset on its own distance matrix is exact). */
-    ctrex::cutils::types::MatrixXd raw_coherence_distance_matrix(
-        const std::vector<Eigen::Index>& cols) const;
+    /** @brief Same as coherence_distance_matrix() for a subset of the columns. The coherence of a pair depends
+     *  on its two columns alone, so a subset is clustered on its own distance matrix. */
+    ctrex::cutils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
 
     // ==========================================================================
     // Data members

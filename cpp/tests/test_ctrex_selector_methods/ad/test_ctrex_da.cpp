@@ -451,7 +451,7 @@ public:
     using da::CTRexDASelector::fdp_acc_bt_;
     using da::CTRexDASelector::BTSelection;
     using da::CTRexDASelector::select_variables_bt;
-    using da::CTRexDASelector::raw_coherence_distance_matrix;
+    using da::CTRexDASelector::coherence_distance_matrix;
 };
 
 /** @brief A DASetupProbe on its own copy of (X, y), with the target 0.2 and
@@ -643,7 +643,7 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     DAProbeRun run(X, y, ctrl);
     run.probe.setup_da();
 
-    const auto merges = hac::hclust(run.probe.raw_coherence_distance_matrix(), hac::LinkageMethod::AVERAGE);
+    const auto merges = hac::hclust(run.probe.coherence_distance_matrix(), hac::LinkageMethod::AVERAGE);
     ASSERT_EQ(merges.size(), 2u);
     // The design sits on the edge on this platform: 1 - rho is below the height.
     const double height = merges[1].distance;
@@ -669,7 +669,7 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     const std::vector<std::vector<Eigen::Index>> groups = {{0, 1, 2}, {3, 4}};
     std::vector<std::vector<hac::MergeStep>> merges;
     for (const auto& cols : groups) {
-        merges.push_back(hac::hclust(run.probe.raw_coherence_distance_matrix(cols), hac::LinkageMethod::AVERAGE));
+        merges.push_back(hac::hclust(run.probe.coherence_distance_matrix(cols), hac::LinkageMethod::AVERAGE));
     }
     ASSERT_EQ(merges[0].size(), 2u);
     const double height = merges[0][1].distance;
@@ -721,7 +721,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
             std::vector<std::vector<hac::MergeStep>> merges;
             for (const auto& cols : groups) {
                 merges.push_back(
-                    hac::hclust(run->probe.raw_coherence_distance_matrix(cols), hac::LinkageMethod::SINGLE));
+                    hac::hclust(run->probe.coherence_distance_matrix(cols), hac::LinkageMethod::SINGLE));
             }
             EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run->probe, groups, merges),
                       run->probe.rho_grid_len_ - 1);
@@ -1170,19 +1170,20 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
 // ---------------------------------------------------------------------------
 // NN neighbors.
 // ---------------------------------------------------------------------------
-// NN takes its neighbors from the coherence of the RAW column directions, as
-// BT and PRIOR_GROUPS cluster, so ctrl.center does not change them. The common
-// offset makes the raw directions coherent (about 0.5) and the centered ones not.
-TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
+// NN takes its neighbors from the coherence of the columns of the working design, as BT and PRIOR_GROUPS
+// cluster. A common offset makes the columns coherent (about 0.5). Under centering the working design does
+// not hold it, and the neighbors are those of the data without the offset.
+TEST(CTRexDASetup, NNNeighborsFollowTheWorkingDesign) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
-    ct::MatrixXcd X(n, p);
-    dg::generate_dummies(X, n, p, 9);
-    X.array() += ct::Scalar(0.8, 0.6);
-    const ct::VectorXcd y = X.col(0);
+    ct::MatrixXcd X_plain(n, p);
+    dg::generate_dummies(X_plain, n, p, 9);
+    ct::MatrixXcd X_offset = X_plain;
+    X_offset.array() += ct::Scalar(0.8, 0.6);
+    const ct::VectorXcd y = X_plain.col(0);
 
     using Lists = std::vector<std::vector<std::vector<Eigen::Index>>>;
-    auto neighbors = [&](bool center) {
+    auto neighbors = [&](const ct::MatrixXcd& X, bool center) {
         da::CTRexDAControl ctrl;
         ctrl.da_method = da::DAMethod::NN;
         ctrl.center = center;
@@ -1190,7 +1191,7 @@ TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
         run.probe.setup_da();
 
         // Each set holds exactly the k != j with rho_r <= |rho_jk| = 1 - d_jk.
-        const ct::MatrixXd dist = run.probe.raw_coherence_distance_matrix();
+        const ct::MatrixXd dist = run.probe.coherence_distance_matrix();
         const auto& lists = run.probe.gr_j_list_;
         for (Eigen::Index j = 0; j < p; ++j) {
             for (std::size_t r = 0; r < run.probe.rho_grid_len_; ++r) {
@@ -1203,17 +1204,121 @@ TEST(CTRexDASetup, NNNeighborsFollowTheRawColumnDirections) {
                 EXPECT_EQ(actual, expected) << "center " << center << ", variable " << j << ", level " << r;
             }
         }
-        return std::pair{Lists(lists), run.probe.rho_grid_};
+        return Lists(lists);
     };
 
-    const auto [lists_raw, grid_raw] = neighbors(false);
-    const auto [lists_centered, grid_centered] = neighbors(true);
-    EXPECT_EQ(grid_raw, grid_centered);
-    EXPECT_EQ(lists_raw, lists_centered) << "The NN neighbors depend on ctrl.center.";
+    const Lists lists_offset = neighbors(X_offset, false);
+    const Lists lists_centered = neighbors(X_offset, true);
+    const Lists lists_plain = neighbors(X_plain, true);
+    EXPECT_EQ(lists_centered, lists_plain) << "Under centering an offset of the columns changes the NN neighbors.";
 
-    // The coherent offset gives every variable neighbors above the first level.
+    // The offset that stays in the columns gives every variable neighbors above the first level. The centered
+    // columns are independent draws, and some variable has none there.
+    bool one_without = false;
     for (Eigen::Index j = 0; j < p; ++j) {
-        EXPECT_FALSE(lists_raw[static_cast<std::size_t>(j)][2].empty()) << "variable " << j;
+        EXPECT_FALSE(lists_offset[static_cast<std::size_t>(j)][2].empty()) << "variable " << j;
+        one_without = one_without || lists_centered[static_cast<std::size_t>(j)][2].empty();
+    }
+    EXPECT_TRUE(one_without) << "The centered columns keep the neighbors of the offset.";
+}
+
+// BT and PRIOR_GROUPS cluster the columns of the working design: under centering a common offset of the
+// columns changes neither the grid nor the neighbors. Without centering it moves the whole grid up.
+TEST(CTRexDASetup, TheTreesFollowTheWorkingDesign) {
+    const Eigen::Index n = 40;
+    const Eigen::Index p = 12;
+    ct::MatrixXcd X_plain(n, p);
+    dg::generate_dummies(X_plain, n, p, 9);
+    ct::MatrixXcd X_offset = X_plain;
+    X_offset.array() += ct::Scalar(0.8, 0.6);
+    const ct::VectorXcd y = X_plain.col(0);
+
+    for (const bool prior_groups : {false, true}) {
+        da::CTRexDAControl ctrl;
+        ctrl.da_method = da::DAMethod::BT;
+        if (prior_groups) { ctrl.prior_groups = {{0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1}}; }
+        DAProbeRun offset(X_offset, y, ctrl);
+        ctrl.center = true;
+        DAProbeRun centered(X_offset, y, ctrl);
+        DAProbeRun plain(X_plain, y, ctrl);
+        for (DAProbeRun* run : {&offset, &centered, &plain}) { run->probe.setup_da(); }
+
+        EXPECT_EQ(centered.probe.gr_j_list_, plain.probe.gr_j_list_) << "prior groups " << prior_groups;
+        ASSERT_EQ(centered.probe.rho_grid_len_, plain.probe.rho_grid_len_);
+        for (std::size_t r = 0; r < plain.probe.rho_grid_len_; ++r) {
+            EXPECT_NEAR(centered.probe.rho_grid_[r], plain.probe.rho_grid_[r], 1e-12) << "grid point " << r;
+        }
+        EXPECT_GT(offset.probe.rho_grid_.front(), centered.probe.rho_grid_.front() + 0.1);
+    }
+}
+
+// The coherence does not depend on the scale of a column, so a column in other units keeps its neighbors
+// under BT, NN and PRIOR_GROUPS. Its small norm is no reason to refuse the design.
+TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
+    const Eigen::Index n = 40;
+    const Eigen::Index p = 12;
+    ct::MatrixXcd X_plain(n, p);
+    dg::generate_dummies(X_plain, n, p, 9);
+    ct::MatrixXcd X_units = X_plain;
+    X_units.col(3) *= 1e-8;
+    const ct::VectorXcd y = X_plain.col(0);
+
+    for (const int method : {0, 1, 2}) {
+        da::CTRexDAControl ctrl;
+        ctrl.da_method = method == 1 ? da::DAMethod::NN : da::DAMethod::BT;
+        if (method == 2) { ctrl.prior_groups = {{0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1}}; }
+        DAProbeRun units(X_units, y, ctrl);
+        DAProbeRun plain(X_plain, y, ctrl);
+        ASSERT_NO_THROW(units.probe.setup_da()) << "method " << method;
+        plain.probe.setup_da();
+        EXPECT_EQ(units.probe.gr_j_list_, plain.probe.gr_j_list_) << "method " << method;
+    }
+}
+
+// The distance that the grouping reads is the coherence distance of the working design: of the columns as
+// given without centering, of the centered columns with it, in each of the three scaling modes.
+TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
+    const Eigen::Index n = 40;
+    const Eigen::Index p = 12;
+    ct::MatrixXcd X(n, p);
+    dg::generate_dummies(X, n, p, 9);
+    X.array() += ct::Scalar(0.8, 0.6);
+    for (Eigen::Index j = 0; j < p; ++j) { X.col(j) *= static_cast<double>(j + 1); }
+    const ct::VectorXcd y = X.col(0);
+
+    for (const bool center : {false, true}) {
+        ct::MatrixXcd working = X;
+        if (center) {
+            for (Eigen::Index j = 0; j < p; ++j) { working.col(j).array() -= working.col(j).mean(); }
+        }
+        ct::MatrixXd expected(p, p);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            for (Eigen::Index k = 0; k < p; ++k) {
+                const double coherence =
+                    std::abs(working.col(j).dot(working.col(k))) / (working.col(j).norm() * working.col(k).norm());
+                expected(j, k) = j == k ? 0.0 : 1.0 - coherence;
+            }
+        }
+        for (const auto scaling :
+             {tc::dn::ScalingMode::L2, tc::dn::ScalingMode::ZSCORE, tc::dn::ScalingMode::NONE}) {
+            da::CTRexDAControl ctrl;
+            ctrl.da_method = da::DAMethod::NN;
+            ctrl.center = center;
+            ctrl.scaling_mode = scaling;
+            DAProbeRun run(X, y, ctrl);
+            const ct::MatrixXd dist = run.probe.coherence_distance_matrix();
+            EXPECT_LT((dist - expected).cwiseAbs().maxCoeff(), 1e-12) << "center " << center;
+
+            // A subset has the distances of its columns in the whole matrix
+            const std::vector<Eigen::Index> cols{7, 2, 10};
+            const ct::MatrixXd sub = run.probe.coherence_distance_matrix(cols);
+            for (Eigen::Index a = 0; a < 3; ++a) {
+                for (Eigen::Index b = 0; b < 3; ++b) {
+                    const double whole = expected(cols[static_cast<std::size_t>(a)], cols[static_cast<std::size_t>(b)]);
+                    EXPECT_NEAR(sub(a, b), whole, 1e-12) << "center " << center;
+                }
+            }
+        }
     }
 }
 

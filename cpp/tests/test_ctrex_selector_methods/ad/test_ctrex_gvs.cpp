@@ -981,22 +981,56 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
             << "centering annihilates the constant atom: refused at construction";
         EXPECT_TRUE(X == X_const) << "a refused construction leaves X as it was";
     }
+}
 
-    // The clustering runs on the RAW column directions, so the labels must
-    // be independent of the centering option (design without the constant
-    // atom, which centering would refuse).
-    std::vector<Eigen::VectorXi> labels_by_center;
-    for (const bool center : {false, true}) {
-        ct::MatrixXcd X = X_;
+// ---------------------------------------------------------------------------
+// The grouping reads the working design, the columns that the solvers see.
+// ---------------------------------------------------------------------------
+TEST_F(CTRexGVSTest, TheGroupsAreThoseOfTheWorkingDesign) {
+    // Every column gets the same offset of about two standard deviations. Under centering the working design
+    // does not hold it, so the groups are the eight of the data without the offset. Without centering the
+    // columns are coherent through the offset (about 0.8) and form one group.
+    ct::MatrixXcd X_offset = X_;
+    X_offset.array() += ct::Scalar(1.6, 1.2);
+
+    auto groups = [&](const ct::MatrixXcd& X_in, bool center) {
+        ct::MatrixXcd X = X_in;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, make_control(center));
-        ASSERT_NO_THROW(selector.select()) << "center = " << center;
-        labels_by_center.push_back(selector.get_assigned_groups());
-    }
-    EXPECT_EQ(labels_by_center[0], labels_by_center[1])
-        << "cluster labels must not depend on ctrl.center";
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 3;
+        ctrl.center = center;
+        ctrl.lambda2 = 0.1;  // fixed: keep the test off the CV path
+        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        selector.select();
+        return selector.get_assigned_groups();
+    };
+    // Two variables share a group exactly when they share one in the design of the fixture
+    auto expect_true_groups = [&](const Eigen::VectorXi& assigned, const std::string& what) {
+        ASSERT_EQ(assigned.size(), p_) << what;
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            for (Eigen::Index k = j + 1; k < p_; ++k) {
+                EXPECT_EQ(assigned(j) == assigned(k), j / grp_size_ == k / grp_size_)
+                    << what << ", variables " << j << " and " << k;
+            }
+        }
+    };
+
+    expect_true_groups(groups(X_, false), "no offset, not centered");
+    expect_true_groups(groups(X_, true), "no offset, centered");
+    expect_true_groups(groups(X_offset, true), "offset, centered");
+
+    const Eigen::VectorXi coherent = groups(X_offset, false);
+    EXPECT_EQ(coherent.minCoeff(), 0);
+    EXPECT_EQ(coherent.maxCoeff(), 0) << "An offset that stays in the columns makes them one group.";
+
+    // The coherence does not depend on the scale of a column: one in other units keeps its group, and its
+    // small norm is no reason to refuse the design
+    ct::MatrixXcd X_units = X_;
+    X_units.col(7) *= 1e-8;
+    expect_true_groups(groups(X_units, false), "one column in other units");
 }
 
 // ---------------------------------------------------------------------------
