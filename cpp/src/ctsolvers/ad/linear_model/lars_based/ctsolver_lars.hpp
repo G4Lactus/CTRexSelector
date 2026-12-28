@@ -102,18 +102,25 @@ protected:
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
     std::size_t kahan_refresh_interval_{20};
 
-    /** @brief Data constructor for a derived solver: the public one, with @p tag in front of the texts from the
-     *  preprocessing on. The derived class does not exist yet while this one is built, so its
-     *  solver_type_to_string() cannot name it. An empty tag stands for the type of the solver. */
+    /** @brief Data constructor for a derived or an inner solver: the public one without the progress header.
+     *  @p tag (empty: the type of the solver) stands in front of the texts from the preprocessing on, because a
+     *  derived class that is not built yet cannot name itself. A reader leaves out the columns of
+     *  @p preset_dropped (unified indices) from the start: they are no candidates, and the limits count without
+     *  them. A writer finds its own drops and ignores it. */
     CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
                  Eigen::Map<Eigen::MatrixXcd>& D,
                  Eigen::Map<Eigen::VectorXcd>& y,
                  const CTSolverOptions& options,
-                 std::string tag);
+                 std::string tag,
+                 std::vector<std::size_t> preset_dropped = {});
 
-    /** @brief Writes the progress header of a new sequence, with the step limit in force. The constructor of
-     *  the solver that is built calls it once its limits stand. */
-    void log_sequence_header() const;
+    /** @brief Returns whether the loaded state is the one of a reader on a system of @p rows rows, @p p
+     *  predictors and @p L dummies: the sizes agree, and every index lies below p + L. */
+    [[nodiscard]] bool fits_system(std::size_t p, std::size_t L, Eigen::Index rows) const noexcept;
+
+    // The solvers by row augmentation build their inner solver, check a loaded one and read its path
+    friend class CTSolverENETAug;
+    friend class CTSolverIENETAug;
 
 public:
 

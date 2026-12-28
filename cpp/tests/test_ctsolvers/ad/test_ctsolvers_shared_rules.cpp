@@ -144,10 +144,6 @@ constexpr bool is_elastic_net =
 template <typename T>
 constexpr bool is_informed = std::is_same_v<T, lars::CTSolverIENET> || std::is_same_v<T, lars::CTSolverIENETAug>;
 
-/** @brief The solvers by row augmentation, which work on copies of their own. */
-template <typename T>
-constexpr bool is_augmented = std::is_same_v<T, lars::CTSolverENETAug> || std::is_same_v<T, lars::CTSolverIENETAug>;
-
 /** @brief The tag in front of every text of a solver of type T. */
 template <typename T>
 std::string tag_of() {
@@ -827,15 +823,9 @@ TEST(CTSolverRulesOfCTENET, NoL1NormIsOffered) {
 // The step argument of get_intercept()
 // ------------------------------------------------------------------------------------------------
 
-/** @brief The tests of all six solvers. A solver by row augmentation runs with lambda2 = 0, where its inner solver
- *  fits the intercept. */
+/** @brief The tests of all six solvers. */
 template <typename T>
-class CTSolverRulesOfEverySolver : public ::testing::Test {
-protected:
-    static std::vector<double> values_of_lambda2() {
-        return is_augmented<T> ? std::vector<double>{0.0} : lambda2_values<T>();
-    }
-};
+class CTSolverRulesOfEverySolver : public ::testing::Test {};
 
 using EverySolver = ::testing::Types<lars::CTSolverLARS, omp_ns::CTSolverOMP, lars::CTSolverENET,
                                      lars::CTSolverENETAug, lars::CTSolverIENET, lars::CTSolverIENETAug>;
@@ -845,7 +835,7 @@ TYPED_TEST_SUITE(CTSolverRulesOfEverySolver, EverySolver);
 TYPED_TEST(CTSolverRulesOfEverySolver, GetInterceptNamesItselfWhenItRefusesAStep) {
     const std::string tag = tag_of<TypeParam>();
     for (const bool normalize : {false, true}) {
-        for (const double lambda2 : this->values_of_lambda2()) {
+        for (const double lambda2 : lambda2_values<TypeParam>()) {
             const CTSolverOptions options = options_of({normalize, /*intercept=*/true}, lambda2);
             SCOPED_TRACE(describe(options));
             Problem c(raw_design());
@@ -868,7 +858,7 @@ TYPED_TEST(CTSolverRulesOfEverySolver, GetInterceptNamesItselfWhenItRefusesAStep
 /** @brief At every step of the path the intercept is the mean of y minus the means of the raw columns times the
  *  coefficients of get_beta(), and -1 reads the last step. Without an intercept 0 comes back for any step. */
 TYPED_TEST(CTSolverRulesOfEverySolver, TheInterceptBelongsToTheCoefficientsOfItsStep) {
-    for (const double lambda2 : this->values_of_lambda2()) {
+    for (const double lambda2 : lambda2_values<TypeParam>()) {
         for (const bool normalize : {false, true}) {
             const CTSolverOptions options = options_of({normalize, /*intercept=*/true}, lambda2);
             SCOPED_TRACE(describe(options));

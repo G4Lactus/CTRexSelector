@@ -1,7 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <complex>
+#include <cstddef>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -92,6 +96,46 @@ TEST(SerializationTest, ComplexSparseMatrixRoundTrip) {
 
     EXPECT_EQ(loaded.nonZeros(), sm.nonZeros());
     EXPECT_TRUE(Eigen::MatrixXcd(loaded).isApprox(Eigen::MatrixXcd(sm)));
+}
+
+// A damaged file can state any size. A size that no matrix of the type has is refused before the matrix is
+// touched: a resize to it would read the file into memory that the matrix does not own.
+TEST(SerializationTest, ASizeThatNoMatrixHasIsRefused) {
+    const auto refused = [](auto& matrix, std::size_t rows, std::size_t cols) {
+        std::stringstream ss;
+        {
+            cereal::PortableBinaryOutputArchive oar(ss);
+            oar(rows, cols);
+        }
+        cereal::PortableBinaryInputArchive iar(ss);
+        try {
+            iar(matrix);
+        } catch (const std::runtime_error& e) {
+            return std::string(e.what());
+        }
+        return std::string("nothing was refused");
+    };
+    const auto text = [](std::size_t rows, std::size_t cols) {
+        return "the archive states a matrix of " + std::to_string(rows) + " x " + std::to_string(cols) + " entries.";
+    };
+
+    // Beyond the largest index (a negative size for Eigen), and two sizes whose product is beyond it
+    const std::size_t negative = std::numeric_limits<std::size_t>::max() / 2 + 6;
+    const std::size_t large = std::size_t{1} << 31;
+    struct Stated { std::size_t rows, cols; };
+    for (const Stated stated : {Stated{negative, 1}, Stated{1, negative}, Stated{large, large}}) {
+        ct::MatrixXcd loaded = ct::MatrixXcd::Constant(2, 3, ct::Scalar(7.0, -1.0));
+        EXPECT_EQ(refused(loaded, stated.rows, stated.cols), text(stated.rows, stated.cols));
+        ASSERT_EQ(loaded.rows(), 2);
+        ASSERT_EQ(loaded.cols(), 3);
+        EXPECT_TRUE((loaded.array() == ct::Scalar(7.0, -1.0)).all());
+    }
+
+    // A type of a fixed size takes that size alone
+    Eigen::Vector3d fixed(1.0, 2.0, 3.0);
+    EXPECT_EQ(refused(fixed, 4, 1), text(4, 1));
+    EXPECT_EQ(refused(fixed, 3, 2), text(3, 2));
+    EXPECT_EQ(fixed, Eigen::Vector3d(1.0, 2.0, 3.0));
 }
 
 } /* End of namespace ctrex::test::utils */

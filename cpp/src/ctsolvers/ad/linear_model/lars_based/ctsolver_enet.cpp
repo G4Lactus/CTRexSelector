@@ -384,11 +384,7 @@ Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
         coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
     }
     coef /= d2_;
-
-    if (normalize_) {
-        if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
-        if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
-    }
+    scale_coefficients(coef);
     return coef;
 }
 

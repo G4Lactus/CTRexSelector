@@ -25,20 +25,29 @@
  *   X_aug = [X ; B]           ((n+M) x p, NO global 1/sqrt(1+lambda2)),
  *   D_aug = [D ; B tiled per dummy layer]  (contract: L % p == 0),
  *   y_aug = [y ; 0_M].
- * The B rows are REAL constants embedded in the complex system and are
- * never centered or normalized; the DATA blocks are centered/scaled FIRST
- * (per the caller's flags), then augmented — the pre-augmentation
- * convention that makes this wrapper exactly equivalent to the native
- * pathwise CT-IENET (deliberate deviation from R lm_dummy.R, which
- * rescales the augmented system and thereby solves a perturbed problem).
+ * The solver standardizes own copies of X, D and y as CTSolverIENET does
+ * in place (normalize, intercept, scaling_mode, columns without variation
+ * dropped) and appends the B rows afterwards. They are REAL constants
+ * embedded in the complex system and are never centered or normalized
+ * (deliberate deviation from R lm_dummy.R, which rescales the augmented
+ * system and thereby solves a perturbed problem). An inner CTSolverLARS
+ * runs on the system as a reader. It leaves out the dropped columns and
+ * counts the intercept of centered data (precentered).
  *
- * lambda2 == 0 collapses to CT-LARS on the original data.
+ * At lambda2 = 0 no row is appended: the system is the standardized copy.
+ *
+ * Before the row bound and without ties every getter returns what the one
+ * of CTSolverIENET returns, up to rounding: coefficients and intercept on
+ * the original scale, RSS, R2, Cp and residuals of the n data rows.
  */
 // ============================================================================
 
 // std includes
+#include <cstddef>
 #include <memory>
+#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Cereal includes
@@ -69,55 +78,44 @@ class CTSolverIENETAug : public CTSolverBase {
     Eigen::VectorXi groups_;   ///< 0-based contiguous group id per predictor
     std::size_t M_{0};         ///< Number of groups
 
-    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented X  ((n+M) x p)
-    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented D  ((n+M) x L)
-    Eigen::VectorXcd y_aug_owned_;  ///< Augmented y  (n+M)
-
-    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> X_aug_map_;
-    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> D_aug_map_;
-    std::unique_ptr<Eigen::Map<Eigen::VectorXcd>> y_aug_map_;
+    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+M) x p)
+    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+M) x L)
+    Eigen::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+M)
 
     // ========================================================================
     // Inner forward-selection solver
     // ========================================================================
-    /** @brief Inner solver on the augmented system: CT-LARS, variables only enter. */
+    /** @brief Inner solver on the owned buffers: CT-LARS, a reader, variables only enter. Null in a solver
+     *  without data. */
     std::unique_ptr<CTSolverLARS> inner_;
 
+    /** @brief Number of warnings of the inner solver that stand in warnings_ already. */
+    std::size_t inner_warnings_taken_{0};
+
     // ========================================================================
-    // Static helpers
+    // Internal helpers
     // ========================================================================
 
-    /**
-     * @brief Build the group-ridge block B (M x p, real values):
-     * B(m, j) = sqrt(lambda2) / sqrt(p_m) for j in group m.
-     */
-    static Eigen::MatrixXcd build_group_block(const Eigen::VectorXi& groups,
-                                            std::size_t M,
-                                            double lambda2);
+    /** @brief Returns the group sizes p_m, which count the predictors and not the dummies. */
+    Eigen::VectorXd group_sizes() const;
 
-    /**
-     * @brief Center (complex column means) and/or scale (real norms;
-     * ZSCORE divides by ||x_c|| / sqrt(rows-1)) the columns of a complex
-     * data block in place. Degenerate columns keep scale 1.0.
-     */
-    static void center_and_scale_columns(Eigen::MatrixXcd& A,
-                                      double eps,
-                                      CTSolverScalingMode scaling_mode,
-                                      bool center,
-                                      bool scale);
+    /** @brief Writes the group block B(m, j) = sqrt(lambda2) / sqrt(p_m) for j in group m into the rows behind
+     *  the n data rows of the owned X, and once per dummy layer into those of the owned D. */
+    void add_group_rows(Eigen::Index n);
 
-    /** @brief Construct Eigen::Maps from the three owned buffers. */
-    void build_maps();
+    /** @brief Creates the inner solver on the owned buffers with the options of this solver, as a reader that
+     *  starts with the drop set of this solver and counts the intercept of centered data. */
+    void build_inner_solver(const CTSolverOptions& options);
 
-    /** @brief Copy the inner solver's diagnostic state into the inherited
-     *  CTSolverBase members. */
+    /** @brief Copies the diagnostic state of the inner solver into the inherited members, so that the base
+     *  getters report its progress, and appends the RSS and R2 of the data rows for its new steps. Called after
+     *  construction, after every execute_step(), and after a load. */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver with the given preprocessing flags, the tie seed of the options
-     *  (CTSolverOptions::tie_seed: below 0 its engine is seeded from std::random_device) and the thread
-     *  budget of this solver, whose regions are the ones of the inner solver. */
-    void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
-                          CTSolverScalingMode scaling_mode, long long tie_seed);
+    /** @brief Returns the RSS of the n data rows at path column @p k: the inner RSS without the group rows,
+     *  lambda2 * sum_m |sigma_m|^2 / p_m with sigma_m the complex sum of the coefficients of group m over
+     *  predictors and dummies. Not below 0. */
+    double data_row_rss(std::size_t k, const Eigen::VectorXd& sizes) const;
 
 public:
     // ========================================================================
@@ -125,15 +123,17 @@ public:
     // ========================================================================
 
     /** @brief Constructs a CT-IENET solver by row augmentation on the data and the groups (one 0-based id per
-     *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X or D. It
-     *  reads lambda2 (finite and >= 0) of the options. */
+     *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X, D or y. It
+     *  applies normalize, intercept and scaling_mode to the copies at every lambda2 (finite and >= 0) and drops
+     *  the columns that CTSolverIENET drops. A dropped column still counts in the size of its group. */
     CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                      Eigen::Map<Eigen::MatrixXcd>& D,
                      Eigen::Map<Eigen::VectorXcd>& y,
                      const Eigen::VectorXi& groups,
                      const CTSolverOptions& options = CTSolverOptions());
 
-    /** @brief Default constructor for Cereal deserialization. */
+    /** @brief Default constructor for Cereal deserialization: a solver without data and without a path. A
+     *  load connects the loaded inner solver to the loaded buffers. */
     CTSolverIENETAug() = default;
 
     /** @brief Deleted copy constructor. */
@@ -166,24 +166,27 @@ public:
     // Solution extraction overrides
     // ========================================================================
 
-    /**
-     * @brief Sparse coefficient path on the normalized augmented-column
-     * scale (no global rescaling factor exists for the IEN — pass-through).
-     */
+    /** @brief Return the sparse coefficient path on the original scale: the coefficients of the inner solver
+     *  divided by the column scales. No global factor exists for the informed elastic net. */
     SparseBetaPath get_beta_path() const override;
 
-    /** @brief Coefficients at a given step (pass-through). */
+    /** @brief Return the coefficients at a given step on the original scale, the column of get_beta_path().
+     *  @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path. */
     Eigen::VectorXcd get_beta(int step = -1) const override;
 
-    /** @brief Intercept at a given step (forwards to the inner solver). */
-    Scalar get_intercept(int step = -1) const override;
+    /** @brief Get regularization parameter sequence: the knots of the inner solver, one per step, empty before
+     *  the first one. They are the knots of CTSolverIENET without a conversion. */
+    const std::vector<double>& get_lambda() const noexcept;
+
+    /** @brief Returns the engine of the inner solver, which breaks the ties. */
+    const std::mt19937& get_rng() const noexcept override;
 
     /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
      *  positive and finite. */
     void set_tolerance(double tol) override;
 
-    /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
-     *  the ties). */
+    /** @brief Seeds the tie-breaking engine of the inner solver, which breaks the ties, and the one of the
+     *  wrapper, which stands in for it without data. */
     void set_tie_seed(uint32_t seed) override;
 
     /** @brief Sets the thread budget on the wrapper and on the inner solver, whose regions take it; refused
@@ -209,46 +212,63 @@ public:
 
     friend class cereal::access;
 
-    /**
-     * @brief Serialize owned buffers, wrapper metadata, and inner solver
-     * state; on load, rebuild maps and reconnect the inner solver.
-     */
+    /** @brief Serialize the penalty, the groups, the standardization, the owned buffers and the inner solver. The
+     *  thread budget is no part of the archive: a loaded inner solver takes the one of this solver.
+     *  @throws std::runtime_error on a load of a file that is cut, damaged or of another solver. It changes
+     *  nothing here. */
     template<class Archive>
     void serialize(Archive& archive) {
-        // A load into a wrapper that holds an inner solver lets that solver go first: an inner writer gives
-        // its copies back at destruction, and they must be the buffers it worked on
-        if constexpr (Archive::is_loading::value) { inner_.reset(); }
-        archive(CEREAL_NVP(lambda2_),
-                CEREAL_NVP(groups_),
-                CEREAL_NVP(M_),
-                CEREAL_NVP(eps_),
-                CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
-                CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
-                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
-                CEREAL_NVP(verbose_),
-                CEREAL_NVP(X_aug_owned_),
-                CEREAL_NVP(D_aug_owned_),
-                CEREAL_NVP(y_aug_owned_));
-        archive(CEREAL_NVP(inner_));
-
         if constexpr (Archive::is_loading::value) {
-            // The tag is no part of the file: the inner solver speaks under the tag of this solver again
-            if (inner_) { hand_over_message_tag(*inner_, solver_type_to_string()); }
-            if (X_aug_owned_.size() > 0) {
-                build_maps();
-                if (inner_) {
-                    inner_->reconnect(*X_aug_map_, *D_aug_map_);
-                    sync_diagnostics_from_inner();
-                }
-            }
+            run_load("load()", [&] { load_state(archive); });
+        } else {
+            serialize_fields(archive);
         }
     }
 
+private:
+    /** @brief The two phases of a load: every field goes into a local solver, which is checked and connected,
+     *  and only then into this one. Its errors carry no tag, run_load() adds it. */
+    template<class Archive>
+    void load_state(Archive& archive) {
+        CTSolverIENETAug loaded;
+        loaded.serialize_fields(archive);
+        loaded.connect_loaded_state(*this);
+        take_over(loaded);
+    }
+
+    /** @brief The fields of the archive, in one list for both directions. The own engine belongs to it only
+     *  without an inner solver, whose engine is the one in use. */
+    template<class Archive>
+    void serialize_fields(Archive& archive) {
+        archive(CEREAL_NVP(lambda2_), CEREAL_NVP(groups_), CEREAL_NVP(M_));
+        serialize_standardization(archive);
+        archive(CEREAL_NVP(X_aug_owned_), CEREAL_NVP(D_aug_owned_), CEREAL_NVP(y_aug_owned_), CEREAL_NVP(inner_));
+        if (!inner_) { serialize_engine(archive); }
+    }
+
+    /** @brief Checks the fields that a load read into this solver, connects the inner solver to the buffers
+     *  under the thread budget and the tie band of @p target, and mirrors its diagnostics.
+     *  @throws std::runtime_error naming the field that does not fit. */
+    void connect_loaded_state(const CTSolverIENETAug& target);
+
+    /** @brief The commit of a load: moves the state of @p loaded into this solver. It does not throw. */
+    void take_over(CTSolverIENETAug& loaded) noexcept;
+
+protected:
+    /** @brief Returns the M group rows that follow the n data rows, none at lambda2 = 0. */
+    Eigen::Index num_penalty_rows() const noexcept override {
+        return lambda2_ > 0.0 ? static_cast<Eigen::Index>(M_) : 0;
+    }
+
+    /** @brief Checks the step against the path of the inner solver. */
+    std::size_t checked_path_step(int step, const char* method) const override;
+
+public:
     /** @brief Save the current solver state to file. */
     void save(const std::string& filename) const;
 
-    /** @brief Load a solver state from file (dimension check only — the
-     *  wrapper owns its augmented buffers). */
+    /** @brief Load a solver state from file. X and D are only checked for the p and L columns of the saved
+     *  state, because the wrapper owns its augmented buffers. */
     static CTSolverIENETAug load(const std::string& filename,
                                   Eigen::Map<Eigen::MatrixXcd>& X,
                                   Eigen::Map<Eigen::MatrixXcd>& D);

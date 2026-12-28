@@ -17,20 +17,26 @@
  * active variable on, its points are in general not minimizers of that
  * criterion, because the exact complex path is curved between two knots.
  *
- * Delegates all LARS logic to an inner CTSolverLARS running on the
- * augmented (n+p+L)-row system
+ * The solver standardizes own copies of X, D and y as CTSolverENET does in
+ * place (normalize, intercept, scaling_mode, columns without variation
+ * dropped) and appends the ridge rows, which are never centered or scaled:
  *   X_aug = d2 * [X ; d1*I_p ; 0_L],
  *   D_aug = d2 * [D ; 0_p ; d1*I_L],
  *   y_aug = [y ; 0_{p+L}],
  * with d1 = sqrt(lambda2), d2 = 1/sqrt(1+lambda2). The ridge rows are
- * REAL constants embedded in the complex matrices. Machine-precision
- * equivalent to the native CTSolverENET (Gram modification) — the same
- * equivalence the real-valued reference validates between TENET and
- * TENETAug.
+ * REAL constants embedded in the complex matrices. An inner CTSolverLARS
+ * runs on this (n+p+L)-row system as a reader. It leaves out the dropped
+ * columns and counts the intercept of centered data (precentered).
  *
- * lambda2 == 0 collapses to CT-LARS on the original data (no
- * augmentation rows — the augmented system would inflate effective_n_
- * from n to n+p+L and corrupt the active-set caps).
+ * At lambda2 = 0 no row is appended: the system is the standardized copy,
+ * and p + L rows of zeros would lift the row bound of the inner solver.
+ *
+ * Before the row bound and without ties every getter returns what the one
+ * of CTSolverENET returns, up to rounding: coefficients and intercept on
+ * the original scale, RSS, R2, Cp and residuals of the n data rows. A late
+ * step can differ at a tolerance far above the default and on data almost
+ * without noise: the inner CTSolverLARS does not cap a step at Cmax / A_A,
+ * as CTSolverENET does.
  *
  * Public interface: pass X, D, y, lambda2 and call execute_step() /
  * get_beta_path(). In-memory warm-starting is supported via the inner
@@ -39,8 +45,11 @@
 // ============================================================================
 
 // std includes
+#include <cstddef>
 #include <memory>
+#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Cereal includes
@@ -70,58 +79,40 @@ class CTSolverENETAug : public CTSolverBase {
     double lambda2_{0.0};  ///< Ridge parameter
     double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) — beta-recovery scale
 
-    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented X  ((n+p+L) x p)
-    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented D  ((n+p+L) x L)
-    Eigen::VectorXcd y_aug_owned_;  ///< Augmented y  (n+p+L)
-
-    // Maps pointing into the above buffers (heap-allocated so their
-    // addresses are stable after the constructor runs)
-    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> X_aug_map_;
-    std::unique_ptr<Eigen::Map<Eigen::MatrixXcd>> D_aug_map_;
-    std::unique_ptr<Eigen::Map<Eigen::VectorXcd>> y_aug_map_;
+    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
+    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
+    Eigen::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+p+L)
 
     // ========================================================================
     // Inner forward-selection solver
     // ========================================================================
-    /** @brief Inner solver run on the augmented system: CT-LARS, variables only enter. */
+    /** @brief Inner solver on the owned buffers: CT-LARS, a reader, variables only enter. Null in a solver
+     *  without data. */
     std::unique_ptr<CTSolverLARS> inner_;
 
+    /** @brief Number of warnings of the inner solver that stand in warnings_ already. */
+    std::size_t inner_warnings_taken_{0};
+
     // ========================================================================
-    // Static helpers
+    // Internal helpers
     // ========================================================================
 
-    /** @brief Build the raw augmented X: d2 * [X ; d1*I_p ; 0_L]. */
-    static Eigen::MatrixXcd build_X_aug(
-        const Eigen::Map<Eigen::MatrixXcd>& X,
-        std::size_t p, std::size_t L, double d1, double d2);
+    /** @brief Scales the n data rows of the owned X and D by d2 and writes the ridge entries d1 * d2 into
+     *  the rows behind them. */
+    void add_ridge_rows(Eigen::Index n);
 
-    /** @brief Build the raw augmented D: d2 * [D ; 0_p ; d1*I_L]. */
-    static Eigen::MatrixXcd build_D_aug(
-        const Eigen::Map<Eigen::MatrixXcd>& D,
-        std::size_t p, std::size_t L, double d1, double d2);
+    /** @brief Creates the inner solver on the owned buffers with the options of this solver, as a reader that
+     *  starts with the drop set of this solver and counts the intercept of centered data. */
+    void build_inner_solver(const CTSolverOptions& options);
 
-    /** @brief Build the augmented response: y_aug = [y ; 0_{p_L}]. */
-    static Eigen::VectorXcd build_y_aug(
-        const Eigen::Map<Eigen::VectorXcd>& y, std::size_t p_L);
-
-    /** @brief Construct Eigen::Maps from the three owned buffers. */
-    void build_maps();
-
-    /**
-     * @brief Copy the inner solver's diagnostic state into the inherited
-     * CTSolverBase members so all base getters (get_rss, get_actives,
-     * get_num_steps, ...) report the inner solver's progress.
-     *
-     * Called after construction, after every execute_step(), and after
-     * deserialization.
-     */
+    /** @brief Copies the diagnostic state of the inner solver into the inherited members, so that the base
+     *  getters report its progress, and appends the RSS and R2 of the data rows for its new steps. Called after
+     *  construction, after every execute_step(), and after a load. */
     void sync_diagnostics_from_inner();
 
-    /** @brief Create the inner solver with the given preprocessing flags, the tie seed of the options
-     *  (CTSolverOptions::tie_seed: below 0 its engine is seeded from std::random_device) and the thread
-     *  budget of this solver, whose regions are the ones of the inner solver. */
-    void build_inner_solver(bool normalize, bool intercept, bool precentered, bool verbose,
-                          CTSolverScalingMode scaling_mode, long long tie_seed);
+    /** @brief Returns the RSS of the n data rows at path column @p k: the inner RSS without the ridge rows,
+     *  which hold d1 * d2 * theta_j, so lambda2 / (1 + lambda2) * sum_j |theta_j|^2. Not below 0. */
+    double data_row_rss(std::size_t k) const;
 
 public:
     // ========================================================================
@@ -129,18 +120,16 @@ public:
     // ========================================================================
 
     /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
-     *  never writes X or D. It reads lambda2 (finite and >= 0) of the options. With lambda2 > 0 the
-     *  system is built from X, D and y as given: normalize and intercept are not applied there, and
-     *  precentered states that the caller centered the data. */
+     *  never writes X, D or y. It applies normalize, intercept and scaling_mode to the copies at every lambda2
+     *  (finite and >= 0) and drops the columns that CTSolverENET drops. */
     CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
                     Eigen::Map<Eigen::MatrixXcd>& D,
                     Eigen::Map<Eigen::VectorXcd>& y,
                     const CTSolverOptions& options = CTSolverOptions());
 
     /**
-     * @brief Default constructor for Cereal deserialization.
-     * @note After deserialization the Maps and inner solver are rebuilt
-     * automatically by the serialize() template.
+     * @brief Default constructor for Cereal deserialization: a solver without data and without a path. A
+     * load connects the loaded inner solver to the loaded buffers.
      */
     CTSolverENETAug() = default;
 
@@ -179,29 +168,35 @@ public:
     // ========================================================================
 
     /**
-     * @brief Return the sparse coefficient path scaled back to original
-     * units (inner betas live in the augmented space scaled by d2;
-     * dividing by d2 recovers the naive-EN coefficients).
+     * @brief Return the sparse coefficient path on the original scale: the
+     * corrected coefficients of CTSolverENET::get_beta_path(), theta / d2 with
+     * theta of the inner solver, then divided by the column scales.
      */
     SparseBetaPath get_beta_path() const override;
 
-    /**
-     * @brief Return coefficients at a given step in original units.
-     */
+    /** @brief Return the coefficients at a given step on the original scale, the column of get_beta_path().
+     *  @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path. */
     Eigen::VectorXcd get_beta(int step = -1) const override;
 
-    /**
-     * @brief Return the intercept at a given step (forwards to the inner
-     * solver).
-     */
-    Scalar get_intercept(int step = -1) const override;
+    /** @brief Get regularization parameter sequence: the knots of the inner solver, one per step, empty before
+     *  the first one. They are the knots of CTSolverENET without a conversion. */
+    const std::vector<double>& get_lambda() const noexcept;
+
+    /** @brief Get elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), 1.0 before the first step
+     *  and without regularization. lambda1 is the largest correlation modulus of the active columns of the inner
+     *  solver (of the inactive ones when none is active) with its residual. At an exact tie, or with a coarse
+     *  tolerance, it can differ from CTSolverENET::get_alpha(), whose lambda1 comes from the step lengths. */
+    double get_alpha() const;
+
+    /** @brief Returns the engine of the inner solver, which breaks the ties. */
+    const std::mt19937& get_rng() const noexcept override;
 
     /** @brief Sets the tolerance on the wrapper and on the inner solver; refused (nothing changes) unless
      *  positive and finite. */
     void set_tolerance(double tol) override;
 
-    /** @brief Seeds the tie-breaking engine of the wrapper and of the inner solver (the inner one breaks
-     *  the ties). */
+    /** @brief Seeds the tie-breaking engine of the inner solver, which breaks the ties, and the one of the
+     *  wrapper, which stands in for it without data. */
     void set_tie_seed(uint32_t seed) override;
 
     /** @brief Sets the thread budget on the wrapper and on the inner solver, whose regions take it; refused
@@ -221,63 +216,65 @@ public:
 
     friend class cereal::access;
 
-    /**
-     * @brief Serialize owned buffers, wrapper metadata, and inner solver
-     * state.
-     *
-     * @note X_ and D_ (non-owned CTSolverBase pointers) are NOT
-     * serialized. On load, the Maps are rebuilt from the owned buffers,
-     * the inner solver is reconnected to them, and the wrapper's
-     * diagnostic mirror is refreshed.
-     */
+    /** @brief Serialize the penalty, the standardization, the owned buffers and the inner solver. The thread
+     *  budget is no part of the archive: a loaded inner solver takes the one of this solver.
+     *  @throws std::runtime_error on a load of a file that is cut, damaged or of another solver. It changes
+     *  nothing here. */
     template<class Archive>
     void serialize(Archive& archive) {
-        // A load into a wrapper that holds an inner solver lets that solver go first: an inner writer gives
-        // its copies back at destruction, and they must be the buffers it worked on
-        if constexpr (Archive::is_loading::value) { inner_.reset(); }
-        archive(CEREAL_NVP(lambda2_),
-                CEREAL_NVP(d2_),
-                CEREAL_NVP(eps_),
-                CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
-                CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
-                CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
-                CEREAL_NVP(verbose_),
-                CEREAL_NVP(X_aug_owned_),
-                CEREAL_NVP(D_aug_owned_),
-                CEREAL_NVP(y_aug_owned_));
-        archive(CEREAL_NVP(inner_));
-
-        // Rebuild maps and reconnect the inner solver ONLY on load
-        // (rebuilding during save would destroy the Map objects the inner
-        // solver points into). The rebuild must be unconditional on load:
-        // stale maps may point into buffers cereal reallocated, and the
-        // freshly deserialized inner solver is always disconnected.
         if constexpr (Archive::is_loading::value) {
-            // The tag is no part of the file: the inner solver speaks under the tag of this solver again
-            if (inner_) { hand_over_message_tag(*inner_, solver_type_to_string()); }
-            if (X_aug_owned_.size() > 0) {
-                build_maps();
-                if (inner_) {
-                    inner_->reconnect(*X_aug_map_, *D_aug_map_);
-                    sync_diagnostics_from_inner();
-                }
-            }
+            run_load("load()", [&] { load_state(archive); });
+        } else {
+            serialize_fields(archive);
         }
     }
 
+private:
+    /** @brief The two phases of a load: every field goes into a local solver, which is checked and connected,
+     *  and only then into this one. Its errors carry no tag, run_load() adds it. */
+    template<class Archive>
+    void load_state(Archive& archive) {
+        CTSolverENETAug loaded;
+        loaded.serialize_fields(archive);
+        loaded.connect_loaded_state(*this);
+        take_over(loaded);
+    }
+
+    /** @brief The fields of the archive, in one list for both directions. The own engine belongs to it only
+     *  without an inner solver, whose engine is the one in use. */
+    template<class Archive>
+    void serialize_fields(Archive& archive) {
+        archive(CEREAL_NVP(lambda2_), CEREAL_NVP(d2_));
+        serialize_standardization(archive);
+        archive(CEREAL_NVP(X_aug_owned_), CEREAL_NVP(D_aug_owned_), CEREAL_NVP(y_aug_owned_), CEREAL_NVP(inner_));
+        if (!inner_) { serialize_engine(archive); }
+    }
+
+    /** @brief Checks the fields that a load read into this solver, connects the inner solver to the buffers
+     *  under the thread budget and the tie band of @p target, and mirrors its diagnostics.
+     *  @throws std::runtime_error naming the field that does not fit. */
+    void connect_loaded_state(const CTSolverENETAug& target);
+
+    /** @brief The commit of a load: moves the state of @p loaded into this solver. It does not throw. */
+    void take_over(CTSolverENETAug& loaded) noexcept;
+
+protected:
+    /** @brief Returns the p + L ridge rows that follow the n data rows, none at lambda2 = 0. */
+    Eigen::Index num_penalty_rows() const noexcept override {
+        return lambda2_ > 0.0 ? static_cast<Eigen::Index>(p_original_ + num_dummies_) : 0;
+    }
+
+    /** @brief Checks the step against the path of the inner solver. */
+    std::size_t checked_path_step(int step, const char* method) const override;
+
+public:
     /**
      * @brief Save the current solver state to file (binary serialization).
      */
     void save(const std::string& filename) const;
 
-    /**
-     * @brief Load a solver state from file (binary serialization).
-     *
-     * @details The wrapper owns its (augmented) data buffers, so unlike
-     * the sibling solvers no reconnection to the passed maps happens; X
-     * and D are only validated against the serialized dimensions (API
-     * parity with the siblings).
-     */
+    /** @brief Load a solver state from file. X and D are only checked for the p and L columns of the saved
+     *  state, because the wrapper owns its augmented buffers. */
     static CTSolverENETAug load(const std::string& filename,
                                  Eigen::Map<Eigen::MatrixXcd>& X,
                                  Eigen::Map<Eigen::MatrixXcd>& D);

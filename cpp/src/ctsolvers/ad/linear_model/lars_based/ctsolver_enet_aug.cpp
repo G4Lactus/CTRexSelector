@@ -11,7 +11,9 @@
 // ============================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
+#include <complex>
 #include <fstream>
 #include <stdexcept>
 
@@ -37,103 +39,6 @@ using MapVecXcd = Eigen::Map<Eigen::VectorXcd>;
 namespace fpc = ctrex::cutils::fp_classify;
 
 // ============================================================================
-// Static helpers
-// ============================================================================
-
-Eigen::MatrixXcd CTSolverENETAug::build_X_aug(
-    const MapMatXcd& X,
-    std::size_t p,
-    std::size_t L,
-    double d1,
-    double d2)
-{
-    const auto n     = static_cast<Eigen::Index>(X.rows());
-    const auto p_idx = static_cast<Eigen::Index>(p);
-    const auto L_idx = static_cast<Eigen::Index>(L);
-
-    // d2 * [ X      ]   (n rows: data)
-    //      [ d1*Ip  ]   (p rows: X ridge block, REAL constants)
-    //      [ 0      ]   (L rows: D-ridge placeholder)
-    Eigen::MatrixXcd X_aug =
-        Eigen::MatrixXcd::Zero(n + p_idx + L_idx, p_idx);
-    X_aug.topRows(n) = d2 * X;
-    for (Eigen::Index j = 0; j < p_idx; ++j) {
-        X_aug(n + j, j) = Scalar(d2 * d1, 0.0);
-    }
-    return X_aug;
-}
-
-// ----------------------------------------------------------------------------
-
-Eigen::MatrixXcd CTSolverENETAug::build_D_aug(
-    const MapMatXcd& D,
-    std::size_t p,
-    std::size_t L,
-    double d1,
-    double d2)
-{
-    const auto n     = static_cast<Eigen::Index>(D.rows());
-    const auto p_idx = static_cast<Eigen::Index>(p);
-    const auto L_idx = static_cast<Eigen::Index>(L);
-
-    // d2 * [ D      ]   (n rows: data)
-    //      [ 0      ]   (p rows: X-ridge placeholder)
-    //      [ d1*IL  ]   (L rows: D ridge block, REAL constants)
-    Eigen::MatrixXcd D_aug =
-        Eigen::MatrixXcd::Zero(n + p_idx + L_idx, L_idx);
-    D_aug.topRows(n) = d2 * D;
-    for (Eigen::Index j = 0; j < L_idx; ++j) {
-        D_aug(n + p_idx + j, j) = Scalar(d2 * d1, 0.0);
-    }
-    return D_aug;
-}
-
-// ----------------------------------------------------------------------------
-
-Eigen::VectorXcd CTSolverENETAug::build_y_aug(
-    const MapVecXcd& y,
-    std::size_t p_L)
-{
-    const auto n      = static_cast<Eigen::Index>(y.size());
-    const auto p_L_idx = static_cast<Eigen::Index>(p_L);
-    Eigen::VectorXcd y_aug(n + p_L_idx);
-    y_aug.head(n) = y;
-    y_aug.tail(p_L_idx).setZero();
-    return y_aug;
-}
-
-// ----------------------------------------------------------------------------
-
-void CTSolverENETAug::build_maps() {
-    X_aug_map_ = std::make_unique<MapMatXcd>(
-        X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
-    D_aug_map_ = std::make_unique<MapMatXcd>(
-        D_aug_owned_.data(), D_aug_owned_.rows(), D_aug_owned_.cols());
-    y_aug_map_ = std::make_unique<MapVecXcd>(
-        y_aug_owned_.data(), y_aug_owned_.size());
-}
-
-
-void CTSolverENETAug::build_inner_solver(bool normalize, bool intercept, bool precentered,
-                                        bool verbose,
-                                        CTSolverScalingMode scaling_mode, long long tie_seed) {
-    CTSolverOptions inner_options;
-    inner_options.normalize = normalize;
-    inner_options.intercept = intercept;
-    inner_options.precentered = precentered;
-    inner_options.verbose = verbose;
-    inner_options.scaling_mode = scaling_mode;
-    // The inner engine breaks the ties: a seed below 0 must reach it, the default of its options is fixed
-    inner_options.tie_seed = tie_seed;
-    // The regions of a wrapper are the ones of its inner solver
-    inner_options.n_threads = n_threads_;
-    // The inner solver is CT-LARS: variables only enter
-    inner_ = std::make_unique<CTSolverLARS>(*X_aug_map_, *D_aug_map_, *y_aug_map_, inner_options);
-    // The inner solver speaks under the tag of this solver
-    hand_over_message_tag(*inner_, solver_type_to_string());
-}
-
-// ============================================================================
 // Constructor
 // ============================================================================
 
@@ -143,13 +48,8 @@ CTSolverENETAug::CTSolverENETAug(
     MapVecXcd& y,
     const CTSolverOptions& options
 ) {
+    // 1. The checks of CT-ENET in its order, before anything is copied
     const double lambda2 = options.lambda2;
-    const bool normalize = options.normalize;
-    const bool intercept = options.intercept;
-    const bool verbose = options.verbose;
-    const CTSolverScalingMode scaling_mode = options.scaling_mode;
-
-    validate_design(X, D, y, intercept, shared_check_owner);
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
             concat_msg("CTENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
@@ -158,65 +58,78 @@ CTSolverENETAug::CTSolverENETAug(
         throw std::invalid_argument(
             concat_msg("CTENETAug: lambda2 must be finite. Got: ", ctrex::cutils::text::number(lambda2)));
     }
-    lambda2_ = lambda2;
-    const double d1 = std::sqrt(lambda2_);
-    d2_ = 1.0 / std::sqrt(1.0 + lambda2_);
-
-    const std::size_t p = static_cast<std::size_t>(X.cols());
-    const std::size_t L = static_cast<std::size_t>(D.cols());
-
-    // Populate the inherited static metadata so the base getters and the
-    // synced diagnostics operate in the original (p + L) index space.
-    p_original_ = p;
-    num_dummies_ = L;
-    dummy_start_index_ = p;
-    normalize_ = normalize;
-    intercept_ = intercept;
-    precentered_ = options.precentered;
-    verbose_ = verbose;
+    validate_design(X, D, y, options.intercept, shared_check_owner);
+    eps_ = valid_tolerance(options.tol, shared_check_owner);
     n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
-    effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
-
-    // Inner-solver preprocessing configuration. Defaults to the caller's
-    // request (used only for the non-augmented lambda2 == 0 path, where
-    // the external scaling of X/D must be respected).
-    bool inner_normalize      = normalize;
-    bool inner_intercept      = intercept;
-    CTSolverScalingMode inner_scaling = scaling_mode;
-
-    if (lambda2_ == 0.0) {
-        // lambda2 = 0: no ridge penalty. CTENETAug collapses to CT-LARS
-        // on the original data — no augmentation rows, d2_ = 1.0 (already
-        // set). Using the augmented (n+p+L)-row system here would inflate
-        // effective_n_ from n to n+p+L, corrupting the active-set caps.
-        X_aug_owned_ = Eigen::MatrixXcd(X);
-        D_aug_owned_ = Eigen::MatrixXcd(D);
-        y_aug_owned_ = Eigen::VectorXcd(y);
-    } else {
-        // lambda2 > 0: build the augmented system.
-        X_aug_owned_ = build_X_aug(X, p, L, d1, d2_);
-        D_aug_owned_ = build_D_aug(D, p, L, d1, d2_);
-        y_aug_owned_ = build_y_aug(y, p + L);
-
-        // The inner CT-LARS is a reader on the augmented system: the equivalence with the Gram-based
-        // CTSolverENET needs the augmented columns as built, a second scaling makes the paths diverge.
-        // The caller scales X and D, centers X, D and y, and states the centering with precentered.
-        inner_normalize = false;
-        inner_intercept = false;
-        inner_scaling   = scaling_mode;
+    if (options.writes_design()) {
+        refuse_non_finite("X", X, /*on_a_copy=*/true);
+        refuse_non_finite("D", D, /*on_a_copy=*/true);
+        refuse_non_finite(y);
     }
 
-    build_maps();
-    // The inner solver counts the intercept of data that the caller centered: the vector that is 1 on the
-    // data rows and 0 on the ridge rows then lies in the left null space of the augmented system
-    build_inner_solver(inner_normalize, inner_intercept, options.precentered, verbose, inner_scaling,
-                       options.tie_seed);
-    sync_diagnostics_from_inner();
+    // 2. The metadata of the base getters, in the original (p + L) index space
+    lambda2_ = lambda2;
+    d2_ = 1.0 / std::sqrt(1.0 + lambda2_);
+    p_original_ = static_cast<std::size_t>(X.cols());
+    num_dummies_ = static_cast<std::size_t>(D.cols());
+    dummy_start_index_ = p_original_;
+    normalize_ = options.normalize;
+    intercept_ = options.intercept;
+    precentered_ = options.precentered;
+    scaling_mode_ = options.scaling_mode;
+    verbose_ = options.verbose;
+    effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
+    CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 
-    // The tolerance, the tie seed and the tie band of the options, for this solver and its inner one
-    set_tolerance(options.tol);
-    if (options.tie_seed >= 0) { set_tie_seed(tie_engine_seed(options.tie_seed)); }
-    set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
+    // 3. Own copies with room for the ridge rows. Their data rows are standardized as CT-ENET does in place.
+    const Eigen::Index n = X.rows();
+    const Eigen::Index rows = n + num_penalty_rows();
+    X_aug_owned_.setZero(rows, X.cols());
+    D_aug_owned_.setZero(rows, D.cols());
+    y_aug_owned_.setZero(rows);
+    X_aug_owned_.topRows(n) = X;
+    D_aug_owned_.topRows(n) = D;
+    y_aug_owned_.head(n) = y;
+    if (options.writes_design()) {
+        standardize_blocks(X_aug_owned_.topRows(n), D_aug_owned_.topRows(n), y_aug_owned_.head(n));
+        log_dropped_columns();
+    }
+
+    // 4. The ridge rows and the inner solver on the system
+    if (lambda2_ > 0.0) { add_ridge_rows(n); }
+    build_inner_solver(options);
+    sync_diagnostics_from_inner();
+    log_sequence_header();
+}
+
+
+void CTSolverENETAug::add_ridge_rows(Eigen::Index n) {
+    const Eigen::Index p = X_aug_owned_.cols();
+    const Eigen::Index L = D_aug_owned_.cols();
+
+    // X_aug = d2 * [X ; d1*I_p ; 0_L] and D_aug = d2 * [D ; 0_p ; d1*I_L], the ridge entries real
+    X_aug_owned_.topRows(n) = d2_ * X_aug_owned_.topRows(n);
+    D_aug_owned_.topRows(n) = d2_ * D_aug_owned_.topRows(n);
+    const Scalar ridge(d2_ * std::sqrt(lambda2_), 0.0);
+    X_aug_owned_.middleRows(n, p).diagonal().setConstant(ridge);
+    D_aug_owned_.bottomRows(L).diagonal().setConstant(ridge);
+}
+
+
+void CTSolverENETAug::build_inner_solver(const CTSolverOptions& options) {
+    CTSolverOptions inner_options = options;
+    // The copies are standardized already, and the ridge rows must stay as they are
+    inner_options.normalize = false;
+    inner_options.intercept = false;
+    // Centered data have a left null vector, 1 on the data rows and 0 on the ridge rows, so the inner solver
+    // counts the intercept as CT-ENET does
+    inner_options.precentered = intercept_dof() == 1;
+
+    MapMatXcd X_map(X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
+    MapMatXcd D_map(D_aug_owned_.data(), D_aug_owned_.rows(), D_aug_owned_.cols());
+    MapVecXcd y_map(y_aug_owned_.data(), y_aug_owned_.size());
+    // The constructor with a tag and a drop set is protected, so std::make_unique cannot call it
+    inner_.reset(new CTSolverLARS(X_map, D_map, y_map, inner_options, solver_type_to_string(), dropped_indices_));
 }
 
 // ============================================================================
@@ -224,31 +137,29 @@ CTSolverENETAug::CTSolverENETAug(
 // ============================================================================
 
 void CTSolverENETAug::execute_step(std::size_t T_stop, bool early_stop) {
+    // Without an inner solver there are no data, also after a reconnect() of a wrapper that was moved from
+    if (!inner_) { refuse_without_data(); }
     inner_->execute_step(T_stop, early_stop);
     sync_diagnostics_from_inner();
 }
 
 
 void CTSolverENETAug::sync_diagnostics_from_inner() {
-    if (!inner_) { return; }
-
-    rss_             = inner_->get_rss();
-    r2_              = inner_->get_r2();
-    dof_             = inner_->get_dof();
-    actions_         = inner_->get_actions();
-    actives_         = inner_->get_actives();
-    inactives_       = inner_->get_inactives();
-    dropped_indices_ = inner_->get_dropped_indices();
-    r_               = inner_->get_residuals();
-    current_step_     = inner_->get_num_steps();
-    num_active_dummies_ = inner_->get_active_dummy_indices().size();
-    is_connected_    = inner_->is_connected();
-    warnings_        = inner_->get_warnings();
+    mirror_diagnostics(*inner_, inner_warnings_taken_);
+    // The steps converted before stay
+    for (std::size_t k = rss_.size(); k < inner_->rss_.size(); ++k) {
+        rss_.push_back(data_row_rss(k));
+        r2_.push_back(k == 0 ? 0.0 : 1.0 - rss_[k] / rss_[0]);
+    }
 }
 
 
-Scalar CTSolverENETAug::get_intercept(int step) const {
-    return inner_->get_intercept(step);
+double CTSolverENETAug::data_row_rss(std::size_t k) const {
+    const double inner_rss = inner_->rss_[k];
+    if (lambda2_ == 0.0) { return inner_rss; }
+    double theta_sq = 0.0;
+    for (const Scalar& theta : inner_->beta_path_sparse_[k].val) { theta_sq += std::norm(theta); }
+    return std::max(inner_rss - lambda2_ / (1.0 + lambda2_) * theta_sq, 0.0);
 }
 
 // ============================================================================
@@ -279,25 +190,113 @@ void CTSolverENETAug::set_exchangeable_tie(double alpha, double floor) {
 }
 
 
+// ============================================================================
+// Output & Accessors
+// ============================================================================
+
+std::size_t CTSolverENETAug::checked_path_step(int step, const char* method) const {
+    return inner_ ? inner_->checked_path_step(step, method) : CTSolverBase::checked_path_step(step, method);
+}
+
+
 SparseBetaPath CTSolverENETAug::get_beta_path() const {
-    // Inner betas are in the augmented space (scaled by d2).
-    // Divide by d2 (= multiply by sqrt(1+lambda2)) to recover
-    // original-scale (naive-EN) coefficients.
-    SparseBetaPath sp = inner_->get_beta_path();
-    for (SparseBetaStep& step : sp.steps) {
-        for (Scalar& v : step.val) { v /= d2_; }
-    }
-    return sp;
+    if (!inner_) { return CTSolverBase::get_beta_path(); }
+    // theta / d2 first, then the column scales, as CT-ENET
+    SparseBetaPath path = inner_->get_beta_path();
+    scale_sparse_path(path, d2_);
+    return path;
 }
 
 
 Eigen::VectorXcd CTSolverENETAug::get_beta(int step) const {
-    return inner_->get_beta(step) / d2_;
+    if (!inner_) { return CTSolverBase::get_beta(step); }  // refuses: no path
+    Eigen::VectorXcd coef = inner_->get_beta(step) / d2_;
+    scale_coefficients(coef);
+    return coef;
+}
+
+
+const std::vector<double>& CTSolverENETAug::get_lambda() const noexcept {
+    static const std::vector<double> no_knots;
+    return inner_ ? inner_->get_lambda() : no_knots;
+}
+
+
+double CTSolverENETAug::get_alpha() const {
+    // No current level before the first step
+    if (!inner_ || current_step_ == 0) { return 1.0; }
+
+    // r_ mirrors the residual of the inner solver with its ridge rows
+    const std::vector<std::size_t>& columns = actives_.empty() ? inactives_ : actives_;
+    double lambda1 = 0.0;
+    for (const std::size_t j : columns) { lambda1 = std::max(lambda1, std::abs(inner_->get_column(j).dot(r_))); }
+
+    const double total = lambda1 + lambda2_;
+    // Guard against division by zero (both penalties zero)
+    if (total < eps_) { return 1.0; }
+    return lambda1 / total;
+}
+
+
+const std::mt19937& CTSolverENETAug::get_rng() const noexcept {
+    return inner_ ? inner_->get_rng() : CTSolverBase::get_rng();
 }
 
 // ============================================================================
 // De-/Serialization
 // ============================================================================
+
+void CTSolverENETAug::connect_loaded_state(const CTSolverENETAug& target) {
+    // A solver without data has no buffers and no inner solver
+    if (!inner_) {
+        if (X_aug_owned_.size() > 0 || D_aug_owned_.size() > 0 || y_aug_owned_.size() > 0) {
+            throw misfit("inner_");
+        }
+        return;
+    }
+    // The tag is no part of the file. It comes first, so that every text of the inner solver carries it.
+    hand_over_message_tag(*inner_, solver_type_to_string());
+
+    check_loaded_standardization();
+    if (!fpc::isfinite(lambda2_) || lambda2_ < 0.0) { throw misfit("lambda2_"); }
+    if (!fpc::isfinite(d2_) || d2_ <= 0.0 || d2_ > 1.0) { throw misfit("d2_"); }
+    const Eigen::Index rows = X_aug_owned_.rows();
+    if (static_cast<std::size_t>(X_aug_owned_.cols()) != p_original_ || rows < num_penalty_rows() ||
+        static_cast<std::size_t>(rows - num_penalty_rows()) != effective_n_ + intercept_dof()) {
+        throw misfit("X_aug_owned_");
+    }
+    if (static_cast<std::size_t>(D_aug_owned_.cols()) != num_dummies_ || D_aug_owned_.rows() != rows) {
+        throw misfit("D_aug_owned_");
+    }
+    if (y_aug_owned_.size() != rows) { throw misfit("y_aug_owned_"); }
+    if (!inner_->fits_system(p_original_, num_dummies_, rows)) { throw misfit("inner_"); }
+    if (dropped_indices_ != inner_->dropped_indices_) { throw misfit("dropped_indices_"); }
+
+    // What the archive does not hold comes from the target
+    inner_->set_num_threads(target.n_threads_);
+    inner_->set_exchangeable_tie(target.exch_tie_alpha_, target.exch_tie_floor_);
+    MapMatXcd X_map(X_aug_owned_.data(), rows, X_aug_owned_.cols());
+    MapMatXcd D_map(D_aug_owned_.data(), rows, D_aug_owned_.cols());
+    inner_->reconnect(X_map, D_map);
+
+    // The saved warnings hold those of the inner solver already
+    inner_warnings_taken_ = inner_->get_warnings().size();
+    sync_diagnostics_from_inner();
+}
+
+
+void CTSolverENETAug::take_over(CTSolverENETAug& loaded) noexcept {
+    // The views of the inner solver point to the heap memory of the buffers, which a move keeps
+    inner_ = std::move(loaded.inner_);
+    inner_warnings_taken_ = loaded.inner_warnings_taken_;
+    X_aug_owned_ = std::move(loaded.X_aug_owned_);
+    D_aug_owned_ = std::move(loaded.D_aug_owned_);
+    y_aug_owned_ = std::move(loaded.y_aug_owned_);
+    lambda2_ = loaded.lambda2_;
+    d2_ = loaded.d2_;
+    take_loaded_state(loaded);
+}
+
 
 void CTSolverENETAug::save(const std::string& filename) const {
     save_impl(*this, filename);
@@ -316,8 +315,10 @@ CTSolverENETAug CTSolverENETAug::load(
             solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading.")
         );
     }
-    cereal::PortableBinaryInputArchive iarchive(is);
-    iarchive(solver);
+    solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
+        cereal::PortableBinaryInputArchive iarchive(is);
+        solver.load_state(iarchive);
+    });
 
     // The wrapper owns its augmented buffers; the passed maps are only
     // validated against the serialized dimensions (API parity with the

@@ -59,15 +59,21 @@ CTSolverLARS::CTSolverLARS(
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
     const CTSolverOptions& options,
-    std::string tag
+    std::string tag,
+    std::vector<std::size_t> preset_dropped
     )
     : CTSolverBase(X, D, y, options) {
 
     message_tag_ = std::move(tag);
 
     // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
+    //    without the preset columns
     dropped_indices_.clear();
-    if (normalize_ || intercept_) { preprocess(); }
+    if (normalize_ || intercept_) {
+        preprocess();
+    } else {
+        dropped_indices_ = std::move(preset_dropped);
+    }
     initialize_inactives();
 
     // 2. State Limit (Hastie rule of thumb, as in the ctlars R reference)
@@ -97,15 +103,32 @@ CTSolverLARS::CTSolverLARS(
 CTSolverLARS::CTSolverLARS() : CTSolverBase() {}
 
 
-void CTSolverLARS::log_sequence_header() const {
-    log_info(concat_msg(
-            message_tag(), " sequence\n",
-            "  Samples (n): ", y_.size(), "\n",
-            "  Features (p): ", p_original_ + num_dummies_, " (",
-            p_original_, " real + ",
-            num_dummies_, " dummies)\n",
-            "  Max steps: ", max_steps_, "\n"
-    ));
+bool CTSolverLARS::fits_system(std::size_t p, std::size_t L, Eigen::Index rows) const noexcept {
+    const std::size_t p_total = p + L;
+    const auto n = static_cast<std::size_t>(rows);
+    const std::size_t columns = current_step_ + 1;
+    const auto in_range = [p_total](const std::vector<std::size_t>& indices) {
+        return std::ranges::all_of(indices, [p_total](std::size_t j) { return j < p_total; });
+    };
+    const auto step_fits = [&in_range](const SparseBetaStep& step) {
+        return step.idx.size() == step.val.size() && in_range(step.idx);
+    };
+
+    // The sizes: a reader on this system
+    const bool sizes = !normalize_ && !intercept_ && p_original_ == p && num_dummies_ == L &&
+        dummy_start_index_ == p && effective_n_ + intercept_dof() == n &&
+        static_cast<std::size_t>(y_.size()) == n && static_cast<std::size_t>(r_.size()) == n &&
+        static_cast<std::size_t>(correlations_.size()) == p_total &&
+        static_cast<std::size_t>(correlation_compensation_.size()) == p_total &&
+        static_cast<std::size_t>(R_.rows()) == actives_.size() &&
+        static_cast<std::size_t>(R_.cols()) == actives_.size();
+    // One entry per step or per path column
+    const bool path = beta_path_sparse_.size() == columns && rss_.size() == columns && r2_.size() == columns &&
+        dof_.size() == columns && lambda_.size() == current_step_ && actions_.size() == current_step_ &&
+        beta_idx_.size() == beta_val_.size() && kahan_refresh_interval_ > 0;
+    return sizes && path && in_range(actives_) && in_range(inactives_) && in_range(dropped_indices_) &&
+        in_range(beta_idx_) && num_active_dummies_ <= actives_.size() &&
+        std::ranges::all_of(beta_path_sparse_, step_fits);
 }
 
 

@@ -94,8 +94,8 @@ criterion. They follow the complex LARS path of the ridge-augmented system
 (CT-IENet of the group-augmented one), on which variables only enter. From the
 second active variable on, their points are in general not minimizers of that
 criterion, because the exact complex path is curved between two knots. Below the
-row bound the coefficient paths of the native and the augmented form agree to
-machine precision. For the same reason the library has no LASSO variant that drops
+row bound and at the default tolerance the coefficient paths of the native and the
+augmented form agree to machine precision. For the same reason the library has no LASSO variant that drops
 variables. A straight LARS segment does not bring a complex coefficient to zero.
 
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's

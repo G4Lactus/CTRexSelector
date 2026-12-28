@@ -199,8 +199,8 @@ TEST(CTSolverThreadBudget, TheRegionsOfASolverFollowItsBudget) {
               }), 1);
 }
 
-/** @brief The regions of a wrapper are the ones of its inner solver, which takes the budget at construction
- *  and from the setter of the wrapper. */
+/** @brief The regions of the path of a wrapper are the ones of its inner solver, which takes the budget at
+ *  construction and from the setter of the wrapper. Both flags are off, so no standardization forms a team. */
 TEST(CTSolverThreadBudget, AWrapperHandsItsBudgetToItsInnerSolver) {
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
     const Design& large = large_design();

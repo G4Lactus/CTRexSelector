@@ -131,14 +131,23 @@ int CTSolverBase::threads_for(double work) const noexcept {
 }
 
 
-void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const {
+void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
+                                     bool on_a_copy) const {
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
             if (!fpc::isfinite(M(i, j))) {
-                throw std::invalid_argument(concat_msg(
+                const std::string entry = concat_msg(
                     message_tag(), ": ", which, "(", i, ", ", j, ") is not finite (NaN or Inf in the real or "
-                    "imaginary part; 0-based indices). Got: ", ctrex::cutils::text::number(M(i, j)),
-                    ". A writer standardizes ", which,
+                    "imaginary part; 0-based indices). Got: ", ctrex::cutils::text::number(M(i, j)), ". ");
+                if (on_a_copy) {
+                    throw std::invalid_argument(concat_msg(
+                        entry, "The solver standardizes a copy of ", which,
+                        ", which turns that column into NaN: clean or impute column ", j,
+                        " before constructing the solver, or construct it with normalize = false and intercept = "
+                        "false."));
+                }
+                throw std::invalid_argument(concat_msg(
+                    entry, "A writer standardizes ", which,
                     " in place, which turns that column into NaN: clean or impute column ", j,
                     " before constructing the solver, or construct a reader (normalize = false, intercept = "
                     "false)."));
@@ -191,18 +200,33 @@ void CTSolverBase::preprocess() {
     const Eigen::VectorXd x_rms = rms_of(*X_);
     const Eigen::VectorXd d_rms = with_dummies ? rms_of(*D_) : Eigen::VectorXd();
 
-    // 1. Preprocess original predictors X
-    const auto entries_of = [](const Eigen::Map<Eigen::MatrixXcd>& M) {
+    // The constructor bound both views, D also without a column
+    standardize_blocks(*X_, *D_, y_);
+
+    // From here on this object's preprocessing is in effect on the
+    // caller's X and D: restore() or the destructor writes back, once.
+    holds_preprocessed_.value = true;
+    warn_if_already_preprocessed("X", X_means_, X_scales_, x_rms);
+    if (with_dummies) { warn_if_already_preprocessed("D", D_means_, D_scales_, d_rms); }
+    log_dropped_columns();
+}
+
+
+void CTSolverBase::standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref<Eigen::MatrixXcd> D,
+                                      Eigen::Ref<Eigen::VectorXcd> y) {
+    const auto entries_of = [](const Eigen::Ref<Eigen::MatrixXcd>& M) {
         return static_cast<double>(M.rows()) * static_cast<double>(M.cols());
     };
-    su_preproc::preprocess_mat_statistics(*X_, center, normalize_,
-        eps_, X_means_, X_scales_, dropped_indices_, scaling_mode_, threads_for(entries_of(*X_)));
+
+    // 1. Preprocess original predictors X
+    su_preproc::preprocess_mat_statistics(X, intercept_, normalize_,
+        eps_, X_means_, X_scales_, dropped_indices_, scaling_mode_, threads_for(entries_of(X)));
 
     // 2. Preprocess dummy predictors D (Offset dropped indices)
-    if (D_.has_value() && num_dummies_ > 0) {
+    if (num_dummies_ > 0) {
         std::vector<std::size_t> d_dropped;
-        su_preproc::preprocess_mat_statistics(*D_, center, normalize_,
-            eps_, D_means_, D_scales_, d_dropped, scaling_mode_, threads_for(entries_of(*D_)));
+        su_preproc::preprocess_mat_statistics(D, intercept_, normalize_,
+            eps_, D_means_, D_scales_, d_dropped, scaling_mode_, threads_for(entries_of(D)));
 
         // Map D drops into the unified index space
         for (std::size_t j : d_dropped) {
@@ -211,22 +235,28 @@ void CTSolverBase::preprocess() {
     }
 
     // 3. Center Response (mean-centered only, never scaled — R reference)
-    if (center) { su_preproc::center_response(y_, y_mean_); }
+    if (intercept_) { su_preproc::center_response(y, y_mean_); }
 
-    // 4. From here on this object's preprocessing is in effect on the
-    //    caller's X and D: restore() or the destructor writes back, once.
-    holds_preprocessed_.value = true;
-    warn_if_already_preprocessed("X", X_means_, X_scales_, x_rms);
-    if (with_dummies) { warn_if_already_preprocessed("D", D_means_, D_scales_, d_rms); }
+    std::ranges::sort(dropped_indices_);
+}
 
-    // 5. Log any dropped columns due to low variance
-    if (!dropped_indices_.empty()) {
-        std::sort(dropped_indices_.begin(), dropped_indices_.end());
-        for (std::size_t j : dropped_indices_) {
-            log_warning(
-                concat_msg("column ", j, " (0-based) has a variance below the tolerance and was dropped."));
-        }
+
+void CTSolverBase::log_dropped_columns() const {
+    for (std::size_t j : dropped_indices_) {
+        log_warning(concat_msg("column ", j, " (0-based) has a variance below the tolerance and was dropped."));
     }
+}
+
+
+void CTSolverBase::log_sequence_header() const {
+    log_info(concat_msg(
+            message_tag(), " sequence\n",
+            "  Samples (n): ", effective_n_ + intercept_dof(), "\n",
+            "  Features (p): ", p_original_ + num_dummies_, " (",
+            p_original_, " real + ",
+            num_dummies_, " dummies)\n",
+            "  Max steps: ", max_steps_, "\n"
+    ));
 }
 
 
@@ -447,8 +477,13 @@ SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
     SparseBetaPath out;
     out.p_total = p_original_ + num_dummies_;
     out.steps = beta_path_sparse_;
+    scale_sparse_path(out, pre_divisor);
+    return out;
+}
 
-    for (SparseBetaStep& step : out.steps) {
+
+void CTSolverBase::scale_sparse_path(SparseBetaPath& path, double pre_divisor) const {
+    for (SparseBetaStep& step : path.steps) {
         for (std::size_t k = 0; k < step.idx.size(); ++k) {
             // Same operation order as the former dense accessors: penalty
             // rescale first (x / 1.0 is bit-exact for the unpenalized case),
@@ -467,7 +502,96 @@ SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
             step.val[k] = v;
         }
     }
-    return out;
+}
+
+
+void CTSolverBase::scale_coefficients(Eigen::VectorXcd& coef) const {
+    if (normalize_) {
+        if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
+        if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
+    }
+}
+
+
+// ============================================================================
+// Tools of the solvers by row augmentation
+// ============================================================================
+
+void CTSolverBase::mirror_diagnostics(const CTSolverBase& inner, std::size_t& warnings_taken) {
+    dof_ = inner.dof_;
+    actions_ = inner.actions_;
+    actives_ = inner.actives_;
+    inactives_ = inner.inactives_;
+    dropped_indices_ = inner.dropped_indices_;
+    r_ = inner.r_;
+    current_step_ = inner.current_step_;
+    max_steps_ = inner.max_steps_;
+    num_active_dummies_ = inner.num_active_dummies_;
+    is_connected_ = inner.is_connected_;
+
+    // Each inner warning once: clear_warnings() clears the list of this solver alone
+    const auto first_new = static_cast<std::ptrdiff_t>(std::min(warnings_taken, inner.warnings_.size()));
+    warnings_.insert(warnings_.end(), inner.warnings_.begin() + first_new, inner.warnings_.end());
+    warnings_taken = inner.warnings_.size();
+}
+
+
+std::runtime_error CTSolverBase::misfit(const char* field) const {
+    return std::runtime_error(concat_msg("the field ", field, " holds a value that no solver with p = ", p_original_,
+                                         " and L = ", num_dummies_, " writes."));
+}
+
+
+void CTSolverBase::check_loaded_standardization() const {
+    const std::size_t p = p_original_;
+    const std::size_t L = num_dummies_;
+    if (!fpc::isfinite(eps_) || eps_ <= 0.0) { throw misfit("eps_"); }
+    if (dummy_start_index_ != p) { throw misfit("dummy_start_index_"); }
+    if (scaling_mode_ != CTSolverScalingMode::L2 && scaling_mode_ != CTSolverScalingMode::ZSCORE) {
+        throw misfit("scaling_mode");
+    }
+
+    // intercept_ gives every column a mean, normalize_ a scale
+    if (static_cast<std::size_t>(X_means_.size()) != (intercept_ ? p : 0)) { throw misfit("X_means_"); }
+    if (static_cast<std::size_t>(D_means_.size()) != (intercept_ ? L : 0)) { throw misfit("D_means_"); }
+    if (static_cast<std::size_t>(X_scales_.size()) != (normalize_ ? p : 0)) { throw misfit("X_scales_"); }
+    if (static_cast<std::size_t>(D_scales_.size()) != (normalize_ ? L : 0)) { throw misfit("D_scales_"); }
+}
+
+
+void CTSolverBase::take_loaded_state(CTSolverBase& loaded) noexcept {
+    // The fields of serialize_standardization()
+    eps_ = loaded.eps_;
+    p_original_ = loaded.p_original_;
+    num_dummies_ = loaded.num_dummies_;
+    dummy_start_index_ = loaded.dummy_start_index_;
+    effective_n_ = loaded.effective_n_;
+    normalize_ = loaded.normalize_;
+    intercept_ = loaded.intercept_;
+    precentered_ = loaded.precentered_;
+    verbose_ = loaded.verbose_;
+    scaling_mode_ = loaded.scaling_mode_;
+    X_means_ = std::move(loaded.X_means_);
+    X_scales_ = std::move(loaded.X_scales_);
+    D_means_ = std::move(loaded.D_means_);
+    D_scales_ = std::move(loaded.D_scales_);
+    y_mean_ = loaded.y_mean_;
+    dropped_indices_ = std::move(loaded.dropped_indices_);
+    warnings_ = std::move(loaded.warnings_);
+    rng_ = loaded.rng_;
+
+    // The diagnostics
+    rss_ = std::move(loaded.rss_);
+    r2_ = std::move(loaded.r2_);
+    dof_ = std::move(loaded.dof_);
+    actions_ = std::move(loaded.actions_);
+    actives_ = std::move(loaded.actives_);
+    inactives_ = std::move(loaded.inactives_);
+    r_ = std::move(loaded.r_);
+    current_step_ = loaded.current_step_;
+    max_steps_ = loaded.max_steps_;
+    num_active_dummies_ = loaded.num_active_dummies_;
+    is_connected_ = loaded.is_connected_;
 }
 
 
@@ -705,10 +829,7 @@ Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
     for (std::size_t k = 0; k < s.idx.size(); ++k) {
         coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
     }
-    if (normalize_) {
-        if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
-        if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
-    }
+    scale_coefficients(coef);
     return coef;
 }
 
@@ -816,6 +937,13 @@ void CTSolverBase::log_info(const std::string& msg) const { log_msg("[Info] " + 
 // Serialization
 // ============================================================================
 
+void CTSolverBase::refuse_without_data() const {
+    throw std::logic_error(
+        concat_msg(message_tag(), ": the solver is not connected to a design matrix. Call reconnect().")
+    );
+}
+
+
 void CTSolverBase::validate_connected() const {
     if (gave_back_) {
         throw std::logic_error(
@@ -823,11 +951,7 @@ void CTSolverBase::validate_connected() const {
                        "fits them standardized. Construct a new solver, or reconnect() it to matrices in that state.")
         );
     }
-    if (!is_connected_ || !X_.has_value()) {
-        throw std::logic_error(
-            concat_msg(message_tag(), ": the solver is not connected to a design matrix. Call reconnect().")
-        );
-    }
+    if (!is_connected_ || !X_.has_value()) { refuse_without_data(); }
 
     if (num_dummies_ > 0 && !D_.has_value()) {
         throw std::logic_error(
@@ -885,7 +1009,7 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     is_connected_ = true;
     gave_back_ = false;  // the caller vouches for the state of the new matrices
     log_info(
-        concat_msg("[", solver_type_to_string(), "] reconnect successful: Unified space ready.")
+        concat_msg("[", message_tag(), "] reconnect successful: Unified space ready.")
     );
 }
 

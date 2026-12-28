@@ -20,6 +20,10 @@
 
 // std includes
 #include <complex>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 
 // Eigen includes
@@ -100,7 +104,19 @@ void load(Archive &ar, Eigen::PlainObjectBase<Derived>& m) {
                  "Scalar must be an arithmetic or complex arithmetic type");
     std::size_t rows, cols;
     ar(rows, cols);
-    m.resize(rows, cols);
+    // A damaged file can state a size that Eigen takes as a negative one, or that this type cannot have. The
+    // read would then write outside of the memory of the matrix, so it is refused.
+    constexpr std::size_t max_entries =
+        static_cast<std::size_t>(std::numeric_limits<Eigen::Index>::max()) / sizeof(Scalar);
+    const auto fits = [](std::size_t size, int fixed) {
+        return size <= max_entries && (fixed == Eigen::Dynamic || size == static_cast<std::size_t>(fixed));
+    };
+    if (!fits(rows, Derived::RowsAtCompileTime) || !fits(cols, Derived::ColsAtCompileTime) ||
+        (rows > 0 && cols > max_entries / rows)) {
+        throw std::runtime_error("the archive states a matrix of " + std::to_string(rows) + " x " +
+                                 std::to_string(cols) + " entries.");
+    }
+    m.resize(static_cast<Eigen::Index>(rows), static_cast<Eigen::Index>(cols));
     ar(cereal::binary_data(m.data(), rows * cols * sizeof(Scalar)));
 }
 

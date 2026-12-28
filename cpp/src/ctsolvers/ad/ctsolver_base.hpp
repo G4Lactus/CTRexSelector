@@ -372,8 +372,9 @@ public:
         return static_cast<std::uint32_t>(tie_seed);
     }
 
-    /** @brief Get the current random engine state (for serialization and reporting). */
-    const std::mt19937& get_rng() const noexcept { return rng_; }
+    /** @brief Get the current random engine state (for serialization and reporting). Virtual: the augmented
+     *  wrappers return the engine of their inner solver, which breaks the ties. */
+    virtual const std::mt19937& get_rng() const noexcept { return rng_; }
 
     /**
      * @brief Configure the exchangeability-calibrated random tie-break for
@@ -507,9 +508,8 @@ public:
     const std::vector<std::size_t>& get_dof() const noexcept { return dof_; }
 
     /** @brief Return the complex residuals of the n data rows at the current step, y minus the fit on the
-     *  scale of the solver. The penalty rows that a solver on an implicit augmented system carries are left
-     *  out, so the squared norm is the RSS of the step. A solver by row augmentation returns the residual
-     *  of its augmented system. */
+     *  scale of the solver. The penalty rows that an elastic net carries behind them, on an implicit or on a
+     *  built augmented system, are left out, so the squared norm is the RSS of the step. */
     Eigen::VectorXcd get_residuals() const {
         return r_.head(std::max<Eigen::Index>(r_.size() - num_penalty_rows(), 0));
     }
@@ -607,8 +607,23 @@ protected:
      *  solver that runs on an augmented system. */
     [[nodiscard]] virtual Eigen::Index num_penalty_rows() const noexcept { return 0; }
 
-    /** @brief Preprocess the data as part of class constructor. */
+    /** @brief The preprocessing of a writer, part of its constructor: refuses entries that are not finite,
+     *  claims X and D and standardizes them in place with standardize_blocks(). */
     void preprocess();
+
+    /** @brief The standardization alone, in place and without a claim, a check of the entries or a warning: X
+     *  (n x p), then D (n x num_dummies), then the centering of y. The statistics and the drop set go into this
+     *  solver, the drops of D behind p. A solver by row augmentation runs it on its own copies. */
+    void standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref<Eigen::MatrixXcd> D,
+                            Eigen::Ref<Eigen::VectorXcd> y);
+
+    /** @brief Logs one warning per column that standardize_blocks() dropped. */
+    void log_dropped_columns() const;
+
+    /** @brief Writes the progress header of a new sequence under the tag of the solver, with the n data rows
+     *  and the step limit in force. The constructor of the solver that is built calls it once its limits
+     *  stand. */
+    void log_sequence_header() const;
 
     /**
      * @brief Checks the shape of a design: X has at least one row and one column, y has one entry per
@@ -640,13 +655,12 @@ protected:
      *  1 for a budget of 1, below the work threshold and inside a team of the caller, else the budget. */
     [[nodiscard]] int threads_for(double work) const noexcept;
 
-    /**
-     * @brief Refuses a matrix with a non-finite entry (real or imaginary part) before an in-place
-     * standardization, which would turn its column into NaN.
-     *
-     * @throws std::invalid_argument naming the first such entry (0-based indices).
-     */
-    void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M) const;
+    /** @brief Refuses the matrix @p M of the caller, "X" or "D" as @p which says, with a non-finite entry (real
+     *  or imaginary part), whose column a standardization turns into NaN. With @p on_a_copy the text says that
+     *  the solver standardizes a copy and not M itself.
+     *  @throws std::invalid_argument naming the first such entry (0-based indices). */
+    void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
+                           bool on_a_copy = false) const;
 
     /** @brief Refuses a response with a non-finite entry (real or imaginary part), which leaves no finite
      *  correlation for the path. Throws std::invalid_argument that names the first such entry (0-based). */
@@ -671,6 +685,10 @@ protected:
     /** @brief Validate that the solver is connected to data. */
     void validate_connected() const;
 
+    /** @brief Refuses a step of a solver without data.
+     *  @throws std::logic_error with the text of an unconnected solver, in every case. */
+    [[noreturn]] void refuse_without_data() const;
+
     /** @brief Update the tracking of dummy variables. */
     void update_dummy_tracking();
 
@@ -692,12 +710,10 @@ protected:
      */
     void init_beta_path_storage();
 
-    /**
-     * @brief Returns the path column of @p step: the step itself, and the last one for -1.
-     *
-     * @throws std::out_of_range for any other step, std::logic_error without a path, both naming @p method.
-     */
-    std::size_t checked_path_step(int step, const char* method) const;
+    /** @brief Returns the path column of @p step: the step itself, and the last one for -1. Virtual: the
+     *  augmented wrappers read the path of their inner solver.
+     *  @throws std::out_of_range for any other step, std::logic_error without a path, both naming @p method. */
+    virtual std::size_t checked_path_step(int step, const char* method) const;
 
     /** @brief Current coefficient of global variable @p j (0 if not in support). */
     Scalar running_beta(std::size_t j) const;
@@ -734,6 +750,49 @@ protected:
      * the column norms when normalize_ is set.
      */
     SparseBetaPath make_scaled_sparse_path(double pre_divisor) const;
+
+    /** @brief The scaling of make_scaled_sparse_path() on a given path: each value is divided by
+     *  @p pre_divisor first, then by its column scale under normalize_. */
+    void scale_sparse_path(SparseBetaPath& path, double pre_divisor) const;
+
+    /** @brief Divides dense coefficients (p_original + num_dummies) by their column scales under normalize_.
+     *  Does nothing without scales. */
+    void scale_coefficients(Eigen::VectorXcd& coef) const;
+
+    // ============================================================================
+    // Tools of the solvers by row augmentation
+    // ============================================================================
+
+    /** @brief Copies the diagnostics of an inner solver into this one, its drop set included, which starts with
+     *  the own drops. The RSS and R2 are left out, because the inner ones count the penalty rows. The inner
+     *  warnings behind the first @p warnings_taken are appended to the own ones and counted there. */
+    void mirror_diagnostics(const CTSolverBase& inner, std::size_t& warnings_taken);
+
+    /** @brief Checks what serialize_standardization() read against the sizes p and L that it read.
+     *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
+    void check_loaded_standardization() const;
+
+    /** @brief Returns the error of a load whose field @p field holds a value that no solver of the sizes of the
+     *  archive writes: a wrong size, or a value that is wrong in itself. It has no tag: run_load() adds it. */
+    std::runtime_error misfit(const char* field) const;
+
+    /** @brief Runs @p load, the reading of an archive into this solver.
+     *  @throws std::runtime_error with the tag of this solver and @p source for every error of @p load: a cut
+     *  file, a size that no memory holds, a field that does not fit. */
+    template <typename Load>
+    void run_load(const std::string& source, Load&& load) const {
+        try {
+            std::forward<Load>(load)();
+        } catch (const std::exception& e) {
+            throw std::runtime_error(
+                concat_msg(message_tag(), ": ", source, ": the file is cut, damaged or of another solver: ", e.what()));
+        }
+    }
+
+    /** @brief The commit of a load: moves what serialize_standardization() and mirror_diagnostics() put into
+     *  @p loaded into this solver. It only moves, so it does not throw. The thread budget and the tie band
+     *  stay, because they are no part of an archive. */
+    void take_loaded_state(CTSolverBase& loaded) noexcept;
 
     // ============================================================================
     // Correlation Utilities
@@ -989,12 +1048,6 @@ protected:
         // round-trips on save.
         int scaling_mode = static_cast<int>(scaling_mode_);
 
-        // std::mt19937 streams its full state as text; round-trip through a
-        // string so tie-breaking stays reproducible across save/resume.
-        std::ostringstream rng_out;
-        rng_out << rng_;
-        std::string rng_state = rng_out.str();
-
         archive(
             // Step tracking
             CEREAL_NVP(current_step_), CEREAL_NVP(max_steps_),
@@ -1024,7 +1077,10 @@ protected:
             CEREAL_NVP(y_mean_), CEREAL_NVP(effective_n_),
 
             // Numerics, tie-breaking, and diagnostics
-            CEREAL_NVP(eps_), cereal::make_nvp("rng_state", rng_state),
+            CEREAL_NVP(eps_)
+        );
+        serialize_engine(archive);
+        archive(
             CEREAL_NVP(warnings_),
 
             // T-Solver specific
@@ -1034,8 +1090,6 @@ protected:
         );
 
         scaling_mode_ = static_cast<CTSolverScalingMode>(scaling_mode);
-        std::istringstream rng_in(rng_state);
-        rng_in >> rng_;
 
         // Rebuild the support lookup from the (de)serialized beta_idx_
         // (harmless no-op on save: rebuilding from unchanged beta_idx_).
@@ -1044,6 +1098,38 @@ protected:
         for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
             beta_pos_[beta_idx_[s]] = s;
         }
+    }
+
+    /** @brief Serializes the tie-break engine. std::mt19937 streams its full state as text, so the text goes
+     *  through a string and a tie breaks alike after a load. */
+    template<class Archive>
+    void serialize_engine(Archive& archive) {
+        std::ostringstream rng_out;
+        rng_out << rng_;
+        std::string rng_state = rng_out.str();
+        archive(cereal::make_nvp("rng_state", rng_state));
+        std::istringstream rng_in(rng_state);
+        rng_in >> rng_;
+    }
+
+    /** @brief Serializes what a solver by row augmentation holds of its own beside its system: the tolerance,
+     *  the sizes, the flags, the scaling mode, the statistics of the standardization, the drop set and the
+     *  warnings. Its diagnostics are those of the inner solver, which a load mirrors again. */
+    template<class Archive>
+    void serialize_standardization(Archive& archive) {
+        // The enum passes through a local int, as in serialize()
+        int scaling_mode = static_cast<int>(scaling_mode_);
+        archive(
+            CEREAL_NVP(eps_),
+            CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
+            CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
+            CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),
+            CEREAL_NVP(verbose_), cereal::make_nvp("scaling_mode", scaling_mode),
+            CEREAL_NVP(X_means_), CEREAL_NVP(X_scales_),
+            CEREAL_NVP(D_means_), CEREAL_NVP(D_scales_),
+            CEREAL_NVP(y_mean_), CEREAL_NVP(dropped_indices_), CEREAL_NVP(warnings_)
+        );
+        scaling_mode_ = static_cast<CTSolverScalingMode>(scaling_mode);
     }
 };
 

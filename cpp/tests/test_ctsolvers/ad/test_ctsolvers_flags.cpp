@@ -142,9 +142,8 @@ CTSolverOptions precentered_reader() {
 template <typename T>
 class CTSolverFlags : public ::testing::Test {};
 
-// CTENETAug with lambda2 > 0 builds its system from the data as given, so it has no writer: see its own test
-using CenteringSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverIENET,
-                                          lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+using CenteringSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug,
+                                          lars::CTSolverIENET, lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverFlags, CenteringSolvers);
 
 /** @brief A reader with precentered on data that the caller centered counts the intercept as intercept = true
@@ -193,8 +192,8 @@ TYPED_TEST(CTSolverFlags, PrecenteredCountsTheInterceptAsInterceptDoes) {
 }
 
 
-/** @brief CTENETAug with lambda2 > 0 reads the data as given. Its reader with precentered counts the intercept
- *  as the reader of its twin CTENET does. */
+/** @brief CTENETAug with both flags off takes the data as given. With precentered it counts the intercept as the
+ *  reader of its twin CTENET does. */
 TEST(CTSolverFlagsOfTheTwins, APrecenteredCTENETAugCountsAsItsTwin) {
     const CenteredData data;
     constexpr Eigen::Index n = CenteredData::n, p = CenteredData::p, L = CenteredData::L;
