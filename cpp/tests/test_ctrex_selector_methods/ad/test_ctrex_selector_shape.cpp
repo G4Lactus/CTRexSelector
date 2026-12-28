@@ -513,6 +513,7 @@ TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelect
     auto plain_control = small_control<tc::CTRexControl>();
     plain_control.tFDR = 0.3;
     plain_control.seed = 5;
+    plain_control.solver_type = tc::sd::CTSolverType::CTENET;  // the default of a CTRexGVSControl
     auto gvs_control = small_control<tg::CTRexGVSControl>();
     gvs_control.tFDR = 0.3;
     gvs_control.seed = 5;

@@ -18,6 +18,7 @@
 
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
 namespace hcl = ctrex::cml_methods::clustering::hierarchical;
 namespace dg = ctrex::cutils::datageneration::dummygen;
 namespace ct = ctrex::cutils::types;
@@ -29,7 +30,7 @@ namespace ctrex::test::ctrex_selector_methods {
 
 /**
  * @brief Probe exposing the clusters, their Cholesky factors, the dummy
- * blocks of the runner and the dummy stream of one experiment.
+ * blocks of the runner, the dummy stream of one experiment and the solver.
  */
 class GVSDummyProbe : public tg::CTRexGVSSelector {
 public:
@@ -44,6 +45,9 @@ public:
 
     /** @brief Returns a copy of the working (normalized) design. */
     ct::MatrixXcd working_X() const { return *X_; }
+
+    /** @brief Returns the solver of the random experiments, resolved at construction. */
+    sd::CTSolverType solver_type() const { return ctrex_control_.solver_type; }
 
     /** @brief Returns the dummy stream of experiment k in L iteration lloop_iteration. */
     std::mt19937 dummy_stream(int k, int lloop_iteration) const {
@@ -667,17 +671,17 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
 }
 
 // ---------------------------------------------------------------------------
-// Solver-encapsulated architecture: the en_solver / ien_solver knobs pick
-// machine-precision-equivalent solver realizations, so the SELECTIONS must
-// coincide (same seed => same dummies => same paths).
+// Solver-encapsulated architecture: solver_type picks the native solver or
+// its wrapper, whose paths agree up to rounding errors before the row bound,
+// so the SELECTIONS must coincide (same seed => same dummies => same paths).
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
-    auto run = [&](tg::ENSolverType en_solver) {
+    auto run = [&](sd::CTSolverType solver_type) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::EN;
-        ctrl.en_solver = en_solver;
+        ctrl.solver_type = solver_type;
         ctrl.corr_max = 0.5;
 
         ct::MatrixXcd X = X_;
@@ -688,8 +692,8 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
         return selector.select();
     };
 
-    const auto res_native = run(tg::ENSolverType::CTENET);
-    const auto res_aug = run(tg::ENSolverType::CTENET_AUG);
+    const auto res_native = run(sd::CTSolverType::CTENET);
+    const auto res_aug = run(sd::CTSolverType::CTENET_AUG);
     EXPECT_GT(res_native.T_stop, 1u);
     EXPECT_GT(res_native.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
@@ -698,12 +702,12 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
 }
 
 TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
-    auto run = [&](tg::IENSolverType ien_solver) {
+    auto run = [&](sd::CTSolverType solver_type) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::IEN;
-        ctrl.ien_solver = ien_solver;
+        ctrl.solver_type = solver_type;
         ctrl.corr_max = 0.5;
         // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap.
         ctrl.cv_n_lambda2 = 8;
@@ -717,8 +721,8 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         return selector.select();
     };
 
-    const auto res_aug = run(tg::IENSolverType::CTIENET_AUG);
-    const auto res_native = run(tg::IENSolverType::CTIENET);
+    const auto res_aug = run(sd::CTSolverType::CTIENET_AUG);
+    const auto res_native = run(sd::CTSolverType::CTIENET);
     EXPECT_GT(res_aug.T_stop, 1u);
     EXPECT_GT(res_aug.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
@@ -727,11 +731,22 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
     EXPECT_EQ(res_aug.selected_var.size(), p_);
 }
 
-// The native solvers are the default of both tracks. The wrappers are the cross-check of their paths.
+// The native solvers are the default of both tracks, through the one field solver_type: its default CTENET
+// stands for CTIENET on the IEN track. The wrappers are the cross-check of their paths.
 TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
-    const tg::CTRexGVSControl defaults;
-    EXPECT_EQ(defaults.en_solver, tg::ENSolverType::CTENET);
-    EXPECT_EQ(defaults.ien_solver, tg::IENSolverType::CTIENET);
+    EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, sd::CTSolverType::CTENET);
+
+    auto default_solver_of = [&](tg::GVSType gvs_type) {
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        ctrl.gvs_type = gvs_type;
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        return GVSDummyProbe(Xm, ym, ctrl).solver_type();
+    };
+    EXPECT_EQ(default_solver_of(tg::GVSType::EN), sd::CTSolverType::CTENET);
+    EXPECT_EQ(default_solver_of(tg::GVSType::IEN), sd::CTSolverType::CTIENET);
 }
 
 // ---------------------------------------------------------------------------
@@ -1179,12 +1194,12 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     const ct::MatrixXcd X_int = interleaved_design();
 
     auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
-                   tg::IENSolverType ien_solver, Eigen::VectorXi& labels) {
+                   sd::CTSolverType solver_type, Eigen::VectorXi& labels) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::IEN;
-        ctrl.ien_solver = ien_solver;
+        ctrl.solver_type = solver_type;
         ctrl.corr_max = 0.5;
         ctrl.lambda2 = 0.1;  // fixed: no cross-validation
         ctrl.prior_groups = std::move(prior_groups);
@@ -1200,17 +1215,17 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     };
 
     for (const bool prior : {true, false}) {
-        for (const auto ien_solver : {tg::IENSolverType::CTIENET_AUG, tg::IENSolverType::CTIENET}) {
+        for (const auto solver_type : {sd::CTSolverType::CTIENET_AUG, sd::CTSolverType::CTIENET}) {
             std::vector<Eigen::Index> groups_contiguous, groups_interleaved;
             if (prior) {
                 groups_interleaved = interleaved_groups();
                 for (Eigen::Index j = 0; j < p_; ++j) { groups_contiguous.push_back(j / grp_size_); }
             }
             Eigen::VectorXi labels_c, labels_i;
-            const auto res_c = run(X_, groups_contiguous, ien_solver, labels_c);
-            const auto res_i = run(X_int, groups_interleaved, ien_solver, labels_i);
+            const auto res_c = run(X_, groups_contiguous, solver_type, labels_c);
+            const auto res_i = run(X_int, groups_interleaved, solver_type, labels_i);
             const std::string where = std::string(prior ? "prior groups" : "clustering") + ", solver " +
-                                      std::to_string(static_cast<int>(ien_solver));
+                                      sd::solver_type_name(solver_type);
 
             // The clusters of the interleaved run are the interleaved groups
             for (Eigen::Index i = 0; i < p_; ++i) {

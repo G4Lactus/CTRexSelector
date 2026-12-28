@@ -329,20 +329,16 @@ TEST(ConstructionChecks, TheBaseControlIsCheckedInFull) {
 
 
 /** @brief CTIENET and CTIENET_AUG need the groups of T-Rex+GVS. The plain selector and T-Rex+DA refuse them
- *  at construction with one text, also with groups in the solver parameters. Before, the dispatch refused
- *  them inside the first random experiment, and ran them when the groups were filled. */
+ *  at construction with one text. Before, the dispatch refused them inside the first random experiment. */
 template <class Kind>
 void expect_a_grouped_solver_is_refused(const Data& d) {
     namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
     for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
                                     std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
-        for (const bool with_groups : {false, true}) {
-            auto control = valid_control<Kind>();
-            control.solver_type = type;
-            if (with_groups) { control.solver_params.groups = Eigen::VectorXi::LinSpaced(30, 0, 29) / 5; }
-            expect_refused<Kind>(d, control, "solver_type = " + name +
-                                 " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
-        }
+        auto control = valid_control<Kind>();
+        control.solver_type = type;
+        expect_refused<Kind>(d, control, "solver_type = " + name +
+                             " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
     }
 }
 
@@ -353,27 +349,19 @@ TEST(ConstructionChecks, ASolverOfAnotherSelectorIsRefusedAtConstruction) {
 }
 
 
-/** @brief T-Rex+GVS reads the lambda2 of its own control, so it does not check the one of the solver
- *  parameters: a negative value or a NaN there builds and changes no result. The plain selector and T-Rex+DA,
- *  whose elastic-net solvers read the field, refuse it under their names. */
+/** @brief The plain selector and T-Rex+DA, whose elastic-net solvers read the lambda2 of the solver
+ *  parameters, refuse a negative value or a NaN under their names. T-Rex+GVS reads the lambda2 of its own
+ *  control and refuses the two values with the name of that field. */
 TEST(ConstructionChecks, TheLambda2OfTheSolverParametersIsCheckedWhereItIsRead) {
     const Data d;
     const double nan = std::numeric_limits<double>::quiet_NaN();
 
-    auto run_grouped = [&](double solver_lambda2) {
-        Copy c(d);
-        auto control = valid_control<Grouped>();
-        control.seed = 21;
-        control.solver_params.lambda2 = solver_lambda2;
-        tg::CTRexGVSSelector selector(c.X_map, c.y_map, control);
-        return selector.select();
-    };
-    const tc::CTRexResult with_default = run_grouped(tc::sd::CTSolverParams{}.lambda2);
-    for (const double value : {-1.0, nan}) {
-        const tc::CTRexResult other = run_grouped(value);
-        EXPECT_EQ(other.selected_indices, with_default.selected_indices);
-        EXPECT_EQ(other.v_thresh, with_default.v_thresh);
-        EXPECT_EQ(other.T_stop, with_default.T_stop);
+    for (const auto& [value, text] : {std::pair{-1.0, std::string("-1")}, std::pair{nan, std::string("NaN")}}) {
+        auto grouped = valid_control<Grouped>();
+        grouped.solver_params.lambda2 = value;
+        expect_refused<Grouped>(d, grouped, "solver_params.lambda2 is not read by T-Rex+GVS. Set lambda2 of its own "
+                                "control: a value >= 0, or a negative one for the rule of lambda2_method. Got: "
+                                "solver_params.lambda2 = " + text + ".");
     }
 
     auto plain = valid_control<Plain>();
@@ -386,7 +374,8 @@ TEST(ConstructionChecks, TheLambda2OfTheSolverParametersIsCheckedWhereItIsRead) 
 
 
 /** @brief An infinite lambda2 of the solver parameters is refused by the plain selector and by T-Rex+DA, minus
- *  infinity as a negative value. X and y keep their bits. T-Rex+GVS does not read the field, so it builds. */
+ *  infinity as a negative value. X and y keep their bits. T-Rex+GVS does not read the field and refuses
+ *  every value but the default. */
 TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItIsRead) {
     const Data d;
     const double inf = std::numeric_limits<double>::infinity();
@@ -409,8 +398,9 @@ TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItI
 
     auto grouped = valid_control<Grouped>();
     grouped.solver_params.lambda2 = inf;
-    Copy c(d);
-    EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, grouped));
+    expect_refused<Grouped>(d, grouped, "solver_params.lambda2 is not read by T-Rex+GVS. Set lambda2 of its own "
+                            "control: a value >= 0, or a negative one for the rule of lambda2_method. Got: "
+                            "solver_params.lambda2 = Inf.");
 }
 
 

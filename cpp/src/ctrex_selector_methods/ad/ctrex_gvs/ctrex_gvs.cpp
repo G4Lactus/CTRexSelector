@@ -17,6 +17,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -54,6 +55,7 @@ namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
 namespace dg = ctrex::cutils::datageneration::dummygen;
 namespace ct = ctrex::cutils::types;
 namespace fpc = ctrex::cutils::fp_classify;
+namespace sd = ctrex_core::sd;
 
 namespace {
 
@@ -67,6 +69,9 @@ std::string linkage_name(hc::LinkageMethod linkage) {
     }
     return "unknown";
 }
+
+/** @brief Returns whether a value is the default @p default_value, a finite number. NaN is not. */
+bool is_default(double value, double default_value) { return fpc::isfinite(value) && value == default_value; }
 
 } /* anonymous namespace */
 
@@ -82,7 +87,7 @@ CTRexGVSSelector::CTRexGVSSelector(
     : CTRexSelector(X, y, base_control_of(gvs_control),
                     // The checks of this selector run inside the base constructor, before X is touched
                     [&gvs_control](const ctrex_core::CTRexControl&, Eigen::Index n, Eigen::Index p) {
-                        validate_gvs_control(gvs_control, n, p);
+                        resolve_and_validate_gvs_control(gvs_control, n, p);
                     },
                     "CTRexGVSSelector"),
       gvs_control_(std::move(gvs_control)) {
@@ -108,15 +113,69 @@ CTRexGVSSelector::CTRexGVSSelector(
 
 ctrex_core::CTRexControl CTRexGVSSelector::base_control_of(const CTRexGVSControl& control) {
     ctrex_core::CTRexControl base = control;
-    // This selector reads the lambda2 of its own control, so the base does not check the one of the solver
-    // parameters: it gets the default
-    base.solver_params.lambda2 = ctrex_core::sd::CTSolverParams{}.lambda2;
+    base.solver_type = resolved_solver_type(control);
+    // The base would refuse a value that is negative or not finite with a text that names no other field
+    base.solver_params.lambda2 = sd::CTSolverParams{}.lambda2;
     return base;
 }
 
-void CTRexGVSSelector::validate_gvs_control(const CTRexGVSControl& control, Eigen::Index n,
-                                            Eigen::Index p) {
+
+sd::CTSolverType CTRexGVSSelector::resolved_solver_type(const CTRexGVSControl& control) {
+    const bool default_on_ien =
+        control.gvs_type == GVSType::IEN && control.solver_type == sd::CTSolverType::CTENET;
+    return default_on_ien ? sd::CTSolverType::CTIENET : control.solver_type;
+}
+
+
+void CTRexGVSSelector::validate_base_fields(const CTRexGVSControl& control) {
     const std::string who = "CTRexGVSSelector: ";
+
+    const sd::CTSolverType solver = resolved_solver_type(control);
+    if (control.gvs_type == GVSType::EN) {
+        if (solver != sd::CTSolverType::CTENET && solver != sd::CTSolverType::CTENET_AUG) {
+            throw std::invalid_argument(
+                who + "solver_type must be CTENET (the default) or CTENET_AUG for gvs_type = EN. Got: " +
+                sd::solver_type_name(solver) + ".");
+        }
+    } else if (solver != sd::CTSolverType::CTIENET && solver != sd::CTSolverType::CTIENET_AUG) {
+        throw std::invalid_argument(
+            who + "solver_type must be CTIENET (which the default CTENET stands for) or CTIENET_AUG for "
+            "gvs_type = IEN. Got: " + sd::solver_type_name(solver) + ".");
+    }
+
+    if (control.dummy_distribution.get_type() != dg::DummyDistribution{}.get_type()) {
+        throw std::invalid_argument(
+            who + "dummy_distribution must be the default (COMPLEX_GAUSSIAN). T-Rex+GVS draws its dummies with "
+            "the correlation of the clusters, which this library defines for Gaussian dummies alone.");
+    }
+
+    const sd::CTSolverParams& params = control.solver_params;
+    const sd::CTSolverParams defaults;
+    if (!is_default(params.lambda2, defaults.lambda2)) {
+        throw std::invalid_argument(
+            who + "solver_params.lambda2 is not read by T-Rex+GVS. Set lambda2 of its own control: a value "
+            ">= 0, or a negative one for the rule of lambda2_method. Got: solver_params.lambda2 = " +
+            ctrex::cutils::text::number(params.lambda2) + ".");
+    }
+    for (const auto& [name, value, default_value] :
+         {std::tuple{"exch_tie_alpha", params.exch_tie_alpha, defaults.exch_tie_alpha},
+          std::tuple{"exch_tie_floor", params.exch_tie_floor, defaults.exch_tie_floor}}) {
+        if (!is_default(value, default_value)) {
+            throw std::invalid_argument(
+                who + "solver_params." + name + " is not read by T-Rex+GVS, which runs no greedy solver. Got: " +
+                ctrex::cutils::text::number(value) + ".");
+        }
+    }
+}
+
+
+void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n,
+                                                        Eigen::Index p) {
+    const std::string who = "CTRexGVSSelector: ";
+
+    validate_base_fields(control);
+    // The control names the solver that runs
+    control.solver_type = resolved_solver_type(control);
 
     if (fpc::isnan(control.corr_max) || control.corr_max <= 0.0 ||
         control.corr_max >= 1.0) {
@@ -536,27 +595,15 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
         blocks[k] = std::move(block);
     }
 
-    // 3. Per-L-iteration solver spec: the penalty lives in the solver now.
-    //    EN: en_solver knob (native CTENET or the row-augmented wrapper);
-    //    IEN: ien_solver knob with the 0-based group labels. Spec BEFORE
-    //    set_design (which clears the warm-started solvers).
-    namespace sdisp = ctrex_core::sd;
-    sdisp::CTSolverParams hp;
-    hp.lambda2 = gvs_result_.lambda2_used;
-
-    sdisp::CTSolverType type;
-    if (gvs_control_.gvs_type == GVSType::EN) {
-        type = (gvs_control_.en_solver == ENSolverType::CTENET)
-            ? sdisp::CTSolverType::CTENET
-            : sdisp::CTSolverType::CTENET_AUG;
-    } else {
-        type = (gvs_control_.ien_solver == IENSolverType::CTIENET)
-            ? sdisp::CTSolverType::CTIENET
-            : sdisp::CTSolverType::CTIENET_AUG;
-        // 0-based contiguous group ids
-        hp.groups = gvs_result_.assigned_groups;
-    }
-    runner_->set_solver_spec(type, std::move(hp));
+    // 3. Per-L-iteration solver spec: the penalty lives in the solver. It is
+    //    solver_type of the control with its tolerance, the lambda2 of this
+    //    run and, on the IEN track, the 0-based contiguous group ids. Spec
+    //    BEFORE set_design (which clears the warm-started solvers).
+    sd::CTSolverParams params = ctrex_control_.solver_params;
+    params.lambda2 = gvs_result_.lambda2_used;
+    ct::VectorXi groups;
+    if (gvs_control_.gvs_type == GVSType::IEN) { groups = gvs_result_.assigned_groups; }
+    runner_->set_solver_spec(ctrex_control_.solver_type, params, std::move(groups));
 
     // 4. Shared design: the PLAIN working X and the working response
     //    (centered only under CTRexControl::center).

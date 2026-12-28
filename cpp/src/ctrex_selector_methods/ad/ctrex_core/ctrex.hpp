@@ -136,7 +136,9 @@ struct CTRexControl {
      *  below the grid, the last one for the threshold 1. */
     double opt_thresh = 0.75;
 
-    /** @brief Complex dummy distribution (Gaussian CN(0,1) or circular uniform). */
+    /** @brief Complex dummy distribution (Gaussian CN(0,1), the default, or circular uniform), read by the
+     *  plain selector and by T-Rex+DA. T-Rex+GVS draws Gaussian dummies with the correlation of the clusters
+     *  and refuses any other distribution. */
     ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
@@ -187,12 +189,15 @@ struct CTRexControl {
      *  it: that test is relative (see dn::validate_X). */
     double eps = ctrex::cutils::types::epsilon;
 
-    /** @brief Solver used for the K random experiments (default CTLARS —
-     *  the pre-dispatch behavior). CTIENET/CTIENET_AUG are GVS-only. */
+    /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain
+     *  selector and T-Rex+DA refuse CTIENET and CTIENET_AUG, which need groups. T-Rex+GVS takes CTENET or
+     *  CTENET_AUG with gvs_type = EN and CTIENET or CTIENET_AUG with gvs_type = IEN, where the default
+     *  CTENET stands for CTIENET. It refuses any other solver. */
     sd::CTSolverType solver_type = sd::CTSolverType::CTLARS;
 
-    /** @brief Solver hyperparameters (lambda2 for the EN family,
-     *  exchangeable tie-break for greedy solvers, ...). */
+    /** @brief Solver hyperparameters. Each field of CTSolverParams says which selector reads it: the plain
+     *  selector and T-Rex+DA read all of them. T-Rex+GVS reads `tol` alone and refuses another value than
+     *  the default in the others. */
     sd::CTSolverParams solver_params{};
 
     /**
@@ -493,9 +498,9 @@ protected:
     using DerivedCheck = std::function<void(const CTRexControl&, Eigen::Index, Eigen::Index)>;
 
     /** @brief Constructs the base of a derived selector under its name, which starts the texts of the checks.
-     *  @p derived_check (empty for none) runs behind the checks of the base and before X is claimed and
-     *  normalized, so a refusal leaves X untouched. It runs while the derived object is under construction
-     *  and must not call its member functions. */
+     *  @p derived_check (empty for none) runs behind the checks of the base, before the stagnation stop is
+     *  resolved from the solver and before X is claimed and normalized, so a refusal leaves X untouched. It
+     *  runs while the derived object is under construction and must not call its member functions. */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
                   CTRexControl ctrex_control,

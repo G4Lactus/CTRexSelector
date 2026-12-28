@@ -30,13 +30,15 @@
  *    chi fluctuation is part of the dummy null, reference convention),
  *    and the working response. X and y are centered only under
  *    CTRexControl::center, and a dummy keeps the share of its mean that
- *    the base selector reads from X. The penalty lives in the solver:
- *    - EN:  en_solver knob — native CTENET (Gram modification) or
- *            CTENET_AUG (row-augmented wrapper); machine-precision
- *            equivalent paths.
- *    - IEN: ien_solver knob — native pathwise CTIENET (default) or
- *            CTIENET_AUG (Theorem-1 group-augmented wrapper);
- *            equivalent paths.
+ *    the base selector reads from X. The penalty lives in the solver, and
+ *    one field names it on both tracks, CTRexControl::solver_type:
+ *    - EN:  the native CTENET (Gram modification, default) or CTENET_AUG
+ *            (row-augmented wrapper).
+ *    - IEN: the native pathwise CTIENET (the default CTENET stands for it)
+ *            or CTIENET_AUG (Theorem-1 group-augmented wrapper).
+ *    The wrapper is the cross-check of its native twin and gets the same
+ *    inputs. Their coefficient paths agree up to rounding errors before
+ *    the row bound, without ties and at the default tolerance.
  * 4. lambda2, unless given explicitly, from the rule lambda2_method: by
  *    default (AUTO) CV_1SE_CCD on the EN track and CV_1SE_IEN_CCD on the
  *    IEN track; the complex ridge CV of the R code (RIDGE_CV_1SE) stays
@@ -50,11 +52,9 @@
  * follow the LARS path of the system augmented by the EN/IEN penalty as
  * defined, instead of R's per-column-reweighted variant).
  *
- * @note Deviation from the real-valued C++ reference (documented): the
- * reference hands the IEN-AUG wrapper RAW dummy blocks and lets the
- * wrapper center its owned copies; the runner constructs all solvers with
- * normalize=false/intercept=false, so GVS treats the means of the dummy
- * blocks itself, by the share of the base selector — one site.
+ * @note The runner constructs all solvers with normalize=false and
+ * intercept=false, so GVS treats the means of the dummy blocks itself, by
+ * the share of the base selector — one site.
  */
 // ===================================================================================
 
@@ -83,31 +83,11 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs {
 // ===================================================================================
 
 /**
- * @brief GVS penalty flavor.
+ * @brief GVS penalty flavor. CTRexControl::solver_type names the solver of the track.
  */
 enum class GVSType {
-    EN,   // Complex Elastic Net (ridge penalty in the solver)
-    IEN   // Complex Informed Elastic Net (group penalty in the solver)
-};
-
-
-/**
- * @brief Solver realizing the EN penalty (machine-precision equivalent
- * paths; the native Gram modification avoids the augmented-row blow-up).
- */
-enum class ENSolverType {
-    CTENET,      // Native Gram-modification CT-LARS-EN (default)
-    CTENET_AUG   // Row-augmented wrapper (inner CT-LARS)
-};
-
-
-/**
- * @brief Solver realizing the IEN penalty (equivalent paths; the native
- * solver is the default, the group-augmented wrapper its cross-check).
- */
-enum class IENSolverType {
-    CTIENET,      // Native pathwise CT-LARS-IEN (default)
-    CTIENET_AUG   // Theorem-1 group-augmented wrapper (inner CT-LARS)
+    EN,   // Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG
+    IEN   // Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG
 };
 
 
@@ -139,19 +119,17 @@ enum class GVSLambda2Method {
 };
 
 
-/**
- * @brief Control parameters of the GVS Complex T-Rex selector: the fields of
- * CTRexControl (tFDR, K, strategies, seed, verbose, ...) and the GVS ones.
- */
+/** @brief Control of T-Rex+GVS: the fields of CTRexControl and the GVS ones. `solver_type` names the solver:
+ *  CTENET (default) or CTENET_AUG with EN, CTIENET (which the default CTENET stands for) or CTIENET_AUG with
+ *  IEN, and any other solver is refused. Not read, and refused when not at the default: `dummy_distribution`
+ *  and, in `solver_params`, `lambda2`, `exch_tie_alpha` and `exch_tie_floor`. */
 struct CTRexGVSControl : ctrex_core::CTRexControl {
+    /** @brief A fresh control names the solver CTENET, where the base control names CTLARS. On the IEN track
+     *  the selector reads this default as CTIENET. */
+    CTRexGVSControl() { solver_type = ctrex_core::sd::CTSolverType::CTENET; }
+
     /** @brief Penalty flavor (default EN, matching the R default). */
     GVSType gvs_type = GVSType::EN;
-
-    /** @brief EN solver realization (default: native CTENET). */
-    ENSolverType en_solver = ENSolverType::CTENET;
-
-    /** @brief IEN solver realization (default: native CTIENET). */
-    IENSolverType ien_solver = IENSolverType::CTIENET;
 
     /** @brief Optional prior cluster assignment (length p, ids from 0 to
      *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2
@@ -268,10 +246,13 @@ public:
      * FDR level `tFDR`, the `seed` of the dummy generation and the CV folds,
      * the output `verbose`, ...) and the GVS settings. The selector keeps a copy.
      *
-     * @throws std::invalid_argument, with X untouched, for a corr_max
-     * outside (0, 1), a lambda2 that is not finite, a size of the lambda2
-     * cross-validation out of range, p < 2 without prior_groups, malformed
-     * prior_groups, and group_labels that do not match the groups.
+     * @throws std::invalid_argument, with X untouched, for a solver_type
+     * that does not fit gvs_type, a field of the base control that this
+     * selector does not read and that is not at its default (see
+     * CTRexGVSControl), a corr_max outside (0, 1), a lambda2 that is not
+     * finite, a size of the lambda2 cross-validation out of range, p < 2
+     * without prior_groups, malformed prior_groups, and group_labels that do
+     * not match the groups.
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
@@ -330,18 +311,26 @@ protected:
     std::vector<ctrex::cutils::types::MatrixXcd> cluster_chol_;
 
 private:
-    /** @brief Checks the GVS control against n and p, as the hook of the base constructor, before X is
-     *  touched. Throws std::invalid_argument with the selector's name, the bound and the value: corr_max,
-     *  lambda2, a cross-validation size of the rule that will run, fewer than two columns to cluster,
-     *  prior_groups and group_labels. */
-    static void validate_gvs_control(const CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
+    /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
+     *  constructor, before X is touched. Throws std::invalid_argument with the selector's name: solver_type,
+     *  a field of the base control that is not read, corr_max, lambda2, a cross-validation size of the rule
+     *  that will run, fewer than two columns to cluster, prior_groups and group_labels. */
+    static void resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
+
+    /** @brief Checks the solver against the track, and that the fields of the base control that this selector
+     *  does not read hold their defaults (dummy_distribution, then lambda2, exch_tie_alpha and exch_tie_floor
+     *  of solver_params). Throws std::invalid_argument for the first one that fails. */
+    static void validate_base_fields(const CTRexGVSControl& control);
+
+    /** @brief Returns the solver of the control, where the default CTENET stands for CTIENET on the IEN track. */
+    static ctrex_core::sd::CTSolverType resolved_solver_type(const CTRexGVSControl& control);
 
     /** @brief Returns the lambda2 rule of the control, AUTO resolved by
      *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
     static GVSLambda2Method resolved_lambda2_method(const CTRexGVSControl& control);
 
-    /** @brief Returns the base part of the control with the default lambda2 in its solver parameters. This
-     *  selector reads the lambda2 of its own control, so the base must not refuse the other one. */
+    /** @brief Returns the base part of the control with the resolved solver and with the default lambda2 in
+     *  its solver parameters: this selector refuses another value there with a text of its own. */
     static ctrex_core::CTRexControl base_control_of(const CTRexGVSControl& control);
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block from an

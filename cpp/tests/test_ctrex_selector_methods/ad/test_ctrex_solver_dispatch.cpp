@@ -108,15 +108,14 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
     {
         sd::CTSolverParams hp;
         hp.lambda2 = 0.5;
-        hp.groups.resize(p_);
+        sd::SolverConfig config = make_config(hp);
+        config.groups.resize(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            hp.groups(j) = static_cast<int>(j / 5);
+            config.groups(j) = static_cast<int>(j / 5);
         }
-        auto s1 = sd::make_solver_by_type(sd::CTSolverType::CTIENET,
-                                       make_config(hp));
+        auto s1 = sd::make_solver_by_type(sd::CTSolverType::CTIENET, config);
         EXPECT_NE(dynamic_cast<lars::CTSolverIENET*>(s1.get()), nullptr);
-        auto s2 = sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
-                                       make_config(hp));
+        auto s2 = sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG, config);
         EXPECT_NE(dynamic_cast<lars::CTSolverIENETAug*>(s2.get()), nullptr);
     }
     {

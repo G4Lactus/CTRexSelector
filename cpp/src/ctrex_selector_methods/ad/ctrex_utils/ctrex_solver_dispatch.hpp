@@ -51,7 +51,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch {
  * assignment); dispatching them without groups throws.
  */
 enum class CTSolverType : int {
-    CTLARS = 0,       ///< Complex terminating LARS (default)
+    CTLARS = 0,       ///< Complex terminating LARS (default of the plain selector and of T-Rex+DA)
     CTENET = 1,       ///< Native Gram-modification complex elastic net
     CTENET_AUG = 2,   ///< Row-augmented complex elastic net (inner CT-LARS)
     CTIENET = 3,      ///< Native pathwise complex informed EN (GVS-only)
@@ -73,34 +73,33 @@ inline const char* solver_type_name(CTSolverType t) {
 }
 
 /**
- * @brief Solver-specific hyperparameters travelling alongside the type.
+ * @brief Solver-specific hyperparameters travelling alongside the type. Each field says which selector
+ * reads it and which one refuses a value at construction.
  */
 struct CTSolverParams {
-    /** @brief Ridge / group penalty for the EN/IEN families (working
-     *  column scale), finite and >= 0. Ignored by CTLARS/CTOMP. */
+    /** @brief Ridge or group penalty of the elastic-net solvers (working column scale), ignored by CTLARS
+     *  and CTOMP. The plain selector and T-Rex+DA read it and refuse a value that is negative or not finite.
+     *  T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here. */
     double lambda2 = 0.1;
 
-    /** @brief Numerical tolerance of the solver (CTSolverOptions::tol).
-     *  Default: machine epsilon, the default of the solver. */
+    /** @brief Numerical tolerance of the solver (CTSolverOptions::tol). Default: machine epsilon, the default
+     *  of the solver. Every selector hands it to its solvers and refuses a value that is not positive and
+     *  finite. */
     double tol = std::numeric_limits<double>::epsilon();
 
-    /** @brief Exchangeable tie-break band width (greedy solvers under
-     *  CT-Rex DA; recommended 0.25 there). 0 = off. Applied to every
-     *  solver type at construction (inert for the LARS family, which
-     *  never calls the band). */
+    /** @brief Width of the exchangeable-tie band of CTOMP, ignored by the other solvers. 0 (default): off.
+     *  The plain selector and T-Rex+DA read it (recommended for T-Rex+DA: 0.25). T-Rex+GVS runs no greedy
+     *  solver and refuses any value but the default. */
     double exch_tie_alpha = 0.0;
 
-    /** @brief Minimum |correlation| for exchangeable-tie candidates. */
+    /** @brief Minimum |correlation| of an exchangeable-tie candidate (default 0.5), read by the same two
+     *  selectors and only when exch_tie_alpha > 0. T-Rex+GVS refuses any value but the default. */
     double exch_tie_floor = 0.5;
-
-    /** @brief Group assignment (0-based contiguous, length p) — REQUIRED
-     *  by CTIENET / CTIENET_AUG (GVS supplies it); empty otherwise. */
-    Eigen::VectorXi groups{};
 };
 
 /**
  * @brief Construction-time configuration: data views + preprocessing
- * flags + hyperparameters + tie seed.
+ * flags + hyperparameters + tie seed + thread budget + groups.
  */
 struct SolverConfig {
     Eigen::Map<Eigen::MatrixXcd>& X;
@@ -127,6 +126,10 @@ struct SolverConfig {
     /** @brief Thread budget of the regions of the fresh solver, handed on as CTSolverOptions::n_threads
      *  (default 1, at least 1). */
     int n_threads = 1;
+
+    /** @brief Group assignment (0-based contiguous ids, length p). CTIENET and CTIENET_AUG need it, and
+     *  T-Rex+GVS supplies it. The other solvers ignore it. Empty by default. */
+    Eigen::VectorXi groups{};
 };
 
 // ===================================================================================
@@ -165,7 +168,7 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
 
     if constexpr (std::is_same_v<TSolver, lars::CTSolverIENET> ||
                   std::is_same_v<TSolver, lars::CTSolverIENETAug>) {
-        return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, cfg.hyperparams.groups, options);
+        return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, cfg.groups, options);
     } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP>) {
         return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, options, omp::SolverTypeOMPBased::CTOMP);
     } else if constexpr (std::is_same_v<TSolver, lars::CTSolverLARS> ||
@@ -201,14 +204,14 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
         case CTSolverType::CTENET_AUG:
             return detail::make_solver_for_config<lars::CTSolverENETAug>(cfg);
         case CTSolverType::CTIENET:
-            if (cfg.hyperparams.groups.size() == 0) {
+            if (cfg.groups.size() == 0) {
                 throw std::logic_error(
                     "CT-Rex selector (solver dispatch): solver_type = CTIENET needs a group assignment. "
                     "Use CTRexGVSSelector with gvs_type = IEN.");
             }
             return detail::make_solver_for_config<lars::CTSolverIENET>(cfg);
         case CTSolverType::CTIENET_AUG:
-            if (cfg.hyperparams.groups.size() == 0) {
+            if (cfg.groups.size() == 0) {
                 throw std::logic_error(
                     "CT-Rex selector (solver dispatch): solver_type = CTIENET_AUG needs a group assignment. "
                     "Use CTRexGVSSelector with gvs_type = IEN.");

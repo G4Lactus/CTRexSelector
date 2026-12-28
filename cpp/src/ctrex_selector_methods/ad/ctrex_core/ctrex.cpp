@@ -273,6 +273,10 @@ CTRexSelector::CTRexSelector(
             ctrex::cutils::text::number(ctrex_control_.eps));
     }
 
+    // The checks of a derived selector, behind those of the base and before X is touched. They refuse a
+    // solver that does not run, so it never decides the stagnation stop below.
+    if (derived_check) { derived_check(ctrex_control_, n_, p_); }
+
     // Resolve the AUTO stagnation default by solver family: greedy solvers
     // need the noise-trap guard; equiangular LARS-path solvers terminate
     // properly on their own.
@@ -284,9 +288,6 @@ CTRexSelector::CTRexSelector(
                    "tend to run into a noise trap and select until all allowed dummies are selected. "
                    "Convergence without stagnation detection is not guaranteed. Consider re-enabling it.");
     }
-
-    // The checks of a derived selector, behind those of the base and before X is touched
-    if (derived_check) { derived_check(ctrex_control_, n_, p_); }
 
     // Claim the bytes of X before the first write: throws if a live writer holds any of them. Released
     // when X is denormalized (end of select(), restore() or destructor). No destructor runs for a

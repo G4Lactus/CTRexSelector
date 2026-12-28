@@ -58,10 +58,12 @@ cpp/
 - **`CTRexGVSSelector`** (`ctrex_gvs`) — grouped variable selection. Columns are
   clustered on the coherence distance `1 - |rho|` (`hc_linkage`, `corr_max`, or
   user `prior_groups`), cluster-structured dummies are drawn, and the penalty is
-  realized inside the solver: **EN** via the native CT-ENet (`ENSolverType::CTENET`,
-  default) or the row-augmented wrapper; **IEN** via the native pathwise
-  CT-IENet (`IENSolverType::CTIENET`, default) or the group-augmented
-  CT-IENet wrapper. The `lambda2` oracle (`GVSLambda2Method`) is complex
+  realized inside the solver, which `solver_type` names on both tracks. The **EN**
+  track runs the native CT-ENet (`CTENET`, the default) or its row-augmented
+  wrapper (`CTENET_AUG`). The **IEN** track runs the native pathwise CT-IENet
+  (`CTIENET`, which the default `CTENET` stands for there) or its group-augmented
+  wrapper (`CTIENET_AUG`). The wrappers cross-check the paths of the natives.
+  The `lambda2` oracle (`GVSLambda2Method`) is complex
   ridge CV (`RIDGE_CV_1SE`), glmnet-style CCD CV (`CV_1SE_CCD` / `CV_MIN_CCD`)
   or, for the IEN geometry, a 2-D CCD CV (`CV_1SE_IEN_CCD` / `CV_MIN_IEN_CCD`);
   `AUTO` (default) picks the track default. `get_lambda2_cv_diagnostics()` exposes
@@ -94,9 +96,10 @@ criterion. They follow the complex LARS path of the ridge-augmented system
 (CT-IENet of the group-augmented one), on which variables only enter. From the
 second active variable on, their points are in general not minimizers of that
 criterion, because the exact complex path is curved between two knots. Below the
-row bound and at the default tolerance the coefficient paths of the native and the
-augmented form agree to machine precision. For the same reason the library has no LASSO variant that drops
-variables. A straight LARS segment does not bring a complex coefficient to zero.
+row bound, without ties and at the default tolerance, the coefficient paths of the
+native and the augmented form agree up to rounding errors. For the same reason the
+library has no LASSO variant that drops variables. A straight LARS segment does not
+bring a complex coefficient to zero.
 
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in

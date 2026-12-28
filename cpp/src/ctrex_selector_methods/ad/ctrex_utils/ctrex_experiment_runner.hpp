@@ -48,6 +48,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Eigen includes
@@ -178,11 +179,15 @@ public:
      * to the pre-dispatch behavior. Existing warm-started solvers are NOT
      * rebuilt; call before set_design() (which clears them) so the choice
      * applies to the whole run.
+     *
+     * @param groups The groups of CTIENET and CTIENET_AUG (SolverConfig::groups), empty for the other solvers.
      */
     void set_solver_spec(solver_dispatch::CTSolverType type,
-                       solver_dispatch::CTSolverParams params = {}) {
+                       const solver_dispatch::CTSolverParams& params = {},
+                       Eigen::VectorXi groups = {}) {
         solver_type_ = type;
-        solver_params_ = std::move(params);
+        solver_params_ = params;
+        solver_groups_ = std::move(groups);
     }
 
     /**
@@ -332,7 +337,8 @@ protected:
             ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
             solver_params_,
             tie_seed,
-            max_inner_threads_};
+            max_inner_threads_,
+            solver_groups_};
         return sd::make_solver_by_type(solver_type_, cfg);
     }
 
@@ -455,6 +461,9 @@ private:
 
     /** @brief Hyperparameters forwarded to the dispatch factory. */
     solver_dispatch::CTSolverParams solver_params_{};
+
+    /** @brief Group assignment forwarded to the dispatch factory (empty without a grouped solver). */
+    Eigen::VectorXi solver_groups_{};
 };
 
 // ===================================================================================
