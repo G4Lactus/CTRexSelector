@@ -62,7 +62,13 @@ if(WIN32)
 else()
     option(CTREX_USE_BLAS_LAPACK "Use BLAS/LAPACK backends for Eigen" ON)
 endif()
-option(CTREX_PORTABLE_BUILD "Disable -march=native for portable/wheel builds. Set ON when building for PyPI or CI." OFF)
+option(CTREX_PORTABLE_BUILD "Build without -march=native (MSVC: /arch:AVX2). OFF tunes every target of the build \
+tree to this machine, and such a build cannot be installed." ON)
+if(NOT CTREX_PORTABLE_BUILD)
+    # A consumer that is compiled without the flag frees the matrices of such a library at a wrong address
+    install(CODE "message(FATAL_ERROR \"CTRexSelector: this build is tuned to this machine \
+(CTREX_PORTABLE_BUILD=OFF) and cannot be installed. Configure with -DCTREX_PORTABLE_BUILD=ON.\")")
+endif()
 
 # Shared per-target compiler flags (GCC/Clang vs MSVC)
 include(cmake/CTRexCompilerOptions.cmake)

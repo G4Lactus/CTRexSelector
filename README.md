@@ -180,12 +180,14 @@ propagates to the caller.
   biobank variants, no SPCA, no memory mapping; solver warm starts are
   in-memory.
 - Dynamic tree cut is intentionally not supported (fixed-height cut only).
-- Release builds use `-O3 -funroll-loops` (plus `-march=native` unless
-  `CTREX_PORTABLE_BUILD=ON`) and **no** `-ffast-math`: the selector's failure
+- Release builds use `-O3 -funroll-loops` and **no** `-ffast-math`: the selector's failure
   modes are diagnosed through NaN/Inf detection, which fast-math folds away.
   Bit-pattern classification helpers (`cutils/fp_classify`) remain the
   canonical NaN/Inf checks in headers, which a consumer may compile with
   fast-math flags of its own.
+- The build is portable by default. `CTREX_PORTABLE_BUILD=OFF` (preset `release-native`) adds `-march=native` to
+  every target of the build tree, and such a build cannot be installed. Eigen aligns its memory by that flag, so
+  a library with it and a caller without it must not be mixed.
 
 ## Building
 
@@ -203,7 +205,7 @@ Then:
 
 ```sh
 cd cpp
-cmake --preset release        # or: debug, asan-ubsan, tidy, release-libs, vcpkg-release
+cmake --preset release        # or: debug, release-native, asan-ubsan, tidy, release-libs, vcpkg-release
 cmake --build build/release -j
 ctest --test-dir build/release
 ```

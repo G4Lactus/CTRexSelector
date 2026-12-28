@@ -14,8 +14,19 @@
         {
             "name": "release",
             "displayName": "Release",
-            "description": "Release build with lowercase directory name",
+            "description": "Release build with lowercase directory name (portable, no -march=native)",
             "binaryDir": "${sourceDir}/build/release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CTREX_PORTABLE_BUILD": "ON"
+            }
+        },
+        {
+            "name": "release-native",
+            "displayName": "Release (tuned to this machine)",
+            "description": "Release build with -march=native on every target of the build tree. It cannot be installed.",
+            "binaryDir": "${sourceDir}/build/release-native",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
@@ -86,6 +97,11 @@
             "name": "release-build",
             "displayName": "Release Build",
             "configurePreset": "release"
+        },
+        {
+            "name": "release-native-build",
+            "displayName": "Release Build (tuned to this machine)",
+            "configurePreset": "release-native"
         },
         {
             "name": "release-build-libs",
