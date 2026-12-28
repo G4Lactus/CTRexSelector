@@ -1118,7 +1118,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                             }
                         }
                         const ct::MatrixXcd colored =
-                            W * probe.cluster_chol_[static_cast<std::size_t>(m)].transpose();
+                            W * probe.cluster_chol_[static_cast<std::size_t>(m)].adjoint();
                         for (Eigen::Index c = 0; c < grp_size_; ++c) {
                             expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
                         }
@@ -1137,6 +1137,51 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                     << where << ", experiment " << k;
             }
         }
+    }
+}
+
+/** @brief The columns of a cluster block have the Hermitian moment matrix of their cluster on average,
+ *  D_c^H D_c = X_c^H X_c, and not its conjugate. Each column of X is turned by its own phase, so that the two
+ *  matrices differ. The test above recomputes the blocks with the formula of the selector, so it cannot tell
+ *  whether that formula is the right one. */
+TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjugate) {
+    ct::MatrixXcd X = interleaved_design();
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        X.col(j) *= std::polar(1.0, 0.7 * static_cast<double>(j));
+    }
+    ct::VectorXcd y = y_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    ctrl.K = 3;
+    ctrl.lambda2 = 0.1;  // fixed: no cross-validation
+    ctrl.prior_groups = interleaved_groups();
+    ctrl.center = true;  // centered dummies: the expected Gram matrix of a block is that of the cluster
+    ctrl.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+
+    constexpr Eigen::Index layers = 40;
+    GVSDummyProbe probe(Xm, ym, ctrl);
+    probe.on_select_begin();
+    probe.build_design(layers * p_, /*lloop_iteration=*/1);
+    const ct::MatrixXcd X_work = probe.working_X();
+    const auto& blocks = probe.dummy_blocks();
+    ASSERT_EQ(blocks.size(), 3u);
+    for (Eigen::Index m = 0; m < n_groups_; ++m) {
+        ct::MatrixXcd X_m(n_, grp_size_);
+        ct::MatrixXcd mean_gram = ct::MatrixXcd::Zero(grp_size_, grp_size_);
+        for (Eigen::Index c = 0; c < grp_size_; ++c) { X_m.col(c) = X_work.col(m + c * n_groups_); }
+        for (const ct::MatrixXcd& block : blocks) {
+            for (Eigen::Index w = 0; w < layers; ++w) {
+                ct::MatrixXcd D_m(n_, grp_size_);
+                for (Eigen::Index c = 0; c < grp_size_; ++c) { D_m.col(c) = block.col(w * p_ + m + c * n_groups_); }
+                mean_gram += D_m.adjoint() * D_m;
+            }
+        }
+        mean_gram /= static_cast<double>(blocks.size() * layers);
+        const ct::MatrixXcd gram = X_m.adjoint() * X_m;
+        ASSERT_GT((gram - gram.conjugate()).norm(), 0.5 * gram.norm()) << "group " << m;
+        EXPECT_LT((mean_gram - gram).norm(), 0.1 * gram.norm()) << "group " << m;
+        EXPECT_GT((mean_gram - gram.conjugate()).norm(), 0.5 * gram.norm()) << "group " << m;
     }
 }
 

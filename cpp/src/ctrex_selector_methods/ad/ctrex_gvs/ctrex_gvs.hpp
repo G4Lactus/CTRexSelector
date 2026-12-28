@@ -18,9 +18,10 @@
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings
  *    for benchmarks).
- * 2. Cluster-aware dummies: per replicate block, per cluster, complex MVN
- *    draws whose covariance equals the within-cluster Hermitian moment
- *    matrix (complex Cholesky factor times CN(0, I)); dummy column j of a
+ * 2. Cluster-aware dummies: per replicate block and cluster, D_c = W L^H
+ *    with W iid CN(0, 1) and L the complex Cholesky factor of the moment
+ *    matrix sigma = X_c^H X_c / (n - 1), so that D_c^H D_c is X_c^H X_c on
+ *    average; dummy column j of a
  *    block is drawn for the cluster of variable j, the group the IEN
  *    solvers give it (R update_cmplx_gvs_dummies writes the clusters one
  *    after the other; the two layouts agree only for index-contiguous

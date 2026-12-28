@@ -513,8 +513,8 @@ ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) cons
             }
         }
 
-        // Rows x^T = w^T L^T so that cov(x) = L L^H = sigma
-        const ct::MatrixXcd colored = W * cluster_chol_[z].transpose();
+        // D_c = W L^H, so that the expected D_c^H D_c is n L L^H = n sigma, sigma the moment matrix of the cluster
+        const ct::MatrixXcd colored = W * cluster_chol_[z].adjoint();
         for (Eigen::Index c = 0; c < size; ++c) {
             block.col(members[static_cast<std::size_t>(c)]) = colored.col(c);
         }
