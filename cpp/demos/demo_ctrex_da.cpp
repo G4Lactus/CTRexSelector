@@ -53,10 +53,10 @@
  *
  *     Selector               mean FDP   FDP > 0.2   mean TPP   full support
  *     T-Rex, CT-LARS            0.484    98 / 100      1.000       100 / 100
- *     T-Rex+DA BT, CT-LARS      0.023     6 / 100      0.567        26 / 100
- *     T-Rex+DA BT, CT-OMP       0.021     8 / 100      0.977        97 / 100
+ *     T-Rex+DA BT, CT-LARS      0.026     7 / 100      0.570        27 / 100
+ *     T-Rex+DA BT, CT-OMP       0.027    10 / 100      0.977        97 / 100
  *
- * The plain selector exceeds the target. Of its false discoveries 297 of 332
+ * The plain selector exceeds the target. Of its false discoveries 298 of 333
  * are shadows of the active members. T-Rex+DA holds the target and selects no
  * such shadow. With CT-LARS it pays in TPP, with CT-OMP and the tie band it
  * keeps the support.

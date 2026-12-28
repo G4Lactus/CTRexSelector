@@ -48,9 +48,10 @@ cpp/
 ## Selectors
 
 - **`CTRexSelector`** (`ctrex_core`) — the FDR-controlled base selector: K random
-  experiments with complex dummies (complex-Gaussian or circular-uniform), the
-  T-loop / L-loop calibration (`LLoopStrategy::{SKIPL, STANDARD, HCONCAT}`),
-  the FDP estimator and the voting threshold. Every solver of the family below
+  experiments with dummies that match the columns of `X` (or with proper complex
+  Gaussian ones, see [Data semantics](#data-semantics)), the T-loop / L-loop
+  calibration (`LLoopStrategy::{SKIPL, STANDARD, HCONCAT}`), the FDP estimator
+  and the voting threshold. Every solver of the family below
   drives the experiments (`solver_type`, default CT-LARS), except the two
   CT-IENet variants, which need a group assignment (see `CTRexGVSSelector`).
   Greedy solvers get a T-loop stagnation stop (`tloop_stagnation_stop`, AUTO =
@@ -137,16 +138,58 @@ The dummies as drawn treat it as a source at any other atom. Centered dummies
 could not see it, which finds this one source more easily and can exceed the
 target FDR on a dense grid.
 
-An offset that stays in `y` acts as noise on columns with a mean and costs power
-there. Columns that carry a common mean also correlate with each other through
-it, and these dummies do not repair that. A model with an intercept therefore
-needs `center = true`. Without it, the constructor warns when the typical column
-or the average over the columns shows a clear mean, and when columns with a mean
-stand among a majority of centered ones. The grouped selector and the
+An offset that stays in `y` acts as noise on columns that have the mean of a
+random draw, and it costs power there. Columns with larger means of their own
+meet the offset more than a dummy can, and the target FDR does not hold then.
+Columns that carry a common mean also correlate with each other through it, and
+these dummies do not repair that. A model with an intercept therefore needs
+`center = true`. Without it, the constructor warns when the typical column or
+the average over the columns shows a clear mean, and when columns with a mean
+stand among a majority of centered ones. Means below the level of that warning
+can already cost the target when `y` has an offset. The grouped selector and the
 dependency-aware methods `BT` and `PRIOR_GROUPS` cluster on the coherence of the
 columns that the solvers see, and the method `NN` takes its neighbors from it.
 Under `center = true` these are the centered columns, so a mean that the columns
 share forms no group.
+
+The dummies also follow the way in which a column of `X` is complex. The count of
+the dummies controls the false discoveries only when a dummy and a null column
+enter on equal terms, and a real column and a proper complex dummy do not when
+the response is real-valued in its noise or in its signal. What has to agree is
+the circularity quotient of the column, which is the sum of the squares of its
+centered entries over the sum of their squared moduli.
+
+```math
+q_j = \frac{\sum_{i=1}^{n} (x_{ij} - \bar{x}_j)^2}{\sum_{i=1}^{n} |x_{ij} - \bar{x}_j|^2}
+```
+
+It is 1 for a real column, -1 for a purely imaginary one and close to 0 for a
+long proper column, whose real and imaginary parts are uncorrelated with equal
+variances. By default (`DummyDistribution::matched()`) each dummy takes the
+quotient of one column exactly and is random otherwise. The dummies go through the
+columns in turn, so every column has the same number of them. A real-valued `X`
+therefore gets real dummies, and proper columns get dummies that act like proper
+complex Gaussian ones. A constant column has no pattern to take over, so its
+dummy is a proper one, and so are all dummies of an `X` with fewer than three
+rows. `DummyDistribution::complex_gaussian()` names the proper complex Gaussian
+dummies of the published selector for every `X`. They enter on equal terms with
+proper columns and not with others. With other columns the selector can exceed
+the target FDR, and the far end is a real-valued `X` with real-valued noise,
+where it does. The grouped selector draws proper complex Gaussian cluster dummies
+for every `X` and refuses the matched ones.
+
+Matched dummies have limits. They do not follow a structure along the rows, such
+as one scale or one phase per row or a correlation between the rows. A few
+dominant rows, and heavy tails in `X` and in the noise together, also leave a
+difference between a dummy and a null column. The columns whose quotients the
+dummies take include the true variables, whose pattern can differ from that of
+the null ones. True variables that are closer to proper than the null columns
+then raise the FDP, and true variables that are closer to real-valued cost power.
+The quotient describes the centered column, so a matched dummy takes no part of a
+column mean either, and the paragraphs above on the means hold for it as they
+are. Finally, the dummies are drawn one by one and do not follow the coherence
+between the columns of a dense grid, which the dependency-aware and the grouped
+selector treat.
 
 Before anything is written to `X`, the constructor refuses with
 `std::invalid_argument` an empty `X`, a `y` of another length, a non-finite
@@ -231,7 +274,7 @@ strongly correlated design, n = 200 and p = 60 in 12 groups of 5, the first
 member of 3 groups active, each shadow at a coherence of about 0.89 to its
 active member, tFDR 0.2. Over the seeds 1 to 100 the plain selector exceeds
 the target in 98 runs (mean FDP 0.48), while both T-Rex+DA variants hold it
-(mean FDP 0.02). With CT-LARS T-Rex+DA pays in power, finding 57% of the active
+(mean FDP 0.03). With CT-LARS T-Rex+DA pays in power, finding 57% of the active
 members on average, and with CT-OMP it recovers the full support in 97 runs:
 
 ```sh

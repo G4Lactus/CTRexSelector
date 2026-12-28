@@ -136,9 +136,11 @@ struct CTRexControl {
      *  below the grid, the last one for the threshold 1. */
     double opt_thresh = 0.75;
 
-    /** @brief Complex dummy distribution (Gaussian CN(0,1), the default, or circular uniform), read by the
-     *  plain selector and by T-Rex+DA. T-Rex+GVS draws Gaussian dummies with the correlation of the clusters
-     *  and refuses any other distribution. */
+    /** @brief Kind of the dummies, read by the plain selector and by T-Rex+DA. MATCHED (default) gives each dummy
+     *  the circularity quotient of a column of X (dn::circularity_quotients()). COMPLEX_GAUSSIAN is the proper
+     *  complex Gaussian dummy of the published selector. It holds the target FDR for proper columns and can
+     *  exceed it for others, the far end being a real-valued X with real-valued noise. T-Rex+GVS takes
+     *  COMPLEX_GAUSSIAN alone, the default of a CTRexGVSControl. */
     ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
@@ -514,20 +516,11 @@ protected:
     /** @brief Called once at the start of select() (GVS: clustering, lambda2 CV). */
     virtual void on_select_begin() {}
 
-    /**
-     * @brief Build the experiment design for the current L iteration and hand
-     * it to the runner.
-     *
-     * @details Default (plain CTRex): the shared working X block, the working
-     * copy of y (centered only under CTRexControl::center), and per-experiment
-     * complex dummy blocks per the configured distribution and L-loop strategy —
-     * white dummies are scaled to the working convention and keep the
-     * share dummy_mean_share_ of their mean. GVS overrides this with
-     * cluster-MVN dummies (realized norms kept) and the EN/IEN solver spec.
-     *
-     * @param num_dummies Number of dummies of this L iteration.
-     * @param lloop_iteration 1-based L iteration counter (seeding tag).
-     */
+    /** @brief Hands the runner the working X and y and K dummy blocks for one L iteration. The dummies are drawn
+     *  by CTRexControl::dummy_distribution, keep the share dummy_mean_share_ of their mean and follow the scaling
+     *  mode. Under MATCHED, dummy l of a block (0-based) takes the circularity quotient of column l mod p of X.
+     *  T-Rex+GVS overrides this with cluster dummies (realized norms kept) and the solver of its track.
+     *  @p num_dummies counts the dummies of a block, @p lloop_iteration (from 1) tags their seeds. */
     virtual void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration);
 
     /**
@@ -629,6 +622,10 @@ protected:
     /** @brief Share of its mean that a dummy keeps: 0 under CTRexControl::center (centered dummies), else
      *  the largest modulus of dn::relative_column_means() of X, at most 1. */
     double dummy_mean_share_{0.0};
+
+    /** @brief Circularity quotients of the working columns of X (p), which the dummies take over. Empty unless
+     *  CTRexControl::dummy_distribution is MATCHED. */
+    ctrex::cutils::types::VectorXcd dummy_quotients_;
 
     /** @brief True after restore() gave X back before a run. */
     bool released_{false};

@@ -143,7 +143,7 @@ void CTRexGVSSelector::validate_base_fields(const CTRexGVSControl& control) {
             "gvs_type = IEN. Got: " + sd::solver_type_name(solver) + ".");
     }
 
-    if (control.dummy_distribution.get_type() != dg::DummyDistribution{}.get_type()) {
+    if (control.dummy_distribution.get_type() != dg::DummyDistribution::Type::COMPLEX_GAUSSIAN) {
         throw std::invalid_argument(
             who + "dummy_distribution must be the default (COMPLEX_GAUSSIAN). T-Rex+GVS draws its dummies with "
             "the correlation of the clusters, which this library defines for Gaussian dummies alone.");

@@ -124,9 +124,13 @@ enum class GVSLambda2Method {
  *  IEN, and any other solver is refused. Not read, and refused when not at the default: `dummy_distribution`
  *  and, in `solver_params`, `lambda2`, `exch_tie_alpha` and `exch_tie_floor`. */
 struct CTRexGVSControl : ctrex_core::CTRexControl {
-    /** @brief A fresh control names the solver CTENET, where the base control names CTLARS. On the IEN track
-     *  the selector reads this default as CTIENET. */
-    CTRexGVSControl() { solver_type = ctrex_core::sd::CTSolverType::CTENET; }
+    /** @brief A fresh control names the solver CTENET, where the base control names CTLARS, and
+     *  COMPLEX_GAUSSIAN dummies, where the base control names MATCHED. On the IEN track the selector reads the
+     *  default solver as CTIENET. */
+    CTRexGVSControl() {
+        solver_type = ctrex_core::sd::CTSolverType::CTENET;
+        dummy_distribution = ctrex::cutils::datageneration::dummygen::DummyDistribution::complex_gaussian();
+    }
 
     /** @brief Penalty flavor (default EN, matching the R default). */
     GVSType gvs_type = GVSType::EN;

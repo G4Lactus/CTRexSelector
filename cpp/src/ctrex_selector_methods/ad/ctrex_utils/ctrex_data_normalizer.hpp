@@ -25,6 +25,7 @@
  * (CTRexControl::center), applied to X and y together or not at all. The dummy
  * blocks follow the columns of X: relative_column_means() reads their means, and
  * shrink_column_means() leaves the dummies the same share of theirs.
+ * circularity_quotients() reads the pattern that a matched dummy takes over.
  */
 // ===================================================================================
 
@@ -149,6 +150,15 @@ Eigen::Index validate_X(
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 ctrex::cutils::types::VectorXcd relative_column_means(
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    int n_threads = ctrex::cutils::openmp::get_num_threads());
+
+/** @brief Returns the circularity quotient of each column of X, sum c^2 / sum |c|^2 with c the column minus its
+ *  mean: 1 for a real column, -1 for a purely imaginary one, near 0 for a proper one, of modulus at most 1.
+ *  0 for a zero column and for a constant one, by the test of validate_X() under centering.
+ *  @param X Complex matrix (n x p) with finite entries, read only.
+ *  @param n_threads Thread budget of the column pass (default: the budget of the library). */
+[[nodiscard]] ctrex::cutils::types::VectorXcd circularity_quotients(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
     int n_threads = ctrex::cutils::openmp::get_num_threads());
 

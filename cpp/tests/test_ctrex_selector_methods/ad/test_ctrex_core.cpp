@@ -400,7 +400,8 @@ TEST(CTRexNormalizerTest, ShrinkingLeavesTheShareOfTheMean) {
 /** @brief The white dummies follow the working columns of X: scaled as X in every case, with the share
  *  min(1, largest relative column mean of X) of the mean of their draw. The share is 1 for random columns,
  *  0 for centered ones, by the selector or by the caller, and lies in between for small means. Every L-loop
- *  strategy, scaling mode and dummy distribution follows, and so do the columns that HCONCAT appends. */
+ *  strategy, scaling mode and dummy distribution follows, and so do the columns that HCONCAT appends. A
+ *  matched dummy reads the centered columns of X, so an offset changes its share and not its draw. */
 TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
     struct Design {
         const char* name;
@@ -445,11 +446,17 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         return probe.dummy_blocks();
     };
 
+    // X with an offset of three root mean squares on the first column, which gives the share 1
+    const auto with_an_offset = [&](ct::MatrixXcd X) {
+        X.col(0).array() += 3.0 * X.col(0).norm() / std::sqrt(static_cast<double>(n_));
+        return X;
+    };
+
     for (const auto mode : {tc::dn::ScalingMode::L2, tc::dn::ScalingMode::ZSCORE, tc::dn::ScalingMode::NONE}) {
         const double norm = mode == tc::dn::ScalingMode::ZSCORE ? std::sqrt(static_cast<double>(n_ - 1)) : 1.0;
         for (const auto strategy :
              {tc::LLoopStrategy::STANDARD, tc::LLoopStrategy::SKIPL, tc::LLoopStrategy::HCONCAT}) {
-            for (const auto distribution : {Distribution::COMPLEX_GAUSSIAN, Distribution::COMPLEX_CIRCULAR_UNIFORM}) {
+            for (const auto distribution : {Distribution::COMPLEX_GAUSSIAN, Distribution::MATCHED}) {
                 const std::string setting = ", mode " + std::to_string(static_cast<int>(mode)) + ", strategy " +
                     std::to_string(static_cast<int>(strategy)) + ", distribution " +
                     std::to_string(static_cast<int>(distribution));
@@ -466,12 +473,14 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
                     }
                 }
 
-                // The same draws with the share s: the part 1 - s of the mean removed, then scaled again
-                const auto expect_the_share = [&](const std::vector<ct::MatrixXcd>& blocks, double s,
-                                                  const std::string& where) {
-                    ASSERT_EQ(blocks.size(), drawn.size()) << where;
+                // The draws of the same X at the share 1, with the share s: the part 1 - s of the mean removed,
+                // then scaled again
+                const auto expect_the_share = [&](const std::vector<ct::MatrixXcd>& blocks, const ct::MatrixXcd& X,
+                                                  double s, const std::string& where) {
+                    const auto in_full = blocks_of(with_an_offset(X), false, mode, strategy, distribution);
+                    ASSERT_EQ(blocks.size(), in_full.size()) << where;
                     for (std::size_t k = 0; k < blocks.size(); ++k) {
-                        ct::MatrixXcd expected = with_column_means_removed(drawn[k], s);
+                        ct::MatrixXcd expected = with_column_means_removed(in_full[k], s);
                         for (Eigen::Index j = 0; j < expected.cols(); ++j) {
                             expected.col(j) *= norm / expected.col(j).norm();
                         }
@@ -486,10 +495,10 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
                     }
                     ASSERT_GE(s, design.low) << design.name;
                     ASSERT_LE(s, design.high) << design.name;
-                    expect_the_share(blocks_of(design.X, false, mode, strategy, distribution), s,
+                    expect_the_share(blocks_of(design.X, false, mode, strategy, distribution), design.X, s,
                                      design.name + setting);
                 }
-                expect_the_share(blocks_of(data_.X, /*center=*/true, mode, strategy, distribution), 0.0,
+                expect_the_share(blocks_of(data_.X, /*center=*/true, mode, strategy, distribution), data_.X, 0.0,
                                  "center = true" + setting);
             }
         }

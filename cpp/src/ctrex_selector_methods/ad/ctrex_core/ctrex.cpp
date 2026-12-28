@@ -328,6 +328,11 @@ CTRexSelector::CTRexSelector(
         if (!warning.empty()) { CTREX_WARN(selector_name_ << ": " << warning); }
     }
 
+    // A matched dummy takes the circularity quotient of a working column of X
+    if (ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED) {
+        dummy_quotients_ = dn::circularity_quotients(*X_, ctrex_control_.max_inner_threads);
+    }
+
     // Resolve the 64-bit base seed: the user seed verbatim (no truncation —
     // seeds >= 2^32 must not alias), or two packed hardware-entropy draws so
     // unseeded runs get a full 64-bit base (a single random_device draw would
@@ -472,6 +477,27 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
             ? dn::ScalingMode::L2
             : ctrex_control_.scaling_mode;
 
+    // One block of the working convention. The column offset is the global index of its first dummy, which
+    // decides the seed of each dummy and, under MATCHED, the column of X whose quotient it takes.
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
+    const auto draw_block = [&](Eigen::Index cols, std::uint64_t block_seed, Eigen::Index col_offset) {
+        ct::MatrixXcd block(n_, cols);
+        const auto rows = static_cast<std::size_t>(n_);
+        const auto num_cols = static_cast<std::size_t>(cols);
+        const auto offset = static_cast<std::size_t>(col_offset);
+        if (matched) {
+            dg::generate_matched_dummies(block, rows, num_cols, block_seed, dummy_quotients_, offset,
+                                         ctrex_control_.max_inner_threads);
+        } else {
+            dg::generate_dummies(block, rows, num_cols, block_seed, ctrex_control_.dummy_distribution, offset,
+                                 ctrex_control_.max_inner_threads);
+        }
+        dn::shrink_column_means(block, dummy_mean_share_, ctrex_control_.max_inner_threads);
+        dn::normalize_matrix(block, /*center=*/false, ctrex_control_.eps, verbose_,
+                            dummy_mode, ctrex_control_.max_inner_threads);
+        return block;
+    };
+
     if (ctrex_control_.lloop_strategy == LLoopStrategy::HCONCAT &&
         !retained_dummies_.empty()) {
         // Expand the retained standardized dummy blocks by the new columns.
@@ -487,18 +513,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                 std::to_string(num_dummies) + " after " + std::to_string(old_cols) + ".");
         }
         for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
-            ct::MatrixXcd fresh(n_, new_cols);
-            dg::generate_dummies(fresh, static_cast<std::size_t>(n_),
-                                 static_cast<std::size_t>(new_cols),
-                                 derive_block_seed64(k, /*l_tag=*/0),
-                                 ctrex_control_.dummy_distribution,
-                                 /*col_offset=*/
-                                 static_cast<std::size_t>(old_cols),
-                                 ctrex_control_.max_inner_threads);
-            dn::shrink_column_means(fresh, dummy_mean_share_, ctrex_control_.max_inner_threads);
-            dn::normalize_matrix(fresh, /*center=*/false, ctrex_control_.eps, verbose_,
-                                dummy_mode, ctrex_control_.max_inner_threads);
-
+            const ct::MatrixXcd fresh = draw_block(new_cols, derive_block_seed64(k, /*l_tag=*/0), old_cols);
             ct::MatrixXcd block(n_, num_dummies);
             block << retained_dummies_[k], fresh;
             blocks[k] = std::move(block);
@@ -513,17 +528,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                 ? 0
                 : lloop_iteration;
         for (std::size_t k = 0; k < ctrex_control_.K; ++k) {
-            ct::MatrixXcd block(n_, num_dummies);
-            dg::generate_dummies(block, static_cast<std::size_t>(n_),
-                                 static_cast<std::size_t>(num_dummies),
-                                 derive_block_seed64(k, l_tag),
-                                 ctrex_control_.dummy_distribution,
-                                 /*col_offset=*/0,
-                                 ctrex_control_.max_inner_threads);
-            dn::shrink_column_means(block, dummy_mean_share_, ctrex_control_.max_inner_threads);
-            dn::normalize_matrix(block, /*center=*/false, ctrex_control_.eps, verbose_,
-                                dummy_mode, ctrex_control_.max_inner_threads);
-            blocks[k] = std::move(block);
+            blocks[k] = draw_block(num_dummies, derive_block_seed64(k, l_tag), /*col_offset=*/0);
         }
     }
 

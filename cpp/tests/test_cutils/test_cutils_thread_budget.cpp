@@ -197,29 +197,38 @@ TEST(ThreadBudget, TheWorkOfASeededLoopCountsDrawsAndSeedings) {
     EXPECT_LT(dg::seeded_loop_work(20, 2 * 25, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
 }
 
-/** @brief The dummy generator runs on one thread by default, also where the OpenMP runtime would give a team.
- *  Under a budget of its own or of the library it forms a team, also where the runtime would give none, and
- *  it draws the same numbers there. */
+/** @brief The two dummy generators run on one thread by default, also where the OpenMP runtime would give a
+ *  team. Under a budget of their own or of the library they form a team, also where the runtime would give
+ *  none, and they draw the same numbers there. */
 TEST(ThreadBudget, TheDummyGeneratorFollowsItsBudget) {
     const std::size_t n = 400;
     const std::size_t p = 300;
-    for (const auto& dist : {dg::DummyDistribution::complex_gaussian(),
-                             dg::DummyDistribution::complex_circular_uniform()}) {
+    ct::VectorXcd quotients(3);
+    quotients << ct::Scalar(1.0, 0.0), ct::Scalar(-0.3, 0.6), ct::Scalar(0.0, 0.0);
+    const auto draw = [&](bool matched, ct::MatrixXcd& D, auto... n_threads) {
+        if (matched) {
+            dg::generate_matched_dummies(D, n, p, 11, quotients, 0, n_threads...);
+        } else {
+            dg::generate_dummies(D, n, p, 11, dg::DummyDistribution::complex_gaussian(), 0, n_threads...);
+        }
+    };
+    for (const bool matched : {false, true}) {
+        SCOPED_TRACE(matched ? "generate_matched_dummies" : "generate_dummies");
         ct::MatrixXcd serial(n, p);
         {
             const RuntimeTeam runtime(2);
-            EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(serial, n, p, 11, dist); }), 1);
+            EXPECT_EQ(largest_team_during([&] { draw(matched, serial); }), 1);
         }
 
         if (size_of_a_team_of_two() < 2) { continue; }
         const RuntimeTeam runtime(1);
         ct::MatrixXcd own_budget(n, p);
-        EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(own_budget, n, p, 11, dist, 0, 2); }), 2);
+        EXPECT_EQ(largest_team_during([&] { draw(matched, own_budget, 2); }), 2);
         EXPECT_TRUE(same_bits(own_budget, serial));
 
         ct::MatrixXcd library_budget(n, p);
         const int former = omp_utils::set_num_threads(2);
-        EXPECT_EQ(largest_team_during([&] { dg::generate_dummies(library_budget, n, p, 11, dist); }), 2);
+        EXPECT_EQ(largest_team_during([&] { draw(matched, library_budget); }), 2);
         EXPECT_EQ(omp_utils::set_num_threads(former), 2);
         EXPECT_TRUE(same_bits(library_budget, serial));
     }

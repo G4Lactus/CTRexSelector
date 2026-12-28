@@ -7,30 +7,22 @@
 /**
  * @file utils_dummygen.hpp
  *
- * @brief Complex-valued dummy variable generation.
+ * @brief Dummy variable generation for complex-valued feature matrices.
  *
- * @details Provides distribution types and parallel generation functions for
- * dummy variable generation and augmentation of complex feature matrices.
+ * @details A dummy stands for a null column of X. The count of the dummies that
+ * enter a forward solver controls the false discovery rate only when a dummy and
+ * a null column enter on equal terms, so the kind of the dummy matters:
+ * - MATCHED: the dummy holds the circularity quotient sum c^2 / sum |c|^2 of a
+ *   column of X exactly (c is the centered column) and is random otherwise. A
+ *   real column gets a real dummy, a constant one a proper dummy
+ *   (generate_matched_dummies()).
+ * - COMPLEX_GAUSSIAN: proper complex normal CN(0, 1), generated as
+ *   (N(0,1) + i N(0,1)) / sqrt(2), so that E[|z|^2] = 1 and E[z^2] = 0. It is
+ *   the dummy of the CTrex R reference (complex_random_experiments.R) and
+ *   matches proper columns only (generate_dummies()).
  *
- * All distributions are centered (mean ≈ 0) and scaled appropriately
- * for use as null features in false discovery rate control methods.
- *
- * Distributions must satisfy:
- * - Exchangeability: No inherent ordering or correlation structure
- * - Centered: E[D] ≈ 0 to avoid spurious correlation with response
- * - Appropriate variance: Similar scale to real predictors
- *
- * Complex-valued distributions (following the CTrex R reference,
- * complex_random_experiments.R):
- * - COMPLEX_GAUSSIAN: circularly-symmetric complex normal CN(0, 1),
- *   generated as (N(0,1) + i N(0,1)) / sqrt(2) so the total complex
- *   variance E[|z|^2] = 1 (variance 1/2 per real/imaginary component).
- * - COMPLEX_CIRCULAR_UNIFORM: unit-modulus phase noise exp(i U(0, 2*pi)),
- *   uniformly distributed on the complex unit circle.
- *
- * Note: In the Complex T-Rex, dummy variables are scaled after generation per
- * the configured scaling mode (unit L2 or z-score), and they keep the share of
- * their mean that the columns of X have.
+ * The selectors scale the dummies after the draw by the configured scaling mode,
+ * and a dummy keeps the share of its mean that the columns of X have.
  *
  * Draws go through the portable transforms of
  * cutils/random/portable_distributions.hpp (the engine is std::mt19937,
@@ -40,9 +32,11 @@
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
-#include <numbers>
+#include <limits>
 #include <random>
 #include <stdexcept>
 
@@ -177,14 +171,10 @@ inline constexpr double seed_seq_engine_work = 32'000.0;
 
 
 // ============================================
-// Unified Distribution Configuration
+// Kind of the dummies
 // ============================================
 
-/**
- * @brief Configuration for complex-valued dummy variable distribution.
- *
- * @details Administration structure to specify distribution type and parameters.
- */
+/** @brief The kind of the dummies that a selector draws. */
 struct DummyDistribution {
 
     // ============================================
@@ -194,34 +184,41 @@ struct DummyDistribution {
      * @brief Distribution type enumeration.
      */
     enum class Type {
-        /** @brief Circularly-symmetric complex Gaussian CN(0, 1). */
-        COMPLEX_GAUSSIAN,
+        /** @brief Each dummy holds the circularity quotient of a column of X exactly and is random otherwise.
+         *  Drawn by generate_matched_dummies(), which takes the quotients. generate_dummies() refuses it. */
+        MATCHED,
 
-        /** @brief Unit-modulus uniform phase exp(i U(0, 2*pi)). */
-        COMPLEX_CIRCULAR_UNIFORM
+        /** @brief Proper (circularly-symmetric) complex Gaussian CN(0, 1), whatever X is. */
+        COMPLEX_GAUSSIAN
     };
 
 
     // ============================================
     // Core member: distribution type
     // ============================================
-    /** @brief Distribution type (Default: COMPLEX_GAUSSIAN). */
-    Type type = Type::COMPLEX_GAUSSIAN;
+    /** @brief Distribution type (default MATCHED). */
+    Type type = Type::MATCHED;
 
 
     // ============================================
     // Constructors
     // ============================================
 
-    /** @brief Default constructor (COMPLEX_GAUSSIAN distribution). */
-    DummyDistribution() : type(Type::COMPLEX_GAUSSIAN) {};
+    /** @brief Default constructor (MATCHED). */
+    DummyDistribution() = default;
 
-    /** @brief Construct with specific type, using default parameters. */
-    explicit DummyDistribution(Type t): type(t) {};
+    /** @brief Constructs from a type. */
+    explicit DummyDistribution(Type t): type(t) {}
 
     // ============================================
     // Named constructors (factory pattern)
     // ============================================
+
+    /** @brief Returns the matched type: each dummy holds the circularity quotient of a column of X. */
+    static DummyDistribution matched() {
+        return DummyDistribution(Type::MATCHED);
+    }
+
 
     /**
      * @brief Create circularly-symmetric complex Gaussian CN(0, 1).
@@ -237,20 +234,6 @@ struct DummyDistribution {
      */
     static DummyDistribution complex_gaussian() {
         return DummyDistribution(Type::COMPLEX_GAUSSIAN);
-    }
-
-
-    /**
-     * @brief Create complex circular uniform distribution exp(i U(0, 2*pi)).
-     *
-     * @details Unit-modulus samples with uniformly random phase: |z| = 1,
-     * E[z] = 0, E[|z|^2] = 1. Matches the "Complex Circular Uniform" dummy
-     * type of the CTrex R reference.
-     *
-     * @return Distribution instance for the circular uniform distribution.
-     */
-    static DummyDistribution complex_circular_uniform() {
-        return DummyDistribution(Type::COMPLEX_CIRCULAR_UNIFORM);
     }
 
 
@@ -291,7 +274,8 @@ struct DummyDistribution {
  * @param n Number of rows.
  * @param p Number of columns to generate (number of dummies in D).
  * @param base_seed 64-bit base seed for random number generation.
- * @param dist Distribution configuration.
+ * @param dist Kind of the dummies: COMPLEX_GAUSSIAN (the default here). MATCHED is refused with
+ *             std::invalid_argument, because it needs the quotients (generate_matched_dummies()).
  * @param col_offset Global column index of D's first column within the
  *                   base's seed domain (0 for standalone matrices).
  * @param n_threads Thread budget of the column loop (default: the budget of the library). The draws do
@@ -319,10 +303,14 @@ inline void generate_dummies(
     [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
         n_threads, seeded_loop_work(p, 2 * n, seed_seq_engine_work));
 
-    // Choose generation method based on distribution type
+    // No default label: the compiler reports a type that has no case
     switch (dist.get_type()) {
 
-        /** @brief Generate circularly-symmetric complex Gaussian dummies. */
+        case DummyDistribution::Type::MATCHED:
+            throw std::invalid_argument(
+                "generate_dummies: MATCHED dummies need the circularity quotients of the columns they stand for. "
+                "Call generate_matched_dummies().");
+
         case DummyDistribution::Type::COMPLEX_GAUSSIAN: {
             const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
             #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
@@ -335,28 +323,147 @@ inline void generate_dummies(
                     D(i, j) = Scalar(re * inv_sqrt2, im * inv_sqrt2);
                 }
             }
-            break;
+            return;
+        }
+    }
+    throw std::invalid_argument("generate_dummies: unknown dummy distribution.");
+}
+
+
+// ============================================
+// Matched dummies
+// ============================================
+
+/** @brief Weights of a matched dummy c = h (along_u u + i along_v v), with u and v orthonormal, centered and
+ *  real: c has norm 1 and sum c^2 = h^2 (along_u^2 - along_v^2), the circularity quotient. */
+struct MatchedWeights {
+    /** @brief Weight of u: sqrt((1 + kappa) / 2), kappa the modulus of the quotient. */
+    double along_u = 0.0;
+    /** @brief Weight of v: sqrt((1 - kappa) / 2), exactly 0 for a quotient of modulus 1. */
+    double along_v = 0.0;
+    /** @brief Phase factor h: the square root of quotient / kappa with a nonnegative real part, 1 for 0. */
+    ctrex::cutils::types::Scalar h{1.0, 0.0};
+};
+
+
+/** @brief Returns the weights of a matched dummy for a quotient of modulus at most 1 (a modulus above 1 counts as
+ *  1). Real square roots and divisions alone, in the form of h that does not cancel: the last bits of a
+ *  complex square root and of a trigonometric function differ between platforms. */
+[[nodiscard]] inline MatchedWeights matched_weights(const ctrex::cutils::types::Scalar& quotient) {
+    // A squared modulus below the normal range has no exact root, and such a quotient is 0 up to rounding.
+    // The products and their sum are separate statements, so a compiler that contracts within a statement
+    // alone fuses nothing here.
+    const double squared_re = quotient.real() * quotient.real();
+    const double squared_im = quotient.imag() * quotient.imag();
+    const double squared = squared_re + squared_im;
+    const bool has_phase = squared >= std::numeric_limits<double>::min();
+    const double modulus = has_phase ? std::sqrt(squared) : 0.0;
+    const double kappa = std::min(modulus, 1.0);
+
+    MatchedWeights weights;
+    weights.along_u = std::sqrt((1.0 + kappa) / 2.0);
+    weights.along_v = std::sqrt((1.0 - kappa) / 2.0);
+    if (has_phase) {
+        const double z_re = quotient.real() / modulus;
+        const double z_im = quotient.imag() / modulus;
+        if (z_re >= 0.0) {
+            const double h_re = std::sqrt((1.0 + z_re) / 2.0);
+            weights.h = {h_re, z_im / (2.0 * h_re)};
+        } else {
+            const double h_im_modulus = std::sqrt((1.0 - z_re) / 2.0);
+            const double h_im = z_im < 0.0 ? -h_im_modulus : h_im_modulus;
+            weights.h = {z_im / (2.0 * h_im), h_im};
+        }
+    }
+    return weights;
+}
+
+
+/** @brief Fills D (n x p) with dummies that hold given circularity quotients: column j takes the quotient
+ *  q = quotients((col_offset + j) mod quotients.size()), of modulus at most 1. Minus its mean the column has norm
+ *  1 and sum c^2 / sum |c|^2 = q, both up to rounding. Its mean is that of its draw. The draws are those of
+ *  COMPLEX_GAUSSIAN for the same base_seed and col_offset, whatever n_threads, and for n < 3 so are the columns.
+ *  Throws std::invalid_argument, before D is written, when quotients is empty. */
+template<typename MatrixType>
+void generate_matched_dummies(
+    MatrixType& D,
+    std::size_t n,
+    std::size_t p,
+    std::uint64_t base_seed,
+    const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& quotients,
+    std::size_t col_offset = 0,
+    int n_threads = ctrex::cutils::openmp::get_num_threads()
+) {
+    using Scalar = ctrex::cutils::types::Scalar;
+
+    // The source column is taken modulo the number of quotients
+    const auto num_quotients = static_cast<std::size_t>(quotients.size());
+    if (num_quotients == 0) {
+        throw std::invalid_argument(
+            "generate_matched_dummies: quotients is empty. It needs one circularity quotient per column of X.");
+    }
+
+    // Two orthonormal centered columns need three rows
+    if (n < 3) {
+        generate_dummies(D, n, p, base_seed, DummyDistribution::complex_gaussian(), col_offset, n_threads);
+        return;
+    }
+
+    // Team of the column loop, as in generate_dummies()
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, seeded_loop_work(p, 2 * n, seed_seq_engine_work));
+    const auto rows = static_cast<Eigen::Index>(n);
+
+    #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
+    for (std::size_t j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
+        const std::size_t column = col_offset + j;
+        const MatchedWeights weights =
+            matched_weights(quotients(static_cast<Eigen::Index>(column % num_quotients)));
+
+        // Both draws are made for every quotient, so the stream of the engine does not depend on it
+        std::mt19937 gen = make_column_engine(base_seed, column);
+        Eigen::VectorXd u(rows);
+        Eigen::VectorXd v(rows);
+        for (Eigen::Index i = 0; i < rows; ++i) {
+            const auto [a, b] = ctrex::cutils::random::normal_pair(gen);
+            u(i) = a;
+            v(i) = b;
         }
 
+        // u: the first draw, centered, at norm 1. Its mean in the same units goes back at the end.
+        const double mean_a = u.mean();
+        u.array() -= mean_a;
+        const double norm_u = u.norm();
+        u /= norm_u;
+        const double mean_along_u = weights.along_u * (mean_a / norm_u);
 
-        /** @brief Generate unit-modulus uniform-phase dummies. */
-        case DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM: {
-            #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
-            for (std::size_t j = 0; j < p; ++j) {
-                ctrex::cutils::openmp::team_probe::record();
-                std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
-                for (std::size_t i = 0; i < n; ++i) {
-                    const double phase = ctrex::cutils::random::uniform_real(
-                        gen, 0.0, 2.0 * std::numbers::pi);
-                    D(i, j) = Scalar(std::cos(phase), std::sin(phase));
-                }
-            }
-            break;
+        // v: the second draw, centered, orthogonal to u, at norm 1. A quotient of modulus 1 does without it, so
+        // the column of the quotient 1 is exactly real and that of -1 exactly imaginary.
+        const bool with_v = weights.along_v > 0.0;
+        double mean_along_v = 0.0;
+        if (with_v) {
+            const double mean_b = v.mean();
+            v.array() -= mean_b;
+            const double overlap = u.dot(v);
+            v -= overlap * u;
+            const double norm_v = v.norm();
+            v /= norm_v;
+            mean_along_v = weights.along_v * (mean_b / norm_v);
         }
 
-
-        default: {
-            throw std::invalid_argument("generate_dummies: unknown dummy distribution.");
+        // Every product is its own statement: a compiler that contracts within a statement alone fuses none
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto row = static_cast<Eigen::Index>(i);
+            const double along_u = weights.along_u * u(row);
+            const double along_v = with_v ? weights.along_v * v(row) : 0.0;
+            const double x = along_u + mean_along_u;
+            const double y = along_v + mean_along_v;
+            const double re_x = weights.h.real() * x;
+            const double re_y = weights.h.imag() * y;
+            const double im_x = weights.h.imag() * x;
+            const double im_y = weights.h.real() * y;
+            D(i, j) = Scalar(re_x - re_y, im_y + im_x);
         }
     }
 }

@@ -51,20 +51,6 @@ TEST_F(DummyGenTest, ComplexGaussianMomentsMatchCN01) {
     }
 }
 
-TEST_F(DummyGenTest, CircularUniformHasUnitModulus) {
-    dg::generate_dummies(D_, n_, p_, seed_,
-                         dg::DummyDistribution::complex_circular_uniform());
-
-    for (std::size_t j = 0; j < p_; ++j) {
-        const auto col = D_.col(static_cast<Eigen::Index>(j));
-        for (Eigen::Index i = 0; i < 50; ++i) {
-            EXPECT_NEAR(std::abs(col(i)), 1.0, 1e-12);
-        }
-        // Uniform phase implies E[z] approx 0
-        EXPECT_NEAR(std::abs(col.mean()), 0.0, 0.1);
-    }
-}
-
 TEST_F(DummyGenTest, MixSeed64IsDeterministicSpreadAndInjective) {
     EXPECT_EQ(dg::mix_seed64(1, 0), dg::mix_seed64(1, 0));
     EXPECT_NE(dg::mix_seed64(1, 0), dg::mix_seed64(1, 1));

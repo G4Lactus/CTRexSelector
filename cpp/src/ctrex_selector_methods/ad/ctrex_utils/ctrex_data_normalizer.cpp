@@ -210,6 +210,51 @@ ctrex::cutils::types::VectorXcd relative_column_means(
 }
 
 
+ctrex::cutils::types::VectorXcd circularity_quotients(
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    int n_threads) {
+    using ctrex::cutils::types::Scalar;
+    const Eigen::Index n = X.rows();
+    const Eigen::Index p = X.cols();
+    ctrex::cutils::types::VectorXcd quotients(p);
+
+    // Team of the column pass: the budget, or 1 below the work threshold
+    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+        n_threads, static_cast<double>(n) * static_cast<double>(p));
+
+    #pragma omp parallel for num_threads(nt) if (nt > 1)
+    for (Eigen::Index j = 0; j < p; ++j) {
+        ctrex::cutils::openmp::team_probe::record();
+        const auto col = X.col(j);
+
+        // Three real sums over the centered column. They give a real column the quotient 1 exactly: the
+        // numerator and the denominator are the same number then.
+        const double mean_re = col.real().mean();
+        const double mean_im = col.imag().mean();
+        double sum_re_re = 0.0, sum_im_im = 0.0, sum_re_im = 0.0;
+        for (Eigen::Index i = 0; i < n; ++i) {
+            const double re = col(i).real() - mean_re;
+            const double im = col(i).imag() - mean_im;
+            sum_re_re += re * re;
+            sum_im_im += im * im;
+            sum_re_im += re * im;
+        }
+
+        // A zero or constant column has no pattern
+        const double squared_norm = sum_re_re + sum_im_im;
+        if (std::sqrt(squared_norm) <= constant_column_ratio * std::sqrt(col.squaredNorm())) {
+            quotients(j) = Scalar(0.0, 0.0);
+            continue;
+        }
+        Scalar quotient((sum_re_re - sum_im_im) / squared_norm, 2.0 * sum_re_im / squared_norm);
+        const double modulus = std::sqrt(quotient.real() * quotient.real() + quotient.imag() * quotient.imag());
+        if (modulus > 1.0) { quotient /= modulus; }  // rounding alone
+        quotients(j) = quotient;
+    }
+    return quotients;
+}
+
+
 void shrink_column_means(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
                         double share,
                         int n_threads) {

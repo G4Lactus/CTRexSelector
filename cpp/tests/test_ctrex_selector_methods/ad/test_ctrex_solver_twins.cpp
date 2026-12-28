@@ -751,10 +751,10 @@ std::string tie_text(const std::string& field, const std::string& number) {
 
 }  // namespace
 
-/** @brief T-Rex+GVS refuses another distribution of the dummies than the Gaussian one. */
+/** @brief T-Rex+GVS refuses matched dummies, the default of the base control. */
 TEST(FieldsThatTRexGVSDoesNotRead, AnotherDummyDistributionIsRefused) {
     const auto set = [](tg::CTRexGVSControl& control) {
-        control.dummy_distribution = DummyDistribution(DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM);
+        control.dummy_distribution = DummyDistribution::matched();
     };
     expect_refused_on_both_tracks(small_grouped_data(), set, distribution_text);
 }
@@ -803,7 +803,7 @@ TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
         SCOPED_TRACE(track.name);
         auto control = track_control(track.type);
         control.solver_type = CTSolverType::CTOMP;
-        control.dummy_distribution = DummyDistribution(DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM);
+        control.dummy_distribution = DummyDistribution::matched();
         control.solver_params.lambda2 = nan_value;
         control.solver_params.exch_tie_alpha = nan_value;
         control.solver_params.exch_tie_floor = nan_value;
@@ -815,7 +815,7 @@ TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
         expect_refused<Grouped>(d, control, unfit_solver_text(track.type, CTSolverType::CTOMP));
         control.solver_type = track.wrapper;
         expect_refused<Grouped>(d, control, distribution_text);
-        control.dummy_distribution = DummyDistribution{};
+        control.dummy_distribution = DummyDistribution::complex_gaussian();
         expect_refused<Grouped>(d, control, lambda2_text("NaN"));
         control.solver_params.lambda2 = defaults.lambda2;
         expect_refused<Grouped>(d, control, tie_text("exch_tie_alpha", "NaN"));
@@ -853,7 +853,7 @@ using ReadingSelectors = ::testing::Types<Plain, DependencyAware>;
 TYPED_TEST_SUITE(SelectorsThatReadTheFields, ReadingSelectors, SelectorNames);
 
 /** @brief The plain selector and T-Rex+DA hand lambda2 and the tie band to their solvers and draw the dummies of
- *  the distribution: every entry of a circular uniform column has the same modulus. */
+ *  the distribution: a matched dummy holds the circularity quotient of its column of X, a Gaussian one its own. */
 TYPED_TEST(SelectorsThatReadTheFields, TheFieldsReachTheSolversAndTheDummies) {
     const Data d = weakly_correlated_data(2);
     {
@@ -873,13 +873,14 @@ TYPED_TEST(SelectorsThatReadTheFields, TheFieldsReachTheSolversAndTheDummies) {
         EXPECT_EQ(values_of(solvers, &SolverRecord::exch_tie_floor), std::set<double>{0.75});
     }
     auto control = small_control<TypeParam>();
-    for (const auto& [type, equal_moduli] : {std::pair{DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM, true},
-                                             std::pair{DummyDistribution::Type::COMPLEX_GAUSSIAN, false}}) {
+    const ct::VectorXcd quotients = tc::dn::circularity_quotients(d.X);
+    for (const auto& [type, equal_quotients] : {std::pair{DummyDistribution::Type::MATCHED, true},
+                                                std::pair{DummyDistribution::Type::COMPLEX_GAUSSIAN, false}}) {
         control.dummy_distribution = DummyDistribution(type);
         const std::vector<ct::MatrixXcd> dummies = run<TypeParam>(d, control).dummies;
         ASSERT_EQ(dummies.size(), control.K);
-        const ct::VectorXd moduli = dummies.front().col(0).cwiseAbs();
-        EXPECT_EQ(moduli.maxCoeff() - moduli.minCoeff() < 1e-9 * moduli.maxCoeff(), equal_moduli);
+        const ct::VectorXcd held = tc::dn::circularity_quotients(dummies.front().leftCols(d.X.cols()));
+        EXPECT_EQ((held - quotients).cwiseAbs().maxCoeff() < 1e-12, equal_quotients);
     }
 }
 
@@ -908,7 +909,7 @@ TYPED_TEST(SelectorsThatReadTheFields, TheirRefusalsStay) {
         expect_built(control);
     }
     auto control = small_control<TypeParam>();
-    control.dummy_distribution = DummyDistribution(DummyDistribution::Type::COMPLEX_CIRCULAR_UNIFORM);
+    control.dummy_distribution = DummyDistribution::complex_gaussian();
     expect_built(control);
 }
 
