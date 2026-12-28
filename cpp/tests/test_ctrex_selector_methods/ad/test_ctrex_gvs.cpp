@@ -727,6 +727,13 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
     EXPECT_EQ(res_aug.selected_var.size(), p_);
 }
 
+// The native solvers are the default of both tracks. The wrappers are the cross-check of their paths.
+TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
+    const tg::CTRexGVSControl defaults;
+    EXPECT_EQ(defaults.en_solver, tg::ENSolverType::CTENET);
+    EXPECT_EQ(defaults.ien_solver, tg::IENSolverType::CTIENET);
+}
+
 // ---------------------------------------------------------------------------
 // Route 1: prior_groups skips the HAC and uses the labels directly.
 // ---------------------------------------------------------------------------

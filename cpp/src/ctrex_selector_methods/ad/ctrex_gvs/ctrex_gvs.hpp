@@ -34,9 +34,9 @@
  *    - EN:  en_solver knob — native CTENET (Gram modification) or
  *            CTENET_AUG (row-augmented wrapper); machine-precision
  *            equivalent paths.
- *    - IEN: ien_solver knob — CTIENET_AUG (Theorem-1 group-augmented
- *            wrapper, default, reference-demo-faithful) or the native
- *            pathwise CTIENET; equivalent paths.
+ *    - IEN: ien_solver knob — native pathwise CTIENET (default) or
+ *            CTIENET_AUG (Theorem-1 group-augmented wrapper);
+ *            equivalent paths.
  * 4. lambda2, unless given explicitly, from the rule lambda2_method: by
  *    default (AUTO) CV_1SE_CCD on the EN track and CV_1SE_IEN_CCD on the
  *    IEN track; the complex ridge CV of the R code (RIDGE_CV_1SE) stays
@@ -102,12 +102,12 @@ enum class ENSolverType {
 
 
 /**
- * @brief Solver realizing the IEN penalty (equivalent paths; the
- * group-augmented wrapper is the reference-demo-faithful default).
+ * @brief Solver realizing the IEN penalty (equivalent paths; the native
+ * solver is the default, the group-augmented wrapper its cross-check).
  */
 enum class IENSolverType {
-    CTIENET,      // Native pathwise CT-LARS-IEN
-    CTIENET_AUG   // Theorem-1 group-augmented wrapper (default)
+    CTIENET,      // Native pathwise CT-LARS-IEN (default)
+    CTIENET_AUG   // Theorem-1 group-augmented wrapper (inner CT-LARS)
 };
 
 
@@ -150,9 +150,8 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief EN solver realization (default: native CTENET). */
     ENSolverType en_solver = ENSolverType::CTENET;
 
-    /** @brief IEN solver realization (default: CTIENET_AUG,
-     *  reference-demo-faithful). */
-    IENSolverType ien_solver = IENSolverType::CTIENET_AUG;
+    /** @brief IEN solver realization (default: native CTIENET). */
+    IENSolverType ien_solver = IENSolverType::CTIENET;
 
     /** @brief Optional prior cluster assignment (length p, ids from 0 to
      *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2

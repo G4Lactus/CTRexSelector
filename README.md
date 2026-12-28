@@ -59,9 +59,9 @@ cpp/
   clustered on the coherence distance `1 - |rho|` (`hc_linkage`, `corr_max`, or
   user `prior_groups`), cluster-structured dummies are drawn, and the penalty is
   realized inside the solver: **EN** via the native CT-ENet (`ENSolverType::CTENET`,
-  default) or the row-augmented wrapper; **IEN** via the group-augmented
-  CT-IENet wrapper (`IENSolverType::CTIENET_AUG`, default) or the native
-  pathwise CT-IENet. The `lambda2` oracle (`GVSLambda2Method`) is complex
+  default) or the row-augmented wrapper; **IEN** via the native pathwise
+  CT-IENet (`IENSolverType::CTIENET`, default) or the group-augmented
+  CT-IENet wrapper. The `lambda2` oracle (`GVSLambda2Method`) is complex
   ridge CV (`RIDGE_CV_1SE`), glmnet-style CCD CV (`CV_1SE_CCD` / `CV_MIN_CCD`)
   or, for the IEN geometry, a 2-D CCD CV (`CV_1SE_IEN_CCD` / `CV_MIN_IEN_CCD`);
   `AUTO` (default) picks the track default. `get_lambda2_cv_diagnostics()` exposes
