@@ -274,7 +274,7 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     double rpp{};
     int new_rank = static_cast<int>(R_.rows());
 
-    if (rpp_sq < eps * xtx) {
+    if (depends_on_the_actives(rpp_sq, xtx, eps)) {
         // xnew is numerically in span(X_A): defensive eps, no rank increment
         rpp = eps;
     } else {

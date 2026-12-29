@@ -302,7 +302,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     double rpp{};
     int new_rank = static_cast<int>(R_.rows());
 
-    if (rpp_sq < eps * xtx) {
+    if (depends_on_the_actives(rpp_sq, xtx, eps)) {
         rpp = eps;
     } else {
         rpp = std::sqrt(rpp_sq);
@@ -413,7 +413,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
         return {Cmax / A_A_, a};
     }
 
-    return {gamma, a};
+    // A step is capped at Cmax / A_A: beyond it the squared equation has roots that are no joining times
+    return {std::min(gamma, Cmax / A_A_), a};
 }
 
 

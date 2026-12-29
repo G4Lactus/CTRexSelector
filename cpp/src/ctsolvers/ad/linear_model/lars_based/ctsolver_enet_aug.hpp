@@ -46,9 +46,7 @@
  * Before the row bound and without ties every getter returns what the one
  * of CTSolverENET returns, up to rounding: coefficients and intercept on
  * the original scale, RSS, R2, Cp and residuals of the n data rows. A late
- * step can differ at a tolerance far above the default and on data almost
- * without noise: the inner CTSolverLARS does not cap a step at Cmax / A_A,
- * as CTSolverENET does.
+ * step can differ on data almost without noise.
  *
  * Public interface: pass X, D, y, lambda2 and call execute_step() /
  * get_beta_path(). In-memory warm-starting is supported via the inner

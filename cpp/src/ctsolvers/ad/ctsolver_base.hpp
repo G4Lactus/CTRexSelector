@@ -534,6 +534,12 @@ public:
     /** @brief Return the indices of dropped variables at each step. */
     const std::vector<std::size_t>& get_dropped_indices() const noexcept { return dropped_indices_; }
 
+    /** @brief The floor of the rank test of a new column, relative to its squared norm. The squared pivot
+     *  is a difference of two numbers near that norm. For a column that depends on the active ones it is
+     *  rounding of some machine epsilons times the squared weights of the dependence, so a threshold of one
+     *  machine epsilon decides by the last bit. */
+    static constexpr double rank_tolerance_floor = 1e-12;
+
     /** @brief Return the number of active variables at the current step. */
     std::size_t get_num_actives() const noexcept { return actives_.size(); }
 
@@ -838,11 +844,18 @@ protected:
      * the pivot computation.
      *
      * @param xnew  New column to incorporate (from get_column(j)).
-     * @param eps   Numerical tolerance for collinearity detection.
+     * @param eps   Numerical tolerance for collinearity detection (see depends_on_the_actives()).
      *
      * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor.
      */
     virtual Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
+
+    /** @brief Returns whether a new column adds no direction to the active ones: the squared pivot
+     *  @p rpp_sq of its Cholesky update lies below max(tol, rank_tolerance_floor) times its squared norm
+     *  @p xtx. A tolerance above the floor makes the test stricter. */
+    static bool depends_on_the_actives(double rpp_sq, double xtx, double tol) noexcept {
+        return rpp_sq < std::max(tol, rank_tolerance_floor) * xtx;
+    }
 
     // ==========================================================================
     // Triangular Solvers (stateless)

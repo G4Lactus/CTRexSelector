@@ -403,7 +403,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
         return {Cmax / A_A_, a};
     }
 
-    return {gamma, a};
+    // A step is capped at Cmax / A_A: beyond it the squared equation has roots that are no joining times
+    return {std::min(gamma, Cmax / A_A_), a};
 }
 
 
