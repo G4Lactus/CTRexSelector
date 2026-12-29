@@ -124,7 +124,7 @@ bool same_result(const tc::CTRexResult& a, const tc::CTRexResult& b) {
 
 /** @brief A control for a short run: two experiments and as many dummies as variables. */
 tc::CTRexControl short_run() {
-    auto control = fx::quiet_control<tc::CTRexControl>(0.2, 3);
+    auto control = fx::quiet_control<tc::CTRexControl>(3);
     control.K = 2;
     control.max_dummy_multiplier = 1;
     return control;
@@ -171,17 +171,17 @@ TEST(CTRexThreadBudget, TheThreadOptionsAreSerialByDefaultAndChecked) {
 
     auto outer = short_run();
     outer.max_outer_threads = 0;  // refused also while the experiments run in sequence
-    EXPECT_EQ(refusal_of([&] { tc::CTRexSelector refused(Xm, ym, outer); }),
+    EXPECT_EQ(refusal_of([&] { tc::CTRexSelector refused(Xm, ym, 0.2, outer); }),
               "CTRexSelector: max_outer_threads must be >= 1. Got: 0");
 
-    auto inner = fx::quiet_control<td::CTRexDAControl>(0.2, 3);
+    auto inner = fx::quiet_control<td::CTRexDAControl>(3);
     inner.max_inner_threads = -2;
-    EXPECT_EQ(refusal_of([&] { td::CTRexDASelector refused(Xm, ym, inner); }),
+    EXPECT_EQ(refusal_of([&] { td::CTRexDASelector refused(Xm, ym, 0.2, inner); }),
               "CTRexDASelector: max_inner_threads must be >= 1. Got: -2");
 
-    auto grouped = fx::quiet_control<tg::CTRexGVSControl>(0.2, 3);
+    auto grouped = fx::quiet_control<tg::CTRexGVSControl>(3);
     grouped.max_inner_threads = 0;
-    EXPECT_EQ(refusal_of([&] { tg::CTRexGVSSelector refused(Xm, ym, grouped); }),
+    EXPECT_EQ(refusal_of([&] { tg::CTRexGVSSelector refused(Xm, ym, 0.2, grouped); }),
               "CTRexGVSSelector: max_inner_threads must be >= 1. Got: 0");
     EXPECT_TRUE(same_bits(d.X, X0));
 }
@@ -200,7 +200,7 @@ TEST(CTRexThreadBudget, TheSelectorHandsItsThreadOptionsToTheRunner) {
         control.parallel_rnd_experiments = c.parallel;
         control.max_outer_threads = c.outer;
         control.max_inner_threads = c.inner;
-        const RunnerThreadProbe selector(Xm, ym, control);
+        const RunnerThreadProbe selector(Xm, ym, 0.2, control);
         EXPECT_EQ(selector.runner_outer_threads(), c.runner_outer) << c.parallel << " " << c.outer;
         EXPECT_EQ(selector.runner_inner_threads(), c.runner_inner) << c.parallel << " " << c.inner;
     }
@@ -310,13 +310,13 @@ TEST(CTRexThreadBudget, ASelectionFollowsTheInnerBudget) {
         {
             std::unique_ptr<RunnerThreadProbe> selector;
             run.construction = largest_team_during([&] {
-                selector = std::make_unique<RunnerThreadProbe>(Xm, ym, control);
+                selector = std::make_unique<RunnerThreadProbe>(Xm, ym, 0.2, control);
             });
             run.design = largest_team_during([&] { selector->build_design(X.cols(), /*lloop_iteration=*/1); });
             run.restore = largest_team_during([&] { selector->restore(); });
         }
         run.selection = largest_team_during([&] {
-            tc::CTRexSelector selector(Xm, ym, control);
+            tc::CTRexSelector selector(Xm, ym, 0.2, control);
             run.result = selector.select();
         });
         return run;
@@ -358,7 +358,7 @@ TEST(CTRexThreadBudget, ParallelExperimentsRunOnTheOuterTeam) {
         control.parallel_rnd_experiments = parallel;
         control.max_outer_threads = max_outer_threads;
         return largest_team_during([&] {
-            tc::CTRexSelector selector(Xm, ym, control);
+            tc::CTRexSelector selector(Xm, ym, 0.2, control);
             result = selector.select();
         });
     };
@@ -379,10 +379,10 @@ TEST(CTRexThreadBudget, TheNeighborScanOfTRexDAFollowsTheInnerBudget) {
         Design d(20, 1000);
         MatMap Xm(d.X.data(), d.X.rows(), d.X.cols());
         const VecMap ym(d.y.data(), d.y.size());
-        auto control = fx::quiet_control<td::CTRexDAControl>(0.2, 3);
+        auto control = fx::quiet_control<td::CTRexDAControl>(3);
         control.da_method = td::DAMethod::NN;
         control.max_inner_threads = max_inner_threads;
-        NeighborScanProbe selector(Xm, ym, control);
+        NeighborScanProbe selector(Xm, ym, 0.2, control);
         largest_team = largest_team_during([&] { selector.on_select_begin(); });
         return selector.gr_j_list_;
     };

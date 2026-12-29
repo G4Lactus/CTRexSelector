@@ -44,6 +44,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -118,9 +119,6 @@ enum class LLoopStrategy {
  * @brief Control parameters of the Complex T-Rex selector.
  */
 struct CTRexControl {
-    /** @brief Target FDR level in [0, 1] (default 0.1); NaN is refused. */
-    double tFDR = 0.1;
-
     /** @brief Number of random experiments (default 20, at least 2). */
     std::size_t K = 20;
 
@@ -352,13 +350,21 @@ public:
      * @param y Complex response vector (n, finite); copied, and the copy is
      * centered only under CTRexControl::center (the caller's y is never
      * modified).
-     * @param ctrex_control The control: the target FDR level `tFDR`, the
-     * algorithmic settings, the `seed` and the output `verbose`. The selector
-     * keeps a copy.
+     * @param tFDR Target FDR level in [0, 1], without a default; NaN is refused.
+     * @param ctrex_control The control: the algorithmic settings, the `seed`
+     * and the output `verbose`. The selector keeps a copy.
      */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
+                  double tFDR,
                   CTRexControl ctrex_control = CTRexControl());
+
+    /** @brief Refuses braces in the place of the target FDR level when the program compiles: `(X, y, {})`
+     *  would mean tFDR = 0. The level is written as a number. */
+    CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                  const Eigen::Map<Eigen::VectorXcd>& y,
+                  std::initializer_list<double> tFDR,
+                  CTRexControl ctrex_control = CTRexControl()) = delete;
 
     /**
      * @brief Refuses a derived control when the program compiles: this selector would drop its own
@@ -368,8 +374,9 @@ public:
     template <DerivedCTRexControl Control>
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
+                  double tFDR,
                   const Control& control)
-        : CTRexSelector(X, y, static_cast<const CTRexControl&>(control)) {
+        : CTRexSelector(X, y, tFDR, static_cast<const CTRexControl&>(control)) {
         static_assert(!DerivedCTRexControl<Control>,
                       "CTRexSelector takes a CTRexControl. A derived control, such as CTRexGVSControl, belongs to "
                       "its own selector, such as CTRexGVSSelector. A selector that derives from CTRexSelector "
@@ -421,7 +428,7 @@ public:
     // Getters: the settings
     // ==========================================================================
 
-    /** @brief Returns the target FDR level (CTRexControl::tFDR). */
+    /** @brief Returns the target FDR level, the third argument of the constructor. */
     double get_tFDR() const noexcept { return tFDR_; }
 
     /** @brief Returns the number of random experiments. */
@@ -505,6 +512,7 @@ protected:
      *  runs while the derived object is under construction and must not call its member functions. */
     CTRexSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                   const Eigen::Map<Eigen::VectorXcd>& y,
+                  double tFDR,
                   CTRexControl ctrex_control,
                   const DerivedCheck& derived_check,
                   const char* selector_name);
@@ -648,7 +656,7 @@ protected:
     /** @brief Number of original variables. */
     Eigen::Index p_{};
 
-    /** @brief Target FDR level (CTRexControl::tFDR). */
+    /** @brief Target FDR level, the third argument of the constructor. */
     double tFDR_{};
 
     /** @brief Control parameters. */

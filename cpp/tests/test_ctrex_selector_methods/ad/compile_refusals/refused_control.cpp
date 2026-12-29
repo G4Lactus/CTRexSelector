@@ -35,14 +35,14 @@ int main() {
 
 #if CTREX_REFUSAL_CASE == 0
     // The control of the class, the braces and the cast base part compile
-    { const tc::CTRexSelector plain(X, y, tc::CTRexControl()); }
-    { const tc::CTRexSelector braces(X, y, {}); }
-    { const tc::CTRexSelector from_gvs(X, y, static_cast<const tc::CTRexControl&>(gvs_control)); }
-    { const tc::CTRexSelector from_da(X, y, static_cast<const tc::CTRexControl&>(da_control)); }
+    { const tc::CTRexSelector plain(X, y, 0.1, tc::CTRexControl()); }
+    { const tc::CTRexSelector braces(X, y, 0.1, {}); }
+    { const tc::CTRexSelector from_gvs(X, y, 0.1, static_cast<const tc::CTRexControl&>(gvs_control)); }
+    { const tc::CTRexSelector from_da(X, y, 0.1, static_cast<const tc::CTRexControl&>(da_control)); }
 #elif CTREX_REFUSAL_CASE == 1
-    const tc::CTRexSelector refused(X, y, gvs_control);
+    const tc::CTRexSelector refused(X, y, 0.1, gvs_control);
 #elif CTREX_REFUSAL_CASE == 2
-    const tc::CTRexSelector refused(X, y, da_control);
+    const tc::CTRexSelector refused(X, y, 0.1, da_control);
 #else
     #error "CTREX_REFUSAL_CASE names no case"
 #endif

@@ -56,7 +56,7 @@ constexpr ThreadSetting settings[] = {
  *  as many dummies as variables. */
 template <class Control>
 Control control_for(const ThreadSetting& setting) {
-    auto control = fx::quiet_control<Control>(0.2, 42);
+    auto control = fx::quiet_control<Control>(42);
     control.parallel_rnd_experiments = setting.parallel;
     control.max_outer_threads = setting.outer;
     control.max_inner_threads = setting.inner;
@@ -84,7 +84,7 @@ tc::CTRexResult select_on(const Problem& problem, const Control& control) {
     ct::VectorXcd y = problem.y;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    Selector selector(Xm, ym, control);
+    Selector selector(Xm, ym, 0.2, control);
     return selector.select();
 }
 
@@ -205,12 +205,12 @@ TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
         ct::VectorXcd y = design.y;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, 42);
+        auto control = fx::quiet_control<tg::CTRexGVSControl>(42);
         control.K = 2;
         control.gvs_type = tg::GVSType::EN;
         control.lambda2 = 1.0;
         control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
-        ClusterDummyProbe selector(Xm, ym, control);
+        ClusterDummyProbe selector(Xm, ym, 0.2, control);
         selector.on_select_begin();
         selector.build_design(X.cols(), /*lloop_iteration=*/1);
         EXPECT_EQ(selector.clusters_.size(), 1u);
@@ -240,7 +240,7 @@ TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
         ct::VectorXcd y = design.y;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        const DistanceProbe selector(Xm, ym, fx::quiet_control<tc::CTRexControl>(0.2, 42));
+        const DistanceProbe selector(Xm, ym, 0.2, fx::quiet_control<tc::CTRexControl>(42));
         return Distances{selector.coherence_distance_matrix(),
                          selector.coherence_distance_matrix(every_column)};
     };

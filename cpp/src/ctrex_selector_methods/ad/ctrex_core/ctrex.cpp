@@ -168,9 +168,10 @@ void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector) {
 CTRexSelector::CTRexSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
     CTRexControl ctrex_control
     )
-    : CTRexSelector(X, y, std::move(ctrex_control),
+    : CTRexSelector(X, y, tFDR, std::move(ctrex_control),
                     [](const CTRexControl& control, Eigen::Index, Eigen::Index) {
                         refuse_foreign_solver(control.solver_type, "CTRexSelector");
                     },
@@ -180,11 +181,12 @@ CTRexSelector::CTRexSelector(
 CTRexSelector::CTRexSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
     CTRexControl ctrex_control,
     const DerivedCheck& derived_check,
     const char* selector_name
     )
-    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(ctrex_control.tFDR),
+    : X_(&X), n_(X.rows()), p_(X.cols()), tFDR_(tFDR),
       ctrex_control_(std::move(ctrex_control)), verbose_(ctrex_control_.verbose),
       selector_name_(selector_name) {
 

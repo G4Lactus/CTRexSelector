@@ -790,7 +790,7 @@ BuiltBlocks built_blocks(Data d, const Control& control) {
     const lg::ScopedWarningsOff quiet(true);
     MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
     const VecMap y_map(d.y.data(), d.y.size());
-    DummyProbe<Selector> probe(X_map, y_map, control);
+    DummyProbe<Selector> probe(X_map, y_map, 0.2, control);
     probe.build_design(dummies_of_the_first_iteration(d.X.cols()), /*lloop_iteration=*/1);
     probe.build_design(dummies_of_the_second_iteration(d.X.cols()), /*lloop_iteration=*/2);
     BuiltBlocks built{d.X, probe.dummy_blocks(), {}, probe.dummy_quotients()};
@@ -802,7 +802,7 @@ BuiltBlocks built_blocks(Data d, const Control& control) {
 /** @brief Returns a default control for two experiments: it does not name the distribution of the dummies. */
 template <class Control = tc::CTRexControl>
 Control small_control(bool center) {
-    Control control = fx::quiet_control<Control>(0.2, 7);
+    Control control = fx::quiet_control<Control>(7);
     control.K = 2;
     control.center = center;
     return control;
@@ -1077,7 +1077,7 @@ std::vector<ct::MatrixXcd> blocks_after_a_run(Data d, const Control& control) {
     const lg::ScopedWarningsOff quiet(true);
     MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
     const VecMap y_map(d.y.data(), d.y.size());
-    DummyProbe<Selector> probe(X_map, y_map, control);
+    DummyProbe<Selector> probe(X_map, y_map, 0.2, control);
     (void)probe.select();
     return probe.dummy_blocks();
 }
@@ -1131,13 +1131,13 @@ TEST(MatchedDummiesOfASelector, ASecondSelectorOnTheSameXIsRefusedByTheClaimAlon
             "at a time (construct, select, and let each go out of scope before creating the next).";
     };
     lg::ScopedWarningCollector collector;
-    const tc::CTRexSelector first(X_map, y_map, small_control(false));
+    const tc::CTRexSelector first(X_map, y_map, 0.2, small_control(false));
     EXPECT_FALSE(collector.take().empty());
     const ct::MatrixXcd working = d.X;
-    expect_refusal<std::logic_error>([&] { const tc::CTRexSelector second(X_map, y_map, small_control(false)); },
+    expect_refusal<std::logic_error>([&] { const tc::CTRexSelector second(X_map, y_map, 0.2, small_control(false)); },
                                      claim_text("CTRexSelector"));
     expect_refusal<std::logic_error>(
-        [&] { const da::CTRexDASelector second(X_map, y_map, small_control<da::CTRexDAControl>(false)); },
+        [&] { const da::CTRexDASelector second(X_map, y_map, 0.2, small_control<da::CTRexDAControl>(false)); },
         claim_text("CTRexDASelector"));
     EXPECT_EQ(collector.take(), std::vector<std::string>{});
     EXPECT_TRUE(same_bits(d.X, working));
@@ -1154,12 +1154,12 @@ TEST(MatchedDummiesOfASelector, NoColumnOfXIsReadBeforeTheClaim) {
     MatMap X_map(X.data(), X.rows(), X.cols());
     const VecMap y_map(y.data(), y.size());
     const lg::ScopedWarningsOff quiet(true);
-    const auto build = [&] { const tc::CTRexSelector selector(X_map, y_map, tc::CTRexControl{}); };
+    const auto build = [&] { const tc::CTRexSelector selector(X_map, y_map, 0.1, tc::CTRexControl{}); };
     EXPECT_EQ(largest_team_during(build), 1);  // the passes of a constructor that succeeds
-    const tc::CTRexSelector first(X_map, y_map, tc::CTRexControl{});
+    const tc::CTRexSelector first(X_map, y_map, 0.1, tc::CTRexControl{});
     EXPECT_EQ(largest_team_during([&] { EXPECT_THROW(build(), std::logic_error); }), 0);
     EXPECT_EQ(largest_team_during([&] {
-                  EXPECT_THROW(da::CTRexDASelector(X_map, y_map, da::CTRexDAControl{}), std::logic_error);
+                  EXPECT_THROW(da::CTRexDASelector(X_map, y_map, 0.1, da::CTRexDAControl{}), std::logic_error);
               }), 0);
 }
 
@@ -1186,7 +1186,7 @@ void expect_refusals_that_keep_X(const std::vector<Refusal>& refusals, const Con
         const VecMap y_map(d.y.data(), d.y.size());
         lg::ScopedWarningCollector collector;
         try {
-            const Selector selector(X_map, y_map, control);
+            const Selector selector(X_map, y_map, 0.2, control);
             ADD_FAILURE() << "accepted";
         } catch (const std::exception& e) {
             EXPECT_EQ(std::string(e.what()).rfind(name + refusal.text, 0), 0u) << e.what();
@@ -1260,7 +1260,7 @@ TEST(ComplexGaussianDummiesOfASelector, ARealXGivesNoWarning) {
         control.dummy_distribution = dg::DummyDistribution(type);
         lg::ScopedWarningCollector collector;
         {
-            DummyProbe<tc::CTRexSelector> probe(X_map, y_map, control);
+            DummyProbe<tc::CTRexSelector> probe(X_map, y_map, 0.2, control);
             probe.build_design(d.X.cols(), 1);
         }
         EXPECT_EQ(collector.take(), std::vector<std::string>{}) << "type " << static_cast<int>(type);

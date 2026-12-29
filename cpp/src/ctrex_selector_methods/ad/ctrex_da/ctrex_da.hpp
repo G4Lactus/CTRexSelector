@@ -51,6 +51,7 @@
 // std includes
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <vector>
 
 // Eigen includes
@@ -113,7 +114,7 @@ enum class DAMethod {
 
 /**
  * @brief Control parameters of the dependency-aware Complex T-Rex selector:
- * the fields of CTRexControl (tFDR, K, strategies, seed, verbose, ...) and the
+ * the fields of CTRexControl (K, strategies, seed, verbose, ...) and the
  * dependency-aware ones.
  */
 struct CTRexDAControl : ctrex_core::CTRexControl {
@@ -203,13 +204,22 @@ public:
      * CTRexSelector).
      * @param y Complex response vector (n); copied, and the copy is centered
      * only under CTRexControl::center (see CTRexSelector).
-     * @param da_control The control: the fields of CTRexControl (the target
-     * FDR level `tFDR`, the `seed`, the output `verbose`, ...) and the
-     * dependency-aware settings. The selector keeps a copy.
+     * @param tFDR Target FDR level in [0, 1], without a default; NaN is refused.
+     * @param da_control The control: the fields of CTRexControl (the `seed`,
+     * the output `verbose`, ...) and the dependency-aware settings. The
+     * selector keeps a copy.
      */
     CTRexDASelector(Eigen::Map<Eigen::MatrixXcd>& X,
                     const Eigen::Map<Eigen::VectorXcd>& y,
+                    double tFDR,
                     CTRexDAControl da_control = CTRexDAControl());
+
+    /** @brief Refuses braces in the place of the target FDR level when the program compiles (see
+     *  CTRexSelector). */
+    CTRexDASelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                    const Eigen::Map<Eigen::VectorXcd>& y,
+                    std::initializer_list<double> tFDR,
+                    CTRexDAControl da_control = CTRexDAControl()) = delete;
 
     /** @brief Returns the result of the run, as select() returned it and
      *  widened by the dependency-aware fields. Before select() it holds the defaults. */

@@ -192,13 +192,13 @@ protected:
                                       sd::CTSolverParams hp = {}) {
         ct::MatrixXcd X = X_;  // selector normalizes in place
         ct::VectorXcd y = y_;
-        auto ctrl = fx::quiet_control<core::CTRexControl>(0.2, 1234);
+        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
         ctrl.K = 10;
         ctrl.solver_type = type;
         ctrl.solver_params = std::move(hp);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        core::CTRexSelector selector(Xm, ym, ctrl);
+        core::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         return selector.select();
     }
 
@@ -230,13 +230,13 @@ TEST_F(SelectorSolverTypeTest, DefaultTypeMatchesLegacyCTLARS) {
     // CTLARS request — and both go through the dispatch layer now.
     auto res_default = run_selector(sd::CTSolverType::CTLARS);
 
-    auto ctrl = fx::quiet_control<core::CTRexControl>(0.2, 1234);  // untouched default
+    auto ctrl = fx::quiet_control<core::CTRexControl>(1234);  // untouched default
     ctrl.K = 10;
     ct::MatrixXcd X = X_;
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    core::CTRexSelector selector(Xm, ym, ctrl);
+    core::CTRexSelector selector(Xm, ym, 0.2, ctrl);
     auto res_legacy = selector.select();
 
     EXPECT_TRUE((res_default.selected_var.array() ==

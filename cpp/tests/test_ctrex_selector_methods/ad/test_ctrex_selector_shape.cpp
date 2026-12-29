@@ -4,7 +4,7 @@
 /**
  * @file test_ctrex_selector_shape.cpp
  *
- * @brief The shape of the selectors: data and one control, with the target, the seed
+ * @brief The shape of the selectors: data, the target and one control, with the seed
  *        and the output as fields of the control, and the run state with its result,
  *        its getters, can_select() and restore().
  */
@@ -75,9 +75,9 @@ Control small_control() {
 
 /** @brief Returns the result of one run of Selector on a copy of the data. */
 template <class Selector, class Control>
-tc::CTRexResult run(const Data& d, const Control& control) {
+tc::CTRexResult run(const Data& d, double tFDR, const Control& control) {
     Copy c(d);
-    Selector selector(c.X_map, c.y_map, control);
+    Selector selector(c.X_map, c.y_map, tFDR, control);
     return selector.select();
 }
 
@@ -109,15 +109,31 @@ void expect_same_result(const tc::CTRexResult& a, const tc::CTRexResult& b) {
 
 /** @brief Returns the text of the std::invalid_argument that the construction throws. */
 template <class Selector, class Control>
-std::string refusal_text(const Data& d, const Control& control) {
+std::string refusal_text(const Data& d, double tFDR, const Control& control) {
     Copy c(d);
     try {
-        const Selector selector(c.X_map, c.y_map, control);
+        const Selector selector(c.X_map, c.y_map, tFDR, control);
     } catch (const std::invalid_argument& e) {
         return e.what();
     }
     return "";
 }
+
+/** @brief A control with a field for the target FDR level. */
+template <class Control>
+concept HasATargetField = requires(Control control) { control.tFDR; };
+
+/** @brief A selector that is built with braces in the place of the target. */
+template <class Selector>
+concept TakesBracesAsTheTarget =
+    requires(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y) { Selector(X, y, {}); };
+
+/** @brief A selector that is built with braces in the place of the target and a control behind them. */
+template <class Selector, class Control>
+concept TakesBracesBeforeAControl =
+    requires(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y, const Control& control) {
+        Selector(X, y, {}, control);
+    };
 
 /** @brief Exposes the seed that a selector took from its control. */
 template <class Selector>
@@ -129,11 +145,11 @@ struct SeedProbe : Selector {
 
 /** @brief Returns what one run of Selector writes to std::cout. */
 template <class Selector, class Control>
-std::string output_of(const Data& d, const Control& control) {
+std::string output_of(const Data& d, double tFDR, const Control& control) {
     Copy c(d);
     testing::internal::CaptureStdout();
     try {
-        Selector selector(c.X_map, c.y_map, control);
+        Selector selector(c.X_map, c.y_map, tFDR, control);
         selector.select();
     } catch (...) {
         testing::internal::GetCapturedStdout();
@@ -215,46 +231,66 @@ static_assert(std::is_same_v<decltype(tg::CTRexGVSControl::cv_n_lambda), Eigen::
 static_assert(std::is_same_v<decltype(tc::CTRexControl::seed), std::int64_t>);
 static_assert(std::is_same_v<decltype(tg::CTRexGVSControl::cv_seed), std::int64_t>);
 
-/** @brief tFDR 0.1, seed -1 and verbose true in every control. */
+/** @brief Seed -1 and verbose true in every control, and no control has a field for the target. */
 TYPED_TEST(CTRexSelectorShape, TheControlHasTheDefaults) {
     const typename TypeParam::Control control;
-    EXPECT_EQ(control.tFDR, 0.1);
     EXPECT_EQ(control.seed, -1);
     EXPECT_TRUE(control.verbose);
+    EXPECT_FALSE(HasATargetField<typename TypeParam::Control>);
 }
 
-/** @brief The selector reads the target from its control: a target out of range is refused with its value. */
-TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheTargetFromItsControl) {
+/** @brief The target is the third argument: a target out of range is refused with its value, and the selector
+ *  keeps the one it was given. */
+TYPED_TEST(CTRexSelectorShape, TheTargetIsTheThirdArgument) {
     using Selector = typename TypeParam::Selector;
-    auto control = small_control<typename TypeParam::Control>();
-    control.tFDR = 1.5;
-    const std::string text = refusal_text<Selector>(this->d_, control);
+    const auto control = small_control<typename TypeParam::Control>();
+    const std::string text = refusal_text<Selector>(this->d_, 1.5, control);
     EXPECT_NE(text.find("tFDR must be in [0, 1]. Got: 1.5"), std::string::npos) << text;
-    control.tFDR = 0.2;
-    EXPECT_EQ(refusal_text<Selector>(this->d_, control), "");
+    EXPECT_EQ(refusal_text<Selector>(this->d_, 0.2, control), "");
+    for (const double target : {0.0, 0.05, 1.0}) {
+        Copy c(this->d_);
+        EXPECT_EQ(Selector(c.X_map, c.y_map, target, control).get_tFDR(), target);
+    }
+}
+
+/** @brief The target has no default and is written as a number: a call without it, braces in its place and
+ *  the control in its place do not compile. The control behind it can be left out or written as braces. */
+TYPED_TEST(CTRexSelectorShape, TheTargetIsStatedAsANumber) {
+    using Selector = typename TypeParam::Selector;
+    using Control = typename TypeParam::Control;
+    using X = Eigen::Map<Eigen::MatrixXcd>&;
+    using Y = const Eigen::Map<Eigen::VectorXcd>&;
+    EXPECT_FALSE((std::constructible_from<Selector, X, Y>)) << "the target has a default";
+    EXPECT_FALSE((std::constructible_from<Selector, X, Y, Control>)) << "the control stands in the place of the target";
+    EXPECT_FALSE(TakesBracesAsTheTarget<Selector>) << "braces would mean the target 0";
+    EXPECT_FALSE((TakesBracesBeforeAControl<Selector, Control>));
+    EXPECT_TRUE((std::constructible_from<Selector, X, Y, double>));
+    EXPECT_TRUE((std::constructible_from<Selector, X, Y, int>)) << "the literal 0 is a number";
+    EXPECT_TRUE((std::constructible_from<Selector, X, Y, double, Control>));
+    { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map, 0.1, {})); }
+    { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map, 0.1)); }
 }
 
 /** @brief The selector reads the seed from its control: all 64 bits arrive, and one seed gives one result. */
 TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheSeedFromItsControl) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
-    control.tFDR = 0.2;
     control.seed = std::int64_t{5} + (std::int64_t{1} << 32);
     {
         Copy c(this->d_);
-        const SeedProbe<Selector> probe(c.X_map, c.y_map, control);
+        const SeedProbe<Selector> probe(c.X_map, c.y_map, 0.2, control);
         EXPECT_EQ(probe.user_seed(), control.seed);
         EXPECT_EQ(probe.seed_base(), static_cast<std::uint64_t>(control.seed));
     }
-    const tc::CTRexResult first = run<Selector>(this->d_, control);
-    const tc::CTRexResult again = run<Selector>(this->d_, control);
+    const tc::CTRexResult first = run<Selector>(this->d_, 0.2, control);
+    const tc::CTRexResult again = run<Selector>(this->d_, 0.2, control);
     EXPECT_TRUE(same(first.Phi_mat, again.Phi_mat));
     EXPECT_TRUE(same(first.FDP_hat_mat, again.FDP_hat_mat));
     EXPECT_EQ(first.selected_var, again.selected_var);
 
     control.seed = -1;
     Copy c(this->d_);
-    const SeedProbe<Selector> unseeded(c.X_map, c.y_map, control);
+    const SeedProbe<Selector> unseeded(c.X_map, c.y_map, 0.2, control);
     EXPECT_EQ(unseeded.user_seed(), -1);
 }
 
@@ -264,16 +300,9 @@ TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheOutputFromItsControl) {
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
     control.verbose = false;
-    EXPECT_EQ(output_of<Selector>(this->d_, control), "");
+    EXPECT_EQ(output_of<Selector>(this->d_, 0.1, control), "");
     control.verbose = true;
-    EXPECT_NE(output_of<Selector>(this->d_, control), "");
-}
-
-/** @brief Braces name the default control of the class, and the control can be left out. */
-TYPED_TEST(CTRexSelectorShape, BracesNameTheDefaultControl) {
-    using Selector = typename TypeParam::Selector;
-    { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map, {})); }
-    { Copy c(this->d_); EXPECT_NO_THROW(Selector(c.X_map, c.y_map)); }
+    EXPECT_NE(output_of<Selector>(this->d_, 0.1, control), "");
 }
 
 // ========================================================================================
@@ -284,10 +313,9 @@ TYPED_TEST(CTRexSelectorShape, BracesNameTheDefaultControl) {
 TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
-    control.tFDR = 0.2;
     control.seed = 5;
     Copy c(this->d_);
-    const Selector selector(c.X_map, c.y_map, control);
+    const Selector selector(c.X_map, c.y_map, 0.2, control);
     const tc::CTRexSelector& base = selector;
 
     EXPECT_TRUE(selector.can_select());
@@ -326,10 +354,9 @@ TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
 TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
-    control.tFDR = 0.2;
     control.seed = 5;
     Copy c(this->d_);
-    Selector selector(c.X_map, c.y_map, control);
+    Selector selector(c.X_map, c.y_map, 0.2, control);
     const tc::CTRexResult returned = selector.select();
     const tc::CTRexSelector& base = selector;
 
@@ -364,9 +391,8 @@ TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
 TYPED_TEST(CTRexSelectorShape, TheSelectionIsTakenAtTStar) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
-    control.tFDR = 0.2;
     control.seed = 5;
-    const tc::CTRexResult result = run<Selector>(this->d_, control);
+    const tc::CTRexResult result = run<Selector>(this->d_, 0.2, control);
 
     if (result.T_star == 0) {
         EXPECT_EQ(result.v_thresh, 1.0);
@@ -389,9 +415,8 @@ TYPED_TEST(CTRexSelectorShape, TheSelectionIsTakenAtTStar) {
 TEST(CTRexSelectorShapeOfTheBase, TheSelectedVariablesExceedTheThresholdAtTStar) {
     const Data d;
     auto control = small_control<tc::CTRexControl>();
-    control.tFDR = 0.2;
     control.seed = 5;
-    const tc::CTRexResult result = run<tc::CTRexSelector>(d, control);
+    const tc::CTRexResult result = run<tc::CTRexSelector>(d, 0.2, control);
     ASSERT_GT(result.selected_indices.size(), 0u) << "the design has a strong signal";
     ASSERT_GE(result.T_star, 1u);
     const auto row = static_cast<Eigen::Index>(result.T_star) - 1;
@@ -406,7 +431,7 @@ TYPED_TEST(CTRexSelectorShape, ASecondSelectThrowsAndKeepsTheResult) {
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
     Copy c(this->d_);
-    Selector selector(c.X_map, c.y_map, control);
+    Selector selector(c.X_map, c.y_map, 0.1, control);
     const tc::CTRexResult returned = selector.select();
     EXPECT_THROW(selector.select(), std::logic_error);
     EXPECT_FALSE(selector.can_select());
@@ -420,7 +445,7 @@ TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
     control.seed = 5;
     {
         Copy c(this->d_);
-        Selector selector(c.X_map, c.y_map, control);
+        Selector selector(c.X_map, c.y_map, 0.1, control);
         ASSERT_FALSE(c.X.isApprox(this->d_.X, 1e-12)) << "normalized in place";
         selector.restore();
         EXPECT_TRUE(c.X.isApprox(this->d_.X, 1e-12)) << "restore() gives X back";
@@ -437,11 +462,11 @@ TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
         expect_same_result(static_cast<const tc::CTRexSelector&>(selector).get_result(), tc::CTRexResult{});
 
         // The claim on the buffer is released: a new selector takes the same X
-        EXPECT_NO_THROW(Selector(c.X_map, c.y_map, control));
+        EXPECT_NO_THROW(Selector(c.X_map, c.y_map, 0.1, control));
     }
     {
         Copy c(this->d_);
-        Selector selector(c.X_map, c.y_map, control);
+        Selector selector(c.X_map, c.y_map, 0.1, control);
         const tc::CTRexResult returned = selector.select();
         const ct::MatrixXcd X_after = c.X;
         EXPECT_NO_THROW(selector.restore()) << "a no-op after select()";
@@ -470,10 +495,9 @@ TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
     // Fields of the base control
     auto control = small_control<Control>();
     control.K = 1;
-    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, control)), who + "K must be >= 2. Got: 1");
+    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, 0.1, control)), who + "K must be >= 2. Got: 1");
     control = small_control<Control>();
-    control.tFDR = 1.5;
-    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, control)), who + "tFDR must be in [0, 1]. Got: 1.5");
+    EXPECT_EQ((refusal_text<Selector, Control>(this->d_, 1.5, control)), who + "tFDR must be in [0, 1]. Got: 1.5");
 
     // The data: a y of another length, and an entry of y and of X that is not finite
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -481,26 +505,26 @@ TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
         Copy c(this->d_);
         ct::VectorXcd y_short = c.y.head(c.y.size() - 1);
         Eigen::Map<Eigen::VectorXcd> y_short_map(y_short.data(), y_short.size());
-        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, y_short_map, small_control<Control>()); }),
+        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, y_short_map, 0.1, small_control<Control>()); }),
                   who + "y must have one entry per row of X. Got: 79 entries and 80 rows.");
     }
     {
         Copy c(this->d_);
         c.y(2) = ct::Scalar(0.0, nan);
-        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, c.y_map, small_control<Control>()); }),
+        EXPECT_EQ(text_of([&] { Selector selector(c.X_map, c.y_map, 0.1, small_control<Control>()); }),
                   who + "y(2) is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
     }
     {
         Copy c(this->d_);
         c.X(3, 5) = ct::Scalar(nan, 1.0);
-        const std::string text = text_of([&] { Selector selector(c.X_map, c.y_map, small_control<Control>()); });
+        const std::string text = text_of([&] { Selector selector(c.X_map, c.y_map, 0.1, small_control<Control>()); });
         EXPECT_TRUE(starts_with(text, who + "X(3, 5)")) << text;
     }
 
     // The run state: X held by a live selector, and a second select()
     Copy c(this->d_);
-    Selector selector(c.X_map, c.y_map, small_control<Control>());
-    const std::string held = text_of([&] { Selector second(c.X_map, c.y_map, small_control<Control>()); });
+    Selector selector(c.X_map, c.y_map, 0.1, small_control<Control>());
+    const std::string held = text_of([&] { Selector second(c.X_map, c.y_map, 0.1, small_control<Control>()); });
     EXPECT_TRUE(starts_with(held, who + "the input matrix X is already held by another live")) << held;
     selector.select();
     const std::string again = text_of([&] { selector.select(); });
@@ -511,17 +535,15 @@ TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
 TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelector) {
     const Data d;
     auto plain_control = small_control<tc::CTRexControl>();
-    plain_control.tFDR = 0.3;
     plain_control.seed = 5;
     // The one field of the base in which a CTRexGVSControl has a default of its own
     plain_control.solver_type = tc::sd::CTSolverType::CTENET;
     auto gvs_control = small_control<tg::CTRexGVSControl>();
-    gvs_control.tFDR = 0.3;
     gvs_control.seed = 5;
 
-    const tc::CTRexResult plain = run<tc::CTRexSelector>(d, plain_control);
+    const tc::CTRexResult plain = run<tc::CTRexSelector>(d, 0.3, plain_control);
     const tc::CTRexResult from_gvs =
-        run<tc::CTRexSelector>(d, static_cast<const tc::CTRexControl&>(gvs_control));
+        run<tc::CTRexSelector>(d, 0.3, static_cast<const tc::CTRexControl&>(gvs_control));
     EXPECT_TRUE(same(plain.Phi_mat, from_gvs.Phi_mat));
     EXPECT_TRUE(same(plain.FDP_hat_mat, from_gvs.FDP_hat_mat));
     EXPECT_EQ(plain.selected_var, from_gvs.selected_var);

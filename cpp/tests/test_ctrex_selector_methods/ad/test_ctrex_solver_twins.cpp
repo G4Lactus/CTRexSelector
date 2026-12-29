@@ -186,7 +186,7 @@ template <class Selector>
 class Recorded : public Selector {
 public:
     template <class Control>
-    Recorded(MatMap& X, const VecMap& y, const Control& control) : Selector(X, y, control) {
+    Recorded(MatMap& X, const VecMap& y, double tFDR, const Control& control) : Selector(X, y, tFDR, control) {
         const tc::CTRexControl& resolved = this->ctrex_control_;
         auto runner = std::make_unique<RecordingRunner>(static_cast<int>(resolved.K), this->p_, resolved.eps);
         runner->set_thread_options(this->runner_->get_max_outer_threads(), this->runner_->get_max_inner_threads());
@@ -319,11 +319,11 @@ template <class Kind>
 FinishedRun<Kind> run(const Data& d, const typename Kind::Control& control) {
     const lg::ScopedWarningsOff quiet(true);
     Copy c(d);
-    Recorded<typename Kind::Selector> selector(c.X_map, c.y_map, control);
+    Recorded<typename Kind::Selector> selector(c.X_map, c.y_map, 0.2, control);
     selector.select();
     // The probe sets the solver of its runner itself, so the selector without it must give the same result
     Copy other(d);
-    typename Kind::Selector unprobed(other.X_map, other.y_map, control);
+    typename Kind::Selector unprobed(other.X_map, other.y_map, 0.2, control);
     unprobed.select();
     expect_same_result(selector.get_result(), unprobed.get_result());
     return {selector.get_result(), selector.records(), selector.dummies()};
@@ -333,7 +333,7 @@ FinishedRun<Kind> run(const Data& d, const typename Kind::Control& control) {
  *  cross-validation runs. */
 template <class Kind>
 typename Kind::Control small_control() {
-    auto control = fx::quiet_control<typename Kind::Control>(/*tFDR=*/0.2, /*seed=*/42);
+    auto control = fx::quiet_control<typename Kind::Control>(/*seed=*/42);
     control.K = 10;
     control.max_dummy_multiplier = 5;
     if constexpr (std::is_same_v<Kind, Grouped>) { control.lambda2 = 0.5; }
@@ -446,7 +446,7 @@ template <class Kind>
 void expect_refused(const Data& d, const typename Kind::Control& control, const std::string& expected) {
     Copy c(d);
     try {
-        const typename Kind::Selector selector(c.X_map, c.y_map, control);
+        const typename Kind::Selector selector(c.X_map, c.y_map, 0.2, control);
         ADD_FAILURE() << Kind::selector << " accepted a control that must be refused with: " << expected;
     } catch (const std::exception& e) {
         EXPECT_EQ(std::string(e.what()), expected);
@@ -572,7 +572,7 @@ TEST(SolverOfTRexGVS, TheNamedSolverRunsAndTheBuiltSelectorHoldsIt) {
     const auto expect_solver = [&](const tg::CTRexGVSControl& control, CTSolverType expected) {
         SCOPED_TRACE("expected solver: " + reported_name(expected));
         Copy c(d);
-        Recorded<tg::CTRexGVSSelector> selector(c.X_map, c.y_map, control);
+        Recorded<tg::CTRexGVSSelector> selector(c.X_map, c.y_map, 0.2, control);
         EXPECT_EQ(selector.solver_type(), sd::solver_type_name(expected)) << "before select()";
         selector.select();
         EXPECT_EQ(selector.solver_type(), sd::solver_type_name(expected)) << "after select()";
@@ -652,7 +652,7 @@ TEST(SolverOfTRexGVS, ASolverThatDoesNotRunCannotMoveTheStagnationStop) {
                                                  std::pair{std::optional<bool>{true}, true}}) {
                 control.tloop_stagnation_stop = asked;
                 Copy c(d);
-                const tg::CTRexGVSSelector selector(c.X_map, c.y_map, control);
+                const tg::CTRexGVSSelector selector(c.X_map, c.y_map, 0.2, control);
                 EXPECT_EQ(selector.get_tloop_stagnation_stop(), resolved) << reported_name(fit);
             }
         }
@@ -818,18 +818,19 @@ TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
         control.solver_params.exch_tie_floor = defaults.exch_tie_floor;
         {
             Copy c(d);
-            EXPECT_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, control), std::invalid_argument) << "corr_max = 2";
+            EXPECT_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, 0.2, control), std::invalid_argument) << "corr_max = 2";
         }
         control.corr_max = valid_corr_max;
         {
             Copy c(d);
-            EXPECT_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, control), std::invalid_argument) << "lambda2 = NaN";
+            EXPECT_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, 0.2, control), std::invalid_argument)
+                << "lambda2 = NaN";
         }
         control.lambda2 = valid_lambda2;
         // A negative zero is the default of the tie band as well
         control.solver_params.exch_tie_alpha = -0.0;
         Copy c(d);
-        EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, control));
+        EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, 0.2, control));
     }
 }
 
@@ -892,7 +893,7 @@ TYPED_TEST(SelectorsThatReadTheFields, TheirRefusalsStay) {
     const auto expect_built = [&](const typename TypeParam::Control& control) {
         const lg::ScopedWarningsOff quiet(true);
         Copy c(d);
-        EXPECT_NO_THROW((typename TypeParam::Selector(c.X_map, c.y_map, control)));
+        EXPECT_NO_THROW((typename TypeParam::Selector(c.X_map, c.y_map, 0.2, control)));
     };
     for (const double value : {0.25}) {
         auto control = small_control<TypeParam>();

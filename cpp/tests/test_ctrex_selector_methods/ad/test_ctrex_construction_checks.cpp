@@ -81,9 +81,9 @@ Control small_control() {
 
 /** @brief Returns the text of the exception that the construction throws, or a note that none came. */
 template <class Selector, class Control>
-std::string refusal_text(Copy& c, const Control& control) {
+std::string refusal_text(Copy& c, const Control& control, double tFDR = 0.1) {
     try {
-        const Selector selector(c.X_map, c.y_map, control);
+        const Selector selector(c.X_map, c.y_map, tFDR, control);
     } catch (const std::exception& e) {
         return e.what();
     }
@@ -123,7 +123,7 @@ template <class Kind>
 void expect_refused(const Data& d, const typename Kind::Control& control, const std::string& expected) {
     Copy c(d);
     try {
-        const typename Kind::Selector selector(c.X_map, c.y_map, control);
+        const typename Kind::Selector selector(c.X_map, c.y_map, 0.1, control);
         ADD_FAILURE() << Kind::selector << " accepted a control that must be refused: " << expected;
     } catch (const std::exception& e) {
         EXPECT_EQ(std::string(e.what()), std::string(Kind::selector) + ": " + expected);
@@ -146,16 +146,16 @@ TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefuse
     Eigen::Map<Eigen::MatrixXcd> beside(c.X.data() + 20 * n, n, 10);   // columns 20 to 29
     const auto control = small_control<tc::CTRexControl>();
     {
-        const tc::CTRexSelector first(left, c.y_map, control);
+        const tc::CTRexSelector first(left, c.y_map, 0.1, control);
         try {
-            const tc::CTRexSelector second(overlap, c.y_map, control);
+            const tc::CTRexSelector second(overlap, c.y_map, 0.1, control);
             ADD_FAILURE() << "a selector was built on columns that a live selector holds";
         } catch (const std::logic_error& e) {
             EXPECT_TRUE(starts_with(e.what(), "CTRexSelector: the input matrix X is already held by another live "
                                               "CT-Rex selector or CT-solver, which preprocesses X in place, also "
                                               "through a view")) << e.what();
         }
-        EXPECT_NO_THROW({ const tc::CTRexSelector third(beside, c.y_map, control); });
+        EXPECT_NO_THROW({ const tc::CTRexSelector third(beside, c.y_map, 0.1, control); });
     }
     EXPECT_TRUE(c.X.isApprox(c.X_before, 1e-12));
     EXPECT_FALSE(ctrex::cutils::buffer_registry::is_claimed(
@@ -184,7 +184,7 @@ TEST(ConstructionChecks, ADerivedSelectorRefusesItsOptionsBeforeXIsTouched) {
                 const std::string text = refusal_text<da::CTRexDASelector>(c, control);
                 EXPECT_TRUE(starts_with(text, "CTRexDASelector: ")) << where << ": " << text;
                 EXPECT_TRUE(c.X_keeps_its_bits()) << where << ", T-Rex+DA, option " << wrong;
-                EXPECT_NO_THROW(da::CTRexDASelector(c.X_map, c.y_map, small_control<da::CTRexDAControl>()))
+                EXPECT_NO_THROW(da::CTRexDASelector(c.X_map, c.y_map, 0.1, small_control<da::CTRexDAControl>()))
                     << where << ": the buffer of X is free after the refusal";
             }
 
@@ -203,7 +203,7 @@ TEST(ConstructionChecks, ADerivedSelectorRefusesItsOptionsBeforeXIsTouched) {
                 EXPECT_TRUE(c.X_keeps_its_bits()) << where << ", T-Rex+GVS, option " << wrong;
                 auto valid = small_control<tg::CTRexGVSControl>();
                 valid.lambda2 = 0.1;
-                EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, valid))
+                EXPECT_NO_THROW(tg::CTRexGVSSelector(c.X_map, c.y_map, 0.1, valid))
                     << where << ": the buffer of X is free after the refusal";
             }
         }
@@ -226,9 +226,9 @@ TEST(ConstructionChecks, TheBaseCheckComesBeforeTheCheckOfTheDerivedSelector) {
     {
         Copy c(d);
         auto control = small_control<da::CTRexDAControl>();
-        control.tFDR = 1.5;
         control.rho_thresh_da = 2.0;
-        EXPECT_EQ(refusal_text<da::CTRexDASelector>(c, control), "CTRexDASelector: tFDR must be in [0, 1]. Got: 1.5");
+        EXPECT_EQ(refusal_text<da::CTRexDASelector>(c, control, 1.5),
+                  "CTRexDASelector: tFDR must be in [0, 1]. Got: 1.5");
         EXPECT_TRUE(c.X_keeps_its_bits());
     }
 }
@@ -261,7 +261,7 @@ TEST(ConstructionChecks, ADerivedSelectorStillResolvesItsControl) {
         Copy c(d);
         auto control = small_control<da::CTRexDAControl>();
         control.da_method = da::DAMethod::BT;
-        da::CTRexDASelector selector(c.X_map, c.y_map, control);
+        da::CTRexDASelector selector(c.X_map, c.y_map, 0.1, control);
         selector.select();
         EXPECT_EQ(selector.get_da_method_used(), da::DAMethod::BT);
         EXPECT_EQ(selector.get_rho_grid().size(), 20) << "hc_grid_length = 0 stands for min(20, p)";
@@ -273,7 +273,7 @@ TEST(ConstructionChecks, ADerivedSelectorStillResolvesItsControl) {
         std::vector<Eigen::Index> level;
         for (Eigen::Index j = 0; j < 30; ++j) { level.push_back(j / 5); }
         control.prior_groups = {level};
-        da::CTRexDASelector selector(c.X_map, c.y_map, control);
+        da::CTRexDASelector selector(c.X_map, c.y_map, 0.1, control);
         selector.select();
         EXPECT_EQ(selector.get_da_method_used(), da::DAMethod::PRIOR_GROUPS) << "prior groups set the method";
     }
@@ -317,7 +317,7 @@ void expect_the_base_control_is_checked(const Data& d) {
     control.opt_thresh = 0.0;
     control.tloop_max_stagnant_steps = 1;
     Copy c(d);
-    EXPECT_NO_THROW((typename Kind::Selector(c.X_map, c.y_map, control))) << Kind::selector;
+    EXPECT_NO_THROW((typename Kind::Selector(c.X_map, c.y_map, 0.1, control))) << Kind::selector;
 }
 
 TEST(ConstructionChecks, TheBaseControlIsCheckedInFull) {
@@ -384,14 +384,15 @@ TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItI
         control.solver_params.lambda2 = inf;
         expect_refused<Kind>(d, control, "solver_params.lambda2 must be finite. Got: Inf");
         Copy c(d);
-        EXPECT_THROW((typename Kind::Selector(c.X_map, c.y_map, control)), std::invalid_argument) << Kind::selector;
+        EXPECT_THROW((typename Kind::Selector(c.X_map, c.y_map, 0.1, control)), std::invalid_argument)
+            << Kind::selector;
         EXPECT_EQ(std::memcmp(c.y.data(), d.y.data(), static_cast<std::size_t>(d.y.size()) * sizeof(ct::Scalar)), 0);
 
         control.solver_params.lambda2 = -inf;
         expect_refused<Kind>(d, control, "solver_params.lambda2 must be >= 0. Got: -Inf");
         control.solver_params.lambda2 = 1e10;
         Copy large(d);
-        EXPECT_NO_THROW((typename Kind::Selector(large.X_map, large.y_map, control))) << Kind::selector;
+        EXPECT_NO_THROW((typename Kind::Selector(large.X_map, large.y_map, 0.1, control))) << Kind::selector;
     };
     check(Plain{});
     check(DependencyAware{});
@@ -416,7 +417,7 @@ TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
         control.solver_type = sd::CTSolverType::CTOMP;
         if (set_off) { control.tloop_stagnation_stop = false; }
         ASSERT_FALSE(control.verbose);
-        const tc::CTRexSelector selector(c.X_map, c.y_map, control);
+        const tc::CTRexSelector selector(c.X_map, c.y_map, 0.1, control);
     };
 
     lg::ScopedWarningCollector collector;
@@ -493,7 +494,7 @@ std::vector<std::string> warnings_of(const Data& data, bool center = false) {
     auto control = valid_control<Kind>();
     control.center = center;
     ctrex::cutils::logging::ScopedWarningCollector collector;
-    const typename Kind::Selector selector(c.X_map, c.y_map, control);
+    const typename Kind::Selector selector(c.X_map, c.y_map, 0.1, control);
     return collector.take();
 }
 

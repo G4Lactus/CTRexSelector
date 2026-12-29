@@ -393,11 +393,11 @@ TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
  *  holds, and a reader is built next to a live selector. */
 TEST_F(CTSolverBufferGuardTest, ASelectorAndAWriterShareTheRegistry) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
-    auto control = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+    auto control = fx::quiet_control<tc::CTRexControl>(7);
     control.K = 5;
     control.max_dummy_multiplier = 2;
     {
-        const tc::CTRexSelector selector(Xm, ym, control);
+        const tc::CTRexSelector selector(Xm, ym, 0.2, control);
         EXPECT_TRUE(x_is_claimed());
         EXPECT_THROW(lars::CTSolverLARS refused(Xm, Dm, ym, writer()), std::logic_error);
         EXPECT_FALSE(d_is_claimed());  // the refused writer holds nothing
@@ -406,9 +406,9 @@ TEST_F(CTSolverBufferGuardTest, ASelectorAndAWriterShareTheRegistry) {
     EXPECT_FALSE(x_is_claimed());
     {
         const lars::CTSolverLARS holder(Xm, Dm, ym, writer());
-        EXPECT_THROW(tc::CTRexSelector refused(Xm, ym, control), std::logic_error);
+        EXPECT_THROW(tc::CTRexSelector refused(Xm, ym, 0.2, control), std::logic_error);
         holder.restore(Xm, Dm, ym);
-        EXPECT_NO_THROW(tc::CTRexSelector built(Xm, ym, control));
+        EXPECT_NO_THROW(tc::CTRexSelector built(Xm, ym, 0.2, control));
     }
     EXPECT_FALSE(x_is_claimed());
 }

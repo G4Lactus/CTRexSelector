@@ -48,7 +48,6 @@ int main(int argc, char** argv) {
 
     // 2. Run the Complex T-Rex selector
     tc::CTRexControl ctrl;
-    ctrl.tFDR = tFDR;
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 10;
     ctrl.seed = seed;
@@ -56,7 +55,7 @@ int main(int argc, char** argv) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(data.X.data(), n, p);
     Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
-    tc::CTRexSelector selector(Xm, ym, ctrl);
+    tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
 
     const auto start = std::chrono::steady_clock::now();
     const auto result = selector.select();

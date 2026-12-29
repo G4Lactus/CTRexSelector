@@ -109,7 +109,7 @@ Groups found_groups(ct::MatrixXcd X, tg::CTRexGVSControl control) {
     const Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
     control.lambda2 = 0.1;
     const lg::ScopedWarningsOff quiet(true);  // of a design that the caller scales
-    GroupsProbe probe(X_map, y_map, control);
+    GroupsProbe probe(X_map, y_map, 0.2, control);
     probe.on_select_begin();
     return probe.clusters_;
 }
@@ -127,7 +127,7 @@ Structure dependency_structure(ct::MatrixXcd X, const da::CTRexDAControl& contro
     const Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
     Structure out;
     lg::ScopedWarningCollector collector;
-    NeighborsProbe probe(X_map, y_map, control);
+    NeighborsProbe probe(X_map, y_map, 0.2, control);
     probe.setup_da();
     for (const std::string& warning : collector.take()) {
         if (warning.rfind("CTRexDASelector: da_method = ", 0) == 0) { out.warnings.push_back(warning); }
@@ -158,7 +158,7 @@ std::string name_of(hc::LinkageMethod linkage, dn::ScalingMode scaling, bool cen
 TEST(TiedCoherences, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
     const ct::MatrixXcd X = steering_grid(8, 4, 2, /*first=*/0);
     for (const dn::ScalingMode scaling : all_scalings) {
-        auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
         control.hc_linkage = hc::LinkageMethod::COMPLETE;
         control.scaling_mode = scaling;
         EXPECT_EQ(found_groups(X, control), (Groups{{0, 1}, {2, 3}})) << "scaling " << static_cast<int>(scaling);
@@ -172,7 +172,7 @@ TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
         for (const hc::LinkageMethod linkage : all_linkages) {
             for (const bool center : {false, true}) {
-                auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+                auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
                 control.hc_linkage = linkage;
                 control.center = center;
                 control.scaling_mode = dn::ScalingMode::L2;
@@ -196,7 +196,7 @@ TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
             for (const bool center : {false, true}) {
                 for (const int kind : {0, 1, 2}) {  // BT, PRIOR_GROUPS, NN
                     if (kind == 2 && linkage != hc::LinkageMethod::SINGLE) { continue; }  // NN reads no linkage
-                    auto control = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+                    auto control = fx::quiet_control<da::CTRexDAControl>(11);
                     control.da_method = kind == 2 ? da::DAMethod::NN : da::DAMethod::BT;
                     if (kind == 1) { control.prior_groups = two_halves(X.cols()); }
                     control.hc_linkage = linkage;
@@ -224,7 +224,7 @@ TEST(TiedCoherences, ACoherenceWithinTheToleranceOfCorrMaxIsGrouped) {
     const ct::MatrixXcd X = pairs_next_to_one_half();
     for (const hc::LinkageMethod linkage : all_linkages) {
         for (const dn::ScalingMode scaling : all_scalings) {
-            auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+            auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
             control.hc_linkage = linkage;
             control.scaling_mode = scaling;
             control.corr_max = 0.5;
@@ -238,7 +238,7 @@ TEST(TiedCoherences, ACoherenceWithinTheToleranceOfCorrMaxIsGrouped) {
 TEST(TiedCoherences, ANeighborWithinTheToleranceOfAThresholdCounts) {
     const ct::MatrixXcd X = pairs_next_to_one_half();
     for (const dn::ScalingMode scaling : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE}) {
-        auto control = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+        auto control = fx::quiet_control<da::CTRexDAControl>(11);
         control.da_method = da::DAMethod::NN;
         control.hc_grid_length = 3;
         control.scaling_mode = scaling;
@@ -267,7 +267,7 @@ TEST(TiedCoherences, TheLastPointOfBTKeepsColumnsWithinTheToleranceTogether) {
     X(2, 2) = 1.0;
     X(3, 3) = 1.0;
     for (const dn::ScalingMode scaling : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE}) {
-        auto control = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+        auto control = fx::quiet_control<da::CTRexDAControl>(11);
         control.scaling_mode = scaling;
         const Structure s = dependency_structure(X, control);
         ASSERT_EQ(s.rho_grid.back(), 1.0);
@@ -292,7 +292,7 @@ TEST(TiedCoherences, OneMergeHeightIsNamedInAWarning) {
         return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
     };
     for (const dn::ScalingMode scaling : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE}) {
-        auto control = fx::quiet_control<da::CTRexDAControl>(0.2, 11);
+        auto control = fx::quiet_control<da::CTRexDAControl>(11);
         control.scaling_mode = scaling;
         control.hc_linkage = hc::LinkageMethod::SINGLE;
         const Structure bt = dependency_structure(grid, control);

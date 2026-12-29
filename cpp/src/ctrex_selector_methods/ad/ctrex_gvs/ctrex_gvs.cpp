@@ -161,9 +161,10 @@ ct::MatrixXcd draw_proper_cluster(const ct::MatrixXcd& L, Eigen::Index n, std::m
 CTRexGVSSelector::CTRexGVSSelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
     CTRexGVSControl gvs_control
     )
-    : CTRexSelector(X, y, base_control_of(gvs_control),
+    : CTRexSelector(X, y, tFDR, base_control_of(gvs_control),
                     // The checks of this selector run inside the base constructor, before X is touched
                     [&gvs_control](const ctrex_core::CTRexControl&, Eigen::Index n, Eigen::Index p) {
                         resolve_and_validate_gvs_control(gvs_control, n, p);

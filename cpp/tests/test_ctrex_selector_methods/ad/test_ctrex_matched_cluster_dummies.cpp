@@ -400,7 +400,7 @@ BuiltBlocks built_blocks(Data d, const tg::CTRexGVSControl& control,
     const lg::ScopedWarningsOff quiet(true);
     MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
     const VecMap y_map(d.y.data(), d.y.size());
-    ClusterProbe probe(X_map, y_map, control);
+    ClusterProbe probe(X_map, y_map, 0.2, control);
     const ct::MatrixXcd X = d.X;
     probe.on_select_begin();
     for (const Iteration& iteration : iterations) { probe.build_design(iteration.layers * X.cols(), iteration.number); }
@@ -412,7 +412,7 @@ BuiltBlocks built_blocks(Data d, const tg::CTRexGVSControl& control,
 /** @brief Returns a default control for two experiments with a fixed lambda2. It does not name the kind of the dummies.
  *  The seed fills both of its halves. */
 tg::CTRexGVSControl small_control(bool center) {
-    auto control = fx::quiet_control<tg::CTRexGVSControl>(0.2, (std::int64_t{5} << 32) + 11);
+    auto control = fx::quiet_control<tg::CTRexGVSControl>((std::int64_t{5} << 32) + 11);
     control.K = 2;
     control.lambda2 = 0.1;
     control.center = center;
@@ -474,11 +474,11 @@ struct FinishedRun {
 };
 
 /** @brief Runs a selector on a copy of the data. */
-FinishedRun finished_run(Data d, const tg::CTRexGVSControl& control) {
+FinishedRun finished_run(Data d, const tg::CTRexGVSControl& control, double tFDR = 0.2) {
     const lg::ScopedWarningsOff quiet(true);
     MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
     const VecMap y_map(d.y.data(), d.y.size());
-    ClusterProbe probe(X_map, y_map, control);
+    ClusterProbe probe(X_map, y_map, tFDR, control);
     const tc::CTRexResult result = probe.select();
     return {result, probe.dummy_blocks()};
 }
@@ -563,7 +563,7 @@ TEST(MatchedClusterTypes, BothTypesAreAcceptedAndTheOtherRefusalsKeepTheirOrder)
             control.solver_params.exch_tie_alpha = nan_value;
             const auto expect_refusal_of = [&](const std::string& field) {
                 try {
-                    const tg::CTRexGVSSelector selector(X_map, y_map, control);
+                    const tg::CTRexGVSSelector selector(X_map, y_map, 0.2, control);
                     ADD_FAILURE() << "accepted, where " << field << " is wrong";
                 } catch (const std::invalid_argument& e) {
                     const std::string text = e.what();
@@ -578,7 +578,7 @@ TEST(MatchedClusterTypes, BothTypesAreAcceptedAndTheOtherRefusalsKeepTheirOrder)
             control.solver_params.lambda2 = sd::CTSolverParams{}.lambda2;
             expect_refusal_of("solver_params.exch_tie_alpha");
             control.solver_params.exch_tie_alpha = sd::CTSolverParams{}.exch_tie_alpha;
-            EXPECT_NO_THROW(tg::CTRexGVSSelector(X_map, y_map, control));
+            EXPECT_NO_THROW(tg::CTRexGVSSelector(X_map, y_map, 0.2, control));
             d.X = original.X;  // the scaling of a selector and back moves last bits
         }
     }
@@ -600,7 +600,7 @@ TEST(MatchedClusterTypes, ATypeOutsideTheEnumerationIsRefused) {
             const auto text_of_the_refusal = [&] {
                 std::string text = "accepted";
                 try {
-                    const tg::CTRexGVSSelector selector(X_map, y_map, control);
+                    const tg::CTRexGVSSelector selector(X_map, y_map, 0.2, control);
                 } catch (const std::exception& e) {
                     text = e.what();
                     EXPECT_EQ(typeid(e), typeid(std::invalid_argument)) << text;
@@ -639,7 +639,7 @@ TEST(MatchedClusterTypes, ASingleRowIsRefusedAtConstruction) {
                 for (const sd::CTSolverType solver : {solvers_of(track).front(), sd::CTSolverType::CTOMP}) {
                     control.solver_type = solver;
                     try {
-                        const tg::CTRexGVSSelector selector(X_map, y_map, control);
+                        const tg::CTRexGVSSelector selector(X_map, y_map, 0.2, control);
                         ADD_FAILURE() << "accepted";
                     } catch (const std::exception& e) {
                         EXPECT_EQ(std::string(e.what()), "CTRexGVSSelector: X must have at least 2 rows. Got: n = 1.");
@@ -689,7 +689,7 @@ TEST(MatchedClusterTypes, OnlyTheFactorsOfTheTypeInUseAreFormed) {
             control.gvs_type = track;
             control.prior_groups = d.groups;
             control.dummy_distribution = dg::DummyDistribution(type);
-            ClusterProbe probe(X_map, y_map, control);
+            ClusterProbe probe(X_map, y_map, 0.2, control);
             probe.on_select_begin();
             const bool matched = type == DummyType::MATCHED;
             EXPECT_EQ(probe.matched_cluster_factors_.size(), matched ? 6u : 0u);
@@ -750,8 +750,8 @@ TEST(MatchedClusterBlocks, ARunEndsWithTheBlocksOfItsLIterations) {
                 control.prior_groups = d.groups;
                 control.lloop_strategy = strategy;
                 control.max_dummy_multiplier = 3;
-                control.tFDR = 0.0;  // no estimate is that low, so the L-loop goes to its last iteration
-                const FinishedRun run = finished_run(d, control);
+                // No estimate is as low as the target 0, so the L-loop goes to its last iteration
+                const FinishedRun run = finished_run(d, control, /*tFDR=*/0.0);
                 ASSERT_EQ(run.result.dummy_multiplier_L, 3u);
                 std::vector<Iteration> iterations = {{1, 1}, {2, 2}, {3, 3}};
                 if (strategy == tc::LLoopStrategy::SKIPL) { iterations = {{3, 3}}; }
@@ -1287,7 +1287,7 @@ TEST(SingularClusters, ASingularClusterTakesASmallRidgeUnderTheGaussianDummies) 
         const VecMap y_map(d.y.data(), d.y.size());
         tg::CTRexGVSControl control = with_gaussian_dummies(small_control(center));
         control.prior_groups = d.groups;
-        ClusterProbe probe(X_map, y_map, control);
+        ClusterProbe probe(X_map, y_map, 0.2, control);
         ASSERT_NO_THROW(probe.on_select_begin());
         ASSERT_EQ(probe.cluster_chol_.size(), 1u);
         const ct::MatrixXcd sigma = d.X.adjoint() * d.X / 11.0;  // of the working design
@@ -1403,7 +1403,7 @@ TEST(MatchedClusterSVD, AMethodOutsideTheEnumerationIsRefused) {
             const auto text_of_the_refusal = [&] {
                 std::string text = "accepted";
                 try {
-                    const tg::CTRexGVSSelector selector(X_map, y_map, control);
+                    const tg::CTRexGVSSelector selector(X_map, y_map, 0.2, control);
                 } catch (const std::exception& e) {
                     text = e.what();
                     EXPECT_EQ(typeid(e), typeid(std::invalid_argument)) << text;

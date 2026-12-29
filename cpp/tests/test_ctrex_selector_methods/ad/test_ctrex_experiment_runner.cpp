@@ -202,8 +202,8 @@ protected:
 class ThrowingDerivedSelector : public tc::CTRexSelector {
 public:
     ThrowingDerivedSelector(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y,
-                            const tc::CTRexControl& ctrl)
-        : tc::CTRexSelector(X, y, ctrl) {
+                            double tFDR, const tc::CTRexControl& ctrl)
+        : tc::CTRexSelector(X, y, tFDR, ctrl) {
         throw std::invalid_argument("probe: derived check failed");
     }
 };
@@ -279,10 +279,10 @@ TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K_;
         ctrl.center = center;
-        const RunnerStateProbe selector(Xm, ym, ctrl);
+        const RunnerStateProbe selector(Xm, ym, 0.2, ctrl);
         EXPECT_EQ(selector.runner_is_precentered(), center) << "center = " << center;
     }
 }
@@ -315,9 +315,9 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, seed);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(seed);
         ctrl.K = K_;
-        const RunnerStateProbe selector(Xm, ym, ctrl);
+        const RunnerStateProbe selector(Xm, ym, 0.2, ctrl);
         EXPECT_EQ(selector.runner_tie_seed_base(), seed) << "seed = " << seed;
     }
 }
@@ -400,9 +400,9 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
             ct::VectorXcd y = y_;
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-            auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+            auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
             ctrl.K = K;
-            const VotingGridProbe probe(Xm, ym, ctrl);
+            const VotingGridProbe probe(Xm, ym, 0.2, ctrl);
             grid = probe.voting_grid();
         }
         const Eigen::Index levels = grid.size();
@@ -452,10 +452,10 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
         ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
         ctrl.max_dummy_multiplier = 1;  // one L step: num_dummies = p
-        ScriptedPathSelector selector(Xm, ym, ctrl);
+        ScriptedPathSelector selector(Xm, ym, 0.2, ctrl);
         selector.replay(path);
         const tc::CTRexResult result = selector.select();
 
@@ -484,13 +484,13 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K_;
         ctrl.center = true;
         ctrl.parallel_rnd_experiments = parallel;
         ctrl.max_outer_threads = 2;
 
-        FailingSelector selector(Xm, ym, ctrl);
+        FailingSelector selector(Xm, ym, 0.2, ctrl);
         ASSERT_FALSE(X.isApprox(X0, 1e-12)) << "normalized in place";
         selector.fail_in_the_first_run(1);
         EXPECT_TRUE(selector.can_select());
@@ -500,7 +500,7 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
 
         // Given back while the selector is alive, and the claim is released
         EXPECT_TRUE(X.isApprox(X0, 1e-12)) << "parallel " << parallel;
-        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, ctrl)) << "parallel " << parallel;
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl)) << "parallel " << parallel;
 
         // Retired: a later select() is refused as a second call is
         EXPECT_THROW(selector.select(), std::logic_error) << "parallel " << parallel;
@@ -516,16 +516,16 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheTLoopGivesXBack) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    auto ctrl = fx::quiet_control<tc::CTRexControl>(1.0, 7);
+    auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
     ctrl.K = K_;
     ctrl.center = true;
 
-    FailingSelector selector(Xm, ym, ctrl);
+    FailingSelector selector(Xm, ym, 1.0, ctrl);
     ASSERT_FALSE(X.isApprox(X0, 1e-12));
     selector.fail_at_T = 2;
     EXPECT_THROW(selector.select(), std::runtime_error);
     EXPECT_TRUE(X.isApprox(X0, 1e-12));
-    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, ctrl));
+    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 1.0, ctrl));
     EXPECT_THROW(selector.select(), std::logic_error);
 }
 
@@ -536,13 +536,13 @@ TEST_F(ExperimentRunnerTest, ConstructorThatThrowsAfterTheNormalizationGivesXBac
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    auto ctrl = fx::quiet_control<tc::CTRexControl>(0.2, 7);
+    auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
     ctrl.K = K_;
     ctrl.center = true;
 
-    EXPECT_THROW(ThrowingDerivedSelector(Xm, ym, ctrl), std::invalid_argument);
+    EXPECT_THROW(ThrowingDerivedSelector(Xm, ym, 0.2, ctrl), std::invalid_argument);
     EXPECT_TRUE(X.isApprox(X0, 1e-12));
-    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, ctrl)) << "the claim was released";
+    EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl)) << "the claim was released";
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */

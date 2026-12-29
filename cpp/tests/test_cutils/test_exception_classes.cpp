@@ -77,7 +77,7 @@ lars::CTSolverLARS reader(Data& d) {
 
 /** @brief A quiet control of a short run. */
 tc::CTRexControl short_run() {
-    auto control = fx::quiet_control(0.2, 7);
+    auto control = fx::quiet_control(7);
     control.K = 4;
     control.max_dummy_multiplier = 2;
     return control;
@@ -92,7 +92,8 @@ TEST(ExceptionClasses, AnArgumentIsAnInvalidArgument) {
     Data d;
     auto control = short_run();
     control.K = 1;
-    EXPECT_TRUE(throws_exactly<std::invalid_argument>([&] { tc::CTRexSelector selector(d.X_map, d.y_map, control); }));
+    EXPECT_TRUE(throws_exactly<std::invalid_argument>(
+        [&] { tc::CTRexSelector selector(d.X_map, d.y_map, 0.2, control); }));
 
     auto solver = reader(d);
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -162,8 +163,9 @@ TEST(ExceptionClasses, AWrongStateIsALogicError) {
     er::ExperimentRunner runner(/*K=*/4, d.X.cols(), 1e-12);
     EXPECT_TRUE(throws_exactly<std::logic_error>([&] { (void)runner.run(/*T_stop=*/1); }));
 
-    tc::CTRexSelector selector(d.X_map, d.y_map, short_run());
-    EXPECT_TRUE(throws_exactly<std::logic_error>([&] { tc::CTRexSelector second(d.X_map, d.y_map, short_run()); }));
+    tc::CTRexSelector selector(d.X_map, d.y_map, 0.2, short_run());
+    EXPECT_TRUE(throws_exactly<std::logic_error>(
+        [&] { tc::CTRexSelector second(d.X_map, d.y_map, 0.2, short_run()); }));
     selector.select();
     EXPECT_TRUE(throws_exactly<std::logic_error>([&] { selector.select(); }));
 }

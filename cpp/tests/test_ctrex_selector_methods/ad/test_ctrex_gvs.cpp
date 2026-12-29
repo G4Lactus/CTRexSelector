@@ -116,7 +116,7 @@ protected:
     tc::CTRexResult run_gvs(tg::GVSType type,
                                hcl::LinkageMethod linkage,
                                tg::CTRexGVSResult* result_out = nullptr) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = type;
@@ -129,7 +129,7 @@ protected:
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         auto result = selector.select();
         if (result_out) { *result_out = selector.get_result(); }
         return result;
@@ -181,7 +181,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         try {
-            const tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+            const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
             ADD_FAILURE() << "the construction must be refused";
         } catch (const std::invalid_argument& e) {
             const std::string text = e.what();
@@ -190,7 +190,7 @@ protected:
             }
         }
         EXPECT_TRUE(X.isApprox(X_, 1e-12)) << "a refused construction gives X back";
-        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, fx::quiet_control(0.2, 11)))
+        EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, fx::quiet_control(11)))
             << "a refused construction releases the claim on X";
     }
 
@@ -200,7 +200,7 @@ protected:
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        EXPECT_NO_THROW(tg::CTRexGVSSelector(Xm, ym, ctrl));
+        EXPECT_NO_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, ctrl));
     }
 };
 
@@ -263,14 +263,14 @@ TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
 }
 
 TEST_F(CTRexGVSTest, ExplicitLambda2IsRespected) {
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
     ctrl.lambda2 = 0.42;
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     selector.select();
     EXPECT_DOUBLE_EQ(selector.get_lambda2_used(), 0.42);
 }
@@ -281,7 +281,7 @@ TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
         {1.5, "Got: 1.5"}, {std::numeric_limits<double>::quiet_NaN(), "Got: NaN"}, {0.0, "Got: 0"},
         {1.0, "Got: 1"}};
     for (const auto& [value, got] : refused) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.corr_max = value;
         expect_refused(ctrl, {"CTRexGVSSelector: corr_max must be in (0, 1)", got});
     }
@@ -295,12 +295,12 @@ TEST_F(CTRexGVSTest, LambdaTwoMustBeFinite) {
     const std::vector<std::pair<double, std::string>> refused = {
         {std::numeric_limits<double>::quiet_NaN(), "Got: NaN"}, {inf, "Got: Inf"}, {-inf, "Got: -Inf"}};
     for (const auto& [value, got] : refused) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.lambda2 = value;
         expect_refused(ctrl, {"CTRexGVSSelector: lambda2 must be finite", got});
     }
     for (const double value : {-1.0, 0.0, 0.42}) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.lambda2 = value;
         expect_accepted(ctrl);
     }
@@ -311,7 +311,7 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
     // selector's text at construction, not by a tuner inside select().
     const std::string who = "CTRexGVSSelector: ";
     auto control = [](tg::GVSType type, tg::GVSLambda2Method method) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = type;
         ctrl.lambda2_method = method;
         return ctrl;
@@ -382,11 +382,11 @@ TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n_, 1);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
 
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 5;
     ctrl.lambda2 = 0.1;
     try {
-        const tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         ADD_FAILURE() << "the construction must be refused";
     } catch (const std::invalid_argument& e) {
         const std::string text = e.what();
@@ -399,7 +399,7 @@ TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
 
     // One prior group needs no clustering
     ctrl.prior_groups = {0};
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     tc::CTRexResult result;
     ASSERT_NO_THROW(result = selector.select());
     EXPECT_EQ(result.selected_var.size(), 1);
@@ -415,7 +415,7 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
     for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
         for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
             ctrl.K = 20;
             ctrl.max_dummy_multiplier = 2;
             ctrl.gvs_type = type;
@@ -431,7 +431,7 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
                 Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
                 ctrl.scaling_mode = tc::dn::ScalingMode::L2;
-                tg::CTRexGVSSelector s(Xm, ym, ctrl);
+                tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
                 res_l2 = s.select();
                 lambda_l2 = s.get_lambda2_used();
             }
@@ -441,7 +441,7 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
                 Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
                 ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
-                tg::CTRexGVSSelector s(Xm, ym, ctrl);
+                tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
                 res_z = s.select();
                 lambda_z = s.get_lambda2_used();
             }
@@ -481,7 +481,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
 
     for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
         ctrl.lambda2_method = method;
@@ -492,7 +492,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
             ctrl.scaling_mode = tc::dn::ScalingMode::L2;
             Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-            tg::CTRexGVSSelector s(Xm, ym, ctrl);
+            tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
             res_l2 = s.select();
             lambda_l2 = s.get_lambda2_used();
         }
@@ -500,7 +500,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
             ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
             Eigen::Map<Eigen::MatrixXcd> Xm(X_unit.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-            tg::CTRexGVSSelector s(Xm, ym, ctrl);
+            tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
             res_none = s.select();
             lambda_none = s.get_lambda2_used();
         }
@@ -521,7 +521,7 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
     // folds => identical lambda2 and selection).
     auto run = [&](tg::GVSType type, tg::GVSLambda2Method method,
                    double& lambda_out) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
         ctrl.gvs_type = type;
@@ -530,7 +530,7 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
         ctrl.cv_n_lambda1 = 8;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         const auto res = s.select();
         lambda_out = s.get_lambda2_used();
         return res;
@@ -561,19 +561,19 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
     // Misuse gate: the IEN-geometry oracles consume the group structure and
     // must refuse the EN track.
     {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = tg::GVSType::EN;
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         EXPECT_THROW(s.select(), std::invalid_argument);
     }
 
     // IEN + CV_1SE_IEN_CCD end-to-end: positive solver-scale lambda2 and a
     // populated tuner health record (structural fields are IEN-only).
     {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
         ctrl.gvs_type = tg::GVSType::IEN;
@@ -582,7 +582,7 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         ctrl.cv_n_lambda1 = 8;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         const auto result = s.select();
         EXPECT_GT(s.get_lambda2_used(), 0.0);
         EXPECT_EQ(result.selected_var.size(), p_);
@@ -594,14 +594,14 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
 
     // User-supplied lambda2: no tuner runs, the record says so.
     {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
         ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.lambda2 = 0.42;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         s.select();
         EXPECT_FALSE(s.get_lambda2_cv_diagnostics().ran);
     }
@@ -612,7 +612,7 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     // invariant to the working column scale; the working-scale conversion
     // (factor n - 1 under ZSCORE) then makes the GVS selection
     // scaling-mode invariant, exactly as for the EN-shaped oracles.
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
     ctrl.gvs_type = tg::GVSType::IEN;
@@ -630,7 +630,7 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         ctrl.scaling_mode = tc::dn::ScalingMode::L2;
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         res_l2 = s.select();
         lambda_l2 = s.get_lambda2_used();
     }
@@ -640,7 +640,7 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
-        tg::CTRexGVSSelector s(Xm, ym, ctrl);
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         res_z = s.select();
         lambda_z = s.get_lambda2_used();
     }
@@ -655,14 +655,14 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
 }
 
 TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
     ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     const auto result = selector.select();
 
     // The CCD oracle produced a positive L2 penalty and a valid selection.
@@ -677,7 +677,7 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
     auto run = [&](sd::CTSolverType solver_type) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::EN;
@@ -688,7 +688,7 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         return selector.select();
     };
 
@@ -703,7 +703,7 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
 
 TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
     auto run = [&](sd::CTSolverType solver_type) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::IEN;
@@ -717,7 +717,7 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         return selector.select();
     };
 
@@ -737,13 +737,13 @@ TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
     EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, sd::CTSolverType::CTENET);
 
     auto default_solver_of = [&](tg::GVSType gvs_type) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = gvs_type;
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        return GVSDummyProbe(Xm, ym, ctrl).solver_type();
+        return GVSDummyProbe(Xm, ym, 0.2, ctrl).solver_type();
     };
     EXPECT_EQ(default_solver_of(tg::GVSType::EN), sd::CTSolverType::CTENET);
     EXPECT_EQ(default_solver_of(tg::GVSType::IEN), sd::CTSolverType::CTIENET);
@@ -753,7 +753,7 @@ TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
 // Route 1: prior_groups skips the HAC and uses the labels directly.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 3;
     ctrl.gvs_type = tg::GVSType::EN;
@@ -767,7 +767,7 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     selector.select();
 
     const auto& result = selector.get_result();
@@ -789,7 +789,7 @@ TEST_F(CTRexGVSTest, TheResultHoldsItsDefaultsBeforeSelect) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    const tg::CTRexGVSSelector selector(Xm, ym, fx::quiet_control<tg::CTRexGVSControl>(0.2, 11));
+    const tg::CTRexGVSSelector selector(Xm, ym, 0.2, fx::quiet_control<tg::CTRexGVSControl>(11));
 
     const tg::CTRexGVSResult& result = selector.get_result();
     EXPECT_EQ(result.lambda2_used, -1.0);
@@ -805,7 +805,7 @@ TEST_F(CTRexGVSTest, TheResultHoldsItsDefaultsBeforeSelect) {
 }
 
 TEST_F(CTRexGVSTest, TheGettersReadTheResult) {
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
     ctrl.gvs_type = tg::GVSType::IEN;
@@ -814,7 +814,7 @@ TEST_F(CTRexGVSTest, TheGettersReadTheResult) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     const tc::CTRexResult returned = selector.select();
 
     const tg::CTRexGVSResult& result = selector.get_result();
@@ -855,7 +855,7 @@ TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
 
 TEST_F(CTRexGVSTest, GroupLabelsNameThePriorGroups) {
     const std::string who = "CTRexGVSSelector: ";
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
     ctrl.lambda2 = 0.1;
@@ -878,7 +878,7 @@ TEST_F(CTRexGVSTest, GroupLabelsNameThePriorGroups) {
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     selector.select();
     EXPECT_EQ(selector.get_result().group_labels, ctrl.group_labels);
     EXPECT_EQ(selector.get_group_labels(), ctrl.group_labels);
@@ -894,7 +894,7 @@ TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
     // is sized by the largest id. Before, the check ran in select() and sized
     // its vector by the largest id after a test of the sign only.
     auto control = [](std::vector<Eigen::Index> groups) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.prior_groups = std::move(groups);
         return ctrl;
     };
@@ -948,7 +948,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
     X_const.col(7).setConstant(ct::Scalar(0.125, 0.0));
 
     auto make_control = [](bool center) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.center = center;
@@ -964,7 +964,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, make_control(false));
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, make_control(false));
 
         tc::CTRexResult result;
         ASSERT_NO_THROW(result = selector.select())
@@ -976,7 +976,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        EXPECT_THROW(tg::CTRexGVSSelector(Xm, ym, make_control(true)),
+        EXPECT_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, make_control(true)),
                      std::invalid_argument)
             << "centering annihilates the constant atom: refused at construction";
         EXPECT_TRUE(X == X_const) << "a refused construction leaves X as it was";
@@ -998,12 +998,12 @@ TEST_F(CTRexGVSTest, TheGroupsAreThoseOfTheWorkingDesign) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.center = center;
         ctrl.lambda2 = 0.1;  // fixed: keep the test off the CV path
-        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_assigned_groups();
     };
@@ -1071,7 +1071,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
 
-            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
             ctrl.K = 3;
             ctrl.gvs_type = type;
             ctrl.lambda2 = 0.1;  // fixed: no cross-validation
@@ -1082,7 +1082,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
 
             constexpr Eigen::Index layers = 2;
             constexpr int lloop_iteration = 1;
-            GVSDummyProbe probe(Xm, ym, ctrl);
+            GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
             probe.on_select_begin();
             probe.build_design(layers * p_, lloop_iteration);
 
@@ -1153,7 +1153,7 @@ TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjuga
     ct::VectorXcd y = y_;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 3;
     ctrl.lambda2 = 0.1;  // fixed: no cross-validation
     ctrl.prior_groups = interleaved_groups();
@@ -1161,7 +1161,7 @@ TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjuga
     ctrl.dummy_distribution = dg::DummyDistribution::complex_gaussian();
 
     constexpr Eigen::Index layers = 40;
-    GVSDummyProbe probe(Xm, ym, ctrl);
+    GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
     probe.on_select_begin();
     probe.build_design(layers * p_, /*lloop_iteration=*/1);
     const ct::MatrixXcd X_work = probe.working_X();
@@ -1229,7 +1229,7 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
             ct::VectorXcd y = y0;
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 5);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(5);
             ctrl.K = 20;
             ctrl.lambda2 = 0.1;
             if (prior_groups) { ctrl.prior_groups = groups; }
@@ -1237,7 +1237,7 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
             ctrl.scaling_mode = mode;
             ctrl.lloop_strategy = tc::LLoopStrategy::HCONCAT;
             ctrl.dummy_distribution = dg::DummyDistribution(type);
-            GVSDummyProbe probe(Xm, ym, ctrl);
+            GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
             probe.on_select_begin();
             const std::string where = "share " + std::to_string(share) + ", mode " +
                 std::to_string(static_cast<int>(mode)) + (prior_groups ? "" : ", clusters of the selector");
@@ -1279,7 +1279,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
 
     auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
                    sd::CTSolverType solver_type, Eigen::VectorXi& labels) {
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 11);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
         ctrl.gvs_type = tg::GVSType::IEN;
@@ -1292,7 +1292,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
-        tg::CTRexGVSSelector selector(Xm, ym, ctrl);
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         auto result = selector.select();
         labels = selector.get_assigned_groups();
         return result;

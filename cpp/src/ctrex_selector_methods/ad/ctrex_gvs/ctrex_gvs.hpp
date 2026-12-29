@@ -72,6 +72,7 @@
 // std includes
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <random>
 #include <string>
 #include <vector>
@@ -263,9 +264,10 @@ public:
      * CTRexSelector).
      * @param y Complex response vector (n); copied, and the copy is centered
      * only under CTRexControl::center (see CTRexSelector).
-     * @param gvs_control The control: the fields of CTRexControl (the target
-     * FDR level `tFDR`, the `seed` of the dummy generation and the CV folds,
-     * the output `verbose`, ...) and the GVS settings. The selector keeps a copy.
+     * @param tFDR Target FDR level in [0, 1], without a default; NaN is refused.
+     * @param gvs_control The control: the fields of CTRexControl (the `seed`
+     * of the dummy generation and the CV folds, the output `verbose`, ...)
+     * and the GVS settings. The selector keeps a copy.
      *
      * @throws std::invalid_argument, with X untouched, for an X of one row,
      * a solver_type that does not fit gvs_type, an unknown type of
@@ -278,7 +280,15 @@ public:
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
+                     double tFDR,
                      CTRexGVSControl gvs_control = CTRexGVSControl());
+
+    /** @brief Refuses braces in the place of the target FDR level when the program compiles (see
+     *  CTRexSelector). */
+    CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
+                     const Eigen::Map<Eigen::VectorXcd>& y,
+                     std::initializer_list<double> tFDR,
+                     CTRexGVSControl gvs_control = CTRexGVSControl()) = delete;
 
     /** @brief Returns the result of the run, as select() returned it and
      *  widened by the GVS fields. Before select() it holds the defaults. */

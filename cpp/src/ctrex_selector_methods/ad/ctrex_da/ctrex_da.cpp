@@ -150,8 +150,9 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
 CTRexDASelector::CTRexDASelector(
     Eigen::Map<Eigen::MatrixXcd>& X,
     const Eigen::Map<Eigen::VectorXcd>& y,
+    double tFDR,
     CTRexDAControl da_control)
-    : CTRexSelector(X, y, static_cast<const ctrex_core::CTRexControl&>(da_control),
+    : CTRexSelector(X, y, tFDR, static_cast<const ctrex_core::CTRexControl&>(da_control),
                     // The checks of this selector run inside the base constructor, before X is touched
                     [&da_control](const ctrex_core::CTRexControl& base, Eigen::Index, Eigen::Index p) {
                         ctrex_core::refuse_foreign_solver(base.solver_type, "CTRexDASelector");

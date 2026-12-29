@@ -150,13 +150,12 @@ std::vector<std::size_t> selected_columns(const ct::VectorXi& indicator) {
 SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
     core::CTRexControl ctrl;
-    ctrl.tFDR = tFDR;
     ctrl.K = n_experiments;
     ctrl.seed = seed;
     ctrl.verbose = false;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    core::CTRexSelector selector(Xm, ym, ctrl);
+    core::CTRexSelector selector(Xm, ym, tFDR, ctrl);
     const auto result = selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -171,7 +170,6 @@ SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_
 SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed, bool omp) {
     const auto start = std::chrono::steady_clock::now();
     da::CTRexDAControl ctrl;
-    ctrl.tFDR = tFDR;
     ctrl.K = n_experiments;
     ctrl.seed = seed;
     ctrl.verbose = false;
@@ -182,7 +180,7 @@ SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t s
     }
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    da::CTRexDASelector selector(Xm, ym, ctrl);
+    da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
     selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
