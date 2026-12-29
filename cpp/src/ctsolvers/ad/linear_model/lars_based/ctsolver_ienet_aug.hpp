@@ -11,11 +11,24 @@
  * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LARS on the
  * Theorem-1 augmented system.
  *
- * @details This solver is a forward selector and no solver of the informed
- * elastic-net criterion. It follows the complex LARS path of the
- * group-augmented system, on which variables only enter. From the second
- * active variable on, its points are in general not minimizers of that
- * criterion, because the exact complex path is curved between two knots.
+ * @details CT-IENET-AUG is a T-solver that works as a heuristic in the
+ * style of the informed elastic net. It is no solver of the informed
+ * elastic-net criterion.
+ *
+ * It is a modification of the original CT-IENET-AUG. That solver was
+ * derived from its real-valued counterpart, the LASSO path on the
+ * group-augmented system, without the knowledge that the solution path
+ * loses its piecewise linearity in the complex domain. There the exact
+ * path is curved between two knots. A drop of a variable has no exact
+ * basis on it, so the drop was removed.
+ *
+ * The solver follows the complex LARS path of the group-augmented system,
+ * on which variables only enter. From the second active variable on, its
+ * points are in general not minimizers of that criterion.
+ *
+ * In the real case the exact path is piecewise linear, and the LASSO path
+ * on the augmented system follows it exactly, as the real-valued
+ * TRexSelector does.
  *
  * The Informed Elastic Net (Machkour et al., CAMSAP 2023)
  * penalizes within-group coefficient sums:

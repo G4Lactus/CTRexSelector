@@ -50,8 +50,8 @@ cpp/
 - **`CTRexSelector`** (`ctrex_core`) — the FDR-controlled base selector: K random
   experiments with dummies that match the columns of `X` (or with proper complex
   Gaussian ones, see [Data semantics](#data-semantics)), the T-loop / L-loop
-  calibration (`LLoopStrategy::{SKIPL, STANDARD, HCONCAT}`), the FDP estimator
-  and the voting threshold. Every solver of the family below
+  calibration (`LLoopStrategy::{SKIPL, STANDARD, HCONCAT}`), the estimator of the
+  false discovery proportion (FDP) and the voting threshold. Every solver of the family below
   drives the experiments (`solver_type`, default CT-LARS), except the two
   CT-IENet variants, which need a group assignment (see `CTRexGVSSelector`).
   Greedy solvers get a T-loop stagnation stop (`tloop_stagnation_stop`, AUTO =
@@ -94,15 +94,26 @@ cpp/
 | CT-IENet | `CTSolverIENET` / `CTSolverIENETAug` | complex LARS on the group-augmented system — native pathwise / Theorem-1 augmentation |
 | CT-OMP | `CTSolverOMP` | complex orthogonal matching pursuit with an optional exchangeability-calibrated tie-break |
 
-CT-ENet and CT-IENet are forward selectors and no solvers of the elastic-net
-criterion. They follow the complex LARS path of the ridge-augmented system
-(CT-IENet of the group-augmented one), on which variables only enter. From the
-second active variable on, their points are in general not minimizers of that
-criterion, because the exact complex path is curved between two knots. Below the
-row bound, without ties and at the default tolerance, the coefficient paths of the
-native and the augmented form agree up to rounding errors. For the same reason the
-library has no LASSO variant that drops variables. A straight LARS segment does not
-bring a complex coefficient to zero.
+CT-ENet and CT-IENet are T-solvers that work as heuristics in the style of the
+elastic net and of the informed elastic net. They are no solvers of these
+criteria.
+
+They are modifications of the original CT-ENet and CT-IENet. Those solvers were
+derived from their real-valued counterparts, LARS-EN and the informed elastic net
+with the LASSO modification, without the knowledge that the solution path loses
+its piecewise linearity in the complex domain. There the exact path is curved
+between two knots. A drop of a variable has no exact basis on it, so the drop was
+removed. For the same reason the library has no LASSO variant that drops
+variables.
+
+The solvers follow the complex LARS path of the ridge-augmented system (CT-IENet
+of the group-augmented one), on which variables only enter. From the second
+active variable on, their points are in general not minimizers of the criterion.
+Below the row bound, without ties and at the default tolerance, the coefficient
+paths of the native and the augmented form agree up to rounding errors.
+
+In the real case the exact path is piecewise linear, and the real-valued
+counterparts follow it exactly, as the real-valued TRexSelector does.
 
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in

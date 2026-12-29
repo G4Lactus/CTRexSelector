@@ -10,14 +10,26 @@
  * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver:
  * complex LARS on the group-augmented system, in its native pathwise form.
  *
- * @details This solver is a forward selector and no solver of the informed
+ * @details CT-IENET is a T-solver that works as a heuristic in the style
+ * of the informed elastic net. It is no solver of the informed
  * elastic-net criterion
  *   1/2 ||y - X beta||^2 + lambda1 ||beta||_1
  *     + (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m.
- * It follows the complex LARS path of the group-augmented system, on which
- * variables only enter. From the second active variable on, its points are
- * in general not minimizers of that criterion, because the exact complex
- * path is curved between two knots.
+ *
+ * It is a modification of the original CT-IENET. That solver was derived
+ * from its real-valued counterpart, the informed elastic net with the
+ * LASSO modification, without the knowledge that the solution path loses
+ * its piecewise linearity in the complex domain. There the exact path is
+ * curved between two knots. A drop of a variable has no exact basis on
+ * it, so the drop was removed.
+ *
+ * The solver follows the complex LARS path of the group-augmented system,
+ * on which variables only enter. From the second active variable on, its
+ * points are in general not minimizers of that criterion.
+ *
+ * In the real case the exact path is piecewise linear, and the informed
+ * elastic net with the LASSO modification follows it exactly, as the
+ * real-valued TRexSelector does.
  *
  * No row augmentation is built. The group penalty is absorbed into the
  * path machinery via the Wirtinger gradient of the group term

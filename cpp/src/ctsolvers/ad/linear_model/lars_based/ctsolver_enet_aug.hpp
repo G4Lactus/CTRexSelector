@@ -11,11 +11,23 @@
  * (CT-ENET-AUG): thin wrapper around an inner CT-LARS solver on the
  * row-augmented system encoding the ridge penalty.
  *
- * @details This solver is a forward selector and no solver of the
- * elastic-net criterion. It follows the complex LARS path of the
- * ridge-augmented system, on which variables only enter. From the second
- * active variable on, its points are in general not minimizers of that
- * criterion, because the exact complex path is curved between two knots.
+ * @details CT-ENET-AUG is a T-solver that works as a heuristic in the
+ * style of the elastic net. It is no solver of the elastic-net criterion.
+ *
+ * It is a modification of the original CT-ENET-AUG. That solver was
+ * derived from its real-valued counterpart, the LASSO path on the
+ * ridge-augmented system, without the knowledge that the solution path
+ * loses its piecewise linearity in the complex domain. There the exact
+ * path is curved between two knots. A drop of a variable has no exact
+ * basis on it, so the drop was removed.
+ *
+ * The solver follows the complex LARS path of the ridge-augmented system,
+ * on which variables only enter. From the second active variable on, its
+ * points are in general not minimizers of that criterion.
+ *
+ * In the real case the exact path is piecewise linear, and the LASSO path
+ * on the augmented system follows it exactly, as the real-valued
+ * TRexSelector does.
  *
  * The solver standardizes own copies of X, D and y as CTSolverENET does in
  * place (normalize, intercept, scaling_mode, columns without variation
