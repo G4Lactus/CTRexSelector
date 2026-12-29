@@ -1077,6 +1077,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             ctrl.lambda2 = 0.1;  // fixed: no cross-validation
             ctrl.prior_groups = interleaved_groups();
             ctrl.center = setting.center;
+            ctrl.dummy_distribution = dg::DummyDistribution::complex_gaussian();  // the dummies of these factors
             const std::string where = std::string(setting.name) + ", type " + std::to_string(static_cast<int>(type));
 
             constexpr Eigen::Index layers = 2;
@@ -1215,51 +1216,55 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
                                            {false, 0.25},
                                            {false, 0.25, tc::dn::ScalingMode::ZSCORE},
                                            {false, 0.25, tc::dn::ScalingMode::L2, /*prior_groups=*/false}};
-    for (const auto& [center, kept, mode, prior_groups] : settings) {
-        ct::MatrixXcd X = X0;
-        double share = 0.0;
-        for (Eigen::Index j = 0; j < p; ++j) {
-            X.col(j).array() -= (1.0 - kept) * X.col(j).mean();
-            share = std::max(share, std::abs(X.col(j).sum()) / X.col(j).norm());
-        }
-        share = center ? 0.0 : std::min(1.0, share);
-        ct::VectorXcd y = y0;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 5);
-        ctrl.K = 20;
-        ctrl.lambda2 = 0.1;
-        if (prior_groups) { ctrl.prior_groups = groups; }
-        ctrl.center = center;
-        ctrl.scaling_mode = mode;
-        ctrl.lloop_strategy = tc::LLoopStrategy::HCONCAT;
-        GVSDummyProbe probe(Xm, ym, ctrl);
-        probe.on_select_begin();
-        const std::string where = "share " + std::to_string(share) + ", mode " +
-            std::to_string(static_cast<int>(mode)) + (prior_groups ? "" : ", clusters of the selector");
-        constexpr Eigen::Index layers = 4;
-        for (Eigen::Index layer = 1; layer <= layers; ++layer) {
-            probe.build_design(layer * p, static_cast<std::size_t>(layer));
-        }
-        const ct::MatrixXcd X_work = probe.working_X();
-        // Per layer, relative to the squared norm of the column: the mean of the squared norm of a dummy, and
-        // that of its squared column sum, which is s^2 n / (n - 1 + s^2) for the share s
-        const double expected_mean = share * share * n / (n - 1 + share * share);
-        for (Eigen::Index layer = 0; layer < layers; ++layer) {
-            double ratio = 0.0, squared_mean = 0.0;
-            for (const auto& block : probe.dummy_blocks()) {
-                ASSERT_EQ(block.cols(), layers * p);
-                for (Eigen::Index j = 0; j < p; ++j) {
-                    const double column_norm = X_work.col(j).squaredNorm();
-                    ratio += block.col(layer * p + j).squaredNorm() / column_norm;
-                    squared_mean += std::norm(block.col(layer * p + j).sum()) / column_norm;
-                }
+    // Both types: the proper draw meets a singular cluster in the last setting and needs its ridge there
+    for (const auto type : {dg::DummyDistribution::Type::MATCHED, dg::DummyDistribution::Type::COMPLEX_GAUSSIAN}) {
+        for (const auto& [center, kept, mode, prior_groups] : settings) {
+            ct::MatrixXcd X = X0;
+            double share = 0.0;
+            for (Eigen::Index j = 0; j < p; ++j) {
+                X.col(j).array() -= (1.0 - kept) * X.col(j).mean();
+                share = std::max(share, std::abs(X.col(j).sum()) / X.col(j).norm());
             }
-            const auto dummies = static_cast<double>(probe.dummy_blocks().size() * static_cast<std::size_t>(p));
-            ratio /= dummies;
-            squared_mean /= dummies;
-            EXPECT_NEAR(ratio, 1.0, 0.05) << where << ", layer " << layer;
-            EXPECT_NEAR(squared_mean, expected_mean, 0.25 * expected_mean + 1e-20) << where << ", layer " << layer;
+            share = center ? 0.0 : std::min(1.0, share);
+            ct::VectorXcd y = y0;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(0.2, 5);
+            ctrl.K = 20;
+            ctrl.lambda2 = 0.1;
+            if (prior_groups) { ctrl.prior_groups = groups; }
+            ctrl.center = center;
+            ctrl.scaling_mode = mode;
+            ctrl.lloop_strategy = tc::LLoopStrategy::HCONCAT;
+            ctrl.dummy_distribution = dg::DummyDistribution(type);
+            GVSDummyProbe probe(Xm, ym, ctrl);
+            probe.on_select_begin();
+            const std::string where = "share " + std::to_string(share) + ", mode " +
+                std::to_string(static_cast<int>(mode)) + (prior_groups ? "" : ", clusters of the selector");
+            constexpr Eigen::Index layers = 4;
+            for (Eigen::Index layer = 1; layer <= layers; ++layer) {
+                probe.build_design(layer * p, static_cast<std::size_t>(layer));
+            }
+            const ct::MatrixXcd X_work = probe.working_X();
+            // Per layer, relative to the squared norm of the column: the mean of the squared norm of a dummy, and
+            // that of its squared column sum, which is s^2 n / (n - 1 + s^2) for the share s
+            const double expected_mean = share * share * n / (n - 1 + share * share);
+            for (Eigen::Index layer = 0; layer < layers; ++layer) {
+                double ratio = 0.0, squared_mean = 0.0;
+                for (const auto& block : probe.dummy_blocks()) {
+                    ASSERT_EQ(block.cols(), layers * p);
+                    for (Eigen::Index j = 0; j < p; ++j) {
+                        const double column_norm = X_work.col(j).squaredNorm();
+                        ratio += block.col(layer * p + j).squaredNorm() / column_norm;
+                        squared_mean += std::norm(block.col(layer * p + j).sum()) / column_norm;
+                    }
+                }
+                const auto dummies = static_cast<double>(probe.dummy_blocks().size() * static_cast<std::size_t>(p));
+                ratio /= dummies;
+                squared_mean /= dummies;
+                EXPECT_NEAR(ratio, 1.0, 0.05) << where << ", layer " << layer;
+                EXPECT_NEAR(squared_mean, expected_mean, 0.25 * expected_mean + 1e-20) << where << ", layer " << layer;
+            }
         }
     }
 }

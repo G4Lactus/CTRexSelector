@@ -58,8 +58,10 @@ cpp/
   on for CT-OMP).
 - **`CTRexGVSSelector`** (`ctrex_gvs`) — grouped variable selection. Columns are
   clustered on the coherence distance `1 - |rho|` (`hc_linkage`, `corr_max`, or
-  user `prior_groups`), cluster-structured dummies are drawn, and the penalty is
-  realized inside the solver, which `solver_type` names on both tracks. The **EN**
+  user `prior_groups`), the dummies are drawn cluster by cluster to match the
+  clusters of `X` (or as proper complex Gaussian ones, see
+  [Data semantics](#data-semantics)), and the penalty is realized inside the
+  solver, which `solver_type` names on both tracks. The **EN**
   track runs the native CT-ENet (`CTENET`, the default) or its row-augmented
   wrapper (`CTENET_AUG`). The **IEN** track runs the native pathwise CT-IENet
   (`CTIENET`, which the default `CTENET` stands for there) or its group-augmented
@@ -175,8 +177,41 @@ rows. `DummyDistribution::complex_gaussian()` names the proper complex Gaussian
 dummies of the published selector for every `X`. They enter on equal terms with
 proper columns and not with others. With other columns the selector can exceed
 the target FDR, and the far end is a real-valued `X` with real-valued noise,
-where it does. The grouped selector draws proper complex Gaussian cluster dummies
-for every `X` and refuses the matched ones.
+where it does.
+
+The grouped selector draws its dummies cluster by cluster, and a dummy cluster
+stands on equal terms with its cluster only when it shares two matrices with it.
+With the $m$ columns of a cluster, as the solvers see them, in the $n \times m$
+matrix $X_c$, these are the covariance and the pseudo-covariance.
+
+```math
+S_c = \frac{X_c^{\mathsf{H}} X_c}{n - 1}, \qquad P_c = \frac{X_c^{\mathsf{T}} X_c}{n - 1}
+```
+
+The pseudo-covariance is for a cluster what the circularity quotient is for one
+column, and for long proper columns it is small beside the covariance. By default
+a cluster dummy is matched, which makes it a Gaussian draw with both matrices. It
+is real for a real cluster, and for a proper cluster it acts like a proper complex
+Gaussian draw. In contrast to a dummy of the other two selectors, which holds the
+quotient of its column exactly, a cluster dummy has the two matrices on average,
+and the norms of its columns vary from draw to draw. In the grouped selector
+`DummyDistribution::complex_gaussian()` names the cluster dummies of the published
+selector, which are proper and have the covariance alone. They stand on equal
+terms with proper clusters. On other clusters they are too weak when the response
+is real-valued in its noise or in its signal.
+
+A matched cluster dummy follows `X` continuously, also where the columns of a
+cluster depend on each other, as the neighboring atoms of a dense grid do. For
+the same groups a seeded run therefore draws the same dummies on every platform
+up to rounding. For a cluster with fewer than $n / 2$ columns the selector takes
+a singular value decomposition (SVD) once per run, and `svd_method` names its
+algorithm. The Jacobi SVD is the default. The divide-and-conquer SVD is faster
+from about 20 columns in a cluster on, and at 400 columns it takes a fraction of
+a second where the Jacobi SVD takes several seconds. In a build that links
+Apple's Accelerate framework, a seeded run with the divide-and-conquer SVD can
+differ in its last bits between two environments of a process, such as two
+shells or two directories. A run that has to repeat bit for bit therefore keeps
+the Jacobi SVD.
 
 Matched dummies have limits. They do not follow a structure along the rows, such
 as one scale or one phase per row or a correlation between the rows. A few
@@ -190,6 +225,21 @@ column mean either, and the paragraphs above on the means hold for it as they
 are. Finally, the dummies are drawn one by one and do not follow the coherence
 between the columns of a dense grid, which the dependency-aware and the grouped
 selector treat.
+
+The cluster dummies of the grouped selector have the same limits, with two
+differences. They follow the coherence within their cluster, though not the one
+between two clusters. Their matrices are not centered, so without `center = true`
+a mean of the columns counts as a part of the covariance.
+
+The grouped selector has three limits of its own, which hold with either kind of
+cluster dummy. The target FDR counts variables, while a group enters as a whole.
+A null column that shares a group with a true variable is selected with it, and
+the FDP on variables can then lie far above the target. On a steering matrix a
+source brings the neighboring atoms of its group in this way. A few large groups
+enter as blocks, which the count of the dummies does not follow. With groups of
+20 columns and more and a large `lambda2` the selector can therefore exceed the
+target FDR by a few points. With clusters, `LLoopStrategy::SKIPL` can exceed it
+as well.
 
 Before anything is written to `X`, the constructor refuses with
 `std::invalid_argument` an empty `X`, a `y` of another length, a non-finite

@@ -736,10 +736,12 @@ TEST(ToleranceOfTRexGVS, TheDefaultToleranceIsMachineEpsilon) {
 
 namespace {
 
-/** @brief The texts with which T-Rex+GVS refuses a field that it does not read. */
+/** @brief A dummy type outside the enumeration, and the text with which T-Rex+GVS refuses it. */
+const DummyDistribution unknown_distribution(static_cast<DummyDistribution::Type>(7));
 const std::string distribution_text =
-    "CTRexGVSSelector: dummy_distribution must be the default (COMPLEX_GAUSSIAN). T-Rex+GVS draws its dummies with "
-    "the correlation of the clusters, which this library defines for Gaussian dummies alone.";
+    "CTRexGVSSelector: dummy_distribution must be MATCHED (the default) or COMPLEX_GAUSSIAN.";
+
+/** @brief The texts with which T-Rex+GVS refuses a field that it does not read. */
 std::string lambda2_text(const std::string& number) {
     return "CTRexGVSSelector: solver_params.lambda2 is not read by T-Rex+GVS. Set lambda2 of its own control: a "
            "value >= 0, or a negative one for the rule of lambda2_method. Got: solver_params.lambda2 = " + number + ".";
@@ -750,14 +752,6 @@ std::string tie_text(const std::string& field, const std::string& number) {
 }
 
 }  // namespace
-
-/** @brief T-Rex+GVS refuses matched dummies, the default of the base control. */
-TEST(FieldsThatTRexGVSDoesNotRead, AnotherDummyDistributionIsRefused) {
-    const auto set = [](tg::CTRexGVSControl& control) {
-        control.dummy_distribution = DummyDistribution::matched();
-    };
-    expect_refused_on_both_tracks(small_grouped_data(), set, distribution_text);
-}
 
 /** @brief T-Rex+GVS refuses a lambda2 of the solver parameters that is not the default. A value next to the
  *  default is written in full. A negative, an infinite and a NaN value get this text and not the one of the base
@@ -803,7 +797,7 @@ TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
         SCOPED_TRACE(track.name);
         auto control = track_control(track.type);
         control.solver_type = CTSolverType::CTOMP;
-        control.dummy_distribution = DummyDistribution::matched();
+        control.dummy_distribution = unknown_distribution;
         control.solver_params.lambda2 = nan_value;
         control.solver_params.exch_tie_alpha = nan_value;
         control.solver_params.exch_tie_floor = nan_value;
@@ -815,7 +809,7 @@ TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
         expect_refused<Grouped>(d, control, unfit_solver_text(track.type, CTSolverType::CTOMP));
         control.solver_type = track.wrapper;
         expect_refused<Grouped>(d, control, distribution_text);
-        control.dummy_distribution = DummyDistribution::complex_gaussian();
+        control.dummy_distribution = DummyDistribution::matched();
         expect_refused<Grouped>(d, control, lambda2_text("NaN"));
         control.solver_params.lambda2 = defaults.lambda2;
         expect_refused<Grouped>(d, control, tie_text("exch_tie_alpha", "NaN"));

@@ -21,8 +21,14 @@
  *   the dummy of the CTrex R reference (complex_random_experiments.R) and
  *   matches proper columns only (generate_dummies()).
  *
- * The selectors scale the dummies after the draw by the configured scaling mode,
- * and a dummy keeps the share of its mean that the columns of X have.
+ * In every selector a dummy keeps the share of its mean that the columns of X
+ * have. The plain selector and T-Rex+DA scale the dummies after the draw by
+ * the configured scaling mode.
+ *
+ * T-Rex+GVS draws its cluster dummies itself and reads the type alone. MATCHED
+ * gives them the covariance and the pseudo-covariance of their cluster on
+ * average, COMPLEX_GAUSSIAN the covariance alone. Their norms stay as drawn,
+ * up to one common factor that comes with the share of the mean.
  *
  * Draws go through the portable transforms of
  * cutils/random/portable_distributions.hpp (the engine is std::mt19937,
@@ -185,10 +191,12 @@ struct DummyDistribution {
      */
     enum class Type {
         /** @brief Each dummy holds the circularity quotient of a column of X exactly and is random otherwise.
-         *  Drawn by generate_matched_dummies(), which takes the quotients. generate_dummies() refuses it. */
+         *  Drawn by generate_matched_dummies(), which takes the quotients. generate_dummies() refuses it.
+         *  In T-Rex+GVS a Gaussian draw with the covariance and the pseudo-covariance of the cluster. */
         MATCHED,
 
-        /** @brief Proper (circularly-symmetric) complex Gaussian CN(0, 1), whatever X is. */
+        /** @brief Proper (circularly-symmetric) complex Gaussian CN(0, 1), whatever X is. In T-Rex+GVS a proper
+         *  draw with the covariance of the cluster. */
         COMPLEX_GAUSSIAN
     };
 
@@ -214,7 +222,7 @@ struct DummyDistribution {
     // Named constructors (factory pattern)
     // ============================================
 
-    /** @brief Returns the matched type: each dummy holds the circularity quotient of a column of X. */
+    /** @brief Returns the matched type: a dummy follows a column of X, and in T-Rex+GVS its cluster. */
     static DummyDistribution matched() {
         return DummyDistribution(Type::MATCHED);
     }

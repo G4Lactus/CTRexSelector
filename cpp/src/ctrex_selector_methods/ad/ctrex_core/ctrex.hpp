@@ -136,11 +136,11 @@ struct CTRexControl {
      *  below the grid, the last one for the threshold 1. */
     double opt_thresh = 0.75;
 
-    /** @brief Kind of the dummies, read by the plain selector and by T-Rex+DA. MATCHED (default) gives each dummy
-     *  the circularity quotient of a column of X (dn::circularity_quotients()). COMPLEX_GAUSSIAN is the proper
-     *  complex Gaussian dummy of the published selector. It holds the target FDR for proper columns and can
-     *  exceed it for others, the far end being a real-valued X with real-valued noise. T-Rex+GVS takes
-     *  COMPLEX_GAUSSIAN alone, the default of a CTRexGVSControl. */
+    /** @brief Kind of the dummies. MATCHED (default) gives each dummy the circularity quotient of a column of X
+     *  (dn::circularity_quotients()), and in T-Rex+GVS the covariance and the pseudo-covariance of its cluster.
+     *  COMPLEX_GAUSSIAN is the proper complex Gaussian dummy of the published selector, in T-Rex+GVS with the
+     *  covariance of its cluster alone. It holds the target FDR for proper columns and can exceed it for others,
+     *  the far end being a real-valued X with real-valued noise. */
     ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
@@ -623,8 +623,8 @@ protected:
      *  the largest modulus of dn::relative_column_means() of X, at most 1. */
     double dummy_mean_share_{0.0};
 
-    /** @brief Circularity quotients of the working columns of X (p), which the dummies take over. Empty unless
-     *  CTRexControl::dummy_distribution is MATCHED. */
+    /** @brief Circularity quotients of the working columns of X (p), which the dummies of build_design() take over.
+     *  Empty unless CTRexControl::dummy_distribution is MATCHED. T-Rex+GVS does not read them. */
     ctrex::cutils::types::VectorXcd dummy_quotients_;
 
     /** @brief True after restore() gave X back before a run. */

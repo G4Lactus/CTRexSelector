@@ -51,6 +51,7 @@ namespace hc = ctrex::cml_methods::clustering::hierarchical;
 namespace ms = ctrex::cml_methods::model_selection;
 namespace scaler = ctrex::cml_methods::scaler_methods;
 namespace stats = ctrex::cml_methods::stats;
+namespace svd = ctrex::cml_methods::svd;
 namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
 namespace dg = ctrex::cutils::datageneration::dummygen;
 namespace ct = ctrex::cutils::types;
@@ -72,6 +73,84 @@ std::string linkage_name(hc::LinkageMethod linkage) {
 
 /** @brief Returns whether a value is the default @p default_value, a finite number. NaN is not. */
 bool is_default(double value, double default_value) { return fpc::isfinite(value) && value == default_value; }
+
+/** @brief Returns V S V^T of a computed SVD, the symmetric root of the matrix that was decomposed. */
+template <class Decomposition>
+ct::MatrixXd symmetric_root_from(const Decomposition& decomposition, Eigen::Index members) {
+    if (decomposition.info() != Eigen::Success) {
+        throw std::runtime_error("CTRexGVSSelector: the SVD of a cluster of " + std::to_string(members) +
+                                 " columns failed, so its dummies cannot be drawn.");
+    }
+    const auto& V = decomposition.matrixV();
+    return V * decomposition.singularValues().asDiagonal() * V.transpose();
+}
+
+/** @brief Returns the factor F (min(n, 2m) x 2m) of a cluster X_c (n x m, n >= 2): F^T F = U^T U / (n - 1) with
+ *  U = [Re X_c, Im X_c], which holds the covariance and the pseudo-covariance of the cluster together. F is
+ *  U / sqrt(n - 1) for 2m >= n, else the symmetric root for members of norm 1, times their norms. Both follow U
+ *  continuously, also at a singular cluster, so every build draws the same dummies up to rounding. A triangular
+ *  factor does not: behind a dependent column its rows follow a remainder that is rounding. */
+ct::MatrixXd matched_cluster_factor(const ct::MatrixXcd& X_c, svd::SVDMethod method) {
+    const Eigen::Index n = X_c.rows();
+    const Eigen::Index m = X_c.cols();
+    const double root_of_rows = std::sqrt(static_cast<double>(n - 1));
+    ct::MatrixXd U(n, 2 * m);
+    U << X_c.real(), X_c.imag();
+    if (2 * m >= n) { return U / root_of_rows; }
+
+    // H = V S V^T from the SVD of the triangular factor of W, which is U with every member at norm 1, so that a
+    // member of a small unit beside a large one keeps its digits. The stable norm holds for every unit of X.
+    Eigen::RowVectorXd norms(2 * m);
+    norms << X_c.colwise().stableNorm(), X_c.colwise().stableNorm();
+    U *= norms.cwiseInverse().asDiagonal();
+    const Eigen::HouseholderQR<ct::MatrixXd> qr(U);
+    const ct::MatrixXd R = qr.matrixQR().topRows(2 * m).triangularView<Eigen::Upper>();
+    ct::MatrixXd F = method == svd::SVDMethod::JACOBI
+        ? symmetric_root_from(Eigen::JacobiSVD<ct::MatrixXd, Eigen::ComputeFullV>(R), m)
+        : symmetric_root_from(Eigen::BDCSVD<ct::MatrixXd, Eigen::ComputeFullV>(R), m);
+    F *= (norms / root_of_rows).asDiagonal();
+
+    // Exactly zero where U is, so the dummies of a real cluster are exactly real
+    for (Eigen::Index j = 0; j < 2 * m; ++j) {
+        if ((U.col(j).array() == 0.0).all()) { F.col(j).setZero(); }
+    }
+    return F;
+}
+
+/** @brief Draws n rows of a MATCHED cluster D_c: [Re D_c, Im D_c] = G F with the factor F of the cluster and G
+ *  standard normal, filled column by column, also where F has a row of zeros. One normal pair gives the rows i
+ *  and i + 1 of a column, and for an odd n the second value of its last pair is not used. The imaginary parts of a
+ *  real cluster are exactly zero, because the right half of its F is. */
+ct::MatrixXcd draw_matched_cluster(const ct::MatrixXd& F, Eigen::Index n, std::mt19937& rng) {
+    ct::MatrixXd G(n, F.rows());
+    for (Eigen::Index j = 0; j < G.cols(); ++j) {
+        for (Eigen::Index i = 0; i < n; i += 2) {
+            const auto [first, second] = ctrex::cutils::random::normal_pair(rng);
+            G(i, j) = first;
+            if (i + 1 < n) { G(i + 1, j) = second; }
+        }
+    }
+    const Eigen::Index m = F.cols() / 2;
+    const ct::MatrixXd parts = G * F;
+    ct::MatrixXcd D(n, m);
+    D.real() = parts.leftCols(m);
+    D.imag() = parts.rightCols(m);
+    return D;
+}
+
+/** @brief Draws n rows of a COMPLEX_GAUSSIAN cluster D_c = W L^H with W iid CN(0, 1), column by column with one
+ *  normal pair per entry. The expected D_c^H D_c is n L L^H = n sigma, sigma the moment matrix of the cluster. */
+ct::MatrixXcd draw_proper_cluster(const ct::MatrixXcd& L, Eigen::Index n, std::mt19937& rng) {
+    const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
+    ct::MatrixXcd W(n, L.rows());
+    for (Eigen::Index j = 0; j < W.cols(); ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) {
+            const auto [re, im] = ctrex::cutils::random::normal_pair(rng);
+            W(i, j) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
+        }
+    }
+    return W * L.adjoint();
+}
 
 } /* anonymous namespace */
 
@@ -143,10 +222,9 @@ void CTRexGVSSelector::validate_base_fields(const CTRexGVSControl& control) {
             "gvs_type = IEN. Got: " + sd::solver_type_name(solver) + ".");
     }
 
-    if (control.dummy_distribution.get_type() != dg::DummyDistribution::Type::COMPLEX_GAUSSIAN) {
-        throw std::invalid_argument(
-            who + "dummy_distribution must be the default (COMPLEX_GAUSSIAN). T-Rex+GVS draws its dummies with "
-            "the correlation of the clusters, which this library defines for Gaussian dummies alone.");
+    const dg::DummyDistribution::Type dummies = control.dummy_distribution.get_type();
+    if (dummies != dg::DummyDistribution::Type::MATCHED && dummies != dg::DummyDistribution::Type::COMPLEX_GAUSSIAN) {
+        throw std::invalid_argument(who + "dummy_distribution must be MATCHED (the default) or COMPLEX_GAUSSIAN.");
     }
 
     const sd::CTSolverParams& params = control.solver_params;
@@ -173,9 +251,18 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                                                         Eigen::Index p) {
     const std::string who = "CTRexGVSSelector: ";
 
+    // The moment matrices of the clusters divide by n - 1
+    if (n < 2) {
+        throw std::invalid_argument(who + "X must have at least 2 rows. Got: n = " + std::to_string(n) + ".");
+    }
+
     validate_base_fields(control);
     // The control names the solver that runs
     control.solver_type = resolved_solver_type(control);
+
+    if (control.svd_method != svd::SVDMethod::JACOBI && control.svd_method != svd::SVDMethod::DIVIDE_AND_CONQUER) {
+        throw std::invalid_argument(who + "svd_method must be JACOBI (the default) or DIVIDE_AND_CONQUER.");
+    }
 
     if (fpc::isnan(control.corr_max) || control.corr_max <= 0.0 ||
         control.corr_max >= 1.0) {
@@ -297,7 +384,7 @@ GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method(const CTRexGVSControl
 
 
 // ============================================================================
-// on_select_begin: clustering, Cholesky factors, lambda2
+// on_select_begin: clustering, cluster factors, lambda2
 // ============================================================================
 
 void CTRexGVSSelector::on_select_begin() {
@@ -334,9 +421,12 @@ void CTRexGVSSelector::on_select_begin() {
         gvs_result_.assigned_groups(j) = labels[static_cast<std::size_t>(j)] - 1;
     }
 
-    // 2. Per-cluster complex Cholesky factors of the (uncentered) Hermitian
-    //    within-cluster moment matrices (R complex_cov semantics)
+    // 2. One factor per cluster for the draws of its dummies, from the working columns as they are (not
+    //    centered here): the real factor of the stacked parts for MATCHED, the complex Cholesky factor of the
+    //    Hermitian moment matrix (R complex_cov semantics) for COMPLEX_GAUSSIAN
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
     cluster_chol_.clear();
+    matched_cluster_factors_.clear();
     // One Eigen thread from here to the end of the setup: Eigen splits a product by the team size, and the
     // factors of a seeded run do not depend on the thread count
     const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
@@ -345,6 +435,10 @@ void CTRexGVSSelector::on_select_begin() {
         ct::MatrixXcd X_sub(n_, size);
         for (Eigen::Index c = 0; c < size; ++c) {
             X_sub.col(c) = X_->col(cluster[static_cast<std::size_t>(c)]);
+        }
+        if (matched) {
+            matched_cluster_factors_.push_back(matched_cluster_factor(X_sub, gvs_control_.svd_method));
+            continue;
         }
         ct::MatrixXcd sigma = stats::hermitian_second_moment(X_sub);
 
@@ -381,7 +475,7 @@ void CTRexGVSSelector::on_select_begin() {
     //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
     //    the documented unit-L2-commensurate contract and is deliberately
     //    treated as the L2 standard — NOT lumped with ZSCORE.
-    const double sd2 = (n_ > 1) ? static_cast<double>(n_ - 1) : 1.0;
+    const double sd2 = static_cast<double>(n_ - 1);
     bool working_unit_l2 = false;
     switch (ctrex_control_.scaling_mode) {
         case dn::ScalingMode::L2:
@@ -491,30 +585,18 @@ void CTRexGVSSelector::on_select_begin() {
 
 ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
-    const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
     // One Eigen thread: a cluster of about 200 columns would give other last bits for another thread count
     const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
 
-    // Draw order: clusters ascending, W column by column. Column c of the
-    // colored draw of a cluster goes to the position of its c-th member, so
-    // dummy column j of the block belongs to the cluster of variable j: the
-    // group the IEN solvers assign to dummy column j of every layer.
+    // Draw order: clusters ascending. Column c of the colored draw of a cluster goes to the position of its
+    // c-th member, so dummy column j of the block belongs to the cluster of variable j: the group the IEN
+    // solvers assign to dummy column j of every layer.
     for (std::size_t z = 0; z < clusters_.size(); ++z) {
         const auto& members = clusters_[z];
         const auto size = static_cast<Eigen::Index>(members.size());
-
-        // W: n x size iid CN(0, 1) — one portable normal pair per entry
-        ct::MatrixXcd W(n_, size);
-        for (Eigen::Index j = 0; j < size; ++j) {
-            for (Eigen::Index i = 0; i < n_; ++i) {
-                const auto [re, im] =
-                    ctrex::cutils::random::normal_pair(rng);
-                W(i, j) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
-            }
-        }
-
-        // D_c = W L^H, so that the expected D_c^H D_c is n L L^H = n sigma, sigma the moment matrix of the cluster
-        const ct::MatrixXcd colored = W * cluster_chol_[z].adjoint();
+        const ct::MatrixXcd colored = matched ? draw_matched_cluster(matched_cluster_factors_[z], n_, rng)
+                                              : draw_proper_cluster(cluster_chol_[z], n_, rng);
         for (Eigen::Index c = 0; c < size; ++c) {
             block.col(members[static_cast<std::size_t>(c)]) = colored.col(c);
         }

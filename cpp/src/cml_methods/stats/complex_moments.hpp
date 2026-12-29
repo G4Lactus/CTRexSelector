@@ -17,7 +17,8 @@
  *   given (complex_cov.R computes a centered copy but multiplies the
  *   uncentered X). The selectors hand in their working design, which they
  *   center themselves under CTRexControl::center, for the clustering of
- *   T-Rex+GVS and T-Rex+DA and for the covariances of the GVS dummies.
+ *   T-Rex+GVS and T-Rex+DA and for the covariances of the
+ *   COMPLEX_GAUSSIAN cluster dummies of T-Rex+GVS.
  * - complex_covariance: properly CENTERED covariance, provided for general use.
  *
  * The clustering distance is d_ij = 1 - |rho_ij| (coherence magnitude; the

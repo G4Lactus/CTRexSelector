@@ -191,8 +191,8 @@ TEST(CTRexThreadDeterminism, GroupedVariableSelector) {
     });
 }
 
-/** @brief The Cholesky factor of a cluster of 200 columns and the dummies drawn from it are the same bits
- *  under one and under two Eigen threads. Live in a build without BLAS. */
+/** @brief The Cholesky factor of a cluster of 200 columns and the COMPLEX_GAUSSIAN dummies drawn from it are the
+ *  same bits under one and under two Eigen threads. Live in a build without BLAS. */
 TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
     if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
     const OneCluster design;
@@ -209,6 +209,7 @@ TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
         control.K = 2;
         control.gvs_type = tg::GVSType::EN;
         control.lambda2 = 1.0;
+        control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
         ClusterDummyProbe selector(Xm, ym, control);
         selector.on_select_begin();
         selector.build_design(X.cols(), /*lloop_iteration=*/1);

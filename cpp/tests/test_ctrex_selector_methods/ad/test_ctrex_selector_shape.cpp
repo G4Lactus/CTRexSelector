@@ -513,9 +513,8 @@ TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelect
     auto plain_control = small_control<tc::CTRexControl>();
     plain_control.tFDR = 0.3;
     plain_control.seed = 5;
-    // The two fields of the base in which a CTRexGVSControl has a default of its own
+    // The one field of the base in which a CTRexGVSControl has a default of its own
     plain_control.solver_type = tc::sd::CTSolverType::CTENET;
-    plain_control.dummy_distribution = tg::CTRexGVSControl{}.dummy_distribution;
     auto gvs_control = small_control<tg::CTRexGVSControl>();
     gvs_control.tFDR = 0.3;
     gvs_control.seed = 5;

@@ -24,7 +24,6 @@
 
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
-#include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 #include <cutils/buffer_registry.hpp>
@@ -39,7 +38,6 @@
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace bufreg = ctrex::cutils::buffer_registry;
@@ -1348,52 +1346,6 @@ TEST(MatchedDummiesOnEqualTerms, AsManyNullColumnsAsExpectedEnterBeforeTheFirstD
     EXPECT_NEAR(mean_nulls_before_the_first_dummy(NullColumns::REAL, 3, DummyType::MATCHED), expected, margin);
     EXPECT_NEAR(mean_nulls_before_the_first_dummy(NullColumns::BETWEEN, 0, DummyType::MATCHED), expected, margin);
     EXPECT_GT(mean_nulls_before_the_first_dummy(NullColumns::REAL, 0, DummyType::COMPLEX_GAUSSIAN), 1.5);
-}
-
-// ------------------------------------------------------------------------------------------------
-// T-Rex+GVS
-// ------------------------------------------------------------------------------------------------
-
-/** @brief A default control of T-Rex+GVS holds COMPLEX_GAUSSIAN, also where the base control holds MATCHED. */
-TEST(MatchedDummiesAndTRexGVS, TheDefaultOfItsControlIsTheComplexGaussian) {
-    EXPECT_EQ(tg::CTRexGVSControl{}.dummy_distribution.get_type(), DummyType::COMPLEX_GAUSSIAN);
-    EXPECT_EQ(tc::CTRexControl{}.dummy_distribution.get_type(), DummyType::MATCHED);
-}
-
-/** @brief T-Rex+GVS refuses MATCHED on both tracks, with and without center. X and y keep their bits and X is held by
- *  nobody. The same control with COMPLEX_GAUSSIAN builds. */
-TEST(MatchedDummiesAndTRexGVS, MatchedIsRefused) {
-    const std::string text =
-        "CTRexGVSSelector: dummy_distribution must be the default (COMPLEX_GAUSSIAN). T-Rex+GVS draws its dummies with "
-        "the correlation of the clusters, which this library defines for Gaussian dummies alone.";
-    Data d = data_of_kinds(40, every_kind, 77);
-    const Data before = d;
-    MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
-    const VecMap y_map(d.y.data(), d.y.size());
-    for (const tg::GVSType type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-        for (const bool center : {false, true}) {
-            SCOPED_TRACE("type " + std::to_string(static_cast<int>(type)) + (center ? ", center" : ", no center"));
-            auto control = small_control<tg::CTRexGVSControl>(center);
-            control.gvs_type = type;
-            control.lambda2 = 0.1;
-            control.dummy_distribution = dg::DummyDistribution::matched();
-            expect_refusal<std::invalid_argument>(
-                [&] { const tg::CTRexGVSSelector selector(X_map, y_map, control); }, text);
-            EXPECT_TRUE(same_bits(d.X, before.X));
-            EXPECT_TRUE(same_bits(d.y, before.y));
-            EXPECT_FALSE(bufreg::is_claimed(d.X.data()));
-        }
-    }
-    for (const tg::GVSType type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-        Data copy = before;
-        MatMap X_copy(copy.X.data(), copy.X.rows(), copy.X.cols());
-        const VecMap y_copy(copy.y.data(), copy.y.size());
-        auto control = small_control<tg::CTRexGVSControl>(true);
-        control.gvs_type = type;
-        control.lambda2 = 0.1;
-        control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
-        EXPECT_NO_THROW(tg::CTRexGVSSelector(X_copy, y_copy, control));
-    }
 }
 
 } /* End of namespace ctrex::test::ctrex_selector_methods */

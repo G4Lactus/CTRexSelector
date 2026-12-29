@@ -18,14 +18,24 @@
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings
  *    for benchmarks).
- * 2. Cluster-aware dummies: per replicate block and cluster, D_c = W L^H
- *    with W iid CN(0, 1) and L the complex Cholesky factor of the moment
- *    matrix sigma = X_c^H X_c / (n - 1), so that D_c^H D_c is X_c^H X_c on
- *    average; dummy column j of a
- *    block is drawn for the cluster of variable j, the group the IEN
- *    solvers give it (R update_cmplx_gvs_dummies writes the clusters one
- *    after the other; the two layouts agree only for index-contiguous
- *    clusters in index order).
+ * 2. Cluster-aware dummies: per replicate block and cluster, a Gaussian draw
+ *    D_c of the kind CTRexControl::dummy_distribution.
+ *    - MATCHED (default): [Re D_c, Im D_c] = G F with G iid N(0, 1) and F a
+ *      real factor of U^T U / (n - 1), U = [Re X_c, Im X_c]. D_c has the
+ *      covariance and the pseudo-covariance of its cluster, so D_c^H D_c is
+ *      X_c^H X_c and D_c^T D_c is X_c^T X_c on average, and the dummies of a
+ *      real cluster are real. F is U / sqrt(n - 1) for a cluster of n / 2
+ *      members and more, else the symmetric root for members of norm 1, set
+ *      back by their norms (CTRexGVSControl::svd_method). Both follow X
+ *      continuously, also where a cluster is singular.
+ *    - COMPLEX_GAUSSIAN: the cluster dummy of the published selector,
+ *      D_c = W L^H with W iid CN(0, 1) and L the complex Cholesky factor of
+ *      the moment matrix sigma = X_c^H X_c / (n - 1), so that D_c^H D_c is
+ *      X_c^H X_c on average. It is proper: D_c^T D_c is 0 on average.
+ *    Dummy column j of a block is drawn for the cluster of variable j, the
+ *    group the IEN solvers give it (R update_cmplx_gvs_dummies writes the
+ *    clusters one after the other; the two layouts agree only for
+ *    index-contiguous clusters in index order).
  * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
  *    working X, dummy blocks whose realized column norms are KEPT (the
  *    chi fluctuation is part of the dummy null, reference convention),
@@ -75,6 +85,7 @@
 // ml_methods includes
 #include <cml_methods/clustering/hierarchical/hclust.hpp>
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>
+#include <cml_methods/svd/svd.hpp>
 
 // ===================================================================================
 
@@ -122,16 +133,12 @@ enum class GVSLambda2Method {
 
 /** @brief Control of T-Rex+GVS: the fields of CTRexControl and the GVS ones. `solver_type` names the solver:
  *  CTENET (default) or CTENET_AUG with EN, CTIENET (which the default CTENET stands for) or CTIENET_AUG with
- *  IEN, and any other solver is refused. Not read, and refused when not at the default: `dummy_distribution`
- *  and, in `solver_params`, `lambda2`, `exch_tie_alpha` and `exch_tie_floor`. */
+ *  IEN, and any other solver is refused. `dummy_distribution` names the kind of the cluster dummies. Not read,
+ *  and refused when not at the default: `lambda2`, `exch_tie_alpha` and `exch_tie_floor` of `solver_params`. */
 struct CTRexGVSControl : ctrex_core::CTRexControl {
-    /** @brief A fresh control names the solver CTENET, where the base control names CTLARS, and
-     *  COMPLEX_GAUSSIAN dummies, where the base control names MATCHED. On the IEN track the selector reads the
-     *  default solver as CTIENET. */
-    CTRexGVSControl() {
-        solver_type = ctrex_core::sd::CTSolverType::CTENET;
-        dummy_distribution = ctrex::cutils::datageneration::dummygen::DummyDistribution::complex_gaussian();
-    }
+    /** @brief A fresh control names the solver CTENET, where the base control names CTLARS. On the IEN track the
+     *  selector reads the default solver as CTIENET. */
+    CTRexGVSControl() { solver_type = ctrex_core::sd::CTSolverType::CTENET; }
 
     /** @brief Penalty flavor (default EN, matching the R default). */
     GVSType gvs_type = GVSType::EN;
@@ -140,7 +147,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  M - 1 without gaps, M <= p). Empty (default) triggers Route 2
      *  (auto-clustering via HAC); non-empty skips the clustering and uses
      *  the labels directly (Route 1 — oracle groupings for benchmarks).
-     *  The per-cluster dummy covariances are still estimated from X. */
+     *  The moment matrices of the cluster dummies are still those of X. */
     std::vector<Eigen::Index> prior_groups{};
 
     /** @brief Optional names of the groups of prior_groups, one per group
@@ -200,6 +207,13 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  entropy otherwise). Lives in its own derivation domain, separate from
      *  the 64-bit dummy block seeds. */
     std::int64_t cv_seed = -1;
+
+    /** @brief Algorithm of the SVD behind the factor of a MATCHED cluster with fewer than n / 2 members (default
+     *  JACOBI, as in the SVD class). DIVIDE_AND_CONQUER is faster from about 20 members on, 4 times at 100 members
+     *  and more than 20 times at 400. Both give the dummies the same law, and a seeded run can differ in its last
+     *  bits between the two. With Accelerate the last bits of DIVIDE_AND_CONQUER also follow the place of the stack,
+     *  so a run that has to repeat in every environment keeps JACOBI. COMPLEX_GAUSSIAN does not read the field. */
+    ctrex::cml_methods::svd::SVDMethod svd_method = ctrex::cml_methods::svd::SVDMethod::JACOBI;
 };
 
 
@@ -251,10 +265,11 @@ public:
      * FDR level `tFDR`, the `seed` of the dummy generation and the CV folds,
      * the output `verbose`, ...) and the GVS settings. The selector keeps a copy.
      *
-     * @throws std::invalid_argument, with X untouched, for a solver_type
-     * that does not fit gvs_type, a field of the base control that this
-     * selector does not read and that is not at its default (see
-     * CTRexGVSControl), a corr_max outside (0, 1), a lambda2 that is not
+     * @throws std::invalid_argument, with X untouched, for an X of one row,
+     * a solver_type that does not fit gvs_type, an unknown type of
+     * dummy_distribution, a field of the base control that this selector does
+     * not read and that is not at its default (see CTRexGVSControl), an
+     * unknown svd_method, a corr_max outside (0, 1), a lambda2 that is not
      * finite, a size of the lambda2 cross-validation out of range, p < 2
      * without prior_groups, malformed prior_groups, and group_labels that do
      * not match the groups.
@@ -296,8 +311,8 @@ public:
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
 protected:
-    /** @brief Grouping (Route 1 prior labels or Route 2 HAC), per-cluster
-     *  Cholesky factors, and lambda2 CV. */
+    /** @brief Grouping (Route 1 prior labels or Route 2 HAC), the factors of
+     *  the cluster dummies, and lambda2 CV. */
     void on_select_begin() override;
 
     /** @brief Cluster-MVN dummies (with the mean share of the base, realized norms kept) +
@@ -308,23 +323,31 @@ protected:
     void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
     /** @brief Per-cluster variable indices (cluster order). Index c of the
-     *  Cholesky factor of cluster z and column c of its colored dummy draw
-     *  belong to the variable clusters_[z][c]. */
+     *  factor of cluster z and column c of its colored dummy draw belong to
+     *  the variable clusters_[z][c]. */
     std::vector<std::vector<Eigen::Index>> clusters_;
 
-    /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H). */
+    /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies. Empty under
+     *  MATCHED. */
     std::vector<ctrex::cutils::types::MatrixXcd> cluster_chol_;
+
+    /** @brief Per-cluster real factors F (min(n, 2m) x 2m for m members) of the MATCHED dummies: F^T F is
+     *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
+     *  the variable clusters_[z][c]. Empty under COMPLEX_GAUSSIAN. */
+    std::vector<ctrex::cutils::types::MatrixXd> matched_cluster_factors_;
 
 private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
-     *  constructor, before X is touched. Throws std::invalid_argument with the selector's name: solver_type,
-     *  a field of the base control that is not read, corr_max, lambda2, a cross-validation size of the rule
-     *  that will run, fewer than two columns to cluster, prior_groups and group_labels. */
+     *  constructor, before X is touched. Throws std::invalid_argument with the selector's name: one row first,
+     *  then solver_type, dummy_distribution, a field of the base control that is not read, svd_method, corr_max,
+     *  lambda2, a cross-validation size of the rule that will run, fewer than two columns to cluster,
+     *  prior_groups and group_labels. */
     static void resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
 
-    /** @brief Checks the solver against the track, and that the fields of the base control that this selector
-     *  does not read hold their defaults (dummy_distribution, then lambda2, exch_tie_alpha and exch_tie_floor
-     *  of solver_params). Throws std::invalid_argument for the first one that fails. */
+    /** @brief Checks the solver against the track, then that dummy_distribution holds a known type, and that the
+     *  fields of the base control that this selector does not read hold their defaults (lambda2, then
+     *  exch_tie_alpha and exch_tie_floor of solver_params). Throws std::invalid_argument for the first one that
+     *  fails. */
     static void validate_base_fields(const CTRexGVSControl& control);
 
     /** @brief Returns the solver of the control, where the default CTENET stands for CTIENET on the IEN track. */
@@ -338,9 +361,10 @@ private:
      *  its solver parameters: this selector refuses another value there with a text of its own. */
     static ctrex_core::CTRexControl base_control_of(const CTRexGVSControl& control);
 
-    /** @brief Draw one n x p cluster-MVN dummy replicate block from an
-     *  already-seeded engine (blocks of one experiment share one stream);
-     *  column j is drawn for the cluster of variable j. */
+    /** @brief Draw one n x p cluster-MVN dummy replicate block of the kind
+     *  CTRexControl::dummy_distribution from an already-seeded engine (blocks
+     *  of one experiment share one stream); column j is drawn for the cluster
+     *  of variable j. */
     ctrex::cutils::types::MatrixXcd draw_cluster_dummy_block(
         std::mt19937& rng) const;
 
