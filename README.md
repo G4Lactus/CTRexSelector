@@ -115,6 +115,12 @@ paths of the native and the augmented form agree up to rounding errors.
 In the real case the exact path is piecewise linear, and the real-valued
 counterparts follow it exactly, as the real-valued TRexSelector does.
 
+One variable joins per step. Candidates whose correlation moduli are tied within
+$2^{-32}$ all join at the same knot, with steps of length 0 between them, so the
+order of tied columns does not change the path. A column that depends on the
+active ones is refused by a rank test with a floor of $10^{-12}$. Both numbers are
+constants of the library and no options.
+
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in
 the selector) and are created through one dispatch layer

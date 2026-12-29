@@ -12,7 +12,6 @@
 // std includes
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -24,7 +23,6 @@
 // utils includes
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
-#include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
@@ -35,7 +33,6 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // ============================================================================
 
 // Use namespace aliases
-namespace fpc = ctrex::cutils::fp_classify;
 namespace ct = ctrex::cutils::types;
 
 
@@ -160,8 +157,9 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         prune_tied_dummies(new_vars, T_stop, early_stop);
 
         // Match the ctlars R reference: exactly ONE variable joins per step
-        // (R deliberately disabled tie-adds "to avoid ambiguity"; remaining
-        // tied candidates persist to the next iteration naturally).
+        // (R deliberately disabled tie-adds "to avoid ambiguity"). A tied
+        // candidate that stays behind gives the step the length 0 and joins
+        // in the next one.
         if (new_vars.size() > 1) { new_vars.resize(1); }
 
         // Increment step counter and record lambdas
@@ -184,6 +182,9 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
             update_inactive_set();
             break;
         }
+
+        // A refused column is no candidate of this step
+        update_inactive_set();
 
         // ========================================================
         // STEP 3: Equi-angular computations (phase-aligned)
@@ -210,10 +211,9 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
-        // STEP 6: Update inactives and correlations
+        // STEP 6: Update correlations
         // ========================================================
         update_correlations(gamma, a);
-        update_inactive_set();
     }
 }
 
@@ -341,14 +341,18 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 
     std::size_t num_inactives = inactives_.size();
     Eigen::VectorXcd a(num_inactives);
-    double gamma = std::numeric_limits<double>::max();
+
+    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. At the bound of the
+    // active set no column can join, and the joining rates are still needed for the correlation update.
+    double fraction = 1.0;
+    const bool saturated = actives_.size() >= max_actives_;
 
     [[maybe_unused]] const int nt =
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
     #pragma omp parallel num_threads(nt) if (nt > 1)
     {
         ctrex::cutils::openmp::team_probe::record();
-        double local_gamma = std::numeric_limits<double>::max();
+        double local_fraction = 1.0;
 
         #pragma omp for schedule(static) nowait
         for (std::size_t i = 0; i < num_inactives; ++i) {
@@ -356,55 +360,26 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
             // a_j = x_j^H u (Eigen dot conjugates the left factor)
             Scalar a_j = get_column(j).dot(u);
             a(static_cast<Eigen::Index>(i)) = a_j;
-            Scalar c_j = correlations_(static_cast<Eigen::Index>(j));
+            if (saturated) { continue; }
 
-            // Complex equi-correlation quadratic (LARS4DMD Alg. 2, step 2.6;
-            // guards from the ctlars R reference)
-            const double qa = std::norm(a_j) - A_A_ * A_A_ + eps_;
-            const double qb = -2.0 * (std::real(std::conj(a_j) * c_j) -
-                                      Cmax * A_A_);
-            const double qc = std::norm(c_j) - Cmax * Cmax;
-            const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
-                                         1e-2 * eps_);
-            const double sqrt_disc = std::sqrt(disc);
-
-            const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
-            const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
-
-            // local gamma update (positive, finite roots only)
-            if (g1 > eps_ && fpc::isfinite(g1) && g1 < local_gamma) {
-                local_gamma = g1;
-            }
-            if (g2 > eps_ && fpc::isfinite(g2) && g2 < local_gamma) {
-                local_gamma = g2;
-            }
+            // Complex equi-correlation condition (LARS4DMD Alg. 2, step 2.6), see joining_fraction()
+            const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
+            if (t < local_fraction) { local_fraction = t; }
         }
 
         #pragma omp critical
         {
-            if (local_gamma < gamma) { gamma = local_gamma; }
+            if (local_fraction < fraction) { fraction = local_fraction; }
         }
     }
 
-    if (gamma == std::numeric_limits<double>::max()) {
-        // Least-squares projection step. Two distinct events land here
-        // (same classification as the real-valued TSolverLARS):
-        if (num_inactives == 0) {
-            // Benign: on small designs (p + num_dummies <= n - 1) the T-loop
-            // drives the path until every variable is active; Cmax / A_A is
-            // then the CORRECT terminal least-squares step, not an anomaly.
-            log_info("Inactive set empty; taking terminal LS step.");
-        } else {
-            // Genuine degeneracy: candidates existed, but every step-size
-            // root was filtered (<= eps or non-finite).
-            log_warning(concat_msg("no valid step length among ", num_inactives,
-                                 " inactive candidates, so the fallback step is used."));
-        }
-        return {Cmax / A_A_, a};
+    if (saturated) {
+        log_info("Active set at its bound; joining disabled, terminal LS step.");
+    } else if (num_inactives == 0) {
+        // The last candidates were refused: Cmax / A_A is the terminal least-squares step
+        log_info("Inactive set empty; taking terminal LS step.");
     }
-
-    // A step is capped at Cmax / A_A: beyond it the squared equation has roots that are no joining times
-    return {std::min(gamma, Cmax / A_A_), a};
+    return {fraction * (Cmax / A_A_), a};
 }
 
 

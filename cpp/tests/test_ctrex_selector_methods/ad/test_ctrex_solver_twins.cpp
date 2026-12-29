@@ -188,7 +188,7 @@ public:
     template <class Control>
     Recorded(MatMap& X, const VecMap& y, double tFDR, const Control& control) : Selector(X, y, tFDR, control) {
         const tc::CTRexControl& resolved = this->ctrex_control_;
-        auto runner = std::make_unique<RecordingRunner>(static_cast<int>(resolved.K), this->p_, resolved.eps);
+        auto runner = std::make_unique<RecordingRunner>(static_cast<int>(resolved.K), this->p_);
         runner->set_thread_options(this->runner_->get_max_outer_threads(), this->runner_->get_max_inner_threads());
         runner->set_tie_seed_base(this->runner_->get_tie_seed_base());
         runner->set_precentered(this->runner_->get_precentered());

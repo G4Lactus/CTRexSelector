@@ -64,9 +64,10 @@ struct CTSolverOptions {
      *  part of the archive: a loaded solver starts at 1. */
     int n_threads = 1;
 
-    /** @brief Numerical tolerance of the internal comparisons of the solver (collinearity, step roots).
-     *  Positive and finite, another value is refused when the solver is built. The rank test of a new
-     *  column never runs below CTSolverBase::rank_tolerance_floor (1e-12), whatever the tolerance. */
+    /** @brief Numerical tolerance of the internal comparisons of the solver (collinearity, the search for the
+     *  largest correlation, the end of a path). Positive and finite, another value is refused when the solver
+     *  is built. The rank test of a new column never runs below CTSolverBase::rank_tolerance_floor (1e-12),
+     *  and the length of a step does not read the tolerance. */
     double tol = std::numeric_limits<double>::epsilon();
 
     /** @brief Seed of the tie-break engine (the shuffle of tied dummies, the exchangeable-tie draw).

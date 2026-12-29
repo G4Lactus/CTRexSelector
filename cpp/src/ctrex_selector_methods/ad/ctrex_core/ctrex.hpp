@@ -183,10 +183,10 @@ struct CTRexControl {
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Numerical zero of the selector, positive and finite: the threshold of the
-     *  high-occurrence increment in the FDP estimate (compute_Phi_prime), the activity
-     *  test |beta| > eps of the random experiments, and the near-zero scale
-     *  of the dummy normalization. The dead-column test of X does not read
-     *  it: that test is relative (see dn::validate_X). */
+     *  high-occurrence increment in the FDP estimate (compute_Phi_prime) and the
+     *  near-zero scale of the dummy normalization. The random experiments do not
+     *  read it: they count the active columns of a solver. The dead-column test of
+     *  X does not read it either: that test is relative (see dn::validate_X). */
     double eps = ctrex::cutils::types::epsilon;
 
     /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain

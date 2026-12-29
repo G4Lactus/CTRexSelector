@@ -12,7 +12,6 @@
 // std includes
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -191,6 +190,9 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
             break;
         }
 
+        // A refused column is no candidate of this step
+        update_inactive_set();
+
         // ========================================================
         // STEP 4: Equi-angular computation (phase-aligned) and the
         //         complex group direction sums tau
@@ -226,11 +228,6 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
 
         update_dummy_tracking();
         dof_.push_back(actives_.size() + intercept_dof());
-
-        // ========================================================
-        // STEP 9: Update inactive set for next iteration (collinearity)
-        // ========================================================
-        update_inactive_set();
     }
 }
 
@@ -340,12 +337,10 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
 
     std::size_t num_inactives = inactives_.size();
     Eigen::VectorXcd a(num_inactives);
-    double gamma = std::numeric_limits<double>::max();
 
-    // Active set saturated at the rank bound: joining is disabled, but the
-    // path still owes the terminal LS segment (R lars: gamhat <- Cmax / A at
-    // saturation). The joining rates are still needed for the incremental
-    // correlation update, so only the entry roots are skipped.
+    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. At the rank bound no
+    // column can join, and the joining rates are still needed for the correlation update.
+    double fraction = 1.0;
     const bool saturated = actives_.size() >= max_actives_;
 
     [[maybe_unused]] const int nt =
@@ -353,7 +348,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     #pragma omp parallel num_threads(nt) if (nt > 1)
     {
         ctrex::cutils::openmp::team_probe::record();
-        double local_gamma = std::numeric_limits<double>::max();
+        double local_fraction = 1.0;
 
         #pragma omp for schedule(static) nowait
         for (std::size_t i = 0; i < num_inactives; ++i) {
@@ -368,53 +363,25 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
                          l2_over_pm_(g_j) * group_dir_sums_(g_j);
             a(static_cast<Eigen::Index>(i)) = a_j;
             if (saturated) { continue; }
-            Scalar c_j = correlations_(static_cast<Eigen::Index>(j));
 
-            // Complex equi-correlation quadratic (guards from the ctlars R
-            // reference)
-            const double qa = std::norm(a_j) - A_A_ * A_A_ + eps_;
-            const double qb = -2.0 * (std::real(std::conj(a_j) * c_j) -
-                                      Cmax * A_A_);
-            const double qc = std::norm(c_j) - Cmax * Cmax;
-            const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
-                                         1e-2 * eps_);
-            const double sqrt_disc = std::sqrt(disc);
-
-            const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
-            const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
-
-            if (g1 > eps_ && fpc::isfinite(g1) && g1 < local_gamma) {
-                local_gamma = g1;
-            }
-            if (g2 > eps_ && fpc::isfinite(g2) && g2 < local_gamma) {
-                local_gamma = g2;
-            }
+            // Complex equi-correlation condition, see joining_fraction()
+            const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
+            if (t < local_fraction) { local_fraction = t; }
         }
 
         #pragma omp critical
         {
-            if (local_gamma < gamma) { gamma = local_gamma; }
+            if (local_fraction < fraction) { fraction = local_fraction; }
         }
     }
 
     if (saturated) {
         log_info("Active set at rank bound; joining disabled, "
                 "terminal LS step.");
-        return {Cmax / A_A_, a};
+    } else if (num_inactives == 0) {
+        log_info("Inactive set empty; taking terminal LS step.");
     }
-
-    if (gamma == std::numeric_limits<double>::max()) {
-        if (num_inactives == 0) {
-            log_info("Inactive set empty; taking terminal LS step.");
-        } else {
-            log_warning(concat_msg("no valid step length among ", num_inactives,
-                                 " inactive candidates, so the fallback step is used."));
-        }
-        return {Cmax / A_A_, a};
-    }
-
-    // A step is capped at Cmax / A_A: beyond it the squared equation has roots that are no joining times
-    return {std::min(gamma, Cmax / A_A_), a};
+    return {fraction * (Cmax / A_A_), a};
 }
 
 

@@ -13,7 +13,6 @@
 // std includes
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -170,6 +169,9 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
                 : std::min(p_total - dropped_indices_.size(), effective_n_);
         }
 
+        // A refused column is no candidate of this step
+        update_inactive_set();
+
         // ========================================================
         // STEP 6: Compute step size gamma (the next variable to enter)
         // ========================================================
@@ -204,11 +206,6 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // CT-ENET: record dummy count and DoF of the step
         update_dummy_tracking();
         dof_.push_back(actives_.size() + intercept_dof());
-
-        // ========================================================
-        // STEP 9: Update inactive set (collinearity rebuild)
-        // ========================================================
-        update_inactive_set();
     }
 }
 
@@ -330,41 +327,22 @@ double CTSolverENET::compute_step_size_enet(
     // Case 1: active set saturated: take the full step
     if (actives_.size() >= max_actives_) { return Cmax / A_A_; }
 
-    // Case 2: joining times over the inactives via the complex
-    // equi-correlation quadratic |C_j - gamma a_j| = Cmax - gamma A_A
-    // (starts at the full step Cmax / A_A, which caps the step: a finite
-    // start, since the library uses no infinities as sentinels)
-    double gamma_min = Cmax / A_A_;
+    // Case 2: the joining times of the inactives, as fractions of the full step Cmax / A_A, which caps the
+    // step
+    double fraction = 1.0;
 
     for (std::size_t j : inactives_) {
         Eigen::Index jj = static_cast<Eigen::Index>(j);
 
         // EN-modified projection: a_j = d2 * (x_j^H u1 + d1 * u2(j))
         Scalar a_j = d2_ * (get_column(j).dot(u1) + d1_ * u2(jj));
-        Scalar c_j = correlations_(jj);
 
-        // Complex equi-correlation quadratic (guards from the ctlars R
-        // reference; same relationship CT-LARS has to the real TLARS)
-        const double qa = std::norm(a_j) - A_A_ * A_A_ + eps_;
-        const double qb = -2.0 * (std::real(std::conj(a_j) * c_j) -
-                                  Cmax * A_A_);
-        const double qc = std::norm(c_j) - Cmax * Cmax;
-        const double disc = std::max(qb * qb - 4.0 * qa * qc + eps_,
-                                     1e-2 * eps_);
-        const double sqrt_disc = std::sqrt(disc);
-
-        const double g1 = (-qb + sqrt_disc) / (2.0 * qa);
-        const double g2 = (-qb - sqrt_disc) / (2.0 * qa);
-
-        if (g1 > eps_ && fpc::isfinite(g1) && g1 < gamma_min) {
-            gamma_min = g1;
-        }
-        if (g2 > eps_ && fpc::isfinite(g2) && g2 < gamma_min) {
-            gamma_min = g2;
-        }
+        // Complex equi-correlation condition, see joining_fraction()
+        const double t = joining_fraction(a_j / A_A_, correlations_(jj) / Cmax);
+        if (t < fraction) { fraction = t; }
     }
 
-    return gamma_min;
+    return fraction * (Cmax / A_A_);
 }
 
 

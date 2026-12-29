@@ -345,7 +345,7 @@ CTRexSelector::CTRexSelector(
            | static_cast<std::uint64_t>(std::random_device{}()))
         : static_cast<std::uint64_t>(user_seed_);
 
-    runner_ = std::make_unique<tu::ExperimentRunner>(static_cast<int>(ctrex_control_.K), p_, ctrex_control_.eps);
+    runner_ = std::make_unique<tu::ExperimentRunner>(static_cast<int>(ctrex_control_.K), p_);
     // The K-loop runs on max_outer_threads only when the experiments are parallel. The budget of the
     // solvers is max_inner_threads in both modes, and inert inside a parallel K-loop.
     runner_->set_thread_options(

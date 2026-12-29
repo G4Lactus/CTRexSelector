@@ -1,6 +1,6 @@
 // A column that depends on others. The rank test of a new column refuses it at a floor that the tolerance cannot
 // lower, and a path solver caps a step at Cmax / A_A, beyond which no column joins. So no coefficient of a path
-// with a dependent column runs away.
+// with a dependent column runs away, and the path ends at least squares.
 
 #include <gtest/gtest.h>
 
@@ -111,6 +111,14 @@ struct FullPath {
 /** @brief Scaling without centering and no ridge, so a dependent column is collinear for every solver. */
 CTSolverOptions plain_options() { return CTSolverOptions{.normalize = true, .intercept = false, .lambda2 = 0.0}; }
 
+/** @brief Returns the residual sum of squares of least squares of y on the columns of X and D. */
+double least_squares_rss(const Design& d) {
+    ct::MatrixXcd Z(d.X.rows(), d.X.cols() + d.D.cols());
+    Z << d.X, d.D;
+    const ct::VectorXcd fit = Z * Eigen::CompleteOrthogonalDecomposition<ct::MatrixXcd>(Z).solve(d.y);
+    return (d.y - fit).squaredNorm();
+}
+
 /** @brief Names a typed test by its solver. */
 struct NameOfASolver {
     template <typename T>
@@ -138,10 +146,9 @@ TYPED_TEST_SUITE(CTSolverDependentColumn, AllSolvers, NameOfASolver);
 /** @brief The floor is 1e-12 of the squared norm of the new column. */
 TEST(CTSolverRankTest, TheFloorIsAPartInATrillion) { EXPECT_EQ(CTSolverBase::rank_tolerance_floor, 1e-12); }
 
-/** @brief On 12 data sets per kind of dependence the dependent columns are never all active and no coefficient
- *  runs away. With the sum neither the RSS nor a knot rises along the path. A phase copy is tied with every
- *  column that joins after it, and the step after its refusal can pass such a column, so its path can rise. */
-TYPED_TEST(CTSolverDependentColumn, ThePathStaysBounded) {
+/** @brief On 12 data sets per kind of dependence the dependent columns are never all active, no coefficient
+ *  runs away, neither the RSS nor a knot rises along the path, and the path ends at least squares. */
+TYPED_TEST(CTSolverDependentColumn, ThePathStaysBoundedAndEndsAtLeastSquares) {
     for (const Dependence kind : {Dependence::PHASE_COPY, Dependence::SUM}) {
         for (std::uint64_t seed = 1; seed <= 12; ++seed) {
             SCOPED_TRACE(std::string(kind == Dependence::PHASE_COPY ? "phase copy" : "sum") + ", seed " +
@@ -152,7 +159,6 @@ TYPED_TEST(CTSolverDependentColumn, ThePathStaysBounded) {
 
             EXPECT_LT(path.active_among(dependent), static_cast<int>(dependent.size()));
             EXPECT_LT(path.solver->get_beta().cwiseAbs().maxCoeff(), 10.0) << "the true coefficients are at most 2";
-            if (kind == Dependence::PHASE_COPY) { continue; }
 
             const std::vector<double>& rss = path.solver->get_rss();
             for (std::size_t k = 1; k < rss.size(); ++k) {
@@ -165,6 +171,7 @@ TYPED_TEST(CTSolverDependentColumn, ThePathStaysBounded) {
                     ASSERT_LE(knots[k], knots[k - 1] * (1.0 + 1e-9)) << "the knot rises at step " << k + 1;
                 }
             }
+            EXPECT_NEAR(rss.back(), least_squares_rss(d), 1e-9 * d.y.squaredNorm());
         }
     }
 }

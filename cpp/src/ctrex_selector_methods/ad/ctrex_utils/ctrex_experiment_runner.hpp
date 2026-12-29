@@ -15,8 +15,8 @@
  * CTrex complex_random_experiments.R:
  *
  * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
- *   FIRST path point with >= t active dummies votes for the variables with
- *   |beta_{1..p}| > eps; the votes are counted exactly over the K experiments
+ *   FIRST path point with >= t active dummies votes for the active variables
+ *   among the first p; the votes are counted exactly over the K experiments
  *   and divided by K once (entries are the correctly rounded m / K). Each
  *   path is reduced to an ExperimentSummary as soon as its solver finishes
  *   (streaming aggregation — no dense path is ever materialized).
@@ -110,10 +110,9 @@ public:
      * @param K Number of random experiments.
      * @param p_original Number of original variables (occurrences are
      * computed over the FIRST p_original solver coefficients).
-     * @param eps Numerical zero threshold for |beta| > eps occurrence tests.
      */
-    ExperimentRunner(int K, Eigen::Index p_original, double eps)
-        : K_(K), p_original_(p_original), eps_(eps) {
+    ExperimentRunner(int K, Eigen::Index p_original)
+        : K_(K), p_original_(p_original) {
         if (K_ < 1) {
             throw std::invalid_argument(
                 "CT-Rex selector (experiment runner): K must be >= 1. Got: " + std::to_string(K_));
@@ -346,11 +345,13 @@ private:
     /**
      * @brief Streaming reduction of one experiment's sparse beta path.
      *
-     * @details For each t = 1..T_stop, records the original predictors with
-     * |beta| > eps at the FIRST step with >= t active dummies. When no step
-     * reaches t dummies (solver terminated early), the experiment contributes
-     * nothing for that t — see the file doc for the deliberate deviations
-     * from the R reference.
+     * @details For each t = 1..T_stop, records the original predictors that
+     * are active at the FIRST step with >= t active dummies. A step of the
+     * sparse path lists the active columns of the solver: after a step of
+     * length 0 a column that has just joined is active with the coefficient
+     * 0. When no step reaches t dummies (solver terminated early), the
+     * experiment contributes nothing for that t — see the file doc for the
+     * deliberate deviations from the R reference.
      *
      * @param bp Sparse beta path from the solver (consumed by value).
      * @param T_stop Number of dummies terminating each solution path.
@@ -365,13 +366,12 @@ private:
         const std::size_t num_steps = bp.steps.size();
         if (num_steps == 0) { return summary; }
 
-        // Count dummies included at each step (support scan; the eps filter
-        // matches the former dense |coefficient| threshold).
+        // Count the active dummies of each step: the entries of the sparse path
         std::vector<int> dummy_count(num_steps, 0);
         for (std::size_t step = 0; step < num_steps; ++step) {
             const auto& st = bp.steps[step];
             for (std::size_t e = 0; e < st.idx.size(); ++e) {
-                if (st.idx[e] >= p && std::abs(st.val[e]) > eps_) {
+                if (st.idx[e] >= p) {
                     ++dummy_count[step];
                 }
             }
@@ -391,7 +391,7 @@ private:
 
             const auto& st = bp.steps[step_idx];
             for (std::size_t e = 0; e < st.idx.size(); ++e) {
-                if (st.idx[e] < p && std::abs(st.val[e]) > eps_) {
+                if (st.idx[e] < p) {
                     summary.selected[t - 1].push_back(st.idx[e]);
                 }
             }
@@ -433,7 +433,6 @@ private:
 
     int K_;
     Eigen::Index p_original_;
-    double eps_;
 
     /** @brief Threads of the K-loop: 1 runs the experiments in sequence. */
     int max_outer_threads_ = 1;

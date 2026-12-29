@@ -30,9 +30,9 @@
  *   1^T (S^H G S)^-1 1 = s^H G^-1 s (real), so the UNSIGNED Hermitian Gram
  *   G = X_A^H X_A is factored (G = R^H R) and solved with the phase vector s
  *   as right-hand side: w = A_A * G^-1 s, u = X_A w, beta_A += gamma * w.
- * - Step size from the closed-form complex quadratic (Algorithm 2, step 2.6),
- *   with the numerical guards of the ctlars R reference (discriminant
- *   flooring, positive-root selection).
+ * - Step size from the closed-form complex quadratic (Algorithm 2, step 2.6):
+ *   the first joining time of an inactive column, 0 at a tie, and at most the
+ *   full least-squares step.
  *
  * Behavioral parity with the ctlars R reference:
  * - Active phases are recomputed from the CURRENT correlations each step.
@@ -343,13 +343,12 @@ protected:
      * @brief Compute maximal feasible step size along the equiangular direction.
      *
      * @details Solves the complex equi-correlation condition
-     * |c_j - gamma * a_j| = C_max - gamma * A_A per inactive j via the real
-     * quadratic (Graff et al., Algorithm 2, step 2.6):
-     *   A = |a_j|^2 - A_A^2 + tol,
-     *   B = -2 (Re(conj(a_j) c_j) - C_max * A_A),
-     *   C = |c_j|^2 - C_max^2,
-     *   D = max(B^2 - 4AC + tol, 1e-2 * tol)   [flooring guard from R],
-     * keeping the smallest positive root over all inactives.
+     * |c_j - gamma * a_j| = C_max - gamma * A_A per inactive j (Graff et al.,
+     * Algorithm 2, step 2.6) with CTSolverBase::joining_fraction() and keeps
+     * the smallest joining time over all inactives. A tied column gives the
+     * step the length 0. The step is capped at the full least-squares step
+     * C_max / A_A, which is also the step at the bound of the active set. The
+     * tolerance of the options takes no part.
      *
      * @param Cmax Current maximal correlation modulus (step size scaling).
      * @param u Equiangular predictor combination.

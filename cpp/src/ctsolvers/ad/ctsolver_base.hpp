@@ -28,6 +28,8 @@
 
 // std includes
 #include <algorithm>
+#include <cmath>
+#include <complex>
 #include <fstream>
 #include <limits>
 #include <locale>
@@ -540,6 +542,11 @@ public:
      *  machine epsilon decides by the last bit. */
     static constexpr double rank_tolerance_floor = 1e-12;
 
+    /** @brief The tie tolerance of the path solvers: an inactive column whose correlation modulus lies within
+     *  2^-32 of the level of the active ones, relative to that level, is tied with them and joins at once. So
+     *  the order in which tied columns join does not change the path. No option of a solver. */
+    static constexpr double correlation_tie_tolerance = 0x1p-32;
+
     /** @brief Return the number of active variables at the current step. */
     std::size_t get_num_actives() const noexcept { return actives_.size(); }
 
@@ -855,6 +862,25 @@ protected:
      *  @p xtx. A tolerance above the floor makes the test stricter. */
     static bool depends_on_the_actives(double rpp_sq, double xtx, double tol) noexcept {
         return rpp_sq < std::max(tol, rank_tolerance_floor) * xtx;
+    }
+
+    /** @brief Returns the joining time of an inactive column as a fraction t of the full step Cmax / A_A. With
+     *  alpha = a_j / A_A and kappa = c_j / Cmax it is the first t > 0 with |kappa - t alpha| = 1 - t, and 0 for
+     *  a column that is tied within correlation_tie_tolerance. A value above 1 is no joining time. */
+    static double joining_fraction(Scalar alpha, Scalar kappa) noexcept {
+        // A tied column joins at once, whichever way its correlation moves
+        constexpr double tied_from = (1.0 - correlation_tie_tolerance) * (1.0 - correlation_tie_tolerance);
+        if (std::norm(kappa) >= tied_from) { return 0.0; }
+
+        // The squared equation qa t^2 + qb t + qc = 0 with qc < 0
+        const double qa = std::norm(alpha) - 1.0;
+        const double qb = 2.0 * (1.0 - std::real(std::conj(alpha) * kappa));
+        const double qc = std::norm(kappa) - 1.0;
+        const double root = std::sqrt(std::max(qb * qb - 4.0 * qa * qc, 0.0));
+        // The column moves towards the level (no division by qa). Else it moves away first and returns: then
+        // |alpha| > 1 and qa > 0
+        if (qb > 0.0) { return -2.0 * qc / (qb + root); }
+        return (-qb + root) / (2.0 * qa);
     }
 
     // ==========================================================================

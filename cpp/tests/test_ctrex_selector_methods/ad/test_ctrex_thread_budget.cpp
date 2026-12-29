@@ -218,7 +218,7 @@ TEST(CTRexThreadBudget, TheRunnerChecksItsThreadOptionsAndHandsTheBudgetToItsSol
                           std::vector<ct::MatrixXcd>(2, D));
     };
 
-    SolverProbeRunner runner(/*K=*/2, d.X.cols(), 1e-12);
+    SolverProbeRunner runner(/*K=*/2, d.X.cols());
     EXPECT_EQ(runner.get_max_outer_threads(), 1);
     EXPECT_EQ(runner.get_max_inner_threads(), 1);
     set_design(runner);

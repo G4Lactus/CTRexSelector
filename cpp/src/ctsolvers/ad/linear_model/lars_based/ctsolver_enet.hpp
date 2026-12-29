@@ -278,8 +278,8 @@ private:
      * via the complex equi-correlation quadratic with the EN-modified
      * projection a_j = d2 * (x_j^H u1 + d1 * u2(j)).
      *
-     * @return Minimum positive step size (Cmax / A_A when saturated or no
-     *         root qualifies).
+     * @return The smallest joining time over the inactives, 0 at a tie, and
+     *         at most Cmax / A_A, which is also the step when saturated.
      */
     double compute_step_size_enet(double Cmax,
                              const Eigen::Ref<const Eigen::VectorXcd>& u1,

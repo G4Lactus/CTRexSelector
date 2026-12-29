@@ -194,8 +194,8 @@ public:
 
     /** @brief Get elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), 1.0 before the first step
      *  and without regularization. lambda1 is the largest correlation modulus of the active columns of the inner
-     *  solver (of the inactive ones when none is active) with its residual. At an exact tie, or with a coarse
-     *  tolerance, it can differ from CTSolverENET::get_alpha(), whose lambda1 comes from the step lengths. */
+     *  solver (of the inactive ones when none is active) with its residual. CTSolverENET::get_alpha() takes its
+     *  lambda1 from the step lengths and returns the same value up to rounding at the default tolerance. */
     double get_alpha() const;
 
     /** @brief Returns the engine of the inner solver, which breaks the ties. */
