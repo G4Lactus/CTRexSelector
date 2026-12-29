@@ -161,7 +161,9 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
-     *  1 - corr_max (R hc_tree_cut_height, default 0.5). */
+     *  1 - corr_max (R hc_tree_cut_height, default 0.5). Distances within 2^-32
+     *  of each other (under WARD_D2 their squares) are tied, in the tree and at
+     *  the cut. */
     double corr_max = 0.5;
 
     /** @brief L2 penalty, finite; negative = auto via the configured lambda oracle.

@@ -154,6 +154,20 @@ columns that the solvers see, and the method `NN` takes its neighbors from it.
 Under `center = true` these are the centered columns, so a mean that the columns
 share forms no group.
 
+Coherences that are equal in exact arithmetic, as those of the neighbors on a
+uniform steering grid, differ in their last bits with the scaling mode and the
+build. The grouped selector and the methods `BT`, `PRIOR_GROUPS` and `NN`
+therefore take two coherence distances within $2^{-32}$ of each other as tied.
+Among tied pairs the one with the smaller column indices merges first, all
+merges of a tied level get one height, and a cut takes them together or not at
+all. With Ward linkage the tolerance acts on the squared distances. The method
+`NN` reads its thresholds with the same tolerance. The groups then do not follow
+the last bit of a distance. The rule does not make a uniform grid a good case
+for `BT` and `PRIOR_GROUPS`. With single linkage all merges have one height
+there. Under `BT` all columns then form one group, under `PRIOR_GROUPS` every
+prior group stays whole, and the selection can be empty. `select()` warns when
+this happens.
+
 The dummies also follow the way in which a column of `X` is complex. The count of
 the dummies controls the false discoveries only when a dummy and a null column
 enter on equal terms, and a real column and a proper complex dummy do not when

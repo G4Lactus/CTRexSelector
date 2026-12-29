@@ -600,6 +600,12 @@ protected:
      *  on its two columns alone, so a subset is clustered on its own distance matrix. */
     ctrex::cutils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
 
+    /** @brief Two coherence distances that differ by at most 2^-32 are tied (under WARD_D2 their squares), in
+     *  the clustering, the cuts and the neighbor thresholds of the derived selectors. Equal coherences differ
+     *  in their last bits with the scaling and the BLAS. The value lies about four orders above that rounding
+     *  and far below the sampling error of a coherence, about 1 / sqrt(n). */
+    static constexpr double coherence_tie_tolerance = 0x1p-32;
+
     // ==========================================================================
     // Data members
     // ==========================================================================

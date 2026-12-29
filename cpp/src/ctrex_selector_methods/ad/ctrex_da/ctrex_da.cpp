@@ -97,6 +97,19 @@ MergeHeightGrid merge_height_grid(const std::vector<double>& heights, std::size_
     return {subsample_even(rho_full, m), subsample_even(height_full, m)};
 }
 
+/** @brief Warns when the ascending merge heights @p heights are tied as a whole. The tree then has one level,
+ *  and a selection with its groups can be empty.
+ *  @param method The dependency method, as the control spells it.
+ *  @param groups What the columns form below rho = 1. */
+void warn_of_one_merge_height(const std::vector<double>& heights, double tolerance, const char* method,
+                              const char* groups) {
+    if (heights.size() < 2 || heights.back() - heights.front() > tolerance) { return; }
+    CTREX_WARN("CTRexDASelector: da_method = " << method << ": all " << heights.size()
+               << " merges of the column clustering have one height (" << ctrex::cutils::text::number(heights.front())
+               << "), as on a uniform grid whose neighbors are equally coherent or with proportional columns. "
+                  "Below rho = 1 " << groups << ", and the selection can be empty.");
+}
+
 }  // namespace
 
 // ============================================================================
@@ -332,13 +345,14 @@ void CTRexDASelector::setup_da_bt() {
 
     // Coherence clustering of the columns of the working design, which the solvers see
     const ct::MatrixXd dist = coherence_distance_matrix();
-    const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_control_.hc_linkage);
+    const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_control_.hc_linkage, coherence_tie_tolerance);
 
     // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
     // points. Each point is cut at its merge height, so it keeps its merge.
     std::vector<double> heights;
     heights.reserve(merges.size());
     for (const auto& step : merges) { heights.push_back(step.distance); }
+    warn_of_one_merge_height(heights, coherence_tie_tolerance, "BT", "all columns form one group");
     const MergeHeightGrid grid = merge_height_grid(heights, da_control_.hc_grid_length);
 
     rho_grid_ = grid.rho;
@@ -348,7 +362,7 @@ void CTRexDASelector::setup_da_bt() {
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
     for (std::size_t r = 0; r < rho_grid_len_; ++r) {
         const std::vector<int> labels =
-            hac::cut_tree_by_height(merges, p_, grid.height[r]);
+            hac::cut_tree_by_height(merges, p_, grid.height[r], coherence_tie_tolerance);
         for (Eigen::Index j = 0; j < p_; ++j) {
             auto& group = gr_j_list_[static_cast<std::size_t>(j)][r];
             for (Eigen::Index k = 0; k < p_; ++k) {
@@ -375,7 +389,8 @@ void CTRexDASelector::setup_da_nn() {
     rho_grid_len_ = grid_len;
 
     // Neighbors by the coherence of the columns of the working design, as BT and PRIOR_GROUPS cluster:
-    // |rho_jk| = 1 - d_jk is the one of the centered columns under CTRexControl::center
+    // |rho_jk| = 1 - d_jk is the one of the centered columns under CTRexControl::center. A coherence within
+    // the tie tolerance of a threshold reaches it.
     const ct::MatrixXd dist = coherence_distance_matrix();
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
@@ -392,7 +407,7 @@ void CTRexDASelector::setup_da_nn() {
             if (k == j) { continue; }
             const double abs_cor = 1.0 - dist(j, k);
             for (std::size_t r = 0; r < rho_grid_len_; ++r) {
-                if (rho_grid_[r] <= abs_cor) {
+                if (rho_grid_[r] - coherence_tie_tolerance <= abs_cor) {
                     gr_j_list_[static_cast<std::size_t>(j)][r].push_back(k);
                 } else {
                     break;  // rho grid ascending
@@ -453,11 +468,13 @@ void CTRexDASelector::setup_da_prior_groups() {
         }
     }
     std::sort(pooled_heights.begin(), pooled_heights.end());
+    warn_of_one_merge_height(pooled_heights, coherence_tie_tolerance, "PRIOR_GROUPS",
+                             "every prior group stays whole");
 
     // 3. Global rho grid from the pooled heights: rho = 1 - height in
-    //    ascending-rho order, terminated by the rho = 1 singleton anchor
-    //    where all neighborhoods are empty and the paper's conservative
-    //    Psi = 1/2 penalty applies everywhere. Subsampled like DA-BT.
+    //    ascending-rho order, terminated by the rho = 1 anchor, where the
+    //    neighborhoods are empty apart from proportional columns and the
+    //    paper's conservative Psi = 1/2 penalty applies. Subsampled like DA-BT.
     const MergeHeightGrid grid = merge_height_grid(pooled_heights, da_control_.hc_grid_length);
     rho_grid_ = grid.rho;
     rho_grid_len_ = rho_grid_.size();
@@ -474,7 +491,7 @@ void CTRexDASelector::setup_da_prior_groups() {
             const auto m = static_cast<Eigen::Index>(members.size());
             if (m < 2) { continue; }
             const std::vector<int> labels =
-                hac::cut_tree_by_height(merges[g], m, cut_height);
+                hac::cut_tree_by_height(merges[g], m, cut_height, coherence_tie_tolerance);
             const auto clusters = hac::clusters_from_labels(labels);
             for (const auto& cluster : clusters) {
                 if (cluster.size() < 2) { continue; }
@@ -505,7 +522,7 @@ std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
     const std::vector<Eigen::Index>& cols) const {
     // Subset coherence of the working design. The coherence of a pair depends on its two columns alone,
     // so clustering the subset is exact.
-    return hac::hclust(coherence_distance_matrix(cols), da_control_.hc_linkage);
+    return hac::hclust(coherence_distance_matrix(cols), da_control_.hc_linkage, coherence_tie_tolerance);
 }
 
 

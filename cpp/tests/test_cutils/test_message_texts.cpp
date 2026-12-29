@@ -114,6 +114,17 @@ TEST(MessageTexts, AShapeIsNamedWithWhatWasGot) {
               "hclust: the distance matrix must be square. Got: 3 x 2.");
     EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(1, 1), hc::LinkageMethod::SINGLE); }),
               "hclust: the number of objects must be >= 2. Got: 1");
+    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(3, 3), hc::LinkageMethod::SINGLE, -0.5); }),
+              "hclust: tie_tolerance must be >= 0 and finite. Got: -0.5");
+    EXPECT_EQ(text_of([] { (void)hc::cut_tree_by_height({}, 1, 0.5, -0.5); }),
+              "cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: -0.5");
+    EXPECT_EQ(text_of([] {
+                  ct::MatrixXd huge = ct::MatrixXd::Constant(3, 3, 1e308);
+                  huge.diagonal().setZero();
+                  (void)hc::hclust(huge, hc::LinkageMethod::AVERAGE);
+              }),
+              "hclust: no distance below DBL_MAX is left between two clusters, as after an overflow of a linkage "
+              "update. Scale the distances down.");
     EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
               "SVD: X must have at least one row and one column. Got: 0 x 3.");
     EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::stats::complex_covariance(draw(1, 3, 7)); }),

@@ -118,7 +118,9 @@ enum class DAMethod {
  */
 struct CTRexDAControl : ctrex_core::CTRexControl {
     /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
-     *  needs at least 2 columns. */
+     *  needs at least 2 columns. BT and PRIOR_GROUPS warn when all merges of
+     *  their clustering have one height, as single linkage has on a uniform
+     *  grid: the selection can then be empty. */
     DAMethod da_method = DAMethod::BT;
 
     /** @brief AR1/EQUI correlation coefficient in [-1, 1] (AR1 uses its
@@ -133,7 +135,8 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
      *  Supported: SINGLE, COMPLETE, AVERAGE — WARD_D2 is rejected because its
      *  merge heights are not correlation distances in [0, 1], which the
-     *  rho = 1 - height grid mapping requires. */
+     *  rho = 1 - height grid mapping requires. Distances within 2^-32 of each
+     *  other are tied, in the tree, at its cuts and at the thresholds of NN. */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
@@ -149,7 +152,7 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
      *  partitions the variables, HAC (hc_linkage, correlation distance) runs
      *  within each constraint group, and the rho grid is subsampled from the
      *  pooled within-group dendrogram heights (terminated by the conservative
-     *  rho = 1 singleton anchor). */
+     *  rho = 1 anchor, where only proportional columns stay together). */
     std::vector<std::vector<Eigen::Index>> prior_groups;
 };
 

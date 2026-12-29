@@ -940,7 +940,7 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
     // exactly constant column (the broadside atom). Under the old
     // center-by-default preprocessing this column became exactly zero, its
     // coherence 0/0 = NaN, and the NaN-poisoned distance matrix drove the
-    // NN-chain into out-of-range indexing. The GVS selector must complete on
+    // clustering of then into out-of-range indexing. The GVS selector must complete on
     // such a design with the default preprocessing; with explicit centering
     // the constant column is dead, and the constructor refuses it before X is
     // touched.

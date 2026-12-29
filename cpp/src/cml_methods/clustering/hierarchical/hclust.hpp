@@ -10,9 +10,13 @@
  * @brief Agglomerative hierarchical clustering on a precomputed distance
  * matrix, compatible with R's stats::hclust / stats::cutree.
  *
- * @details Implements the nearest-neighbor-chain (NN-chain) algorithm with
- * Lance-Williams updates — O(p^2) time and memory on a stored distance
- * matrix. Supported linkages (all reducible, hence NN-chain-safe):
+ * @details A greedy merge loop with a list of row minima and Lance-Williams
+ * updates, on a stored distance matrix (O(p^2) memory, about O(p^2) time and
+ * O(p^3) at worst). Each step merges the closest pair, and among tied pairs
+ * the one with the smallest first index, then the smallest second index. The
+ * groups at every height are those of stats::hclust. With single linkage the
+ * order of tied merges can differ from it. Supported linkages (all reducible,
+ * so the merge heights do not decrease):
  *
  * - SINGLE:   d(ij, k) = min(d_ik, d_jk)
  * - COMPLETE: d(ij, k) = max(d_ik, d_jk)
@@ -22,9 +26,17 @@
  *                           - s_k d_ij^2) / (s_i+s_j+s_k),
  *             merge heights reported unsquared — matching R's "ward.D2".
  *
- * The produced merges are sorted by height and relabeled canonically
- * (fastcluster/SciPy convention), so the dendrogram matches R's hclust
- * output up to tie ordering.
+ * Ties. Two distances within tie_tolerance of each other are tied. All merges
+ * of a tied level get one height, the smallest distance at its first merge,
+ * and a cut with the same tolerance takes them together or not at all. A level
+ * ends one tolerance above that height, so a merge lies at most two tolerances
+ * above the height it gets. Computed
+ * distances that are equal in exact arithmetic differ in their last bits with
+ * the scaling, the order of a sum and the BLAS, so without a tolerance the
+ * last bit picks the pair. With tie_tolerance = 0 the comparison is exact.
+ *
+ * The merges come in the order of their heights and are relabeled canonically
+ * (fastcluster/SciPy convention).
  *
  * @note DESIGN DEVIATION from the real-valued TRexSelector reference: its
  * agglomerative subsystem computes distances from raw data via policies and
@@ -49,6 +61,7 @@
 
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -77,7 +90,7 @@ enum class LinkageMethod {
  * id p + t.
  */
 struct MergeStep {
-    /** @brief First merged cluster id. */
+    /** @brief First merged cluster id: the cluster whose smallest object has the smaller index. */
     Eigen::Index cluster1;
 
     /** @brief Second merged cluster id. */
@@ -195,24 +208,28 @@ inline void validate_merges(const std::string& owner, const std::vector<MergeSte
 
 
 /**
- * @brief Hierarchical clustering via NN-chain on a precomputed distance matrix.
+ * @brief Hierarchical clustering of a precomputed distance matrix.
  *
- * @param dist Symmetric (p x p) distance matrix with zero diagonal
- * (copied internally as working memory).
+ * @param dist Symmetric (p x p) distance matrix with zero diagonal. The lower
+ * triangle is read, as R's dist object holds it (copied as working memory).
  * @param method Linkage method.
+ * @param tie_tolerance Two distances that differ by at most this value are
+ * tied (>= 0, default 0: exact comparison). Under WARD_D2 it acts on the
+ * squared distances, on which that linkage runs.
  *
- * @return p - 1 merges sorted by height with canonical cluster ids
- * (observations 0..p-1; sorted merge t creates cluster p + t).
+ * @return p - 1 merges with non-decreasing heights and canonical cluster ids
+ * (observations 0..p-1; merge t creates cluster p + t).
  *
- * @throws std::invalid_argument for non-square input, p < 2, non-finite
- * distances, or (WARD_D2) a distance whose square overflows.
- * @throws std::runtime_error if a linkage update overflows (no nearest
- * neighbor below DBL_MAX, or a non-finite merge height) or the
- * nearest-neighbor chain cycles (an asymmetric matrix).
+ * @throws std::invalid_argument for non-square input, p < 2, a tie_tolerance
+ * that is negative or not finite, non-finite distances, or (WARD_D2) a
+ * distance whose square overflows.
+ * @throws std::runtime_error if no distance below DBL_MAX is left between
+ * two clusters, as after an overflow of a linkage update.
  */
 inline std::vector<MergeStep> hclust(
     const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& dist,
-    LinkageMethod method
+    LinkageMethod method,
+    double tie_tolerance = 0.0
 ) {
     using ctrex::cutils::types::MatrixXd;
     namespace fpc = ctrex::cutils::fp_classify;
@@ -225,12 +242,15 @@ inline std::vector<MergeStep> hclust(
     if (p < 2) {
         throw std::invalid_argument("hclust: the number of objects must be >= 2. Got: " + std::to_string(p));
     }
+    if (!fpc::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
+        throw std::invalid_argument("hclust: tie_tolerance must be >= 0 and finite. Got: " +
+                                    ctrex::cutils::text::number(tie_tolerance));
+    }
 
-    // A NaN distance silently breaks the NN-chain invariant (every comparison
-    // is false, so no nearest neighbor is ever found) and the merge-sorting
-    // comparator; both degenerate into out-of-range indexing. Reject loudly
-    // instead. Bit-based check (fp_classify): this header may be compiled by
-    // consumers under -ffast-math, where std::isfinite constant-folds away.
+    // A NaN distance compares false with everything, so no closest pair would
+    // be found. Reject it at the entry. Bit-based check (fp_classify): this
+    // header may be compiled by consumers under -ffast-math, where
+    // std::isfinite constant-folds away.
     const bool squared = (method == LinkageMethod::WARD_D2);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < p; ++i) {
@@ -251,126 +271,131 @@ inline std::vector<MergeStep> hclust(
         }
     }
 
-    // Working distances; Ward's recurrence runs on squared distances
+    // Working distances from the lower triangle; Ward's recurrence runs on squared distances
     MatrixXd D = dist;
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = j + 1; i < p; ++i) { D(j, i) = D(i, j); }
+    }
     if (method == LinkageMethod::WARD_D2) {
         D = D.array().square().matrix();
     }
 
+    // Row i holds its smallest distance to an active cluster j > i, and that j. A cluster keeps the index of
+    // its smallest member. The sentinel is finite: under a consumer's fast-math a comparison with infinity
+    // is not reliable.
+    const double none = std::numeric_limits<double>::max();
     std::vector<double> sizes(static_cast<std::size_t>(p), 1.0);
-    std::vector<bool> active(static_cast<std::size_t>(p), true);
+    std::vector<Eigen::Index> active(static_cast<std::size_t>(p));
+    std::iota(active.begin(), active.end(), Eigen::Index{0});
+    std::vector<double> row_min(static_cast<std::size_t>(p), none);
+    std::vector<Eigen::Index> row_nearest(static_cast<std::size_t>(p), -1);
+    // A row that lost its nearest cluster keeps its old minimum as a lower bound, which a reducible linkage
+    // does not fall below, and is scanned when it is asked for. Scanning at once costs cubic time when many
+    // rows share their nearest cluster.
+    std::vector<char> bound_only(static_cast<std::size_t>(p), 0);
+    const auto scan = [&](Eigen::Index i) {
+        double best = none;
+        Eigen::Index nearest = -1;
+        for (const Eigen::Index j : active) {
+            if (j > i && D(j, i) < best) { best = D(j, i); nearest = j; }
+        }
+        row_min[static_cast<std::size_t>(i)] = best;
+        row_nearest[static_cast<std::size_t>(i)] = nearest;
+        bound_only[static_cast<std::size_t>(i)] = 0;
+    };
+    for (Eigen::Index i = 0; i < p; ++i) { scan(i); }
 
-    // Representative observation of each active slot (for relabeling later)
-    std::vector<Eigen::Index> representative(static_cast<std::size_t>(p));
-    std::iota(representative.begin(), representative.end(), Eigen::Index{0});
-
-    // Chain-order merges: representative observations of both sides + height
+    // The members with the smallest index of both sides, and the height
     struct RawMerge { Eigen::Index rep1, rep2; double height; };
     std::vector<RawMerge> raw_merges;
     raw_merges.reserve(static_cast<std::size_t>(p - 1));
 
-    std::vector<Eigen::Index> chain;
-    chain.reserve(static_cast<std::size_t>(p));
-    Eigen::Index next_start = 0;
-
-    while (raw_merges.size() < static_cast<std::size_t>(p - 1)) {
-        // (Re)start the chain from any active slot
-        if (chain.empty()) {
-            while (!active[static_cast<std::size_t>(next_start)]) { ++next_start; }
-            chain.push_back(next_start);
+    bool level_open = false;
+    double level = 0.0;
+    while (active.size() > 1) {
+        // The smallest distance: the row with the smallest entry is scanned while it holds a bound alone
+        double smallest = none;
+        while (true) {
+            Eigen::Index row = -1;
+            smallest = none;
+            for (const Eigen::Index i : active) {
+                if (row_min[static_cast<std::size_t>(i)] < smallest) {
+                    smallest = row_min[static_cast<std::size_t>(i)];
+                    row = i;
+                }
+            }
+            if (row < 0 || bound_only[static_cast<std::size_t>(row)] == 0) { break; }
+            scan(row);
         }
 
-        // Grow the chain until the top two elements are reciprocal NNs
-        while (true) {
-            const Eigen::Index a = chain.back();
-            const Eigen::Index prev =
-                (chain.size() >= 2) ? chain[chain.size() - 2] : Eigen::Index{-1};
-
-            // Nearest active neighbor of a, preferring the predecessor on ties.
-            // Finite sentinel (not infinity): consumers may compile this header
-            // under -ffast-math, where infinity comparisons are unreliable. The
-            // sentinel stays only when no distance of a lies below DBL_MAX (an
-            // overflowed linkage update); it must never reach the indexing below.
-            Eigen::Index nn = -1;
-            double best = std::numeric_limits<double>::max();
-            if (prev >= 0) {
-                best = D(a, prev);
-                nn = prev;
-            }
-            for (Eigen::Index b = 0; b < p; ++b) {
-                if (b == a || !active[static_cast<std::size_t>(b)]) { continue; }
-                if (D(a, b) < best) {
-                    best = D(a, b);
-                    nn = b;
-                }
-            }
-            if (nn < 0) {
-                throw std::runtime_error(
-                    "hclust: no active nearest neighbor for slot " + std::to_string(a) +
-                    " (every distance at DBL_MAX or beyond). The distances are inconsistent, "
-                    "possibly through an overflow of the linkage update.");
-            }
-
-            if (nn == prev && prev >= 0) {
-                // Reciprocal nearest neighbors: merge a and prev
-                chain.pop_back();
-                chain.pop_back();
-
-                const double d_ab = best;
-                // An overflowed linkage update must not reach the height
-                // sort, whose comparator a NaN would break.
-                if (!fpc::isfinite(d_ab)) {
-                    throw std::runtime_error(
-                        "hclust: a merge height is not finite: the linkage update overflowed. "
-                        "Scale the distances down.");
-                }
-                const double s_a = sizes[static_cast<std::size_t>(a)];
-                const double s_b = sizes[static_cast<std::size_t>(prev)];
-
-                const double height = (method == LinkageMethod::WARD_D2)
-                    ? std::sqrt(d_ab) : d_ab;
-                raw_merges.push_back({representative[static_cast<std::size_t>(a)],
-                                      representative[static_cast<std::size_t>(prev)],
-                                      height});
-
-                // Lance-Williams update into slot a; deactivate slot prev
-                for (Eigen::Index k = 0; k < p; ++k) {
-                    if (k == a || k == prev ||
-                        !active[static_cast<std::size_t>(k)]) { continue; }
-                    const double updated = detail::lance_williams_update(
-                        method, D(a, k), D(prev, k), d_ab,
-                        s_a, s_b, sizes[static_cast<std::size_t>(k)]);
-                    D(a, k) = updated;
-                    D(k, a) = updated;
-                }
-                active[static_cast<std::size_t>(prev)] = false;
-                sizes[static_cast<std::size_t>(a)] = s_a + s_b;
+        // The first pair within the tolerance of it
+        const double reach = smallest + tie_tolerance;
+        Eigen::Index a = -1;
+        Eigen::Index b = -1;
+        for (const Eigen::Index i : active) {
+            const bool asked_for = row_min[static_cast<std::size_t>(i)] <= reach;
+            if (asked_for && bound_only[static_cast<std::size_t>(i)] != 0) { scan(i); }
+            if (row_nearest[static_cast<std::size_t>(i)] >= 0 && row_min[static_cast<std::size_t>(i)] <= reach) {
+                a = i;
                 break;
             }
-            chain.push_back(nn);
-            // A symmetric matrix ends a chain within p entries; a longer
-            // chain is a cycle (an asymmetric matrix), which would grow forever.
-            if (chain.size() > static_cast<std::size_t>(3 * p)) {
-                throw std::runtime_error(
-                    "hclust: the nearest-neighbor chain exceeded 3 * p = " + std::to_string(3 * p) +
-                    " entries, so it holds a cycle. The distance matrix must be symmetric.");
+        }
+        if (a >= 0) {
+            for (const Eigen::Index j : active) {
+                if (j > a && D(j, a) <= reach) { b = j; break; }
+            }
+        }
+        // An overflowed linkage update leaves no distance below the sentinel
+        if (a < 0 || b < 0 || !fpc::isfinite(smallest)) {
+            throw std::runtime_error(
+                "hclust: no distance below DBL_MAX is left between two clusters, as after an overflow of a "
+                "linkage update. Scale the distances down.");
+        }
+
+        // One height per tied level: the smallest distance of its first merge
+        if (!level_open || smallest > level + tie_tolerance) {
+            level = smallest;
+            level_open = true;
+        }
+        raw_merges.push_back({a, b, squared ? std::sqrt(level) : level});
+
+        // Lance-Williams update into slot a with the smallest distance as that of the pair, which keeps
+        // Ward's update non-negative. Slot b leaves.
+        const double s_a = sizes[static_cast<std::size_t>(a)];
+        const double s_b = sizes[static_cast<std::size_t>(b)];
+        active.erase(std::lower_bound(active.begin(), active.end(), b));
+        for (const Eigen::Index k : active) {
+            if (k == a) { continue; }
+            const double updated = detail::lance_williams_update(
+                method, D(k, a), D(k, b), smallest, s_a, s_b, sizes[static_cast<std::size_t>(k)]);
+            D(k, a) = updated;
+            D(a, k) = updated;
+        }
+        sizes[static_cast<std::size_t>(a)] = s_a + s_b;
+
+        // Row minima: row a anew. A row before a takes a smaller distance to a, which is then its minimum.
+        // Another row before b that pointed at a or b keeps a bound. A row behind b holds neither of the two.
+        for (const Eigen::Index k : active) {
+            if (k >= b) { break; }
+            const Eigen::Index nearest = row_nearest[static_cast<std::size_t>(k)];
+            if (k == a) {
+                scan(k);
+            } else if (k < a && D(a, k) < row_min[static_cast<std::size_t>(k)]) {
+                row_min[static_cast<std::size_t>(k)] = D(a, k);
+                row_nearest[static_cast<std::size_t>(k)] = a;
+                bound_only[static_cast<std::size_t>(k)] = 0;
+            } else if (nearest == a || nearest == b) {
+                bound_only[static_cast<std::size_t>(k)] = 1;
             }
         }
     }
 
-    // Sort by height (stable) and relabel canonically via union-find
-    std::stable_sort(raw_merges.begin(), raw_merges.end(),
-                     [](const RawMerge& lhs, const RawMerge& rhs) {
-                         return lhs.height < rhs.height;
-                     });
-
+    // Canonical ids by union-find. The heights do not decrease, so the merges are in their order.
     detail::UnionFind uf(static_cast<std::size_t>(p));
     std::vector<Eigen::Index> cluster_label(static_cast<std::size_t>(p));
     std::iota(cluster_label.begin(), cluster_label.end(), Eigen::Index{0});
 
-    // Size per canonical id, counted from the two clusters each sorted merge
-    // joins: it fits the emitted tree also where a rounding inversion of tied
-    // heights lets the sort reorder a merge before the merge it builds on.
+    // Size per canonical id, counted from the two clusters each merge joins
     std::vector<Eigen::Index> cluster_size(static_cast<std::size_t>(2 * p - 1), 1);
 
     std::vector<MergeStep> merges;
@@ -395,25 +420,34 @@ inline std::vector<MergeStep> hclust(
 /**
  * @brief Cut the dendrogram at a height (R stats::cutree(h = ...) semantics).
  *
- * @details Applies all merges with height <= h; the resulting connected
- * groups are numbered 1, 2, ... by first appearance in observation order
- * (matching R's cutree labeling).
+ * @details Applies all merges with height <= h + tie_tolerance; the resulting
+ * connected groups are numbered 1, 2, ... by first appearance in observation
+ * order (matching R's cutree labeling).
  *
  * @param merges Sorted merges from hclust().
  * @param p Number of original observations.
  * @param h Cut height.
+ * @param tie_tolerance The tolerance of the clustering (>= 0, default 0), so
+ * that a cut at a height that a tied level meets takes the whole level.
  *
  * @return Vector of p cluster labels in [1, num_clusters].
  *
- * @throws std::invalid_argument if p < 1 or the merges do not form a sorted
- * tree over p objects (see detail::validate_merges).
+ * @throws std::invalid_argument if p < 1, the merges do not form a sorted
+ * tree over p objects (see detail::validate_merges), or tie_tolerance is
+ * negative or not finite.
  */
 inline std::vector<int> cut_tree_by_height(
     const std::vector<MergeStep>& merges,
     Eigen::Index p,
-    double h
+    double h,
+    double tie_tolerance = 0.0
 ) {
     detail::validate_merges("cut_tree_by_height", merges, p);
+    if (!ctrex::cutils::fp_classify::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
+        throw std::invalid_argument("cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: " +
+                                    ctrex::cutils::text::number(tie_tolerance));
+    }
+    const double reach = h + tie_tolerance;
     detail::UnionFind uf(static_cast<std::size_t>(p));
 
     // Track one member observation per cluster id (>= p ids are merge results)
@@ -424,7 +458,7 @@ inline std::vector<int> cut_tree_by_height(
         const auto& m = merges[t];
         const Eigen::Index obs1 = member[static_cast<std::size_t>(m.cluster1)];
         const Eigen::Index obs2 = member[static_cast<std::size_t>(m.cluster2)];
-        if (m.distance <= h) {
+        if (m.distance <= reach) {
             uf.unite(static_cast<std::size_t>(obs1),
                      static_cast<std::size_t>(obs2));
         }

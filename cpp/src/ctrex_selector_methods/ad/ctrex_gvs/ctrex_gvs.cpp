@@ -407,8 +407,8 @@ void CTRexGVSSelector::on_select_begin() {
         // Cluster the columns that the solvers see and that the cluster dummies copy: under centering a
         // mean that the columns share forms no group. A constant column is refused at construction then.
         const ct::MatrixXd dist = coherence_distance_matrix();
-        const auto merges = hc::hclust(dist, gvs_control_.hc_linkage);
-        labels = hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max);
+        const auto merges = hc::hclust(dist, gvs_control_.hc_linkage, coherence_tie_tolerance);
+        labels = hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max, coherence_tie_tolerance);
         gvs_result_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
     }
     clusters_ = hc::clusters_from_labels(labels);
