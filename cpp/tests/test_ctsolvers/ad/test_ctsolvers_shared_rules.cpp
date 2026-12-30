@@ -280,7 +280,7 @@ TYPED_TEST(CTSolverRulesOfAWriter, InterceptDropsAColumnWithoutVariation) {
             EXPECT_EQ(solver->get_dropped_indices(), dropped) << "the path drops no further column";
             EXPECT_EQ(solver->get_warnings(), drop_warnings(dropped)) << "one warning per column";
 
-            solver->restore(c.X_map, c.D_map, c.y_map);
+            solver->restore();
             EXPECT_TRUE(c.X.isApprox(c.X0, 1e-12));
             EXPECT_TRUE(c.D.isApprox(c.D0, 1e-12));
         }

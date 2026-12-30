@@ -69,14 +69,12 @@ write_real(matrix(c(t_stop,
                     ncol(beta_history))), "ctlars_meta")
 
 # =============================================================================
-# 3. CTrex internals: scale_x, complex_cov, complex_corr_dist, complex_ridge,
-#    lambda_grid, lambda_cv (with exported fold assignment)
+# 3. CTrex internals: scale_x, complex_cov, complex_corr_dist, complex_ridge
 # =============================================================================
 scale_x <- CTrex:::scale_x
 complex_cov <- CTrex:::complex_cov
 complex_corr_dist <- CTrex:::complex_corr_dist
 complex_ridge <- CTrex:::complex_ridge
-lambda_grid <- CTrex:::lambda_grid
 
 write_cplx(scale_x(X), "scale_x_out")
 write_cplx(complex_cov(X), "complex_cov_out")
@@ -86,35 +84,8 @@ ridge_lambda <- 0.7
 write_cplx(as.matrix(complex_ridge(X, y, ridge_lambda)), "ridge_beta")
 write_real(matrix(ridge_lambda), "ridge_lambda")
 
-L <- 20; epsilon <- 1e-3
-write_real(matrix(lambda_grid(X, y, epsilon, L)), "lambda_grid_out")
-write_real(matrix(c(epsilon, L)), "lambda_grid_params")
-
-# lambda_cv with an explicit fold assignment (replicates lambda_cv.R verbatim
-# but with injected folds so C++ can reproduce the exact result). The response is 20 * y: its grid holds
-# the minimum in the middle, and the one-standard-error pick is another grid point.
-nfolds <- 5
-indices <- sample(rep(1:nfolds, length.out = n))
-y_cv <- 20 * y
-lambdas <- lambda_grid(X, y_cv, epsilon, L)
-cv_errors <- numeric(length(lambdas))
-for (i in seq_along(lambdas)) {
-  errors <- numeric(nfolds)
-  for (k in 1:nfolds) {
-    train_idx <- which(indices != k)
-    val_idx <- which(indices == k)
-    beta <- complex_ridge(X[train_idx, ], y_cv[train_idx], lambdas[i])
-    errors[k] <- mean(Mod(y_cv[val_idx] - X[val_idx, ] %*% beta)^2)
-  }
-  cv_errors[i] <- mean(errors)
-}
-se_errors <- sd(cv_errors) / sqrt(L)
-best_lambda <- lambdas[which.min(cv_errors)]
-lambda_1se <- max(lambdas[cv_errors <= (min(cv_errors) + se_errors)])
-stopifnot(best_lambda > min(lambdas), lambda_1se > best_lambda, lambda_1se < max(lambdas))
-write_real(matrix(indices), "lambda_cv_folds")
-write_real(matrix(cv_errors), "lambda_cv_errors")
-write_real(matrix(c(best_lambda, lambda_1se)), "lambda_cv_selection")
+# This draw has no output. It keeps the random stream, and with it the committed data of section 5
+invisible(sample.int(n))
 
 # =============================================================================
 # 4. Hierarchical clustering on the coherence distance (R hclust + cutree). The cut height

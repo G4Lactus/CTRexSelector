@@ -234,7 +234,7 @@ TEST(CTSolverMessageTexts, ADroppedColumnIsCountedFromZero) {
     const std::string expected = "column 3 (0-based) has a variance below the tolerance and was dropped.";
     EXPECT_TRUE(std::find(warnings.begin(), warnings.end(), expected) != warnings.end())
         << "warnings recorded: " << warnings.size() << (warnings.empty() ? "" : ", first: " + warnings.front());
-    writer.restore(d.X_map, d.D_map, d.y_map);
+    writer.restore();
 }
 
 }  // namespace ctrex::test::ctsolvers

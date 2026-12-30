@@ -75,29 +75,6 @@ TEST(SerializationTest, RealMatrixStillSupported) {
     EXPECT_TRUE(loaded.isApprox(m));
 }
 
-TEST(SerializationTest, ComplexSparseMatrixRoundTrip) {
-    Eigen::SparseMatrix<ct::Scalar> sm(4, 4);
-    sm.insert(0, 1) = ct::Scalar(1.0, -2.0);
-    sm.insert(2, 3) = ct::Scalar(0.5, 0.5);
-    sm.insert(3, 0) = ct::Scalar(-1.0, 0.0);
-    sm.makeCompressed();
-
-    std::stringstream ss;
-    {
-        cereal::PortableBinaryOutputArchive oar(ss);
-        oar(sm);
-    }
-
-    Eigen::SparseMatrix<ct::Scalar> loaded;
-    {
-        cereal::PortableBinaryInputArchive iar(ss);
-        iar(loaded);
-    }
-
-    EXPECT_EQ(loaded.nonZeros(), sm.nonZeros());
-    EXPECT_TRUE(Eigen::MatrixXcd(loaded).isApprox(Eigen::MatrixXcd(sm)));
-}
-
 // A machine of the other byte order swaps the bytes of the real part and of the imaginary part, each alone, and
 // keeps their order. So the bytes of a complex matrix are those of its parts, written one by one, in either order.
 TEST(SerializationTest, AComplexEntryKeepsItsPartsInEitherByteOrder) {

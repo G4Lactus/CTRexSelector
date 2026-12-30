@@ -363,27 +363,13 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
         lars::CTSolverLARS writer(Xm, Dm, ym);
         writer.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         ASSERT_FALSE(same_bits(X, X_raw)) << "the writer must have standardized X in place";
-        writer.restore(Xm, Dm, ym);
+        writer.restore();
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
         EXPECT_TRUE(D.isApprox(D_raw, 1e-12));
         const ct::MatrixXcd X_once = X, D_once = D;
-        writer.restore(Xm, Dm, ym);
+        writer.restore();
         EXPECT_TRUE(same_bits(X, X_once)) << "a second restore() moved X";
         EXPECT_TRUE(same_bits(D, D_once)) << "a second restore() moved D";
-    }
-
-    // Another matrix is refused before anything is written
-    X = X_raw;
-    D = D_raw;
-    {
-        lars::CTSolverLARS writer(Xm, Dm, ym);
-        ct::MatrixXcd X_other = X;
-        Eigen::Map<Eigen::MatrixXcd> Xm_other(X_other.data(), X_other.rows(), X_other.cols());
-        const ct::MatrixXcd X_standardized = X;
-        EXPECT_THROW(writer.restore(Xm_other, Dm, ym), std::invalid_argument);
-        EXPECT_TRUE(same_bits(X_other, X_standardized)) << "a refused restore() wrote";
-        writer.restore(Xm, Dm, ym);
-        EXPECT_TRUE(X.isApprox(X_raw, 1e-12)) << "the refusal must keep the restore() of the right matrix";
     }
 
     // A moved-from writer and a loaded writer write nothing back; the moved-to writer restores once
@@ -396,14 +382,14 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
         lars::CTSolverLARS owner(std::move(writer));
         const ct::MatrixXcd X_standardized = X, D_standardized = D;
 
-        writer.restore(Xm, Dm, ym);
+        writer.restore();
         EXPECT_TRUE(same_bits(X, X_standardized)) << "a moved-from writer wrote back";
         auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
-        loaded.restore(Xm, Dm, ym);
+        loaded.restore();
         EXPECT_TRUE(same_bits(X, X_standardized)) << "a loaded writer wrote back";
         EXPECT_TRUE(same_bits(D, D_standardized)) << "a loaded writer wrote back";
 
-        owner.restore(Xm, Dm, ym);
+        owner.restore();
         EXPECT_TRUE(X.isApprox(X_raw, 1e-12));
         EXPECT_TRUE(D.isApprox(D_raw, 1e-12));
     }
@@ -414,7 +400,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     {
         lars::CTSolverLARS reader(Xm, Dm, ym, {.normalize = false, .intercept = false});
         reader.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        reader.restore(Xm, Dm, ym);
+        reader.restore();
         EXPECT_TRUE(same_bits(X, X_raw)) << "a reader wrote X";
         EXPECT_TRUE(same_bits(D, D_raw)) << "a reader wrote D";
     }

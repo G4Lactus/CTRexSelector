@@ -466,22 +466,10 @@ public:
      * writes back, once. A no-op for readers (normalize = false, intercept = false), the
      * augmented wrappers (they standardize own copies), a loaded solver and a
      * moved-from object. Afterwards execute_step() throws until reconnect() binds matrices.
-     * The write-back runs through the views of the solver. The arguments name the matrices that the
-     * caller expects back, so that a mix-up with another matrix is refused.
-     *
-     * @param X Reference to the design matrix (n x p), un-preprocessed in place;
-     *          must be the matrix the solver was constructed on.
-     * @param D Reference to the dummy matrix (n x num_dummies), un-preprocessed in place;
-     *          must be the matrix the solver was constructed on.
-     * @param y Reference to the response vector (n); only validated — the
-     *          constructor centers an internal copy, so the caller's y buffer
-     *          is never modified and needs no restoration.
-     *
-     * @throws std::invalid_argument if a shape differs or X / D is another matrix (nothing is written).
+     * The write-back runs through the views of the solver, so X and D must still be alive. The response
+     * of the caller was never written, because the constructor centers a copy of it.
      */
-    void restore(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y) const;
+    void restore() const;
 
     /**
      * @brief Reconnect the solver with new data matrices.

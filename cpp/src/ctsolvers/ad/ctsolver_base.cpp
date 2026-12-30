@@ -294,46 +294,11 @@ void CTSolverBase::log_sequence_header() const {
 }
 
 
-void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
-                           Eigen::Map<Eigen::MatrixXcd>& D,
-                           Eigen::Map<Eigen::VectorXcd>& y) const {
+void CTSolverBase::restore() const {
 
     // Idempotent, and a no-op for every object whose preprocessing is not in
     // effect: readers, the augmented wrappers, loaded and moved-from solvers.
     if (!holds_preprocessed_.value) { return; }
-
-    // Safety assertions
-    if (static_cast<std::size_t>(X.cols()) != p_original_) {
-        throw std::invalid_argument(
-            concat_msg(message_tag(), ": restore(): X must have the ", p_original_, " columns of the solver. Got: ",
-                      X.cols())
-        );
-    }
-    if (static_cast<std::size_t>(D.cols()) != num_dummies_) {
-        throw std::invalid_argument(
-            concat_msg(message_tag(), ": restore(): D must have the ", num_dummies_, " columns of the solver. Got: ",
-                      D.cols())
-        );
-    }
-    if (y.size() != X.rows()) {
-        throw std::invalid_argument(
-            concat_msg(message_tag(), ": restore(): y must have one entry per row of X. Got: ", y.size(),
-                      " entries and ", X.rows(), " rows.")
-        );
-    }
-
-    // The statistics belong to the buffers this solver preprocessed; another
-    // matrix would be shifted and scaled by them while those stay standardized.
-    if (!X_.has_value() || X.data() != X_->data()) {
-        throw std::invalid_argument(
-            concat_msg(message_tag(), ": restore(): X is not the matrix this solver was constructed on.")
-        );
-    }
-    if (num_dummies_ > 0 && D.data() != D_->data()) {
-        throw std::invalid_argument(
-            concat_msg(message_tag(), ": restore(): D is not the matrix this solver was constructed on.")
-        );
-    }
 
     // NOTE: y is NOT modified. The constructor copies the response into y_
     // and centers only the internal copy, so the caller's y buffer was never

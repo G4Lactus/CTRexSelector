@@ -35,7 +35,7 @@ cpp/
 │   │                           # seeded data/noise generation, 64-bit seeded dummies
 │   ├── cmetrics/               # metrics of a selection (counts, FDP, TPP)
 │   ├── cml_methods/            # complex scalers, Hermitian moments + coherence
-│   │                           # distance, hclust/cutree, ridge (+CV), EN/IEN CCD (+CV),
+│   │                           # distance, hclust/cutree, ridge, EN/IEN CCD (+CV),
 │   │                           # SVD, PCA
 │   ├── ctsolvers/              # terminating solvers: lars_based/ (CT-LARS, CT-ENet,
 │   │                           # CT-IENet, augmented wrappers), omp_based/ (CT-OMP)
@@ -402,7 +402,7 @@ from the R reference packages (`cpp/tests/fixtures/generate_fixtures.R`):
 - CT-LARS reproduces the R `ctlars` solution path (the active set order and the
   dummy count exactly, the β-history, the residual sum of squares and R² to a
   relative 1e-8),
-- `scale_x`, `complex_cov`, coherence distance, complex ridge, λ-grid/CV and
+- `scale_x`, `complex_cov`, coherence distance, complex ridge and
   `hclust`/`cutree` (single/complete/average/ward.D2) match R within
   tolerance,
 - the FDP estimator (`Phi_prime_fun`, `fdp_hat`, `select_var_fun`) matches R

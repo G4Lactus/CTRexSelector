@@ -100,8 +100,7 @@ public:
      *        auto-selects glmnet's convention (1e-2 if n < p else 1e-4).
      * @param standardize Scale columns to unit population SD (default true).
      * @param intercept Fit an unpenalized intercept by centering X and y.
-     * @param use_strong_rule Enable the sequential strong rule (default false).
-     * @param max_iter Max CD sweeps per lambda (default 100000).
+     * @param max_iter Max CD sweeps per lambda, >= 1 (default 100000).
      * @param tol Convergence tolerance on the max coordinate change (1e-7).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
@@ -111,12 +110,11 @@ public:
              double lambda_min_ratio = -1.0,
              bool standardize = true,
              bool intercept = true,
-             bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
-        validate_inputs(X, y, alpha);
+        validate_inputs(X, y, alpha, max_iter);
         preprocess(X, y, standardize, intercept);
 
         const double alpha_eff = (alpha > 1e-3) ? alpha : 1e-3;
@@ -140,7 +138,7 @@ public:
                                : (n_ < p_ ? 1e-2 : 1e-4);
 
         lambdas_ = make_log_grid(lambda_max, lambda_max * lmr, n_lambda);
-        solve(alpha, use_strong_rule, max_iter, tol, /*allow_early_stop=*/true);
+        solve(alpha, max_iter, tol, /*allow_early_stop=*/true);
     }
 
     /**
@@ -155,12 +153,11 @@ public:
              double alpha = 1.0,
              bool standardize = true,
              bool intercept = true,
-             bool use_strong_rule = false,
              int max_iter = 100000,
              double tol = 1e-7) {
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
-        validate_inputs(X, y, alpha);
+        validate_inputs(X, y, alpha, max_iter);
         if (lambda_grid.size() == 0) {
             throw std::invalid_argument("ElasticNet: fit(): lambda_grid must not be empty.");
         }
@@ -169,7 +166,7 @@ public:
         lambdas_ = lambda_grid;
         std::sort(lambdas_.data(), lambdas_.data() + lambdas_.size(),
                   std::greater<double>());
-        solve(alpha, use_strong_rule, max_iter, tol, /*allow_early_stop=*/false);
+        solve(alpha, max_iter, tol, /*allow_early_stop=*/false);
     }
 
     // --- accessors ----------------------------------------------------------
@@ -214,7 +211,7 @@ private:
 
     // Standardized-space coordinate descent over lambdas_; back-scales into
     // beta_ / a0_. Early-stop (auto grid only) uses glmnet's devmax/fdev rules.
-    void solve(double alpha, bool use_strong_rule, int max_iter, double tol,
+    void solve(double alpha, int max_iter, double tol,
                bool allow_early_stop = false) {
         constexpr double fdev = 1.0e-5;   // fractional deviance change
         constexpr double dev_max = 0.999;  // max deviance ratio
@@ -228,11 +225,15 @@ private:
         for (Eigen::Index j = 0; j < p_; ++j) {
             d(j) = Xs_.col(j).squaredNorm() * inv_n;
         }
+        // A column without variation is not swept and keeps the coefficient 0
+        std::vector<Eigen::Index> varying;
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            if (d(j) > 1e-12) { varying.push_back(j); }
+        }
 
         MatrixXcd Bs = MatrixXcd::Zero(p_, K);  // standardized-space path
         VectorXcd beta = VectorXcd::Zero(p_);   // warm-started across lambda
         VectorXcd r = yc_;                      // working residual (unit-SD y)
-        std::vector<char> active(static_cast<std::size_t>(p_), 0);
         num_nonconverged_ = 0;
 
         // Deviance ratio per fitted lambda; null deviance == n_ (yc_ unit-SD).
@@ -245,69 +246,30 @@ private:
             const double lambda = lambdas_(l) * inv_yscale;
             const double l1 = lambda * alpha;
             const double l2 = lambda * (1.0 - alpha);
-            const double lambda_prev =
-                (l == 0) ? lambda : lambdas_(l - 1) * inv_yscale;
 
-            // --- strong-rule active set (lasso / EN only) -------------------
-            std::fill(active.begin(), active.end(), 0);
-            if (use_strong_rule && !is_ridge) {
-                const double thresh = alpha * (2.0 * lambda - lambda_prev);
-                for (Eigen::Index j = 0; j < p_; ++j) {
-                    if (d(j) <= 1e-12) continue;
-                    if (std::abs(beta(j)) > 0.0) {
-                        active[static_cast<std::size_t>(j)] = 1;
-                        continue;
-                    }
-                    if (std::abs(Xs_.col(j).dot(r) * inv_n) >= thresh) {
-                        active[static_cast<std::size_t>(j)] = 1;
+            // --- coordinate descent ------------------------------------------
+            bool converged = false;
+            for (int iter = 0; iter < max_iter; ++iter) {
+                double max_change = 0.0;
+                for (const Eigen::Index j : varying) {
+                    const Scalar old_b = beta(j);
+                    // z_j = x_j^H r / N + d_j * old_b (Hermitian correlation)
+                    const Scalar z_j =
+                        Xs_.col(j).dot(r) * inv_n + d(j) * old_b;
+                    const Scalar new_b = is_ridge
+                        ? z_j / (d(j) + l2)
+                        : complex_soft_threshold(z_j, l1) / (d(j) + l2);
+                    const Scalar diff = new_b - old_b;
+                    if (diff != Scalar(0.0, 0.0)) {
+                        r.noalias() -= Xs_.col(j) * diff;
+                        beta(j) = new_b;
+                        max_change = std::max(
+                            max_change, std::abs(diff) * std::sqrt(d(j)));
                     }
                 }
-            } else {
-                for (Eigen::Index j = 0; j < p_; ++j) {
-                    if (d(j) > 1e-12) active[static_cast<std::size_t>(j)] = 1;
-                }
+                if (max_change < tol) { converged = true; break; }
             }
-
-            // --- coordinate descent with KKT re-admission -------------------
-            bool kkt_ok = false;
-            while (!kkt_ok) {
-                bool converged = false;
-                for (int iter = 0; iter < max_iter; ++iter) {
-                    double max_change = 0.0;
-                    for (Eigen::Index j = 0; j < p_; ++j) {
-                        if (!active[static_cast<std::size_t>(j)]) continue;
-                        const Scalar old_b = beta(j);
-                        // z_j = x_j^H r / N + d_j * old_b (Hermitian correlation)
-                        const Scalar z_j =
-                            Xs_.col(j).dot(r) * inv_n + d(j) * old_b;
-                        const Scalar new_b = is_ridge
-                            ? z_j / (d(j) + l2)
-                            : complex_soft_threshold(z_j, l1) / (d(j) + l2);
-                        const Scalar diff = new_b - old_b;
-                        if (diff != Scalar(0.0, 0.0)) {
-                            r.noalias() -= Xs_.col(j) * diff;
-                            beta(j) = new_b;
-                            max_change = std::max(
-                                max_change, std::abs(diff) * std::sqrt(d(j)));
-                        }
-                    }
-                    if (max_change < tol) { converged = true; break; }
-                }
-                if (!converged) ++num_nonconverged_;
-
-                if (!use_strong_rule || is_ridge) { kkt_ok = true; break; }
-
-                kkt_ok = true;
-                for (Eigen::Index j = 0; j < p_; ++j) {
-                    if (active[static_cast<std::size_t>(j)] || d(j) <= 1e-12) {
-                        continue;
-                    }
-                    if (std::abs(Xs_.col(j).dot(r) * inv_n) > l1 + 1e-9) {
-                        active[static_cast<std::size_t>(j)] = 1;
-                        kkt_ok = false;
-                    }
-                }
-            }
+            if (!converged) ++num_nonconverged_;
 
             Bs.col(l) = beta;
 
@@ -376,7 +338,7 @@ private:
 
     static void validate_inputs(Eigen::Ref<const MatrixXcd> X,
                                Eigen::Ref<const VectorXcd> y,
-                               double alpha) {
+                               double alpha, int max_iter) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "ElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
@@ -394,6 +356,10 @@ private:
         if (ctrex::cutils::fp_classify::isnan(alpha) || alpha < 0.0 || alpha > 1.0) {
             throw std::invalid_argument(
                 "ElasticNet: alpha must be in [0, 1]. Got: " + ctrex::cutils::text::number(alpha));
+        }
+        // without a sweep every coefficient stays 0
+        if (max_iter < 1) {
+            throw std::invalid_argument("ElasticNet: max_iter must be >= 1. Got: " + std::to_string(max_iter));
         }
     }
 
@@ -441,9 +407,8 @@ private:
  * mean squared modulus of the complex residual. Reports lambda.min and
  * lambda.1se.
  *
- * @note The 1-SE spread is computed ACROSS FOLDS (glmnet-correct SEM), which
- * deliberately differs from the existing complex-ridge lambda_cv (whose 1-SE
- * spread is across the grid — an R CTrex quirk kept there for parity).
+ * @note The 1-SE spread is computed ACROSS FOLDS (glmnet-correct SEM), not
+ * along the lambda grid as in lambda_cv.R of CTrex.
  * For ridge (alpha = 0), lambda.1se over the root mean square of the centered
  * response is the lambda2 of the same fit on centered columns of norm 1.
  */
@@ -468,7 +433,7 @@ public:
      * @param seed Fold-permutation RNG seed (default 0).
      * @param standardize glmnet standardize (default true).
      * @param intercept glmnet intercept (default true).
-     * @param max_iter CD sweeps per lambda (default 100000).
+     * @param max_iter Max CD sweeps per lambda, >= 1 (default 100000).
      * @param tol CD tolerance (default 1e-7).
      *
      * @details A refit that the argument checks refuse leaves the earlier fit
@@ -512,6 +477,10 @@ public:
             throw std::invalid_argument(
                 "ElasticNetCV: fit(): n_lambda must be >= 1. Got: " + std::to_string(n_lambda));
         }
+        if (max_iter < 1) {
+            throw std::invalid_argument(
+                "ElasticNetCV: fit(): max_iter must be >= 1. Got: " + std::to_string(max_iter));
+        }
         // the fit of a fold needs two rows, and the largest test fold holds ceil(n / n_folds)
         const Eigen::Index n_train_min = n - (n + n_folds - 1) / n_folds;
         if (n_train_min < 2) {
@@ -527,7 +496,7 @@ public:
         {
             ElasticNet full(/*n_threads=*/1);  // a fit inside the CV stays at one thread
             full.fit(X, y, alpha, n_lambda, lambda_min_ratio, standardize,
-                     intercept, /*use_strong_rule=*/false, max_iter, tol);
+                     intercept, max_iter, tol);
             lambdas_ = full.get_lambdas();
         }
         const Eigen::Index K = lambdas_.size();
@@ -572,7 +541,7 @@ public:
             // Fit CD path on the training fold at the SHARED full-data grid.
             ElasticNet en(/*n_threads=*/1);
             en.fit(X_tr, y_tr, lambdas_, alpha, standardize, intercept,
-                   /*use_strong_rule=*/false, max_iter, tol);
+                   max_iter, tol);
 
             // Predict held-out fold; per-lambda MSE = mean squared modulus.
             const MatrixXcd preds = en.predict(X_te);  // n_test x K

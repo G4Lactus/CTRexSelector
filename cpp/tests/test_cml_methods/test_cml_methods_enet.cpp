@@ -59,9 +59,10 @@ void standardize_vector(ct::VectorXcd& y) {
 }  // namespace
 
 // ---------------------------------------------------------------------------
-// alpha = 0 (ridge) reduces to a closed form in standardized space.
+// alpha = 0 (ridge) reduces to the closed form of Ridge.
 // With standardize=false, intercept=false, and y pre-standardized (y_scale=1),
-// the CCD fixed point is (X^H X / n + lambda I) beta = X^H y / n.
+// the CCD fixed point is (X^H X / n + lambda I) beta = X^H y / n, which is the
+// system of Ridge::solve() with the penalty n * lambda.
 // ---------------------------------------------------------------------------
 TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
     ct::MatrixXcd X = random_complex(40, 8, 11);
@@ -78,16 +79,13 @@ TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
     // 1e-7 leaves ~1e-6 residual error on some instances).
     ms::ElasticNet en;
     en.fit(X, y, grid, /*alpha=*/0.0, /*standardize=*/false,
-           /*intercept=*/false, /*use_strong_rule=*/false,
-           /*max_iter=*/100000, /*tol=*/1e-12);
+           /*intercept=*/false, /*max_iter=*/100000, /*tol=*/1e-12);
 
     const double n = static_cast<double>(X.rows());
-    ct::MatrixXcd A = X.adjoint() * X / n;
-    A.diagonal().array() += ct::Scalar(lambda, 0.0);
-    const ct::VectorXcd expected = A.ldlt().solve(X.adjoint() * y / n);
+    const ct::VectorXcd expected = ridge::Ridge::solve(X, y, n * lambda);
 
     EXPECT_TRUE(en.get_coef().col(0).isApprox(expected, 1e-7))
-        << "CCD ridge deviates from the standardized closed form.";
+        << "CCD ridge deviates from the closed form of Ridge.";
 }
 
 // ---------------------------------------------------------------------------
@@ -112,7 +110,7 @@ TEST(ElasticNetTest, LassoKKTStationarity) {
 
     ms::ElasticNet en;
     en.fit(X, y, grid, /*alpha=*/1.0, /*standardize=*/false,
-           /*intercept=*/false, /*use_strong_rule=*/false);
+           /*intercept=*/false);
 
     const ct::VectorXcd beta = en.get_coef().col(0);
     const ct::VectorXcd r = y - X * beta;
@@ -183,6 +181,25 @@ TEST(ElasticNetTest, ValidationAndDegenerateThrows) {
     // Constant y with an intercept -> degenerate lambda_max anchor.
     ct::VectorXcd y_const = ct::VectorXcd::Constant(20, ct::Scalar(3.0, -1.0));
     EXPECT_THROW(en.fit(X, y_const, 1.0), std::runtime_error);
+}
+
+// ---------------------------------------------------------------------------
+// A column without variation is not swept: at alpha = 1 its update would be 0 / 0.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetTest, AColumnWithoutVariationKeepsTheCoefficientZero) {
+    ct::MatrixXcd X = random_complex(30, 4, 5);
+    const ct::VectorXcd y = X.col(0) + 0.1 * random_complex(30, 1, 6).col(0);
+    X.col(2).setConstant(ct::Scalar(2.0, -1.0));
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.1;
+    for (const double alpha : {0.0, 0.5, 1.0}) {
+        SCOPED_TRACE(alpha);
+        ms::ElasticNet en;
+        en.fit(X, y, grid, alpha);
+        EXPECT_TRUE(en.get_converged());
+        EXPECT_EQ(en.get_coef().row(2).cwiseAbs().maxCoeff(), 0.0);
+        EXPECT_GT(std::abs(en.get_coef()(0, 1)), 0.5);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -291,6 +308,30 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 
     enet.fit(X, y, 0.5, 5, 40);  // a later fit stands on its own
     EXPECT_EQ(enet.get_cv_min(), kept);
+}
+
+// ---------------------------------------------------------------------------
+// One sweep is the smallest limit. A refit without a sweep is refused and the
+// earlier fit stands.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetTest, ARefitWithoutASweepLeavesTheEarlierFit) {
+    const ct::MatrixXcd X = random_complex(30, 5, 511);
+    const ct::VectorXcd y = X.col(1) + 0.3 * random_complex(30, 1, 512).col(0);
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.1;
+    ms::ElasticNet en;
+    en.fit(X, y, grid, 1.0, true, true, /*max_iter=*/1);
+    const ct::MatrixXcd kept = en.get_coef();
+    EXPECT_GT(std::abs(kept(1, 1)), 0.5) << "one sweep moves the coefficients";
+    EXPECT_THROW(en.fit(X, y, grid, 1.0, true, true, /*max_iter=*/0), std::invalid_argument);
+    EXPECT_THROW(en.fit(X, y, 1.0, 20, -1.0, true, true, /*max_iter=*/0), std::invalid_argument);
+    EXPECT_TRUE(en.get_coef().cwiseEqual(kept).all());
+
+    ms::ElasticNetCV cv;
+    cv.fit(X, y, 0.0, 5, 20);
+    const double kept_min = cv.get_cv_min();
+    EXPECT_THROW(cv.fit(X, y, 0.0, 5, 20, -1.0, 0, true, true, /*max_iter=*/0), std::invalid_argument);
+    EXPECT_EQ(cv.get_cv_min(), kept_min);
 }
 
 // ---------------------------------------------------------------------------

@@ -242,13 +242,13 @@ TEST_F(AugWrapperTest, RestoreOnAWrapperChangesNothing) {
         auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         lars::CTSolverENETAug enet_aug(Xm, Dm, ym, {.lambda2 = lambda2});
         enet_aug.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        enet_aug.restore(Xm, Dm, ym);
+        enet_aug.restore();
         EXPECT_TRUE(same_bits(X_, X0)) << "CTENETAug, lambda2 = " << lambda2;
         EXPECT_TRUE(same_bits(D_, D0)) << "CTENETAug, lambda2 = " << lambda2;
 
         lars::CTSolverIENETAug ienet_aug(Xm, Dm, ym, groups_, {.lambda2 = lambda2});
         ienet_aug.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-        ienet_aug.restore(Xm, Dm, ym);
+        ienet_aug.restore();
         EXPECT_TRUE(same_bits(X_, X0)) << "CTIENETAug, lambda2 = " << lambda2;
         EXPECT_TRUE(same_bits(D_, D0)) << "CTIENETAug, lambda2 = " << lambda2;
     }

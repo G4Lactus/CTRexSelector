@@ -82,7 +82,6 @@ target_sources(ctrex_cml_methods PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/enet_cv_ccd.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/ienet_cv_ccd.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/lambda2_cv_diagnostics.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/ridge_cv.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/pca/pca.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ridge_regression/ridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scaler_methods/complex_scaler.hpp

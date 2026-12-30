@@ -144,7 +144,7 @@ TEST_F(CTSolverBufferGuardTest, AnInterceptOnlyAndANormalizeOnlySolverClaim) {
         const lars::CTSolverLARS solver(Xm, Dm, ym, {.normalize = false, .intercept = true});
         EXPECT_TRUE(x_is_claimed());
         EXPECT_TRUE(d_is_claimed());
-        solver.restore(Xm, Dm, ym);
+        solver.restore();
         EXPECT_FALSE(x_is_claimed());
     }
     {
@@ -164,7 +164,7 @@ TEST_F(CTSolverBufferGuardTest, RestoreGivesBackOnceAndReleasesTheClaims) {
 
     lars::CTSolverLARS first(Xm, Dm, ym, writer());
     first.execute_step(5, true);
-    first.restore(Xm, Dm, ym);
+    first.restore();
     EXPECT_FALSE(first.holds_preprocessed());
     EXPECT_FALSE(x_is_claimed());
     EXPECT_FALSE(d_is_claimed());
@@ -172,7 +172,7 @@ TEST_F(CTSolverBufferGuardTest, RestoreGivesBackOnceAndReleasesTheClaims) {
     EXPECT_TRUE(D.isApprox(D0, 1e-12));
 
     const ct::MatrixXcd X_restored = X, D_restored = D;
-    first.restore(Xm, Dm, ym);
+    first.restore();
     EXPECT_EQ((X - X_restored).cwiseAbs().maxCoeff(), 0.0);
     EXPECT_EQ((D - D_restored).cwiseAbs().maxCoeff(), 0.0);
 
@@ -240,7 +240,7 @@ TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
         const lars::CTSolverLARS alone(Xm, Dm, ym, reader());
         EXPECT_FALSE(alone.holds_preprocessed());
         EXPECT_FALSE(x_is_claimed());
-        alone.restore(Xm, Dm, ym);
+        alone.restore();
         EXPECT_EQ((X - X0).cwiseAbs().maxCoeff(), 0.0);
     }
     {
@@ -259,7 +259,7 @@ TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
             const auto resumed = lars::CTSolverLARS::load(checkpoint, Xm, Dm);
             EXPECT_EQ(resumed.get_num_steps(), held.get_num_steps());
             EXPECT_FALSE(resumed.holds_preprocessed());
-            resumed.restore(Xm, Dm, ym);
+            resumed.restore();
         }
         EXPECT_EQ((X - X_standardized).cwiseAbs().maxCoeff(), 0.0);  // the loaded solver wrote nothing
         EXPECT_TRUE(held.holds_preprocessed());
@@ -285,7 +285,7 @@ TEST_F(CTSolverBufferGuardTest, AStepAfterRestoreRefusesUntilReconnect) {
     ct::MatrixXcd X_standardized = X, D_standardized = D;
     const ct::VectorXcd beta = solver.get_beta(-1);
     const auto steps_before = solver.get_num_steps();
-    solver.restore(Xm, Dm, ym);
+    solver.restore();
     try {
         solver.execute_step(4, true);
         ADD_FAILURE() << "a step ran on matrices that were given back";
@@ -336,7 +336,7 @@ TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
     lars::CTSolverLARS plain(Xm, Dm, ym, reader());
     EXPECT_NO_THROW(plain.reconnect(X2m, D2m));
     lars::CTSolverLARS restored(Xm, Dm, ym, writer());
-    restored.restore(Xm, Dm, ym);
+    restored.restore();
     EXPECT_NO_THROW(restored.reconnect(X2m, D2m));
 }
 
@@ -407,7 +407,7 @@ TEST_F(CTSolverBufferGuardTest, ASelectorAndAWriterShareTheRegistry) {
     {
         const lars::CTSolverLARS holder(Xm, Dm, ym, writer());
         EXPECT_THROW(tc::CTRexSelector refused(Xm, ym, 0.2, control), std::logic_error);
-        holder.restore(Xm, Dm, ym);
+        holder.restore();
         EXPECT_NO_THROW(tc::CTRexSelector built(Xm, ym, 0.2, control));
     }
     EXPECT_FALSE(x_is_claimed());

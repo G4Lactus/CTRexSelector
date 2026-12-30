@@ -928,7 +928,7 @@ TYPED_TEST(CTSolverWrappers, TheDataOfTheCallerAreNeitherWrittenNorHeld) {
                 solver->execute_step(/*T_stop=*/1, /*early_stop=*/true);
                 expect_untouched(*solver, "after a step");
                 const State before = state_of(*solver);
-                solver->restore(c.X_map, c.D_map, c.y_map);
+                solver->restore();
                 expect_untouched(*solver, "after restore()");
                 EXPECT_EQ(differing_getters(before, state_of(*solver)), no_getter);
                 solver->execute_step(/*T_stop=*/2, /*early_stop=*/true);

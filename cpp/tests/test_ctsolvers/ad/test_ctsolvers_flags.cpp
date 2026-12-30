@@ -348,7 +348,7 @@ TEST(CTSolverFlagSplit, InterceptCentersAndNormalizeScales) {
         }
         EXPECT_LE(std::abs(solver.get_intercept() - expected_intercept), 1e-10);
 
-        solver.restore(X_map, D_map, y_map);
+        solver.restore();
         EXPECT_TRUE(X.isApprox(X0, 1e-12));
         EXPECT_TRUE(D.isApprox(D0, 1e-12));
     };

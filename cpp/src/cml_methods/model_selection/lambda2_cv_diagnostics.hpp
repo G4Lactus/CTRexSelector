@@ -51,9 +51,9 @@ struct Lambda2CVDiagnostics {
     /** @brief Support cap (glmnet `dfmax`) applied, or -1 when disabled. */
     Eigen::Index support_cap = -1;
 
-    /** @brief p <= `support_cap`: the cap cannot bind, so the run pays the
-     *  full cost of the deviance rules alone. Explains an expensive tuner
-     *  call on a small-p design. */
+    /** @brief p <= `support_cap`, or no cap: the cap cannot bind, so the run
+     *  pays the full cost of the deviance rules alone. Explains an expensive
+     *  tuner call on a small-p design. */
     bool low_dimensional = false;
 };
 

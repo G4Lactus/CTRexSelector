@@ -97,6 +97,29 @@ TEST(MessageTexts, OneTextPerCondition) {
 }
 
 
+/** @brief A fit without a sweep is refused by every class with an iteration limit, in the same sentence. */
+TEST(MessageTexts, AFitWithoutASweepIsRefused) {
+    const ct::MatrixXcd X = draw(20, 4, 3);
+    const ct::VectorXcd y = draw(20, 1, 4).col(0);
+    const Eigen::VectorXi groups{{0, 0, 1, 1}};
+    const ct::VectorXd grid{{1.0, 0.1}};
+    for (const int max_iter : {0, -3}) {
+        const std::string rule = "max_iter must be >= 1. Got: " + std::to_string(max_iter);
+        ms::ElasticNet enet;
+        EXPECT_EQ(text_of([&] { enet.fit(X, y, 1.0, 20, -1.0, true, true, max_iter); }), "ElasticNet: " + rule);
+        EXPECT_EQ(text_of([&] { enet.fit(X, y, grid, 1.0, true, true, max_iter); }), "ElasticNet: " + rule);
+        ms::ElasticNetCV enet_cv;
+        EXPECT_EQ(text_of([&] { enet_cv.fit(X, y, 0.0, 5, 20, -1.0, 0, true, true, max_iter); }),
+                  "ElasticNetCV: fit(): " + rule);
+        ms::InformedElasticNet ienet;
+        EXPECT_EQ(text_of([&] { ienet.fit(X, y, 0.5, groups, grid, max_iter); }), "InformedElasticNet: " + rule);
+        ms::InformedElasticNetCV ienet_cv;
+        EXPECT_EQ(text_of([&] { ienet_cv.fit(X, y, groups, 5, 10, 1e4, 10, -1.0, 0, max_iter); }),
+                  "InformedElasticNetCV: fit(): " + rule);
+    }
+}
+
+
 /** @brief A getter before fit() names the class and itself. */
 TEST(MessageTexts, AGetterBeforeFitNamesItself) {
     ms::ElasticNetCV enet_cv;

@@ -8,7 +8,6 @@
 #include <string>
 
 #include <Eigen/Dense>
-#include <Eigen/SparseCore>
 
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -85,27 +84,6 @@ void to_solver_scale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
         if (nrm > 1e-10) { Xs.col(j) /= nrm; }
     }
     yc = y.array() - y.mean();
-}
-
-// Sparse group-mean penalty W = sum_m 1_m 1_m^T / p_m as a complex matrix.
-Eigen::SparseMatrix<ct::Scalar> group_mean_K(const Eigen::VectorXi& groups) {
-    const Eigen::Index p = groups.size();
-    const int M = groups.maxCoeff() + 1;
-    Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
-    for (Eigen::Index j = 0; j < p; ++j) { psz(groups(j)) += 1.0; }
-
-    std::vector<Eigen::Triplet<ct::Scalar>> trip;
-    for (Eigen::Index j = 0; j < p; ++j) {
-        for (Eigen::Index k = 0; k < p; ++k) {
-            if (groups(j) == groups(k)) {
-                trip.emplace_back(j, k,
-                                  ct::Scalar(1.0 / psz(groups(j)), 0.0));
-            }
-        }
-    }
-    Eigen::SparseMatrix<ct::Scalar> K(p, p);
-    K.setFromTriplets(trip.begin(), trip.end());
-    return K;
 }
 
 // The complex KKT conditions of the informed elastic net at every lambda1 of the path, on the solver scale:
@@ -205,27 +183,6 @@ TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
         << "path must be nontrivial for the realness check to mean much";
 }
 
-TEST(InformedElasticNetTest, GroupModeMatchesGeneralSparseK) {
-    // The group-mean bookkeeping and the general sparse-K accumulator are
-    // two implementations of the same penalty: with K = W the paths must
-    // agree to machine precision.
-    const auto d = make_grouped_data(44, 4, 3, 33);
-    ct::MatrixXcd Xs;
-    ct::VectorXcd yc;
-    to_solver_scale(d.X, d.y, Xs, yc);
-    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
-    ct::VectorXd grid(5);
-    grid << 0.9 * c_max, 0.5 * c_max, 0.25 * c_max, 0.12 * c_max,
-        0.06 * c_max;
-
-    ms::InformedElasticNet grp, gen;
-    grp.fit(d.X, d.y, 1.3, d.groups, grid);
-    gen.fit(d.X, d.y, 1.3, group_mean_K(d.groups), grid);
-
-    ASSERT_EQ(grp.get_coef_std().cols(), gen.get_coef_std().cols());
-    EXPECT_LT((grp.get_coef_std() - gen.get_coef_std()).cwiseAbs().maxCoeff(), 1e-8);
-}
-
 TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
     // Warm-starting from a neighboring lambda2 must converge to the same
     // (unique, strictly convex for lambda2 > 0 on the group support) fixed
@@ -266,7 +223,6 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
 TEST(InformedElasticNetTest, AFitThatThrowsClearsItsWarmStart) {
     const auto d = make_grouped_data(40, 3, 4, 55);
     const ct::VectorXd grid = ct::VectorXd::LinSpaced(4, 2.0, 0.5);
-    const ms::InformedElasticNet::SparseK K = group_mean_K(d.groups);
     const auto refusal_of = [](auto&& fit) -> std::string {
         try {
             fit();
@@ -286,9 +242,6 @@ TEST(InformedElasticNetTest, AFitThatThrowsClearsItsWarmStart) {
     en.set_warm_start(&wrong);
     EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, d.groups, grid); }), text);
     EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, d.groups, grid); }), "(no std::invalid_argument)");
-    en.set_warm_start(&wrong);
-    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, K, grid); }), text);
-    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, K, grid); }), "(no std::invalid_argument)");
 
     // A refused id, then a cold start: the sweeps of the first fit, where the solution would save most of them
     Eigen::VectorXi bad_groups = d.groups;
@@ -328,7 +281,10 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     ms::InformedElasticNet full;
     full.fit(d.X, d.y, 0.3, d.groups, grid);
     ASSERT_EQ(full.get_num_computed(), grid.size());
-    const ct::VectorXd ratios = full.get_dev_ratios();
+    ct::VectorXd ratios(grid.size());
+    for (Eigen::Index l = 0; l < grid.size(); ++l) {
+        ratios(l) = 1.0 - (yc - Xs * full.get_coef_std().col(l)).squaredNorm() / yc.squaredNorm();
+    }
     const double devmax = 0.8, fdev = 0.05;
     Eigen::Index above_devmax = 1, small_gain = 1;
     while (above_devmax < grid.size() - 1 && ratios(above_devmax) <= devmax) { ++above_devmax; }
@@ -362,11 +318,6 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     zero_grid << 0.0;  // lambda1 = 0 backbone is refused
     EXPECT_THROW(bad.fit(d.X, d.y, 0.5, d.groups, zero_grid),
                  std::invalid_argument);
-
-    // Non-Hermitian diagonal in the general mode is refused.
-    Eigen::SparseMatrix<ct::Scalar> K(d.X.cols(), d.X.cols());
-    K.insert(0, 0) = ct::Scalar(1.0, 0.5);
-    EXPECT_THROW(bad.fit(d.X, d.y, 0.5, K, ok_grid), std::invalid_argument);
 }
 
 // ---------------------------------------------------------------------------
@@ -406,18 +357,6 @@ TEST(InformedElasticNetCVTest, DeterministicProfiledSelection) {
     EXPECT_TRUE(diag.ran);
     EXPECT_TRUE(diag.low_dimensional);
     EXPECT_EQ(diag.support_cap, 38);
-}
-
-TEST(InformedElasticNetCVTest, GroupAndSparseKAgreeOnPicks) {
-    const auto d = make_grouped_data(50, 3, 4, 321);
-
-    ms::InformedElasticNetCV grp, gen;
-    grp.fit(d.X, d.y, d.groups, 5, 15, 1e3, 12, -1.0, 3);
-    gen.fit(d.X, d.y, group_mean_K(d.groups), 5, 15, 1e3, 12, -1.0, 3);
-
-    EXPECT_DOUBLE_EQ(grp.get_cv_min(), gen.get_cv_min());
-    EXPECT_DOUBLE_EQ(grp.get_cv_1se(), gen.get_cv_1se());
-    EXPECT_LT((grp.get_cv_mse() - gen.get_cv_mse()).cwiseAbs().maxCoeff(), 1e-8);
 }
 
 TEST(InformedElasticNetCVTest, ValidationThrows) {
@@ -475,14 +414,36 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     }
 }
 
+// The record says ran for a fit that completed, and for no other state: not before a fit, not after one that
+// the checks refuse, that finds no anchor of its grids, or that throws in the reference scan.
+TEST(InformedElasticNetCVTest, TheDiagnosticsSayRanAfterACompletedFitOnly) {
+    const auto d = make_grouped_data(30, 3, 3, 43);
+    Eigen::VectorXi gap = d.groups;
+    gap(0) = 99;
+    const ct::VectorXcd constant = ct::VectorXcd::Constant(30, ct::Scalar(2.0, 1.0));
+    ms::InformedElasticNetCV cv;
+    const auto completes = [&] { cv.fit(d.X, d.y, d.groups, 5, 6, 1e3, 6); };
+    EXPECT_FALSE(cv.get_diagnostics().ran) << "before a fit";
+    completes();
+    EXPECT_TRUE(cv.get_diagnostics().ran);
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
+    EXPECT_FALSE(cv.get_diagnostics().ran) << "refused by the checks";
+    completes();
+    EXPECT_THROW(cv.fit(d.X, constant, d.groups, 5, 6, 1e3, 6), std::runtime_error);
+    EXPECT_FALSE(cv.get_diagnostics().ran) << "no anchor of the grids";
+    completes();
+    EXPECT_THROW(cv.fit(d.X, d.y, gap, 5, 6, 1e3, 6), std::invalid_argument);
+    EXPECT_FALSE(cv.get_diagnostics().ran) << "thrown by the reference scan";
+    completes();
+    EXPECT_TRUE(cv.get_diagnostics().ran) << "a later fit stands on its own";
+}
+
 TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
     const auto d = make_grouped_data(30, 3, 3, 12);
     ms::InformedElasticNetCV cv;
     const ct::MatrixXcd no_columns(30, 0);
     const Eigen::VectorXi no_groups(0);
     EXPECT_THROW(cv.fit(no_columns, d.y, no_groups, 5, 10), std::invalid_argument);
-    const ms::InformedElasticNetCV::SparseK no_penalty(0, 0);
-    EXPECT_THROW(cv.fit(no_columns, d.y, no_penalty, 5, 10), std::invalid_argument);
 
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, std::numeric_limits<double>::quiet_NaN()),
                  std::invalid_argument);

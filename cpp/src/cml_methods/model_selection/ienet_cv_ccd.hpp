@@ -19,30 +19,24 @@
  *   minimizers of
  *
  *       F(beta) = 1/2 ||y_c - X_s beta||^2 + lambda1 ||beta||_1
- *                 + (lambda2/2) beta^H K beta
+ *                 + (lambda2/2) beta^H W beta
  *
  *   on the standardized (centered, column-L2-normalized) scale used by the
  *   complex LARS T-solvers — NOT glmnet's 1/(2n) parameterization. The L1
- *   norm is the complex modulus sum; the quadratic form is Hermitian (real
- *   for Hermitian PSD K). Two penalty specializations mirror
- *   `CTSolverIENET`:
- *
- *   - Group mode: the IEN group-mean penalty K = W = sum_m 1_m 1_m^T / p_m,
- *     maintained through the O(M) complex group-sum bookkeeping
- *     sigma_m = sum_{i in G_m} beta_i (O(1) per coordinate update);
- *   - General mode: an arbitrary sparse Hermitian PSD Tikhonov matrix K
- *     (both triangles stored), maintained through the incrementally updated
- *     vector K * beta (O(nnz(K col)) per coordinate change).
+ *   norm is the complex modulus sum. W = sum_m 1_m 1_m^T / p_m is the IEN
+ *   group-mean penalty of `CTSolverIENET`, maintained through the O(M)
+ *   complex group-sum bookkeeping sigma_m = sum_{i in G_m} beta_i (O(1) per
+ *   coordinate update).
  *
  *   The coordinate update is the penalized phase-preserving soft-threshold
  *   step (Wirtinger gradient wrt conj(beta_j))
  *
- *       beta_j <- S( x_j^H r + d_j beta_j - lambda2 [(K beta)_j - K_jj beta_j],
- *                    lambda1 ) / (d_j + lambda2 K_jj) ,
+ *       beta_j <- S( x_j^H r + d_j beta_j - lambda2 [(W beta)_j - W_jj beta_j],
+ *                    lambda1 ) / (d_j + lambda2 W_jj) ,
  *
  *   with S(z, g) = (z/|z|) max(|z| - g, 0), whose fixed points satisfy
  *   exactly the complex IEN KKT conditions with the modified correlation
- *   c_j = x_j^H r - lambda2 (K beta)_j of the CTIENET / LARS-IEN solvers.
+ *   c_j = x_j^H r - lambda2 (W beta)_j of the CTIENET / LARS-IEN solvers.
  *
  *   **Well-posedness.** Every point of the lambda1 path has lambda1 > 0, so
  *   the estimator is well-defined in any p/n regime — this is the
@@ -68,7 +62,7 @@
  *      the IEN geometry (reference measurement: 98% of the CD sweeps of a
  *      cold path at lambda2 = c_max fall past the cap frontier, in the flat
  *      within-group contrast space that is rank-deficient once
- *      nnz > n_train). `get_num_profile_at_edge()` reports any lambda2 whose
+ *      nnz > n_train). `get_diagnostics()` counts the lambda2 whose
  *      profiled optimum landed on a truncation edge.
  *
  *   Held-out MSE (mean squared modulus of the complex residual) is scored at
@@ -104,7 +98,6 @@
 
 // Eigen includes
 #include <Eigen/Core>
-#include <Eigen/SparseCore>
 
 // ml_methods includes
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>
@@ -126,7 +119,7 @@ namespace ctrex::cml_methods::model_selection {
 /**
  * @brief Exact pathwise complex CCD solver for the Informed Elastic Net in
  * the CT-solver objective scaling (fixed lambda2, descending lambda1 grid,
- * warm starts), with group-mean and general sparse Hermitian-K penalties.
+ * warm starts), with the group-mean penalty.
  */
 class InformedElasticNet {
 public:
@@ -134,7 +127,6 @@ public:
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
-    using SparseK = Eigen::SparseMatrix<Scalar>;
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
@@ -165,7 +157,7 @@ public:
      * @param groups       0-based contiguous group ids in [0, M-1], length p.
      * @param lambda1_grid Explicit lambda1 values (> 0, any order; sorted
      *                     descending internally for warm starts).
-     * @param max_iter     Max CD sweeps per lambda1 (default 100000).
+     * @param max_iter     Max CD sweeps per lambda1, >= 1 (default 100000).
      * @param tol          Convergence tolerance on the max coordinate change
      *                     in standardized units of the unit-SD response
      *                     (default 1e-7).
@@ -199,33 +191,8 @@ public:
         const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
-        validate(X, y, lambda2, lambda1_grid);
+        validate(X, y, lambda2, lambda1_grid, max_iter);
         setup_group_penalty(groups, X.cols());
-        preprocess(X, y);
-        solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
-    }
-
-    /**
-     * @brief Fit the IEN path with a general sparse Hermitian PSD Tikhonov
-     * matrix K (matrix-passing variant; K acts on the standardized scale and
-     * must store BOTH triangles).
-     */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             double lambda2,
-             const SparseK& K,
-             Eigen::Ref<const VectorXd> lambda1_grid,
-             int max_iter = 100000,
-             double tol = 1e-7,
-             double fdev = 0.0,
-             double devmax = 1.0,
-             Eigen::Index dfmax = -1) {
-        // The warm start belongs to this fit alone, also when it throws
-        const MatrixXcd* warm = std::exchange(warm_, nullptr);
-        // Eigen's products run on the budget of this object for the scope of the call
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
-        validate(X, y, lambda2, lambda1_grid);
-        setup_sparse_penalty(K, X.cols());
         preprocess(X, y);
         solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
     }
@@ -252,7 +219,7 @@ public:
     const MatrixXcd& get_coef() const noexcept { return beta_; }
 
     /** @brief Coefficient path on the STANDARDIZED (solver) scale
-     *  (p x n_lambda1) — the scale on which K acts. */
+     *  (p x n_lambda1) — the scale on which the penalty acts. */
     const MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
 
     /** @brief Intercepts per lambda1 (n_lambda1). */
@@ -263,10 +230,6 @@ public:
 
     /** @brief Number of lambda1 points that hit `max_iter`. */
     int get_num_nonconverged() const noexcept { return num_nonconverged_; }
-
-    /** @brief Fraction of null deviance explained per lambda1 point (full
-     *  grid length; constant past a truncation). */
-    const VectorXd& get_dev_ratios() const noexcept { return dev_ratio_; }
 
     /** @brief Total CD sweeps of the last fit (diagnostic). */
     long get_num_sweeps() const noexcept { return num_sweeps_; }
@@ -318,7 +281,6 @@ private:
                     "An id has no member.");
             }
         }
-        use_group_ = true;
         group_of_.assign(static_cast<std::size_t>(p), 0);
         for (Eigen::Index j = 0; j < p; ++j) {
             group_of_[static_cast<std::size_t>(j)] = groups(j);
@@ -327,31 +289,6 @@ private:
         for (int m = 0; m < M; ++m) {
             inv_pm_[static_cast<std::size_t>(m)] =
                 1.0 / psz[static_cast<std::size_t>(m)];
-        }
-    }
-
-    void setup_sparse_penalty(const SparseK& K, Eigen::Index p) {
-        if (K.rows() != p || K.cols() != p) {
-            throw std::invalid_argument(
-                "InformedElasticNet: K must be p x p, with p the number of columns of X. Got: " +
-                std::to_string(K.rows()) + " x " + std::to_string(K.cols()) + ", p = " + std::to_string(p));
-        }
-        use_group_ = false;
-        K_ = K;
-        K_.makeCompressed();
-        K_diag_.resize(p);
-        for (Eigen::Index j = 0; j < p; ++j) {
-            const Scalar kjj = K_.coeff(j, j);
-            // Hermitian PSD: the diagonal must be real and nonnegative.
-            if (std::abs(kjj.imag()) > 1e-12 * (1.0 + std::abs(kjj.real()))) {
-                throw std::invalid_argument(
-                    "InformedElasticNet: K must be Hermitian. Its diagonal holds an entry that is not real.");
-            }
-            K_diag_(j) = kjj.real();
-        }
-        if (K_diag_.minCoeff() < -1e-12) {
-            throw std::invalid_argument(
-                "InformedElasticNet: K must be positive semi-definite. Its diagonal holds a negative entry.");
         }
     }
 
@@ -402,7 +339,6 @@ private:
         VectorXcd r = yc_;
         beta_std_.setZero(p_, K1);
         num_nonconverged_ = 0;
-        dev_ratio_.setZero(K1);
         num_sweeps_ = 0;
         num_computed_ = K1;
         stopped_on_dfmax_ = false;
@@ -415,41 +351,23 @@ private:
                 "the standardized scale of the solver.");
         }
 
-        // penalty state
-        std::vector<Scalar> sigma;  // complex group sums (group mode)
-        VectorXcd Kbeta;            // K * beta (sparse mode)
-        if (use_group_) {
-            sigma.assign(inv_pm_.size(), Scalar(0.0, 0.0));
-        } else {
-            Kbeta = VectorXcd::Zero(p_);
-        }
+        // penalty state: the complex group sums
+        std::vector<Scalar> sigma(inv_pm_.size(), Scalar(0.0, 0.0));
 
         const auto pen_grad_excl = [&](Eigen::Index j) -> Scalar {
-            // lambda2 * [(K beta)_j - K_jj beta_j]
-            if (use_group_) {
-                const auto m = static_cast<std::size_t>(
-                    group_of_[static_cast<std::size_t>(j)]);
-                return lambda2 * (sigma[m] - beta(j)) * inv_pm_[m];
-            }
-            return lambda2 * (Kbeta(j) - K_diag_(j) * beta(j));
+            // lambda2 * [(W beta)_j - W_jj beta_j]
+            const auto m = static_cast<std::size_t>(
+                group_of_[static_cast<std::size_t>(j)]);
+            return lambda2 * (sigma[m] - beta(j)) * inv_pm_[m];
         };
         const auto pen_diag = [&](Eigen::Index j) -> double {
-            if (use_group_) {
-                const auto m = static_cast<std::size_t>(
-                    group_of_[static_cast<std::size_t>(j)]);
-                return lambda2 * inv_pm_[m];
-            }
-            return lambda2 * K_diag_(j);
+            const auto m = static_cast<std::size_t>(
+                group_of_[static_cast<std::size_t>(j)]);
+            return lambda2 * inv_pm_[m];
         };
         const auto pen_update = [&](Eigen::Index j, Scalar delta) {
-            if (use_group_) {
-                sigma[static_cast<std::size_t>(
-                    group_of_[static_cast<std::size_t>(j)])] += delta;
-            } else {
-                for (SparseK::InnerIterator it(K_, j); it; ++it) {
-                    Kbeta(it.row()) += it.value() * delta;
-                }
-            }
+            sigma[static_cast<std::size_t>(
+                group_of_[static_cast<std::size_t>(j)])] += delta;
         };
 
         // one coordinate update; returns the standardized |change|.
@@ -499,16 +417,12 @@ private:
                         r.noalias() -= Xs_.col(j) * beta(j);
                     }
                 }
-                if (use_group_) {
-                    std::fill(sigma.begin(), sigma.end(), Scalar(0.0, 0.0));
-                    for (Eigen::Index j = 0; j < p_; ++j) {
-                        if (beta(j) != Scalar(0.0, 0.0)) {
-                            sigma[static_cast<std::size_t>(group_of_[
-                                static_cast<std::size_t>(j)])] += beta(j);
-                        }
+                std::fill(sigma.begin(), sigma.end(), Scalar(0.0, 0.0));
+                for (Eigen::Index j = 0; j < p_; ++j) {
+                    if (beta(j) != Scalar(0.0, 0.0)) {
+                        sigma[static_cast<std::size_t>(group_of_[
+                            static_cast<std::size_t>(j)])] += beta(j);
                     }
-                } else {
-                    Kbeta.noalias() = K_ * beta;
                 }
             }
 
@@ -548,7 +462,6 @@ private:
             // Null deviance == n (yc_ has unit population SD). Truncated
             // columns are constant-extended with this solution.
             const double rsq = 1.0 - r.squaredNorm() / static_cast<double>(n_);
-            dev_ratio_(l) = rsq;
             const bool dev_stop = allow_early_stop && l > 0 &&
                 (rsq > devmax || (rsq - rsq_prev) < fdev * rsq);
             const bool df_stop = allow_dfmax_stop &&
@@ -558,7 +471,6 @@ private:
                 stopped_on_dfmax_ = df_stop && !dev_stop;
                 for (Eigen::Index ll = l + 1; ll < K1; ++ll) {
                     beta_std_.col(ll) = beta_std_.col(l);
-                    dev_ratio_(ll) = rsq;
                 }
                 break;
             }
@@ -583,7 +495,7 @@ private:
     static void validate(Eigen::Ref<const MatrixXcd> X,
                          Eigen::Ref<const VectorXcd> y,
                          double lambda2,
-                         Eigen::Ref<const VectorXd> grid) {
+                         Eigen::Ref<const VectorXd> grid, int max_iter) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "InformedElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
@@ -605,6 +517,11 @@ private:
                 "InformedElasticNet: every lambda1 must be > 0, because the problem at lambda1 = 0 is "
                 "ill-posed for p > n. Got: " + ctrex::cutils::text::number(grid.minCoeff()));
         }
+        // without a sweep every coefficient stays at its start
+        if (max_iter < 1) {
+            throw std::invalid_argument(
+                "InformedElasticNet: max_iter must be >= 1. Got: " + std::to_string(max_iter));
+        }
     }
 
     /** @brief Complex soft-threshold: phase-preserving magnitude shrinkage.
@@ -624,17 +541,13 @@ private:
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;
 
-    bool use_group_ = true;
     std::vector<int> group_of_;
     std::vector<double> inv_pm_;
-    SparseK K_;
-    VectorXd K_diag_;  ///< real Hermitian diagonal
 
     VectorXd lambda1s_;
     MatrixXcd beta_;      ///< original scale (p x K1)
     MatrixXcd beta_std_;  ///< standardized/solver scale (p x K1)
     VectorXcd a0_;
-    VectorXd dev_ratio_;  ///< deviance ratio per lambda1 point
     Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
     long num_sweeps_ = 0;
     int num_nonconverged_ = 0;
@@ -659,7 +572,6 @@ public:
     using MatrixXcd = ctrex::cutils::types::MatrixXcd;
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
-    using SparseK = InformedElasticNet::SparseK;
 
     /** @brief Default constructor. */
     InformedElasticNetCV() = default;
@@ -694,7 +606,7 @@ public:
      *                          and the deep tail only spends grid points
      *                          where the CV profile never looks.
      * @param seed              Fold-permutation seed (default 0).
-     * @param max_iter          CD sweeps per lambda1 (default 100000).
+     * @param max_iter          Max CD sweeps per lambda1, >= 1 (default 100000).
      * @param tol               CD tolerance (default 1e-7).
      * @param dfmax_ratio       Support cap as a fraction of the (smallest)
      *                          fold training size: the reference scan stops
@@ -720,31 +632,6 @@ public:
              double dfmax_ratio = 0.8) {
         reset_fit();
         groups_ = groups;
-        use_group_ = true;
-        run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
-              lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
-    }
-
-    /**
-     * @brief Fit K-fold CV with a general sparse Hermitian PSD Tikhonov
-     * matrix K (both triangles stored). Drops the earlier fit first, as the
-     * group-mean overload does.
-     */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             const SparseK& K,
-             int n_folds = 10,
-             Eigen::Index n_lambda2 = 100,
-             double lambda2_ratio = 1e4,
-             Eigen::Index n_lambda1 = 40,
-             double lambda1_min_ratio = -1.0,
-             unsigned int seed = 0,
-             int max_iter = 100000,
-             double tol = 1e-7,
-             double dfmax_ratio = 0.8) {
-        reset_fit();
-        K_ = K;
-        use_group_ = false;
         run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
               lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
     }
@@ -804,33 +691,12 @@ public:
         return path_lengths_;
     }
 
-    /** @brief True when the run was LOW-DIMENSIONAL, i.e. the support cap
-     *  could not possibly bind because p <= dfmax (or the cap was disabled
-     *  outright). Not an error — the CV curve is fully valid — but it
-     *  explains why the tuner costs what it costs on small-p problems. */
-    bool is_low_dimensional() const noexcept { return low_dimensional_; }
-
-    /** @brief The support cap actually applied (glmnet dfmax), or -1 when
-     *  disabled. */
-    Eigen::Index get_support_cap() const noexcept { return support_cap_; }
-
-    /** @brief Number of lambda2 values whose profiled lambda1 optimum landed
-     *  on the last computed path point.
-     *
-     * @details Zero is the healthy case: every profiled optimum was
-     *  interior, so the truncation rules only removed lambda1 values the CV
-     *  would not have selected anyway. Nonzero means the truncation was
-     *  binding — the tuner's answer there is a boundary solution. Raise
-     *  `dfmax_ratio` or lower `lambda1_min_ratio` if it is not zero. */
-    Eigen::Index get_num_profile_at_edge() const noexcept {
-        return num_profile_at_edge_;
-    }
-
     /** @brief The structural half of the tuner health record; `seconds` is
-     *  the caller's to fill (this class does not time itself). */
+     *  the caller's to fill (this class does not time itself). `ran` is false
+     *  before a fit and after one that threw, and the other fields then hold no result. */
     Lambda2CVDiagnostics get_diagnostics() const {
         Lambda2CVDiagnostics d;
-        d.ran = true;
+        d.ran = fitted_;
         d.num_profile_at_edge = num_profile_at_edge_;
         d.support_cap = support_cap_;
         d.low_dimensional = low_dimensional_;
@@ -877,6 +743,10 @@ private:
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): lambda2_ratio must be > 0. Got: " +
                 ctrex::cutils::text::number(lambda2_ratio));
+        }
+        if (max_iter < 1) {
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): max_iter must be >= 1. Got: " + std::to_string(max_iter));
         }
         // The fit of a fold needs two rows. Round-robin assignment gives a
         // largest test fold of ceil(n / n_folds); the support cap below is
@@ -1001,13 +871,8 @@ private:
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 InformedElasticNet ref(/*n_threads=*/1);  // a fit inside the CV stays at one thread
                 if (k2 > 0) { ref.set_warm_start(&warm_ref); }
-                if (use_group_) {
-                    ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
-                            tol, path_fdev, path_dev_max, dfmax);
-                } else {
-                    ref.fit(X, y, lambdas_(k2), K_, lambda1s_, max_iter,
-                            tol, path_fdev, path_dev_max, dfmax);
-                }
+                ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
+                        tol, path_fdev, path_dev_max, dfmax);
                 k1_len[static_cast<std::size_t>(k2)] = ref.get_num_computed();
                 path_lengths_(k2) = static_cast<int>(ref.get_num_computed());
                 warm_ref = ref.get_coef_std();
@@ -1049,13 +914,8 @@ private:
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
                 InformedElasticNet en(/*n_threads=*/1);
                 if (k2 > 0) { en.set_warm_start(&warm_fold); }
-                if (use_group_) {
-                    en.fit(X_tr, y_tr, lambdas_(k2), groups_,
-                           lambda1s_.head(len), max_iter, tol);
-                } else {
-                    en.fit(X_tr, y_tr, lambdas_(k2), K_,
-                           lambda1s_.head(len), max_iter, tol);
-                }
+                en.fit(X_tr, y_tr, lambdas_(k2), groups_,
+                       lambda1s_.head(len), max_iter, tol);
                 warm_fold = en.get_coef_std();
                 const MatrixXcd preds = en.predict(X_te);  // n_test x len
                 const Eigen::RowVectorXd row =
@@ -1099,7 +959,7 @@ private:
         // the row is constant, so the argmin can only land on the last
         // COMPUTED point (index len - 1) — never deeper. A profiled optimum
         // sitting exactly there means the truncation was binding for that
-        // lambda2; get_num_profile_at_edge() surfaces that instead of hiding it.
+        // lambda2; get_diagnostics() surfaces that instead of hiding it.
         cv_mse_.resize(K2);
         cv_sem_.resize(K2);
         lambda1_profile_.resize(K2);
@@ -1177,9 +1037,7 @@ private:
 
     // --- members ------------------------------------------------------------
     bool fitted_ = false;
-    bool use_group_ = true;
     Eigen::VectorXi groups_;
-    SparseK K_;
 
     VectorXd lambdas_;          ///< lambda2 grid (ascending)
     VectorXd lambda1s_;         ///< shared lambda1 path (descending)

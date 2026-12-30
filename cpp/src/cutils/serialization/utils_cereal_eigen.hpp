@@ -7,13 +7,13 @@
 /**
  * @file utils_cereal_eigen.hpp
  *
- * @brief Augment Eigen namespace for CEREAL serialization support for dense and
- * sparse matrices.
+ * @brief Augment Eigen namespace for CEREAL serialization support for dense
+ * matrices.
  *
  * @details Unlike the real-valued TRexSelector reference, the scalar guard
  * admits std::complex<T> of arithmetic T in addition to plain arithmetic
  * scalars, since the whole CTRexSelector stack works on Eigen::MatrixXcd.
- * An entry of a dense complex matrix is written as two reals, its real and its
+ * An entry of a complex matrix is written as two reals, its real and its
  * imaginary part, so a machine of the other byte order reads the same entry.
  */
 // ===================================================================================
@@ -28,7 +28,6 @@
 
 // Eigen includes
 #include <Eigen/Dense>
-#include <Eigen/Sparse>
 
 // CEREAL includes
 #include <cereal/archives/portable_binary.hpp>
@@ -119,64 +118,6 @@ void load(Archive &ar, Eigen::PlainObjectBase<Derived>& m) {
     m.resize(static_cast<Eigen::Index>(rows), static_cast<Eigen::Index>(cols));
     using Real = typename Eigen::NumTraits<Scalar>::Real;
     ar(cereal::binary_data(reinterpret_cast<Real*>(m.data()), rows * cols * sizeof(Scalar)));
-}
-
-
-// Sparse Matrix/Vector support
-// -----------------------------------------------------------------------------
-
-/**
- * @brief Save an Eigen sparse matrix to a CEREAL archive
- *
- * @tparam Archive Serial CEREAL archive type
- * @tparam Scalar Element type of the Eigen sparse matrix
- *
- * @param ar CEREAL archive
- * @param sm Eigen sparse matrix to be saved
- */
-template <class Archive, class Scalar>
-void save(Archive &ar, const Eigen::SparseMatrix<Scalar> &sm) {
-    static_assert(ctrex::cutils::serialization::is_serializable_scalar_v<Scalar>,
-                  "Scalar must be an arithmetic or complex arithmetic type");
-    std::size_t rows = sm.rows();
-    std::size_t cols = sm.cols();
-    std::size_t non_zeros = sm.nonZeros();
-    ar(rows, cols, non_zeros);
-    for (Eigen::Index k = 0; k < sm.outerSize(); ++k) {
-        for (typename Eigen::SparseMatrix<Scalar>::InnerIterator it(sm, k);
-             it; ++it) {
-             ar(it.row(), it.col(), it.value());
-        }
-    }
-}
-
-/**
- * @brief Load an Eigen sparse matrix from a CEREAL archive
- *
- * @tparam Archive Serial CEREAL archive type
- * @tparam Scalar Element type of the Eigen sparse matrix
- *
- * @param ar CEREAL archive
- * @param sm Eigen sparse matrix to be loaded
- */
-template <class Archive, class Scalar>
-void load(Archive &ar, Eigen::SparseMatrix<Scalar> &sm) {
-    static_assert(ctrex::cutils::serialization::is_serializable_scalar_v<Scalar>,
-                  "Scalar must be an arithmetic or complex arithmetic type");
-    std::size_t rows, cols, non_zeros;
-    ar(rows, cols, non_zeros);
-    sm.resize(rows, cols);
-    std::vector<Eigen::Triplet<Scalar>> triplets;
-    triplets.reserve(non_zeros);
-    for (std::size_t i = 0; i < non_zeros; ++i) {
-        // Entry indices are written as Eigen::Index by save(); read the same
-        // type so the archive layout matches exactly.
-        Eigen::Index row, col;
-        Scalar value;
-        ar(row, col, value);
-        triplets.emplace_back(row, col, value);
-    }
-    sm.setFromTriplets(triplets.begin(), triplets.end());
 }
 
 // ===================================================================================

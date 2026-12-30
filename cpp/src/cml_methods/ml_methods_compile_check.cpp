@@ -13,7 +13,6 @@
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>               // IWYU pragma: keep
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>              // IWYU pragma: keep
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>    // IWYU pragma: keep
-#include <cml_methods/model_selection/ridge_cv.hpp>                  // IWYU pragma: keep
 #include <cml_methods/pca/pca.hpp>                                   // IWYU pragma: keep
 #include <cml_methods/ridge_regression/ridge.hpp>                    // IWYU pragma: keep
 #include <cml_methods/scaler_methods/complex_scaler.hpp>             // IWYU pragma: keep

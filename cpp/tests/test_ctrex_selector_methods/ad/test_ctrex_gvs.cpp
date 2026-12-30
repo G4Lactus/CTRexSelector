@@ -788,7 +788,7 @@ TEST_F(CTRexGVSTest, LambdaOverTheScaleOfTheResponseIsTheRidgeOnColumnsOfNormOne
     grid << lambda;
     // The class iterates: a tolerance of 1e-13 brings its fit to the closed form
     ctrex::cml_methods::model_selection::ElasticNet ridge;
-    ridge.fit(X_, y_, grid, /*alpha=*/0.0, /*standardize=*/true, /*intercept=*/true, /*use_strong_rule=*/false,
+    ridge.fit(X_, y_, grid, /*alpha=*/0.0, /*standardize=*/true, /*intercept=*/true,
               /*max_iter=*/1000000, /*tol=*/1e-13);
     ASSERT_TRUE(ridge.get_converged());
     const ct::VectorXcd beta = ridge.get_coef().col(0);
