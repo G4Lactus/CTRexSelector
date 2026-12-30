@@ -139,11 +139,10 @@ TEST_F(CTRexCoreTest, ReproducibleWithSeed) {
 }
 
 TEST_F(CTRexCoreTest, SeedsBeyond32BitsDoNotAlias) {
-    // Regression: the seed used to be truncated with
-    // static_cast<unsigned int>, so seeds differing by 2^32 aliased to
-    // identical runs. The occurrence statistics of two such seeds must now
-    // differ (the selection itself may coincide on easy data). The seed is
-    // a std::int64_t, because long holds 32 bits on Windows.
+    // All 64 bits of the seed count: the occurrence statistics of two seeds
+    // that differ by 2^32 must differ (the selection itself may coincide on
+    // easy data). The seed is a std::int64_t, because long holds 32 bits on
+    // Windows.
     const auto a = run_selector(tc::LLoopStrategy::SKIPL, 0.2, 99);
     const auto b = run_selector(tc::LLoopStrategy::SKIPL, 0.2,
                                std::int64_t{99} + (std::int64_t{1} << 32));

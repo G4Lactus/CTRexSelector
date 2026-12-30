@@ -35,7 +35,6 @@
  *   full least-squares step.
  *
  * Behavioral parity with the ctlars R reference:
- * - Active phases are recomputed from the CURRENT correlations each step.
  * - Exactly one variable joins the active set per step.
  * - Dummy-count termination: stop when num_active_dummies_ >= T_stop.
  * - No drop step (pure additive LARS), no lambda
@@ -46,11 +45,11 @@
  * coefficient to zero. A variable that entered stays active, here and in
  * the solvers derived from this class.
  *
- * Complex phase bookkeeping: the reference stores entry-time signs in a
- * Sign_ vector (pushed on activation). CT-LARS instead
- * recomputes phases via phase_vector() from correlations_(actives_[i]),
- * which are FROZEN at their activation values (update_correlations only
- * touches inactive entries) — the complex equivalent of entry-time signs.
+ * Complex phase bookkeeping: phase_vector() reads correlations_(actives_[i]),
+ * which keep their activation values, because update_correlations() touches
+ * inactive entries only. That is enough: a step lowers the modulus of an
+ * active correlation and does not turn its phase. The real-valued reference
+ * stores the entry-time signs in a vector Sign_ instead.
  */
 // ===================================================================================
 
@@ -199,7 +198,7 @@ public:
      *                 Smaller values (10-20) provide higher numerical stability.
      *                 Larger values (50-100) reduce computational cost for stability.
      *
-     * @note Must be called before execute_step(); Typical range: 10 - 50.
+     * @note It acts from the next step on. Typical range: 10 - 50.
      *
      * @throws std::invalid_argument if @p interval is 0 (the interval stays unchanged).
      */
@@ -309,8 +308,8 @@ protected:
     /**
      * @brief Construct the complex phase vector s_k = c_k / |c_k| for the
      *        current active set correlations (complex signum; Algorithm 2,
-     *        step 2.3). Recomputed from the CURRENT correlations each step,
-     *        matching the ctlars R reference.
+     *        step 2.3). The correlations of active columns keep their
+     *        activation values, whose phases hold for the whole path.
      *
      * @return Eigen complex vector of size |active set| with unit-modulus entries.
      */

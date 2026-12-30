@@ -36,6 +36,7 @@
 # |-- ad/
 #     |-- linear_model/
 #         |-- lars_based/
+#         |-- omp_based/
 #     |-- solver_utils/
 # ==============================================================================
 
@@ -88,7 +89,7 @@ target_link_libraries(ctrex_ctsolvers
 )
 
 # BLAS/LAPACK imported targets exist only when CTREX_USE_BLAS_LAPACK is ON.
-# Python and portable/no-BLAS builds disable them, so link conditionally to
+# Python builds and the Windows default turn it off, so link conditionally to
 # avoid referencing targets (BLAS::BLAS / LAPACK::LAPACK) that were never
 # created by find_package.
 if(CTREX_USE_BLAS_LAPACK)
@@ -109,7 +110,7 @@ target_compile_features(ctrex_ctsolvers PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_ctsolvers PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python/portable builds) keeps Eigen self-contained.
+    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
 )
 

@@ -257,7 +257,8 @@ struct CTRexResult {
      *  (T, V) cell is feasible (empty selection). */
     double v_thresh{};
 
-    /** @brief Number of selected variables per (T, V) cell. */
+    /** @brief Number of selected variables per (T, V) cell. It has T_stop - 1 rows when T_stop > 1,
+     *  because the selection leaves the final T out, else one row, and V_len columns. */
     ctrex::cutils::types::MatrixXd R_mat;
 
     /** @brief Final T_stop reached by the T-loop. The selection is taken at
@@ -282,7 +283,8 @@ struct CTRexResult {
     ctrex::cutils::types::MatrixXd Phi_mat;
 
     /** @brief Deflated occurrences at the final T (p): capped at 1 from
-     *  above, negative values kept. */
+     *  above, negative values kept. For T_stop > 1 this is not the step
+     *  of the selection, which is taken at T_star < T_stop. */
     ctrex::cutils::types::VectorXd Phi_prime;
 
     /** @brief Voting grid of the T-Rex paper: (K + 2i) / (2K) for

@@ -19,11 +19,9 @@
  * - Selection: best_lambda = argmin; lambda_1se = largest lambda with
  *   cv_error <= min + se where se = sd(cv_errors) / sqrt(L).
  *
- * @note Two quirks of the R reference are replicated deliberately:
- * 1. The "1-SE" spread is computed ACROSS THE LAMBDA GRID (not across folds) —
- *    a nonstandard 1-SE rule, kept for behavioral parity.
- * 2. R sizes cv_errors as numeric(L) but fills L + 1 entries (auto-extension);
- *    here the vector simply has L + 1 entries.
+ * @note One quirk of the R reference is replicated deliberately: the "1-SE"
+ * spread is computed ACROSS THE LAMBDA GRID (not across folds) — a nonstandard
+ * 1-SE rule, kept for behavioral parity.
  */
 // ===================================================================================
 

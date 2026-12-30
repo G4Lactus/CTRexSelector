@@ -172,7 +172,7 @@ protected:
 
     /** @brief Running sparse coefficient vector — support indices
      *  (beta_idx_/beta_val_ aligned; beta_pos_ maps global index -> slot).
-     *  The support may be a SUPERSET of the active set. */
+     *  After each step of a native solver the support is its active set, because no variable leaves it. */
     std::vector<std::size_t> beta_idx_{};
 
     /** @brief Values aligned with beta_idx_. */
@@ -194,13 +194,13 @@ protected:
     /** @brief Degrees of freedom at each step. */
     std::vector<std::size_t> dof_{};
 
-    /** @brief Indices of active variables at each step. */
+    /** @brief Indices of the active variables at the current step, in the order of their entry. */
     std::vector<std::size_t> actives_{};
 
-    /** @brief Indices of inactive variables at each step. */
+    /** @brief Indices of the inactive variables at the current step. */
     std::vector<std::size_t> inactives_{};
 
-    /** @brief Indices of dropped variables at each step. */
+    /** @brief Indices of all variables dropped so far: without variation, or refused as collinear. */
     std::vector<std::size_t> dropped_indices_{};
 
     /** @brief Flag indicating if any variables have been dropped. Default is false. */
@@ -403,7 +403,7 @@ public:
      * within-trial occurrence spread the DA FDR control relies on
      * (LARS-type solvers produce this spread via their path geometry).
      * Recommended alpha for greedy solvers under ctrex+DA: 0.25.
-     * Default 0 = off (exact legacy behavior). Virtual: the augmented
+     * Default 0 = off (a step keeps its picks). Virtual: the augmented
      * wrappers forward it to their inner solver (the LARS family never
      * reads the band).
      *
@@ -448,8 +448,8 @@ public:
      *  With one it takes the steps of get_beta() and throws for another step as get_beta() does. */
     virtual Scalar get_intercept(int step = -1) const;
 
-    /** @brief Return the sparse coefficient path on the original scale (the
-     *  ONLY path accessor). Consumers that genuinely need a matrix call
+    /** @brief Return the sparse coefficient path on the original scale, all
+     *  steps in one object. Consumers that genuinely need a matrix call
      *  .dense() at the call site, making the O(p_total x steps) allocation
      *  visible where it is paid. */
     virtual SparseBetaPath get_beta_path() const;
@@ -474,6 +474,8 @@ public:
      * writes back, once. A no-op for readers (normalize = false, intercept = false), the
      * augmented wrappers (they standardize own copies), a loaded solver and a
      * moved-from object. Afterwards execute_step() throws until reconnect() binds matrices.
+     * The write-back runs through the views of the solver. The arguments name the matrices that the
+     * caller expects back, so that a mix-up with another matrix is refused.
      *
      * @param X Reference to the design matrix (n x p), un-preprocessed in place;
      *          must be the matrix the solver was constructed on.
@@ -523,19 +525,18 @@ public:
      *
      * @details Entries follow the R `lars` convention: 1-based signed indices,
      * i.e. +(j+1) records the entry of 0-based variable j and -(j+1) its
-     * refusal as collinear. This keeps the sign meaningful for variable 0 and lets a
-     * future R interface pass the values through unchanged; 0-based consumers
-     * decode with |a| - 1.
+     * refusal as collinear. This keeps the sign meaningful for variable 0. The
+     * 0-based index of an entry a is |a| - 1.
      */
     const std::vector<std::vector<int>>& get_actions() const noexcept { return actions_; }
 
-    /** @brief Return the indices of active variables at each step. */
+    /** @brief Return the indices of the active variables at the current step, in the order of their entry. */
     const std::vector<std::size_t>& get_actives() const noexcept { return actives_; }
 
-    /** @brief Return the indices of inactive variables at each step. */
+    /** @brief Return the indices of the inactive variables at the current step. */
     const std::vector<std::size_t>& get_inactives() const noexcept { return inactives_; }
 
-    /** @brief Return the indices of dropped variables at each step. */
+    /** @brief Return the indices of all variables dropped so far: without variation, or refused as collinear. */
     const std::vector<std::size_t>& get_dropped_indices() const noexcept { return dropped_indices_; }
 
     /** @brief The floor of the rank test of a new column, relative to its squared norm. The squared pivot
@@ -768,7 +769,7 @@ protected:
     /**
      * @brief Build the consumer-facing sparse path: values are divided by
      * @p pre_divisor first (1.0 for unpenalized solvers — bit-exact no-op;
-     * same order as the former dense accessors) and then de-normalized by
+     * same order as in get_beta()) and then de-normalized by
      * the column norms when normalize_ is set.
      */
     SparseBetaPath make_scaled_sparse_path(double pre_divisor) const;
@@ -847,7 +848,7 @@ protected:
     void refresh_inactive_correlations();
 
     // ============================================================================
-    // Hermitian Cholesky update/downdate
+    // Hermitian Cholesky update
     // ============================================================================
 
     /**

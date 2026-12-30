@@ -82,9 +82,9 @@ TEST_F(ComplexMomentsTest, DistanceMatrixProperties) {
 }
 
 TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
-    // A zero column makes the correlation 0/0; the NaNs used to propagate
-    // silently into the clustering distance (the demo-07 crash class). This
-    // is exactly what centering does to a constant column.
+    // A zero column makes the correlation 0/0, and without the refusal the NaNs
+    // would propagate silently into the clustering distance. This is exactly
+    // what centering does to a constant column.
     ct::MatrixXcd X_dead = X_;
     X_dead.col(2).setZero();
     EXPECT_THROW(

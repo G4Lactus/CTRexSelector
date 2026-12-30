@@ -12,9 +12,9 @@
  * data standardization across all solvers.
  *
  * @details Complex conventions: column means are complex; the column divisor
- * is real — either the L2 norm sqrt(sum |x|^2) (ScalingMode::L2) or the
+ * is real — either the L2 norm sqrt(sum |x|^2) (CTSolverScalingMode::L2) or the
  * magnitude-based sample standard deviation sqrt(sum |x|^2 / (n - 1))
- * (ScalingMode::ZSCORE, matching the ctlars R reference's scale_x).
+ * (CTSolverScalingMode::ZSCORE, matching the ctlars R reference's scale_x).
  *
  * This layer is the solvers' OWN on-demand standardization: intercept
  * centers, normalize scales. The CT-Rex selector methods never route
@@ -76,10 +76,10 @@ enum class CTSolverScalingMode {
  *
  * @param[out] X_means Populated with complex column means.
  * @param[out] X_scales Populated with the real divisor actually applied per
- *             column (L2-norm for ScalingMode::L2, sample SD for ZSCORE).
+ *             column (L2-norm for CTSolverScalingMode::L2, sample SD for ZSCORE).
  * @param[out] dropped_indices Receives the indices of the columns without variation, sorted. Empty when it is
  *             handed over.
- * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
+ * @param mode Column-scaling convention (default: CTSolverScalingMode::ZSCORE).
  * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */
 void preprocess_mat_statistics(

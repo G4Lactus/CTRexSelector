@@ -300,8 +300,9 @@ epsilon) times its raw norm. The test holds no absolute tolerance, so it does
 not depend on the units of the data. Non-finite correlation input throws before
 it can reach the clustering.
 
-The dummy seeding is 64-bit (`mix_seed64` derives the per-experiment block
-seeds from the full user seed). The solver tie-break seeds are derived from the
+The dummy seeding is 64-bit. The plain selector and T-Rex+DA derive every block
+seed from the full user seed with `mix_seed64`, while T-Rex+GVS hands both halves
+of it to a `std::seed_seq`. The solver tie-break seeds are derived from the
 user seed as well, and the fold seed of the grouped selector's CV, unless
 `cv_seed` is set, from its low 32 bits. Every draw goes through the
 library's own distribution transforms over the standard engines
@@ -436,7 +437,7 @@ Wheels for Linux/macOS/Windows are built by
 wheel must pass the test suite). See the package
 [README](Python/CTRexSelector/README.md) for details.
 
-Simulation studies and demos live in the companion repository
+Simulation studies and further demos live in the companion repository
 `CTRex_Examples` (C++ and Python legs).
 
 ## License

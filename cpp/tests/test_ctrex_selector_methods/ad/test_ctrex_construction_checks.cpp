@@ -163,7 +163,7 @@ TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefuse
 }
 
 /** @brief An option of a derived selector is refused before X is claimed and normalized: X keeps its bits,
- *  and its buffer is free for the next selector. Before, the base had normalized X in place and gave it
+ *  and its buffer is free for the next selector. A base that normalized X in place first would give it
  *  back equal up to rounding only. */
 TEST(ConstructionChecks, ADerivedSelectorRefusesItsOptionsBeforeXIsTouched) {
     const Data d;
@@ -281,8 +281,8 @@ TEST(ConstructionChecks, ADerivedSelectorStillResolvesItsControl) {
 
 
 
-/** @brief Every selector checks the fields of the base control that it reads, under its own name. Before, a
- *  threshold of NaN picked the first point of the voting grid, and the other four fields had no check. */
+/** @brief Every selector checks the fields of the base control that it reads, under its own name. Without
+ *  its check a threshold of NaN would pick the first point of the voting grid. */
 template <class Kind>
 void expect_the_base_control_is_checked(const Data& d) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -323,7 +323,7 @@ TEST(ConstructionChecks, TheBaseControlIsCheckedInFull) {
 
 
 /** @brief CTIENET and CTIENET_AUG need the groups of T-Rex+GVS. The plain selector and T-Rex+DA refuse them
- *  at construction with one text. Before, the dispatch refused them inside the first random experiment. */
+ *  at construction with one text, not only in the dispatch of the first random experiment. */
 template <class Kind>
 void expect_a_grouped_solver_is_refused(const Data& d) {
     namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;

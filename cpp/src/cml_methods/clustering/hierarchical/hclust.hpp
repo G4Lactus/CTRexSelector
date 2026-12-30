@@ -38,11 +38,10 @@
  * The merges come in the order of their heights and are relabeled canonically
  * (fastcluster/SciPy convention).
  *
- * @note DESIGN DEVIATION from the real-valued TRexSelector reference: its
- * agglomerative subsystem computes distances from raw data via policies and
- * couples Ward to squared-Euclidean metrics (plus optional memory-mapping,
- * which this project drops). The Complex T-Rex GVS instead clusters on the
- * precomputed coherence distance 1 - |rho| exactly like the R reference
+ * @note The agglomerative subsystem of the real-valued TRexSelector reference
+ * computes distances from raw data via policies and couples Ward to
+ * squared-Euclidean metrics. T-Rex+GVS and T-Rex+DA instead cluster on the
+ * precomputed coherence distance 1 - |rho| like the R reference
  * (stats::hclust on complex_corr_dist), which this compact engine mirrors.
  */
 // ===================================================================================

@@ -9,8 +9,8 @@
  *
  * @brief K random experiments driver for the Complex T-Rex selector.
  *
- * @details Owns the per-experiment dummy blocks and warm-startable CT-LARS
- * solvers, runs the K experiments (in sequence by default, in parallel on a
+ * @details Owns the per-experiment dummy blocks and warm-startable solvers
+ * (of any CTSolverType), runs the K experiments (in sequence by default, in parallel on a
  * team of its own when asked), and aggregates the relative-occurrence statistics of
  * CTrex complex_random_experiments.R:
  *
@@ -185,8 +185,8 @@ public:
      * @brief Select the solver type (and its hyperparameters) used for
      * every fresh experiment solver.
      *
-     * @details Default: CTLARS with default hyperparameters — bit-identical
-     * to the pre-dispatch behavior. Existing warm-started solvers are NOT
+     * @details Default: CTLARS with default hyperparameters.
+     * Existing warm-started solvers are NOT
      * rebuilt; call before set_design() (which clears them) so the choice
      * applies to the whole run.
      *
@@ -467,8 +467,7 @@ private:
     std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
 
-    /** @brief Solver type for fresh experiment solvers (default CTLARS =
-     *  pre-dispatch behavior). */
+    /** @brief Solver type for fresh experiment solvers (default CTLARS). */
     solver_dispatch::CTSolverType solver_type_ =
         solver_dispatch::CTSolverType::CTLARS;
 

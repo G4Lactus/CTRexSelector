@@ -500,7 +500,7 @@ SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
 void CTSolverBase::scale_sparse_path(SparseBetaPath& path, double pre_divisor) const {
     for (SparseBetaStep& step : path.steps) {
         for (std::size_t k = 0; k < step.idx.size(); ++k) {
-            // Same operation order as the former dense accessors: penalty
+            // Same operation order as in get_beta(): penalty
             // rescale first (x / 1.0 is bit-exact for the unpenalized case),
             // then de-normalization by the column norm.
             Scalar v = step.val[k] / pre_divisor;
@@ -663,7 +663,7 @@ void CTSolverBase::refresh_inactive_correlations() {
 }
 
 // ============================================================================
-// Hermitian Cholesky update/downdate
+// Hermitian Cholesky update
 // ============================================================================
 
 Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
@@ -961,8 +961,7 @@ void CTSolverBase::validate_connected() const {
     }
     if (!is_connected_ || !X_.has_value()) { refuse_without_data(); }
 
-    // NOTE: the sparse path has no row-dimension invariant to check here
-    // (the former dense check compared betaPath rows against p_total).
+    // NOTE: the sparse path has no row-dimension invariant to check here.
 }
 
 

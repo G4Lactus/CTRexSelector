@@ -114,8 +114,8 @@ find_package(Eigen3 5 REQUIRED NO_MODULE)
 find_package(cereal REQUIRED)
 
 # NOTE: Unlike the real-valued TRexSelector reference project, no Boost is
-# required here: Boost.Interprocess served the (dropped) memory-mapping
-# machinery and std::<random> covers the complex-valued dummy generation.
+# required here: there is no memory mapping, and the dummies are drawn from
+# std::mt19937 with the portable transforms of cutils/random.
 
 if(CTREX_USE_BLAS_LAPACK)
     # BLAS/LAPACK with priority order

@@ -23,9 +23,9 @@
  * - The intercept back-transform uses the NON-conjugated `X_means^T beta`
  *   (a plain column-mean · coefficient sum), NOT Eigen's conjugating `.dot()`.
  *
- * @note In both the R CTrex reference and the real-valued C++ reference the CCD
- * engine is used only as a lambda2 oracle (ridge CV), not as a T-Rex path
- * solver — it carries no dummy counting / T_stop machinery.
+ * @note As in the real-valued C++ reference, the CCD engine is used only as a
+ * lambda2 oracle (ridge CV), not as a T-Rex path solver — it carries no dummy
+ * counting / T_stop machinery.
  */
 // ===================================================================================
 
@@ -72,7 +72,6 @@ public:
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
 
-    /** @brief Default constructor. */
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
      *  @throws std::invalid_argument if @p n_threads is below 1. */

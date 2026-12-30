@@ -174,7 +174,7 @@ inline double fdp(
  * @param selected_indices Indices of selected variables.
  * @param true_support Indices of true active variables.
  *
- * @return TPP = |true positives| / max(|active variables|, 1)
+ * @return TPP = |true positives| / max(|active variables|, 1), the same number as recall()
  */
 inline double tpp(
     const std::vector<std::size_t>& selected_indices,
@@ -207,6 +207,7 @@ inline double tpp(
  *
  * @param beta_hat Estimated regression coefficient vector (Map-compatible)
  * @param beta True regeression coefficient vector (Map-compatible)
+ * @param eps Absolute threshold: a coefficient with a modulus of at most eps counts as zero.
  *
  * @return False discovery proportion (FDP)
  */
@@ -248,7 +249,7 @@ inline double fdp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
  *
  * @param beta_hat Estimated regression coefficient vector (Map-compatible).
  * @param beta True regeression coefficient vector (Map-compatible).
- * @param eps Numerical zero treshold.
+ * @param eps Absolute threshold: a coefficient with a modulus of at most eps counts as zero.
  *
  * @return True positive proportion (TPP)
  */
@@ -289,7 +290,8 @@ inline double tpp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
  * @param selected_indices Proposed selected variable indices.
  * @param true_support Indices of true active variables.
  *
- * @return Precision
+ * @return Precision = |true positives| / |selected variables|. For distinct indices it is 1 - fdp(),
+ *         except for an empty selection, where both are 0.
  */
 inline double precision(
     const std::vector<std::size_t>& selected_indices,
@@ -315,7 +317,7 @@ inline double precision(
  * @param selected_indices Proposed selected variable indices.
  * @param true_support Indices of true active variables.
  *
- * @return Recall
+ * @return Recall = |true positives| / max(|active variables|, 1), the same number as tpp()
  */
 inline double recall(
     const std::vector<std::size_t>& selected_indices,

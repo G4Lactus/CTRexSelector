@@ -121,8 +121,9 @@ private:
 
 /**
  * @brief Collects the warnings of CTREX_WARN for the time of a scope, for a caller that raises them
- *        itself after the call. Scopes nest, and only the outermost one takes the warnings. Warnings
- *        stay off where ScopedWarningsOff or set_warnings_enabled() switched them off.
+ *        itself after the call. Scopes nest, and only the outermost one takes the warnings. The end of a
+ *        scope does not empty the buffer: a caller takes them also when its call throws, or the next scope
+ *        gets them. Warnings stay off where ScopedWarningsOff or set_warnings_enabled() switched them off.
  */
 class ScopedWarningCollector {
 public:

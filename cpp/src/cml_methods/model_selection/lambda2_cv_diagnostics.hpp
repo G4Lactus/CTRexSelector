@@ -11,9 +11,9 @@
  * value the tuner returned (port of the real-valued reference's
  * lambda2_cv_diagnostics).
  *
- * @details The selectors resolve lambda2 internally and used to expose only
- * the pick, so a boundary solution or a binding path truncation was invisible
- * to the caller. This struct is filled next to the value; see
+ * @details The selectors resolve lambda2 internally, and the pick alone does
+ * not show a boundary solution or a binding path truncation. This struct is
+ * filled next to the value; see
  * `CTRexGVSSelector::get_lambda2_cv_diagnostics()`.
  */
 // ===================================================================================

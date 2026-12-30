@@ -1039,8 +1039,7 @@ TEST_F(CTRexGVSTest, GroupLabelsNameThePriorGroups) {
 
 TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
     // The ids are checked at construction and bounded by p before any vector
-    // is sized by the largest id. Before, the check ran in select() and sized
-    // its vector by the largest id after a test of the sign only.
+    // is sized by the largest id.
     auto control = [](std::vector<Eigen::Index> groups) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.prior_groups = std::move(groups);
@@ -1084,14 +1083,11 @@ TEST_F(CTRexGVSTest, PriorGroupsValidationThrows) {
 }
 
 TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
-    // Regression for the demo-07 crash class: a steering matrix contains an
-    // exactly constant column (the broadside atom). Under the old
-    // center-by-default preprocessing this column became exactly zero, its
-    // coherence 0/0 = NaN, and the NaN-poisoned distance matrix drove the
-    // clustering of then into out-of-range indexing. The GVS selector must complete on
-    // such a design with the default preprocessing; with explicit centering
-    // the constant column is dead, and the constructor refuses it before X is
-    // touched.
+    // A steering matrix contains an exactly constant column (the broadside
+    // atom). The GVS selector must complete on such a design with the default
+    // preprocessing. Centering makes the column zero and its coherence
+    // 0/0 = NaN, so with explicit centering the constructor refuses it before
+    // X is touched.
     ct::MatrixXcd X_const = X_;
     X_const.col(7).setConstant(ct::Scalar(0.125, 0.0));
 

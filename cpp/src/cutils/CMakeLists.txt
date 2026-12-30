@@ -75,7 +75,7 @@ target_compile_features(ctrex_cutils PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_cutils PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python/portable builds) keeps Eigen self-contained.
+    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
     # MSVC: expose M_PI from <cmath>; stop <windows.h> from defining min/max macros
     $<$<CXX_COMPILER_ID:MSVC>:_USE_MATH_DEFINES;NOMINMAX>

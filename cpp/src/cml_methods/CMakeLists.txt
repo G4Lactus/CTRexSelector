@@ -63,7 +63,7 @@ target_compile_features(ctrex_cml_methods PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_cml_methods PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python/portable builds) keeps Eigen self-contained.
+    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
 )
 

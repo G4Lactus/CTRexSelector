@@ -371,7 +371,7 @@ CTRexSelector::CTRexSelector(
     // n - 1 and count the intercept. Without center they do not, also on an X that the caller centered.
     runner_->set_precentered(ctrex_control_.center);
     // Route the configured solver type + hyperparameters to every fresh
-    // experiment solver (default CTLARS = pre-dispatch behavior).
+    // experiment solver (default CTLARS).
     runner_->set_solver_spec(ctrex_control_.solver_type, ctrex_control_.solver_params);
 
     // Construction succeeded: keep the buffer claim (released on denormalize).

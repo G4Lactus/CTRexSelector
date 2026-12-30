@@ -12,7 +12,7 @@
 # semantics (-ffinite-math-only folds every NaN/Inf check away), and a
 # selector whose failure modes are diagnosed through NaN detection must keep
 # them observable. Release is -O3 -funroll-loops; that is where the
-# performance lives. The bit-pattern helpers in utils/fp_classify remain the
+# performance lives. The bit-pattern helpers in cutils/fp_classify remain the
 # canonical NaN/Inf checks in HEADERS, which consumers may still compile with
 # fast-math flags of their own.
 # ==================================================================================

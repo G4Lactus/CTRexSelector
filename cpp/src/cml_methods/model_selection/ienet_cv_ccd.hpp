@@ -226,8 +226,9 @@ public:
     }
 
     /**
-     * @brief Provide a warm-start path for the NEXT fit() call (consumed
-     * once, then cleared).
+     * @brief Provide a warm-start path for the NEXT fit() call. A fit that
+     * completes clears it. After a fit that throws it stays set: clear it
+     * with nullptr.
      *
      * @details `warm` must be on the STANDARDIZED/solver scale (a previous
      * fit's `get_coef_std()` on the same data, e.g. at a neighboring lambda2)
@@ -292,7 +293,9 @@ private:
         }
         const int M = groups.size() > 0 ? groups.maxCoeff() + 1 : 0;
         if (M <= 0) {
-            throw std::invalid_argument("InformedElasticNet: groups must not be empty.");
+            throw std::invalid_argument(
+                "InformedElasticNet: the group ids must run from 0 to M - 1 without gaps. "
+                "No column has an id >= 0.");
         }
         std::vector<double> psz(static_cast<std::size_t>(M), 0.0);
         for (Eigen::Index j = 0; j < p; ++j) {
@@ -637,7 +640,7 @@ private:
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
-    /// non-owning, consumed once. See set_warm_start().
+    /// non-owning, cleared by a fit that completes. See set_warm_start().
     const MatrixXcd* warm_ = nullptr;
 };
 

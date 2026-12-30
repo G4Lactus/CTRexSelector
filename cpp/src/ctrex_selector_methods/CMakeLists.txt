@@ -5,10 +5,10 @@
 # This library contains the following Complex T-Rex selector variants:
 # - Classical Complex T-Rex (ctrex_core)
 # - Grouped Variable Selection Complex T-Rex (ctrex_gvs)
+# - Dependency-Aware Complex T-Rex (ctrex_da)
 #
 # Deliberately not ported from the real-valued reference: screening/biobank
-# variants, sparse-PCA variant, dependency-aware variant (possible later),
-# memory mapping (in-memory warm starts only).
+# variants, sparse-PCA variant, memory mapping (in-memory warm starts only).
 # ==================================================================================
 
 
@@ -60,7 +60,7 @@ target_compile_features(ctrex_selector_methods PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_selector_methods PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python/portable builds) keeps Eigen self-contained.
+    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
 )
 
