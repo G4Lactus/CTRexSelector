@@ -114,14 +114,12 @@ void restore_mat_statistics(
 );
 
 
-/**
- * @brief Centers a complex response vector y.
- *
- * @param y Complex response vector to center (in-place).
- * @param y_mean Complex mean of the response vector that was subtracted.
- */
-void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                    ctrex::cutils::types::Scalar& y_mean);
+/** @brief Centers a complex response vector in place and returns whether it has variation. A response whose
+ *  norm after centering lies below eps * n * |mean| or below 2^-53 * n^1.5 * |mean|, the rounding error of its
+ *  mean, has none and is set to zero: what is left of a constant response is rounding.
+ *  @param y_mean Receives the mean that was subtracted. @param eps Tolerance of the test for variation. */
+[[nodiscard]] bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+                                   ctrex::cutils::types::Scalar& y_mean, double eps);
 
 
 /**

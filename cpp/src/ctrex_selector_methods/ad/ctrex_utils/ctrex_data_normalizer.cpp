@@ -19,6 +19,9 @@
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
 
+// ctsolvers includes
+#include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
+
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/logging/logger.hpp>
@@ -392,8 +395,8 @@ void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 }
 
 
-void center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
-             bool center, const char* owner) {
+bool center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
+              bool center, const char* owner) {
     const Eigen::Index row = first_non_finite(y);
     if (row >= 0) {
         throw std::invalid_argument(
@@ -402,11 +405,11 @@ void center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
     }
     if (!center) {
         params.y_mean = ctrex::cutils::types::Scalar(0.0, 0.0);
-        return;
+        return true;
     }
-    const ctrex::cutils::types::Scalar y_mean = y.mean();
-    params.y_mean = y_mean;
-    y.array() -= y_mean;
+    // One rule with the solvers, at their default tolerance
+    return ctrex::ctsolvers::ad::solver_utils::preprocessing::center_response(
+        y, params.y_mean, std::numeric_limits<double>::epsilon());
 }
 
 

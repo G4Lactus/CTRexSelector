@@ -316,7 +316,10 @@ CTRexSelector::CTRexSelector(
     // normalize_X validates the untouched X first (non-finite entry, dead
     // column by a relative test): a refusal leaves X bit for bit as it was.
     y_centered_ = y;
-    dn::center_y(y_centered_, norm_params_, ctrex_control_.center, selector_name_.c_str());
+    if (!dn::center_y(y_centered_, norm_params_, ctrex_control_.center, selector_name_.c_str())) {
+        CTREX_WARN(selector_name_ << ": center = true, and y has no variation. It counts as zero, and nothing is "
+                                     "selected.");
+    }
     dn::normalize_X(*X_, norm_params_, ctrex_control_.center, ctrex_control_.scaling_mode,
                    ctrex_control_.max_inner_threads, selector_name_.c_str());
     X_is_normalized_ = true;
@@ -637,6 +640,15 @@ CTRexResult CTRexSelector::select() {
     }
     const auto dummy_multiplier_L = static_cast<std::size_t>(num_dummies / p_);
 
+    // A path that ended before a dummy joined has no vote, and it does not go on in the T-loop
+    if (rand_exp.paths_with_a_dummy < ctrex_control_.K) {
+        CTREX_WARN(selector_name_ << ": no dummy joined the path in " << ctrex_control_.K - rand_exp.paths_with_a_dummy
+                   << " of the " << ctrex_control_.K << " random experiments, so these experiments have no vote."
+                   << (rand_exp.paths_with_a_dummy == 0 ? " Nothing is selected." : "")
+                   << " A path ends before a dummy joins where the active variables fit the response without a "
+                      "residual, or where a large tolerance of the solver ends it.");
+    }
+
     // ========================================================
     // T-loop: calibrate T_stop with warm-started solvers
     // ========================================================
@@ -671,8 +683,9 @@ CTRexResult CTRexSelector::select() {
         }
     }
 
+    // Without a vote at T_stop no experiment votes at a later one, so the loop ends there
     std::size_t T_stop = 1;
-    while (eval.FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T) {
+    while (eval.FDP_hat(V_len - 1) <= tFDR_ && T_stop < max_T && rand_exp.paths_with_a_vote > 0) {
         ++T_stop;
         rand_exp = runner_->run(T_stop);
 

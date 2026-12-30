@@ -121,6 +121,15 @@ order of tied columns does not change the path. A column that depends on the
 active ones is refused by a rank test with a floor of $10^{-12}$. Both numbers are
 constants of the library and no options.
 
+A path ends at the level zero. It reaches that level where the active columns
+fit the response, and where the data hold no further direction. The level counts
+as zero when it is at most 100 times the tolerance of the solver, relative to
+the first knot, so the units of the response change no step. A response without
+noise can be fitted before a dummy joins, above all by few variables and without
+a ridge. A random experiment whose path ends there has no vote, and the selector
+warns when an experiment is left without a dummy. Under centering a response
+without variation counts as zero, with a warning, and nothing is selected.
+
 All solvers derive from `CTSolverBase` (in-place normalization of the caller's
 matrices, warm starts, sparse beta-path storage with streaming aggregation in
 the selector) and are created through one dispatch layer

@@ -360,7 +360,7 @@ TEST(CTSolverFlagSplit, InterceptCentersAndNormalizeScales) {
 
 
 /** @brief By default a solver centers, scales and counts the intercept: its path on p + L > n columns ends at
- *  n - 1 actives, the rank of centered data. */
+ *  n - 1 actives, the rank of centered data. The response carries noise, so no smaller set of columns fits it. */
 TEST(CTSolverFlagSplit, ByDefaultASolverCentersScalesAndCountsTheIntercept) {
     const CTSolverOptions defaults;
     EXPECT_TRUE(defaults.normalize);
@@ -371,7 +371,7 @@ TEST(CTSolverFlagSplit, ByDefaultASolverCentersScalesAndCountsTheIntercept) {
     constexpr Eigen::Index n = 12, p = 10, L = 10;
     ct::MatrixXcd X = shifted_columns(n, p, 31);
     ct::MatrixXcd D = shifted_columns(n, L, 32);
-    ct::VectorXcd y = X.col(0) * ct::Scalar(2.0, 1.0) - X.col(3) + D.col(1) * 0.1;
+    ct::VectorXcd y = X.col(0) * ct::Scalar(2.0, 1.0) - X.col(3) + D.col(1) * 0.1 + shifted_columns(n, 1, 33).col(0);
     MatMap X_map(X.data(), n, p), D_map(D.data(), n, L);
     VecMap y_map(y.data(), n);
 

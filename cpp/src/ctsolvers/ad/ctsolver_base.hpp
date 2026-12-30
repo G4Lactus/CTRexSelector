@@ -273,9 +273,6 @@ protected:
      *  step refuses until reconnect() binds matrices again. */
     mutable bool gave_back_{false};
 
-    /** @brief Maximum number of steps allowed. Default is 0. */
-    std::size_t max_steps_{0};
-
     /** @brief Current step in the algorithm. Default is 0. */
     std::size_t current_step_{0};
 
@@ -290,6 +287,10 @@ protected:
      * Default is machine epsilon.
      */
     double eps_ = std::numeric_limits<double>::epsilon();
+
+    /** @brief The level at which the path starts: the largest correlation modulus before its first step. It is
+     *  the scale of the end test of a path, see path_at_its_end(). 0 before a path starts. */
+    double first_level_{0.0};
 
     /** @brief Flag indicating if the solver is connected to the data. Default is false. */
     bool is_connected_{false};
@@ -634,8 +635,7 @@ protected:
     void log_dropped_columns() const;
 
     /** @brief Writes the progress header of a new sequence under the tag of the solver, with the n data rows
-     *  and the step limit in force. The constructor of the solver that is built calls it once its limits
-     *  stand. */
+     *  and the numbers of columns. The constructor of the solver that is built calls it. */
     void log_sequence_header() const;
 
     /**
@@ -817,16 +817,19 @@ protected:
     */
     void initialize_correlations();
 
-    /**
-    * @brief Find all inactive columns tied at maximum correlation MODULUS.
-    *
-    * Returns the maximum value and all indices within eps_ of that maximum.
-    * Virtual to allow descendants to override tie-selection behaviour.
-    *
-    * @return {Cmax, tied_indices}
-    */
+    /** @brief Finds the inactive columns tied at the largest correlation modulus: returns that modulus and every
+     *  column within eps_ times it. Virtual, so a descendant can choose its ties another way.
+     *  @return {Cmax, tied_indices} */
     virtual std::pair<double, std::vector<std::size_t>>
         find_tied_max_correlations() const;
+
+    /** @brief Returns whether the path is at its end: the level @p Cmax is zero within rounding, that is at
+     *  most 100 * eps_ times the level at which the path started. Before the first step it notes that level.
+     *  A response in other units ends its path at the same step. */
+    [[nodiscard]] bool path_at_its_end(double Cmax) noexcept {
+        if (actions_.empty()) { first_level_ = Cmax; }
+        return Cmax <= 100 * eps_ * first_level_;
+    }
 
     /**
      * @brief Refresh correlations_ as X^H r over all inactive columns.
@@ -866,7 +869,8 @@ protected:
 
     /** @brief Returns the joining time of an inactive column as a fraction t of the full step Cmax / A_A. With
      *  alpha = a_j / A_A and kappa = c_j / Cmax it is the first t > 0 with |kappa - t alpha| = 1 - t, and 0 for
-     *  a column that is tied within correlation_tie_tolerance. A value above 1 is no joining time. */
+     *  a column that is tied within correlation_tie_tolerance. It is 1, the full step, for a column whose
+     *  correlation falls with the level (kappa = alpha): that column never joins. */
     static double joining_fraction(Scalar alpha, Scalar kappa) noexcept {
         // A tied column joins at once, whichever way its correlation moves
         constexpr double tied_from = (1.0 - correlation_tie_tolerance) * (1.0 - correlation_tie_tolerance);
@@ -879,8 +883,26 @@ protected:
         const double root = std::sqrt(std::max(qb * qb - 4.0 * qa * qc, 0.0));
         // The column moves towards the level (no division by qa). Else it moves away first and returns: then
         // |alpha| > 1 and qa > 0
-        if (qb > 0.0) { return -2.0 * qc / (qb + root); }
-        return (-qb + root) / (2.0 * qa);
+        const double t = (qb > 0.0) ? -2.0 * qc / (qb + root) : (-qb + root) / (2.0 * qa);
+        if (t <= 0.5) { return t; }
+
+        // In the second half of the step the root above cancels, most at the full step. There |alpha| < 3
+        // and the rest of the step is exact
+        return 1.0 - rest_of_full_step(alpha, kappa);
+    }
+
+    /** @brief Returns the rest s = 1 - t of the full step at which an inactive column joins, from its excess
+     *  e = kappa - alpha at the full step: the root in [0, 1) of qa s^2 + 2 h s + |e|^2 = 0 with
+     *  qa = |alpha|^2 - 1 and h = Re(conj(alpha) e). No term cancels where the step reaches least squares
+     *  (e = 0). For |alpha| far above 1 the excess loses kappa, so joining_fraction() asks only above t = 0.5. */
+    static double rest_of_full_step(Scalar alpha, Scalar kappa) noexcept {
+        const Scalar excess = kappa - alpha;
+        const double e2 = std::norm(excess);
+        const double qa = std::norm(alpha) - 1.0;
+        const double h = std::real(std::conj(alpha) * excess);
+        // The root as |e|^2 over root - h. That denominator is 0 only where the excess is 0: the full step
+        const double denominator = std::sqrt(std::max(h * h - qa * e2, 0.0)) - h;
+        return denominator > 0.0 ? e2 / denominator : 0.0;
     }
 
     // ==========================================================================
@@ -1089,7 +1111,7 @@ protected:
 
         archive(
             // Step tracking
-            CEREAL_NVP(current_step_), CEREAL_NVP(max_steps_),
+            CEREAL_NVP(current_step_),
 
             // Solution path (sparse; beta_pos_ is rebuilt below)
             CEREAL_NVP(beta_path_sparse_),
@@ -1116,7 +1138,7 @@ protected:
             CEREAL_NVP(y_mean_), CEREAL_NVP(effective_n_),
 
             // Numerics, tie-breaking, and diagnostics
-            CEREAL_NVP(eps_)
+            CEREAL_NVP(eps_), CEREAL_NVP(first_level_)
         );
         serialize_engine(archive);
         archive(

@@ -21,6 +21,7 @@
 #include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
 
 // utils includes
+#include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -34,6 +35,7 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
 // Use namespace aliases
 namespace ct = ctrex::cutils::types;
+namespace fpc = ctrex::cutils::fp_classify;
 
 
 // ============================================================================
@@ -73,10 +75,10 @@ CTSolverLARS::CTSolverLARS(
     }
     initialize_inactives();
 
-    // 2. State Limit (Hastie rule of thumb, as in the ctlars R reference)
+    // 2. The bound of the active set. A path has no step limit: every step takes a column out of the
+    //    candidates, so it ends by itself
     std::size_t p_total = p_original_ + num_dummies_;
     max_actives_ = std::min(p_total - dropped_indices_.size(), effective_n_);
-    max_steps_ = 8 * std::min(max_actives_, effective_n_);
 
     // 3. Initialize shared path state variables
     r_ = y_;
@@ -86,11 +88,11 @@ CTSolverLARS::CTSolverLARS(
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
     dof_.emplace_back(intercept_dof());
-    dummies_at_step_.reserve(max_steps_ + 1);
+    dummies_at_step_.reserve(max_actives_ + 1);
     dummies_at_step_.push_back(0);
 
     // 4. Initialize CT-LARS specific states
-    lambda_.reserve(max_steps_ + 1);
+    lambda_.reserve(max_actives_ + 1);
     correlation_compensation_ =
         Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(p_total));
     initialize_correlations();
@@ -122,7 +124,8 @@ bool CTSolverLARS::fits_system(std::size_t p, std::size_t L, Eigen::Index rows) 
     // One entry per step or per path column
     const bool path = beta_path_sparse_.size() == columns && rss_.size() == columns && r2_.size() == columns &&
         dof_.size() == columns && lambda_.size() == current_step_ && actions_.size() == current_step_ &&
-        beta_idx_.size() == beta_val_.size() && kahan_refresh_interval_ > 0;
+        beta_idx_.size() == beta_val_.size() && kahan_refresh_interval_ > 0 &&
+        fpc::isfinite(first_level_) && first_level_ >= 0.0;
     return sizes && path && in_range(actives_) && in_range(inactives_) && in_range(dropped_indices_) &&
         in_range(beta_idx_) && num_active_dummies_ <= actives_.size() &&
         std::ranges::all_of(beta_path_sparse_, step_fits);
@@ -141,7 +144,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
 
     // Main CT-LARS loop with early stopping based on dummy variable count
     while (
-        current_step_ < max_steps_ && !inactives_.empty() &&
+        !inactives_.empty() &&
         actives_.size() < effective_n_ &&
         (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
@@ -150,7 +153,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || Cmax < 100 * eps_) {
+        if (new_vars.empty() || path_at_its_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }

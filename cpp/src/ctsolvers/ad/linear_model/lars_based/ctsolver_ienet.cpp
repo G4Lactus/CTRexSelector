@@ -76,7 +76,6 @@ CTSolverIENET::CTSolverIENET(
     } else {
         max_actives_ = std::min(pcols_available, effective_n_);
     }
-    max_steps_ = 8 * max_actives_;
     log_sequence_header();
 
     // The CTLARS base constructor already computed correlations_ = X^H y
@@ -149,8 +148,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
     // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
     const EigenThreadBudgetGuard one_eigen_thread(1);
 
-    while (current_step_ < max_steps_ &&
-           !inactives_.empty() &&
+    while (!inactives_.empty() &&
            actives_.size() < max_actives_ &&
            (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
@@ -158,7 +156,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max modified-correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || Cmax < 100 * eps_) {
+        if (new_vars.empty() || path_at_its_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }

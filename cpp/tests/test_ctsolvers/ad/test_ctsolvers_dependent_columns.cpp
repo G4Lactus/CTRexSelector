@@ -1,6 +1,7 @@
 // A column that depends on others. The rank test of a new column refuses it at a floor that the tolerance cannot
 // lower, and a path solver caps a step at Cmax / A_A, beyond which no column joins. So no coefficient of a path
-// with a dependent column runs away, and the path ends at least squares.
+// with a dependent column runs away, and the path ends at least squares. A path has no step limit: however many
+// columns are refused, it goes on to its stop.
 
 #include <gtest/gtest.h>
 
@@ -178,7 +179,8 @@ TYPED_TEST(CTSolverDependentColumn, ThePathStaysBoundedAndEndsAtLeastSquares) {
 
 /** @brief A column at the distance delta from an active one has the test value delta^2. It is refused below the
  *  floor of 1e-12 and joins above it. A tolerance above the floor makes the test stricter, and one below the
- *  floor changes nothing. */
+ *  floor changes nothing. The response holds the direction that parts the two columns, so the second one is
+ *  tried before the path ends, also at the tolerance 1e-8. */
 TYPED_TEST(CTSolverDependentColumn, TheRankTestRefusesBelowItsFloorAndTheToleranceCanOnlyRaiseIt) {
     struct Case { double delta; double tol; bool refused; };
     const double default_tol = CTSolverOptions().tol;
@@ -191,7 +193,7 @@ TYPED_TEST(CTSolverDependentColumn, TheRankTestRefusesBelowItsFloorAndTheToleran
         ct::VectorXcd direction = d.X.col(1) - d.X.col(0) * d.X.col(0).dot(d.X.col(1));
         direction.normalize();
         d.X.col(1) = d.X.col(0) + c.delta * direction;
-        d.y = 2.0 * d.X.col(0) + 0.2 * d.X.col(3) + 0.05 * d.y;
+        d.y = 2.0 * d.X.col(0) + 0.2 * d.X.col(3) + 0.05 * d.y + direction;
 
         CTSolverOptions options = plain_options();
         options.tol = c.tol;
@@ -200,6 +202,49 @@ TYPED_TEST(CTSolverDependentColumn, TheRankTestRefusesBelowItsFloorAndTheToleran
         const bool refused = std::ranges::any_of(dropped, [](std::size_t j) { return j <= 1; });
         EXPECT_EQ(refused, c.refused);
         EXPECT_EQ(path.active_among({0, 1}), c.refused ? 1 : 2);
+    }
+}
+
+/** @brief A path has no step limit. 300 copies of the first variable with other phases stand in front of 12
+ *  free variables and 20 dummies, n = 30. A path solver refuses every copy in a step of its own, more steps than
+ *  8 times its 30 rows, and goes on to its stop at 3 dummies. CT-OMP refuses only the copies that tie with the
+ *  first variable when it joins, since its residual is orthogonal to them afterwards. */
+TYPED_TEST(CTSolverDependentColumn, ManyRefusedColumnsDoNotEndThePath) {
+    constexpr Eigen::Index n = 30, copies = 300, free = 12;
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        SCOPED_TRACE(::testing::Message() << "seed " << seed);
+        Design d{ct::MatrixXcd(n, 1 + copies + free), drawn(n, 20, seed + 1000), drawn(n, 1, seed + 2000).col(0)};
+        const ct::MatrixXcd columns = drawn(n, 1 + free, seed);
+        d.X.col(0) = columns.col(0);
+        for (Eigen::Index c = 1; c <= copies; ++c) {
+            d.X.col(c) = std::polar(1.0, 0.02 * static_cast<double>(c)) * columns.col(0);
+        }
+        d.X.rightCols(free) = columns.rightCols(free);
+        d.y += 3.0 * d.X.col(0) + d.X.col(1 + copies);
+
+        const lg::ScopedWarningsOff quiet(true);
+        ct::MatrixXcd X = d.X, D = d.D;
+        ct::VectorXcd y = d.y;
+        MatMap X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
+        VecMap y_map(y.data(), y.size());
+        std::unique_ptr<TypeParam> solver;
+        if constexpr (is_informed<TypeParam>) {
+            Eigen::VectorXi groups(X.cols());
+            for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 5); }
+            solver = std::make_unique<TypeParam>(X_map, D_map, y_map, groups, plain_options());
+        } else {
+            solver = std::make_unique<TypeParam>(X_map, D_map, y_map, plain_options());
+        }
+        solver->execute_step(/*T_stop=*/3, /*early_stop=*/true);
+
+        EXPECT_EQ(solver->get_num_active_dummies(), 3u) << "the path reaches its stop";
+        int active_of_the_copies = 0;
+        const ct::VectorXcd beta = solver->get_beta();
+        for (Eigen::Index c = 0; c <= copies; ++c) { active_of_the_copies += std::abs(beta(c)) > 0.0; }
+        EXPECT_EQ(active_of_the_copies, 1);
+        if constexpr (!std::is_same_v<TypeParam, omp_ns::CTSolverOMP>) {
+            EXPECT_EQ(solver->get_dropped_indices().size(), static_cast<std::size_t>(copies));
+        }
     }
 }
 

@@ -45,14 +45,12 @@ CTSolverOMP::CTSolverOMP(
     // 2. State limits
     std::size_t p_tot = p_original_ + num_dummies_;
     max_actives_ = std::min(p_tot - dropped_indices_.size(), effective_n_);
-    max_steps_ = 8 * std::min(max_actives_, effective_n_);
 
     log_info(concat_msg(
             solver_type_to_string(), " sequence\n",
             "  Samples (n): ", X.rows(), "\n",
             "  Features (p): ", p_tot, " (", p_original_, " real + ",
-            num_dummies_, " dummies)\n",
-            "  Max steps: ", max_steps_, "\n"
+            num_dummies_, " dummies)\n"
     ));
 
     // 3. Initialize state
@@ -63,7 +61,7 @@ CTSolverOMP::CTSolverOMP(
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
     dof_.emplace_back(intercept_dof());
-    dummies_at_step_.reserve(max_steps_ + 1);
+    dummies_at_step_.reserve(max_actives_ + 1);
     dummies_at_step_.push_back(0);
 
     // 4. Initial correlations (c_j = x_j^H y). No Kahan compensation —
@@ -87,7 +85,7 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
     // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
     const EigenThreadBudgetGuard one_eigen_thread(1);
 
-    while (current_step_ < max_steps_ && !inactives_.empty() &&
+    while (!inactives_.empty() &&
            actives_.size() < effective_n_ &&
            (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
@@ -95,7 +93,7 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || Cmax < 100 * eps_) {
+        if (new_vars.empty() || path_at_its_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }

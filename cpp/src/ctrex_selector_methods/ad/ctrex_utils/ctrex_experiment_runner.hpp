@@ -83,6 +83,9 @@ struct ExperimentSummary {
      *  first step with >= t dummies; empty when the path terminated before
      *  reaching t dummies (zero contribution — the conservative choice). */
     std::vector<std::vector<std::size_t>> selected;
+
+    /** @brief The number of dummies in the path. A path with fewer than t has no vote at t. */
+    std::size_t dummies{0};
 };
 
 
@@ -96,6 +99,14 @@ struct ExperimentResults {
 
     /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
     ctrex::cutils::types::VectorXd Phi;
+
+    /** @brief The number of experiments whose path holds a dummy. The others ended before one joined, as a
+     *  path does where the active variables fit the response without a residual. */
+    std::size_t paths_with_a_dummy{0};
+
+    /** @brief The number of experiments whose path holds T_stop dummies, so that they vote at T_stop. At 0
+     *  no experiment votes at a later T_stop either: a path that ended stays ended. */
+    std::size_t paths_with_a_vote{0};
 };
 
 
@@ -375,6 +386,7 @@ private:
                     ++dummy_count[step];
                 }
             }
+            summary.dummies = std::max(summary.dummies, static_cast<std::size_t>(dummy_count[step]));
         }
 
         for (std::size_t t = 1; t <= T_stop; ++t) {
@@ -418,6 +430,8 @@ private:
             p_original_, static_cast<Eigen::Index>(T_stop));
 
         for (const ExperimentSummary& summary : summaries) {
+            results.paths_with_a_dummy += summary.dummies > 0 ? 1 : 0;
+            results.paths_with_a_vote += summary.dummies >= T_stop ? 1 : 0;
             for (std::size_t t = 0; t < summary.selected.size(); ++t) {
                 for (std::size_t j : summary.selected[t]) {
                     results.phi_T_mat(static_cast<Eigen::Index>(j),

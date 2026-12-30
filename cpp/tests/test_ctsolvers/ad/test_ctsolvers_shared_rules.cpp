@@ -665,38 +665,6 @@ public:
 
 }  // namespace
 
-namespace {
-/** @brief Returns the step limit that the progress header of a constructor states, or -1 without such a line. */
-long stated_step_limit(const std::vector<std::string>& lines) {
-    const std::string key = "Max steps: ";
-    for (const std::string& line : lines) {
-        const std::size_t at = line.find(key);
-        if (at != std::string::npos) { return std::stol(line.substr(at + key.size())); }
-    }
-    return -1;
-}
-}  // namespace
-
-/** @brief The progress header states the step limit of the solver that is built, 8 times the largest active
- *  set: with more columns than rows an elastic net with lambda2 > 0 has a larger one than CT-LARS, which the
- *  rows bound. n = 20 rows and an intercept leave 19, p = L = 30, and the informed elastic net has 8 groups. */
-TEST(CTSolverRulesOfTheStandardization, TheProgressHeaderStatesTheStepLimitInForce) {
-    const Design wide{shifted_columns(20, 30, 21), shifted_columns(20, 30, 22), shifted_columns(20, 1, 23).col(0)};
-    const auto limit_of = [&]<typename T>(double lambda2) {
-        CTSolverOptions options = options_of({/*normalize=*/true, /*intercept=*/true}, lambda2);
-        options.verbose = true;
-        Problem c(wide);
-        const ProgressLines progress;
-        const auto solver = make_solver<T>(c, options);
-        return stated_step_limit(ProgressLines::lines());
-    };
-    EXPECT_EQ(limit_of.template operator()<lars::CTSolverLARS>(0.0), 8 * 19);
-    EXPECT_EQ(limit_of.template operator()<lars::CTSolverENET>(0.0), 8 * 19);
-    EXPECT_EQ(limit_of.template operator()<lars::CTSolverENET>(0.5), 8 * 60);
-    EXPECT_EQ(limit_of.template operator()<lars::CTSolverIENET>(0.0), 8 * 19);
-    EXPECT_EQ(limit_of.template operator()<lars::CTSolverIENET>(0.5), 8 * (19 + 8));
-}
-
 /** @brief The progress lines of a constructor with verbose name the solver that is built, and an elastic net
  *  does not call itself CT-LARS. */
 TYPED_TEST(CTSolverRulesOfAWriter, TheProgressLinesOfAConstructorNameTheSolver) {

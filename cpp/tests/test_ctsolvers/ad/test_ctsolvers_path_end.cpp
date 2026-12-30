@@ -1,0 +1,349 @@
+// The end of a path. A path ends at the level 0: where the active columns fit the response, and where the data
+// have no further direction. Zero is measured against the level at which the path starts, so the units of the
+// response change no step. The root of the step equation is exact at a full step, so that end is reached.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+#include <memory>
+#include <random>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+#include <Eigen/Dense>
+
+#include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
+#include <ctsolvers/ctsolvers.hpp>
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/logging/logger.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::cutils::types;
+namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
+namespace lg = ctrex::cutils::logging;
+namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+using ctrex::ctsolvers::ad::CTSolverBase;
+using ctrex::ctsolvers::ad::CTSolverOptions;
+
+namespace ctrex::test::ctsolvers {
+
+namespace {
+
+using MatMap = Eigen::Map<Eigen::MatrixXcd>;
+using VecMap = Eigen::Map<Eigen::VectorXcd>;
+
+/** @brief Opens the joining time of the base to the tests. */
+struct StepProbe : lars::CTSolverLARS {
+    using CTSolverBase::joining_fraction;
+};
+
+/** @brief A design matrix, a dummy matrix and a response. */
+struct Design {
+    ct::MatrixXcd X;
+    ct::MatrixXcd D;
+    ct::VectorXcd y;
+};
+
+/** @brief Seeded complex Gaussian columns. */
+ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
+    ct::MatrixXcd M(n, p);
+    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    return M;
+}
+
+/** @brief 40 rows, 8 variables and 8 dummies of unit norm, and a response of three variables without noise. */
+Design design_without_noise(std::uint64_t seed) {
+    constexpr Eigen::Index n = 40, p = 8;
+    Design d{drawn(n, p, seed), drawn(n, p, seed + 100000), {}};
+    d.X.colwise().normalize();
+    d.D.colwise().normalize();
+    d.y = 2.0 * d.X.col(0) - d.X.col(1) + ct::Scalar(0.0, 1.0) * d.X.col(3);
+    return d;
+}
+
+/** @brief 30 rows, 12 variables and 12 dummies as drawn, three active variables and noise. */
+Design design_with_noise(std::uint64_t seed) {
+    constexpr Eigen::Index n = 30, p = 12;
+    Design d{drawn(n, p, seed), drawn(n, p, seed + 100000), drawn(n, 1, seed + 200000).col(0)};
+    d.y += 2.0 * d.X.col(0) - d.X.col(1) + ct::Scalar(0.0, 1.0) * d.X.col(3);
+    return d;
+}
+
+/** @brief 30 rows, 100 variables and 100 dummies with noise, all centered: the rank of the data is 29. */
+Design centered_design(std::uint64_t seed) {
+    constexpr Eigen::Index n = 30, p = 100;
+    Design d{drawn(n, p, seed), drawn(n, p, seed + 100000), drawn(n, 1, seed + 200000).col(0)};
+    d.y += 2.0 * d.X.col(0);
+    d.X.rowwise() -= d.X.colwise().mean().eval();
+    d.D.rowwise() -= d.D.colwise().mean().eval();
+    d.y.array() -= d.y.mean();
+    d.X.colwise().normalize();
+    d.D.colwise().normalize();
+    return d;
+}
+
+/** @brief The solvers that take groups. */
+template <typename T>
+constexpr bool is_informed = std::is_same_v<T, lars::CTSolverIENET> || std::is_same_v<T, lars::CTSolverIENETAug>;
+
+/** @brief The solvers with a ridge. */
+template <typename T>
+constexpr bool has_a_ridge = !std::is_same_v<T, lars::CTSolverLARS> && !std::is_same_v<T, omp_ns::CTSolverOMP>;
+
+/** @brief The columns as given: no scaling, no centering, and no word about a centering in front. */
+CTSolverOptions reader_options() { return CTSolverOptions{.normalize = false, .intercept = false, .lambda2 = 0.0}; }
+
+/** @brief A solver of type T on a copy of the design, after its path to @p T_stop dummies (0: the whole path),
+ *  without warnings on the console. */
+template <typename T>
+struct Path {
+    ct::MatrixXcd X, D;
+    ct::VectorXcd y;
+    MatMap X_map, D_map;
+    VecMap y_map;
+    std::unique_ptr<T> solver;
+
+    Path(const Design& d, const CTSolverOptions& options, std::size_t T_stop = 0)
+        : X(d.X), D(d.D), y(d.y), X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols()),
+          y_map(y.data(), y.size()) {
+        const lg::ScopedWarningsOff quiet(true);
+        if constexpr (is_informed<T>) {
+            Eigen::VectorXi groups(X.cols());
+            for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 3); }
+            solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
+        } else {
+            solver = std::make_unique<T>(X_map, D_map, y_map, options);
+        }
+        solver->execute_step(T_stop, /*early_stop=*/T_stop > 0);
+    }
+};
+
+/** @brief A file name in the temporary folder of the tests, removed at the end. */
+class TemporaryFile {
+public:
+    TemporaryFile() {
+        std::random_device device;
+        path_ = ::testing::TempDir() + "ctrex_path_end_" + std::to_string(device()) + "_" + std::to_string(device()) +
+                ".bin";
+    }
+    ~TemporaryFile() { std::remove(path_.c_str()); }
+    TemporaryFile(const TemporaryFile&) = delete;
+    TemporaryFile& operator=(const TemporaryFile&) = delete;
+
+    /** @brief Returns the path of the file. */
+    const std::string& path() const { return path_; }
+
+private:
+    std::string path_;
+};
+
+/** @brief Names a typed test by its solver. */
+struct NameOfASolver {
+    template <typename T>
+    static std::string GetName(int) {
+        if constexpr (std::is_same_v<T, lars::CTSolverLARS>) { return "CTLARS"; }
+        if constexpr (std::is_same_v<T, lars::CTSolverENET>) { return "CTENET"; }
+        if constexpr (std::is_same_v<T, lars::CTSolverENETAug>) { return "CTENETAug"; }
+        if constexpr (std::is_same_v<T, lars::CTSolverIENET>) { return "CTIENET"; }
+        if constexpr (std::is_same_v<T, lars::CTSolverIENETAug>) { return "CTIENETAug"; }
+        if constexpr (std::is_same_v<T, omp_ns::CTSolverOMP>) { return "CTOMP"; }
+    }
+};
+
+}  // namespace
+
+
+// ========================================================================================
+// The joining time at the end of a step
+// ========================================================================================
+
+/** @brief A column whose correlation falls with the level, kappa = alpha, never joins: its joining time is the
+ *  full step, exactly. On 4,000 drawn columns inside the unit circle. */
+TEST(CTSolverFullStep, AColumnThatFallsWithTheLevelGivesTheFullStep) {
+    const ct::MatrixXcd draws = drawn(4000, 1, 78);
+    for (Eigen::Index i = 0; i < draws.rows(); ++i) {
+        const ct::Scalar alpha = std::polar(0.95 * std::abs(std::tanh(draws(i, 0).real())), std::arg(draws(i, 0)));
+        ASSERT_EQ(StepProbe::joining_fraction(alpha, alpha), 1.0) << "alpha = " << alpha;
+    }
+}
+
+/** @brief A column that joins the rest s before the full step, kappa = (1 - s) alpha + s e^(i phi), gives that
+ *  rest also where it is small: 1e-4, 1e-8 and 1e-12, each within 1e-14. */
+TEST(CTSolverFullStep, TheRestOfAStepIsExactNearItsEnd) {
+    const ct::MatrixXcd draws = drawn(4000, 2, 79);
+    for (const double rest : {1e-4, 1e-8, 1e-12}) {
+        for (Eigen::Index i = 0; i < draws.rows(); ++i) {
+            const ct::Scalar alpha = std::polar(0.95 * std::abs(std::tanh(draws(i, 0).real())), std::arg(draws(i, 0)));
+            const ct::Scalar kappa = (1.0 - rest) * alpha + rest * std::polar(1.0, std::arg(draws(i, 1)));
+            ASSERT_NEAR(1.0 - StepProbe::joining_fraction(alpha, kappa), rest, 1e-14)
+                << "alpha = " << alpha << ", rest = " << rest;
+        }
+    }
+}
+
+/** @brief A column that moves 1e3 or 1e6 times faster than the level joins after a short step, and there it is
+ *  tied with the level within 1e-12. */
+TEST(CTSolverFullStep, AShortStepOfAFastColumnTiesWithTheLevel) {
+    const ct::MatrixXcd draws = drawn(4000, 2, 80);
+    for (const double rate : {1e3, 1e6}) {
+        for (Eigen::Index i = 0; i < draws.rows(); ++i) {
+            const ct::Scalar alpha = std::polar(rate, std::arg(draws(i, 0)));
+            const ct::Scalar kappa = std::polar(0.5, std::arg(draws(i, 1)));
+            const double t = StepProbe::joining_fraction(alpha, kappa);
+            ASSERT_GT(t, 0.0);
+            ASSERT_LT(t, 2.0 / rate);
+            ASSERT_NEAR(std::abs(kappa - t * alpha), 1.0 - t, 1e-12) << "alpha = " << alpha << ", kappa = " << kappa;
+        }
+    }
+}
+
+
+// ========================================================================================
+// The end of the path of every solver
+// ========================================================================================
+
+/** @brief The tests of every solver on the end of its path, at lambda2 = 0 where nothing else is said. */
+template <typename T>
+class CTSolverPathEnd : public ::testing::Test {};
+
+using AllSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug, lars::CTSolverIENET,
+                                    lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+TYPED_TEST_SUITE(CTSolverPathEnd, AllSolvers, NameOfASolver);
+
+/** @brief A response of three variables without noise is fitted in three steps, and the path ends there: once
+ *  the active columns span the response, every correlation falls with the level and no further column joins,
+ *  variable or dummy. On 12 data sets. */
+TYPED_TEST(CTSolverPathEnd, APathEndsWhereTheActiveColumnsFitTheResponse) {
+    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+        SCOPED_TRACE("seed " + std::to_string(seed));
+        const Design d = design_without_noise(seed);
+        const Path<TypeParam> path(d, reader_options());
+        EXPECT_EQ(path.solver->get_actions().size(), 3u);
+        EXPECT_EQ(path.solver->get_num_actives(), 3u);
+        EXPECT_EQ(path.solver->get_num_active_dummies(), 0u);
+        EXPECT_TRUE(path.solver->get_dropped_indices().empty());
+        const std::vector<double>& rss = path.solver->get_rss();
+        EXPECT_LE(rss.back(), 1e-24 * rss.front());
+    }
+}
+
+/** @brief A response times a power of two gives the same path bit by bit: the same actions, the coefficients
+ *  and the RSS times the factor and its square. No comparison on the path of a solver holds an absolute number
+ *  of the response. At 2^-60, 2^-30 and 2^40, with the default options, on 6 data sets. */
+TYPED_TEST(CTSolverPathEnd, TheUnitsOfTheResponseChangeNoStep) {
+    std::vector<double> ridges{0.0};
+    if (has_a_ridge<TypeParam>) { ridges.push_back(0.5); }
+    for (const double lambda2 : ridges) {
+        for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+            const Design d = design_with_noise(seed);
+            const CTSolverOptions options{.lambda2 = lambda2};
+            const Path<TypeParam> one(d, options);
+            ASSERT_GT(one.solver->get_actions().size(), 20u);
+            for (const int exponent : {-60, -30, 40}) {
+                SCOPED_TRACE(::testing::Message() << "lambda2 " << lambda2 << ", seed " << seed << ", y times 2^"
+                                                  << exponent);
+                const double factor = std::ldexp(1.0, exponent);
+                Design scaled = d;
+                scaled.y *= factor;
+                const Path<TypeParam> other(scaled, options);
+                ASSERT_EQ(other.solver->get_actions(), one.solver->get_actions());
+                EXPECT_EQ((factor * one.solver->get_beta() - other.solver->get_beta()).cwiseAbs().maxCoeff(), 0.0);
+                const std::vector<double>& rss = one.solver->get_rss();
+                for (std::size_t k = 0; k < rss.size(); ++k) {
+                    ASSERT_EQ(other.solver->get_rss()[k], std::ldexp(rss[k], 2 * exponent)) << "step " << k;
+                }
+            }
+        }
+    }
+}
+
+/** @brief Data that were centered in front, which the options do not say, have the rank n - 1 = 29 where the
+ *  solver counts 30. The path reaches least squares with 29 columns and ends there, a few refused columns
+ *  later at most, and not after all 200. On 6 data sets. */
+TYPED_TEST(CTSolverPathEnd, OnDataOfALowerRankThePathEndsAtLeastSquares) {
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        SCOPED_TRACE("seed " + std::to_string(seed));
+        const Design d = centered_design(seed);
+        const Path<TypeParam> path(d, reader_options());
+        EXPECT_EQ(path.solver->get_num_actives(), 29u);
+        EXPECT_LE(path.solver->get_actions().size(), 58u) << "200 columns";
+        const std::vector<double>& rss = path.solver->get_rss();
+        EXPECT_LE(rss.back(), 1e-20 * rss.front());
+    }
+}
+
+/** @brief A response of zeros has no path: no step, no active column, no error. */
+TYPED_TEST(CTSolverPathEnd, AResponseOfZerosHasNoPath) {
+    Design d = design_with_noise(1);
+    d.y.setZero();
+    const Path<TypeParam> path(d, reader_options());
+    EXPECT_TRUE(path.solver->get_actions().empty());
+    EXPECT_EQ(path.solver->get_num_actives(), 0u);
+}
+
+/** @brief A constant response has no variation under an intercept: what centering leaves of it is rounding. It
+ *  counts as zero, the solver says so, and the path has no step. A response with an offset of 1e9 and a
+ *  variation of 1 keeps its path. A reader does not center, so a constant response is a response to it. */
+TYPED_TEST(CTSolverPathEnd, AConstantResponseUnderAnInterceptHasNoPath) {
+    const CTSolverOptions with_intercept{.lambda2 = 0.0};
+    Design d = design_with_noise(1);
+    const ct::VectorXcd varying = d.y;
+
+    d.y.setConstant(ct::Scalar(1.3, -0.7));
+    const Path<TypeParam> constant(d, with_intercept);
+    EXPECT_TRUE(constant.solver->get_actions().empty());
+    const std::vector<std::string> said{
+        "the response has no variation, so it counts as zero and the path has no step."};
+    EXPECT_EQ(constant.solver->get_warnings(), said);
+    const Path<TypeParam> reader(d, reader_options());
+    EXPECT_FALSE(reader.solver->get_actions().empty());
+    EXPECT_TRUE(reader.solver->get_warnings().empty());
+
+    d.y = varying.array() + ct::Scalar(1e9, -2e9);
+    const Path<TypeParam> offset(d, with_intercept);
+    EXPECT_GT(offset.solver->get_actions().size(), 20u);
+    EXPECT_TRUE(offset.solver->get_warnings().empty());
+}
+
+/** @brief The bound of a response without variation holds the rounding of its mean, which grows as n^1.5: at
+ *  1,000 rows 400 constant responses are all set to zero. The part of the bound that follows the tolerance,
+ *  eps * n * |mean|, lies below what centering leaves of a part of them. */
+TEST(CTSolverResponseWithoutVariation, TheBoundHoldsTheRoundingOfTheMean) {
+    namespace pre = ctrex::ctsolvers::ad::solver_utils::preprocessing;
+    for (int k = 0; k < 400; ++k) {
+        const ct::Scalar constant(0.1 + 0.37 * k, -0.7 + 0.013 * k * k);
+        ct::VectorXcd y = ct::VectorXcd::Constant(1000, constant);
+        ct::Scalar mean;
+        ASSERT_FALSE(pre::center_response(y, mean, std::numeric_limits<double>::epsilon())) << "constant " << constant;
+        ASSERT_EQ(y.cwiseAbs().maxCoeff(), 0.0);
+        ASSERT_NEAR(std::abs(mean - constant), 0.0, 1e-12 * std::abs(constant));
+    }
+}
+
+/** @brief The level at which a path starts is part of the archive: a solver that is saved at 3 dummies and
+ *  loaded ends its path on data of a lower rank at the step of a solver that was never saved. */
+TYPED_TEST(CTSolverPathEnd, ALoadedSolverEndsItsPathWhereOneRunDoes) {
+    const Design d = centered_design(3);
+    Path<TypeParam> one(d, reader_options(), /*T_stop=*/3);
+    Path<TypeParam> saved(d, reader_options(), /*T_stop=*/3);
+    const TemporaryFile file;
+    saved.solver->save(file.path());
+    TypeParam loaded = TypeParam::load(file.path(), saved.X_map, saved.D_map);
+
+    const lg::ScopedWarningsOff quiet(true);
+    one.solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    loaded.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    EXPECT_EQ(loaded.get_actions(), one.solver->get_actions());
+    EXPECT_EQ(loaded.get_rss(), one.solver->get_rss());
+    EXPECT_LE(loaded.get_actions().size(), 58u);
+}
+
+}  // namespace ctrex::test::ctsolvers

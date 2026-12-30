@@ -234,22 +234,12 @@ void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
                   const NormalizationParams& params,
                   int n_threads = ctrex::cutils::openmp::get_num_threads());
 
-/**
- * @brief Optionally centers y in place; stores the complex mean in params.
- *
- * @details A non-finite entry (real or imaginary part) throws
- * std::invalid_argument naming its 0-based index, before y is written. With
- * center == false, y is left untouched and the stored mean is exactly zero,
- * so decenter_y() inverts both variants uniformly. Centering y is the same
- * intercept statement as centering X: the selector applies both or neither.
- *
- * @param y Complex response (modified in place when center is true).
- * @param params Output: the complex mean of y (zero when center == false).
- * @param center Subtract the complex mean.
- * @param owner Name that starts the error text.
- */
-void center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
-             bool center, const char* owner = "center_y");
+/** @brief Centers y in place when @p center says so, stores its mean in @p params (zero without centering) and
+ *  returns whether y has variation (true without centering). A response without variation is set to zero:
+ *  what centering leaves of it is rounding, by the test of the solvers (center_response()). An entry that
+ *  is not finite throws std::invalid_argument with its 0-based index, behind @p owner, before y is written. */
+[[nodiscard]] bool center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
+                            bool center, const char* owner = "center_y");
 
 /**
  * @brief Reverses the centering: y = y_centered + y_mean.

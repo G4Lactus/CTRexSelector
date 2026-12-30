@@ -235,7 +235,9 @@ void CTSolverBase::standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref
     }
 
     // 3. Center Response (mean-centered only, never scaled — R reference)
-    if (intercept_) { su_preproc::center_response(y, y_mean_); }
+    if (intercept_ && !su_preproc::center_response(y, y_mean_, eps_)) {
+        log_warning("the response has no variation, so it counts as zero and the path has no step.");
+    }
 
     std::ranges::sort(dropped_indices_);
 }
@@ -254,8 +256,7 @@ void CTSolverBase::log_sequence_header() const {
             "  Samples (n): ", effective_n_ + intercept_dof(), "\n",
             "  Features (p): ", p_original_ + num_dummies_, " (",
             p_original_, " real + ",
-            num_dummies_, " dummies)\n",
-            "  Max steps: ", max_steps_, "\n"
+            num_dummies_, " dummies)\n"
     ));
 }
 
@@ -525,7 +526,6 @@ void CTSolverBase::mirror_diagnostics(const CTSolverBase& inner, std::size_t& wa
     dropped_indices_ = inner.dropped_indices_;
     r_ = inner.r_;
     current_step_ = inner.current_step_;
-    max_steps_ = inner.max_steps_;
     num_active_dummies_ = inner.num_active_dummies_;
     is_connected_ = inner.is_connected_;
 
@@ -589,7 +589,6 @@ void CTSolverBase::take_loaded_state(CTSolverBase& loaded) noexcept {
     inactives_ = std::move(loaded.inactives_);
     r_ = std::move(loaded.r_);
     current_step_ = loaded.current_step_;
-    max_steps_ = loaded.max_steps_;
     num_active_dummies_ = loaded.num_active_dummies_;
     is_connected_ = loaded.is_connected_;
 }
@@ -624,11 +623,13 @@ CTSolverBase::find_tied_max_correlations() const {
 
     for (std::size_t j : inactives_) {
         double abs_corr = std::abs(correlations_(static_cast<Eigen::Index>(j)));
-        if (abs_corr > Cmax + eps_) {
+        // The band of a tie, relative to the maximum so far: a response in other units ties alike
+        const double band = eps_ * Cmax;
+        if (abs_corr > Cmax + band) {
             Cmax = abs_corr;
             tied.clear();
             tied.push_back(j);
-        } else if (abs_corr >= Cmax - eps_) {
+        } else if (abs_corr >= Cmax - band) {
             tied.push_back(j);
         }
     }

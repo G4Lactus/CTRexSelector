@@ -180,10 +180,19 @@ void restore_mat_statistics(
 }
 
 
-void center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                    ctrex::cutils::types::Scalar& y_mean) {
+bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
+                     ctrex::cutils::types::Scalar& y_mean, double eps) {
     y_mean = y.mean();
     y.array() -= y_mean;
+
+    // The bound of a column without variation in preprocess_mat_statistics(), without its absolute part
+    const double rows = static_cast<double>(y.size());
+    const double min_norm = std::max(eps * rows, rounding_unit * rows * std::sqrt(rows)) * std::abs(y_mean);
+    if (y.norm() < min_norm) {
+        y.setZero();
+        return false;
+    }
+    return true;
 }
 
 

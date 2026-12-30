@@ -1309,21 +1309,22 @@ TYPED_TEST(CTSolverPairs, AStepOutsideOfThePathIsRefused) {
 namespace {
 
 /** @brief Prepared data on which the first step draws from the tie engine without a tie: the second dummy is the
- *  first one plus 0.04 of another column, so their correlations with y, about 3, differ by 2e-3. All others are
+ *  first one plus 4e-5 of another column, so their correlations with y, about 3, differ by 2e-6. All others are
  *  far below. */
 Design design_with_two_dummies_in_one_band() {
     Design d = prepared(low_design(), CTSolverScalingMode::L2);
-    d.D.col(1) = d.D.col(0) + 0.04 * d.D.col(1);
+    d.D.col(1) = d.D.col(0) + 4e-5 * d.D.col(1);
     d.D.col(1) /= d.D.col(1).norm();
     d.y = 3.0 * d.D.col(0) + 0.05 * d.X.col(2);
     return d;
 }
 
-/** @brief The options for design_with_two_dummies_in_one_band(): the tolerance 0.01 counts both dummies as candidates
- *  of the first step, and T_stop = 1 leaves one of them by a draw. */
+/** @brief The options for design_with_two_dummies_in_one_band(): the tolerance 1e-5 counts both dummies as candidates
+ *  of the first step, since the band of a tie is the tolerance times the largest correlation, and T_stop = 1
+ *  leaves one of them by a draw. */
 CTSolverOptions options_of_the_band(long long tie_seed) {
     CTSolverOptions options = precentered_reader(0.5);
-    options.tol = 0.01;
+    options.tol = 1e-5;
     options.tie_seed = tie_seed;
     return options;
 }
@@ -1632,8 +1633,7 @@ TYPED_TEST(CTSolverPairs, ARefusedToleranceOfTheOptionsHasOneText) {
 }
 
 /** @brief With verbose the constructor of a wrapper writes one progress header, the one of its twin under its own tag:
- *  the n data rows, the columns, and the step limit in force, 8 times the largest active set without the dropped
- *  columns. No line names the inner solver. */
+ *  the n data rows and the columns. No line names the inner solver. */
 TYPED_TEST(CTSolverPairs, AWrapperWritesTheProgressHeaderOfItsTwin) {
     using Native = typename TypeParam::Native;
     using Wrapper = typename TypeParam::Wrapper;
@@ -1649,32 +1649,25 @@ TYPED_TEST(CTSolverPairs, AWrapperWritesTheProgressHeaderOfItsTwin) {
         }
         return headers;
     };
-    struct Limit {
-        const Design design;
-        double lambda2;
-        std::size_t max_actives;  // of the pair EN, then of the pair IEN
-        std::size_t max_actives_informed;
-    };
-    // n = 30 rows and an intercept leave the rank 29, five groups add 5, and 4 of the 60 columns are dropped
     const Design high = with_columns_without_variation(high_design());
     const Design low = with_columns_without_variation(low_design());
-    const std::vector<Limit> limits{{high, 0.0, 29, 29}, {high, 0.5, 56, 34}, {low, 0.0, 36, 36}, {low, 0.5, 36, 36}};
-    for (const Limit& limit : limits) {
-        CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, limit.lambda2);
-        options.verbose = true;
-        const std::string n = std::to_string(limit.design.X.rows());
-        SCOPED_TRACE("n = " + n + ", " + describe(options));
-        const std::size_t actives = is_informed<Native> ? limit.max_actives_informed : limit.max_actives;
-        const auto header_of = [&](const std::string& tag) {
-            const Eigen::Index p = limit.design.X.cols(), num_dummies = limit.design.D.cols();
-            return "[Info] " + tag + " sequence\n  Samples (n): " + n + "\n  Features (p): " +
-                   std::to_string(p + num_dummies) + " (" + std::to_string(p) + " real + " +
-                   std::to_string(num_dummies) + " dummies)\n  Max steps: " + std::to_string(8 * actives) + "\n";
-        };
-        EXPECT_EQ(headers_of.template operator()<Native>(limit.design, options),
-                  std::vector<std::string>{header_of(tag_of<Native>())});
-        EXPECT_EQ(headers_of.template operator()<Wrapper>(limit.design, options),
-                  std::vector<std::string>{header_of(tag_of<Wrapper>())});
+    for (const Design* design : {&high, &low}) {
+        for (const double lambda2 : {0.0, 0.5}) {
+            CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, lambda2);
+            options.verbose = true;
+            const std::string n = std::to_string(design->X.rows());
+            SCOPED_TRACE("n = " + n + ", " + describe(options));
+            const auto header_of = [&](const std::string& tag) {
+                const Eigen::Index p = design->X.cols(), num_dummies = design->D.cols();
+                return "[Info] " + tag + " sequence\n  Samples (n): " + n + "\n  Features (p): " +
+                       std::to_string(p + num_dummies) + " (" + std::to_string(p) + " real + " +
+                       std::to_string(num_dummies) + " dummies)\n";
+            };
+            EXPECT_EQ(headers_of.template operator()<Native>(*design, options),
+                      std::vector<std::string>{header_of(tag_of<Native>())});
+            EXPECT_EQ(headers_of.template operator()<Wrapper>(*design, options),
+                      std::vector<std::string>{header_of(tag_of<Wrapper>())});
+        }
     }
 }
 
@@ -1949,7 +1942,9 @@ TYPED_TEST(CTSolverWrappers, ALoadedInnerSolverTakesTheThreadBudgetOfTheWrapper)
     constexpr Eigen::Index n = 1100, p = 500;
     Design large{shifted_columns(n, p, 51, ct::Scalar(3.0, 1.0)), shifted_columns(n, p, 52, ct::Scalar(-2.0, 1.5)),
                  {}};
-    large.y = ct::Scalar(2.0, 1.0) * large.X.col(1) - 1.5 * large.X.col(4) + large.D.col(2);
+    // The response carries noise: without it the path ends at the fit of three columns, before a second dummy
+    large.y = ct::Scalar(2.0, 1.0) * large.X.col(1) - 1.5 * large.X.col(4) + large.D.col(2) +
+              shifted_columns(n, 1, 53, ct::Scalar(0.0, 0.0)).col(0);
     const CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, 0.0);
     const TemporaryFile file;
     Problem c(large);

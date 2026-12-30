@@ -1457,4 +1457,134 @@ TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
         << "a second select() would silently run on restored (raw) data";
 }
 
+namespace {
+
+/** @brief Seeded complex Gaussian variables and the response of @p active of them, spread over the columns,
+ *  plus noise of the given standard deviation. */
+struct DataOfSomeVariables {
+    ct::MatrixXcd X;
+    ct::VectorXcd y;
+    Eigen::Index step;
+
+    DataOfSomeVariables(Eigen::Index n, Eigen::Index p, Eigen::Index active, double noise)
+        : X(n, p), y(n), step(p / active) {
+        namespace dg = ctrex::cutils::datageneration::dummygen;
+        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 501);
+        ct::MatrixXcd e(n, 1);
+        dg::generate_dummies(e, static_cast<std::size_t>(n), 1, 502);
+        y = noise * e.col(0);
+        for (Eigen::Index j = 0; j < active; ++j) { y += X.col(j * step); }
+    }
+};
+
+/** @brief The selection, the last T and the warnings of one run of the plain selector. */
+struct RunOfTheSelector {
+    Eigen::VectorXi selected;
+    std::size_t T_stop = 0;
+    Eigen::Index rows_of_Phi = 0;
+    std::vector<std::string> warnings;
+};
+
+/** @brief Runs the plain selector on a copy of the data, with CT-OMP where @p greedy says so. */
+RunOfTheSelector run_of_the_selector(DataOfSomeVariables d, bool greedy = false, bool center = false,
+                                     std::int64_t seed = 7) {
+    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    Eigen::Map<Eigen::MatrixXcd> Xm(d.X.data(), d.X.rows(), d.X.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(d.y.data(), d.y.size());
+    auto control = fx::quiet_control(seed);
+    control.center = center;
+    if (greedy) { control.solver_type = sd::CTSolverType::CTOMP; }
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    tc::CTRexSelector selector(Xm, ym, 0.2, control);
+    const tc::CTRexResult result = selector.select();
+    return {result.selected_var, result.T_stop, result.Phi_mat.rows(), collector.take()};
+}
+
+/** @brief The second sentence of the warning about experiments without a dummy. */
+const std::string why_a_path_ends = " A path ends before a dummy joins where the active variables fit the response "
+                                    "without a residual, or where a large tolerance of the solver ends it.";
+
+}  // namespace
+
+/** @brief A response of six variables without noise is fitted before a dummy joins a path. No experiment has a
+ *  vote then: nothing is selected, the selector says so in one warning, and the T-loop does not start. With
+ *  CT-LARS as with CT-OMP. */
+TEST(CTRexWithoutNoise, NoDummyJoinsSoNothingIsSelectedAndTheSelectorSaysSo) {
+    const std::string text = "CTRexSelector: no dummy joined the path in 20 of the 20 random experiments, so these "
+                             "experiments have no vote. Nothing is selected." + why_a_path_ends;
+    for (const bool greedy : {false, true}) {
+        SCOPED_TRACE(greedy ? "CT-OMP" : "CT-LARS");
+        const RunOfTheSelector run = run_of_the_selector(DataOfSomeVariables(60, 30, 6, 0.0), greedy);
+        EXPECT_EQ(run.selected.sum(), 0);
+        ASSERT_EQ(run.warnings.size(), 1u);
+        EXPECT_EQ(run.warnings.front(), text);
+        EXPECT_EQ(run.T_stop, 1u);
+        EXPECT_EQ(run.rows_of_Phi, 1);
+    }
+}
+
+/** @brief With noise the dummies join, the six variables are selected, and no warning comes. */
+TEST(CTRexWithoutNoise, WithNoiseTheSelectorSelectsAndIsSilent) {
+    for (const bool greedy : {false, true}) {
+        SCOPED_TRACE(greedy ? "CT-OMP" : "CT-LARS");
+        const RunOfTheSelector run = run_of_the_selector(DataOfSomeVariables(60, 30, 6, 0.5), greedy);
+        for (Eigen::Index j = 0; j < 30; j += 5) { EXPECT_EQ(run.selected(j), 1) << "variable " << j; }
+        EXPECT_TRUE(run.warnings.empty());
+        EXPECT_GT(run.T_stop, 1u);
+    }
+}
+
+/** @brief With 20 active variables of 150 and no noise a dummy joins before the fit in some experiments and
+ *  not in others (here in 13 of 20). The warning names how many are left without a vote, it does not say
+ *  that nothing is selected, and the T-loop ends at the first T without a vote, far below its bound of 50. */
+TEST(CTRexWithoutNoise, TheWarningCountsTheExperimentsWithoutADummy) {
+    const RunOfTheSelector run =
+        run_of_the_selector(DataOfSomeVariables(100, 150, 20, 0.0), /*greedy=*/false, /*center=*/false, /*seed=*/9);
+    ASSERT_EQ(run.warnings.size(), 1u);
+    const std::string& text = run.warnings.front();
+    const std::string head = "CTRexSelector: no dummy joined the path in ";
+    const std::string tail = " of the 20 random experiments, so these experiments have no vote." + why_a_path_ends;
+    ASSERT_EQ(text.compare(0, head.size(), head), 0) << text;
+    ASSERT_GT(text.size(), head.size() + tail.size());
+    EXPECT_EQ(text.substr(text.size() - tail.size()), tail) << text;
+    const int without = std::stoi(text.substr(head.size()));
+    EXPECT_GT(without, 0);
+    EXPECT_LT(without, 20);
+    EXPECT_LT(run.T_stop, 25u);
+    EXPECT_EQ(run.rows_of_Phi, static_cast<Eigen::Index>(run.T_stop));
+}
+
+/** @brief Under centering a constant response has no variation: it counts as zero, the constructor says so,
+ *  nothing is selected, and the warning of the run follows. Without centering it is a response. */
+TEST(CTRexWithoutNoise, AConstantResponseUnderCenteringCountsAsZero) {
+    DataOfSomeVariables d(60, 30, 6, 0.5);
+    d.y.setConstant(ct::Scalar(1.3, -0.7));
+    const RunOfTheSelector run = run_of_the_selector(d, /*greedy=*/false, /*center=*/true);
+    EXPECT_EQ(run.selected.sum(), 0);
+    ASSERT_EQ(run.warnings.size(), 2u);
+    EXPECT_EQ(run.warnings.front(),
+              "CTRexSelector: center = true, and y has no variation. It counts as zero, and nothing is selected.");
+    EXPECT_EQ(run.warnings.back(), "CTRexSelector: no dummy joined the path in 20 of the 20 random experiments, so "
+                                   "these experiments have no vote. Nothing is selected." + why_a_path_ends);
+}
+
+/** @brief center_y() sets a constant response to exact zeros and reports it. A response with an offset of 1e9
+ *  and a variation of 1 keeps its variation, and without centering nothing is tested or written. */
+TEST(CTRexWithoutNoise, CenterYSetsAResponseWithoutVariationToZero) {
+    tc::dn::NormalizationParams params;
+    ct::VectorXcd constant = ct::VectorXcd::Constant(100, ct::Scalar(1.3, -0.7));
+    EXPECT_FALSE(tc::dn::center_y(constant, params, /*center=*/true));
+    EXPECT_EQ(constant.cwiseAbs().maxCoeff(), 0.0);
+    EXPECT_NEAR(std::abs(params.y_mean - ct::Scalar(1.3, -0.7)), 0.0, 1e-14);
+
+    const DataOfSomeVariables d(100, 30, 6, 1.0);
+    ct::VectorXcd offset = d.y.array() + ct::Scalar(1e9, -2e9);
+    EXPECT_TRUE(tc::dn::center_y(offset, params, /*center=*/true));
+    EXPECT_GT(offset.norm(), 1.0);
+
+    ct::VectorXcd untouched = ct::VectorXcd::Constant(100, ct::Scalar(1.3, -0.7));
+    EXPECT_TRUE(tc::dn::center_y(untouched, params, /*center=*/false));
+    EXPECT_EQ(untouched(7), ct::Scalar(1.3, -0.7));
+}
+
 } /* End of namespace ctrex::test::ctrex_selector_methods */
