@@ -65,8 +65,8 @@ CTSolverLARS::CTSolverLARS(
 
     message_tag_ = std::move(tag);
 
-    // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
-    //    without the preset columns
+    // 1. A writer centers (intercept_) and scales (normalize_) X and D in place and centers its own copy of y,
+    //    a reader runs as given without the preset columns
     if (normalize_ || intercept_) {
         preprocess();
     } else {

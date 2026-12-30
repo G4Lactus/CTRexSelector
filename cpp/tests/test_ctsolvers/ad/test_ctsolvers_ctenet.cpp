@@ -28,11 +28,11 @@ namespace ctrex::test::ctsolvers {
  * real-degenerate or complex.
  *
  * The oracle is the LARS path of the augmented system: with
- * the augmented design [d2*Z; d1*d2*I] and coefficients beta_aug (solver
- * coordinates; the exported path is beta_orig = beta_aug / d2), the
+ * the augmented design [d2*Z; d1*d2*I] and the naive coefficients
+ * b_j = beta_j / (1 + lambda2 / ||z_j||^2) of the exported path beta, the
  * augmented residual is
- *   r_obs  = y - d2^2 * Z * beta_orig,
- *   r_coef = -d1 * d2^2 * beta_orig,
+ *   r_obs  = y - Z * b,
+ *   r_coef = -d1 * b,
  * and the EN correlation C_j = (x_j^H r_obs + d1 * r_coef(j)) * d2. Every
  * nonzero coefficient must sit at the maximal |C| (equal moduli), and no
  * variable leaves the active set.
@@ -110,6 +110,13 @@ protected:
         return Z;
     }
 
+    /** @brief The naive coefficients of a solver on these columns: the exported ones without their correction
+     *  1 + lambda2 / ||z_j||^2. */
+    ct::VectorXcd naive(const ct::VectorXcd& beta, double lambda2) const {
+        const Eigen::VectorXd squared_norms = full_design().colwise().squaredNorm().transpose();
+        return beta.array() / (1.0 + lambda2 / squared_norms.array()).cast<ct::Scalar>();
+    }
+
 };
 
 /** @brief At lambda2 = 0 the augmented system is the data, so the path is the one of CT-LARS. */
@@ -153,9 +160,10 @@ TEST_F(CTENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
         // The last step ends at correlation 0, so the level is compared up to the step before it
         for (Eigen::Index k = 1; k + 1 < path.cols(); ++k) {
             const ct::VectorXcd beta_orig = path.col(k);
-            // The residual of the augmented system in the coordinates of the exported path
-            const ct::VectorXcd r_obs = y_ - d2 * d2 * (Z * beta_orig);
-            const ct::VectorXcd r_coef = -d1 * d2 * d2 * beta_orig;
+            // The residual of the augmented system
+            const ct::VectorXcd b = naive(beta_orig, lambda2);
+            const ct::VectorXcd r_obs = y_ - Z * b;
+            const ct::VectorXcd r_coef = -d1 * b;
             const ct::VectorXcd C = d2 * (Z.adjoint() * r_obs + d1 * r_coef);
             const double Cmax = C.cwiseAbs().maxCoeff();
             for (Eigen::Index j = 0; j < beta_orig.size(); ++j) {
@@ -197,10 +205,11 @@ TEST_F(CTENETTest, ComplexENSmoke) {
 }
 
 /** @brief RSS and get_residuals() belong to the fit of the naive elastic net: the residuals of the n data rows
- *  are y - Z * get_beta() / (1 + lambda2), after a few steps and along the full path. get_beta() holds the
- *  corrected coefficients, whose own fit lies far from these residuals. */
+ *  are y - Z * b with the naive coefficients b, after a few steps and along the full path. get_beta() holds the
+ *  corrected coefficients, whose own fit lies off these residuals. The columns have norm 2. */
 TEST_F(CTENETTest, TheResidualsBelongToTheNaiveFit) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
+    for (ct::MatrixXcd* M : {&X_, &D_}) { *M = 2.0 * M->colwise().normalized(); }
     const ct::MatrixXcd Z = full_design();
     for (const double lambda2 : {0.1, 1.0}) {
         for (const std::size_t T_stop : {std::size_t{3}, std::size_t{0}}) {
@@ -209,9 +218,9 @@ TEST_F(CTENETTest, TheResidualsBelongToTheNaiveFit) {
             const std::string where = "lambda2 " + std::to_string(lambda2) + ", T_stop " + std::to_string(T_stop);
             const ct::VectorXcd residuals = solver.get_residuals();
             ASSERT_EQ(residuals.size(), n_) << where;
-            const ct::VectorXcd fit = Z * solver.get_beta(-1);
-            EXPECT_LT((residuals - (y_ - fit / (1.0 + lambda2))).norm(), 1e-12 * y_.norm()) << where;
-            EXPECT_GT((residuals - (y_ - fit)).norm(), 1e-3 * y_.norm()) << where;
+            const ct::VectorXcd beta = solver.get_beta(-1);
+            EXPECT_LT((residuals - (y_ - Z * naive(beta, lambda2))).norm(), 1e-12 * y_.norm()) << where;
+            EXPECT_GT((residuals - (y_ - Z * beta)).norm(), 1e-3 * y_.norm()) << where;
             EXPECT_NEAR(residuals.squaredNorm(), solver.get_rss().back(), 1e-12 * solver.get_rss().front()) << where;
         }
     }
@@ -226,11 +235,11 @@ TEST_F(CTENETTest, TheLambdaPathHoldsOneKnotPerStep) {
     EXPECT_TRUE(untouched.get_lambda().empty());
     EXPECT_EQ(untouched.get_alpha(), 1.0);
 
-    // The first knot: the largest correlation modulus of the augmented columns at the start
+    // The first knot: the largest correlation modulus of the columns with y, at every lambda2
     const double lambda2 = 0.5;
     auto first = make_enet(lambda2);
     first.execute_step(/*T_stop=*/1, /*early_stop=*/true);
-    const double level = (full_design().adjoint() * y_).cwiseAbs().maxCoeff() / std::sqrt(1.0 + lambda2);
+    const double level = (full_design().adjoint() * y_).cwiseAbs().maxCoeff();
     ASSERT_FALSE(first.get_lambda().empty());
     EXPECT_NEAR(first.get_lambda().front(), level, 1e-12 * level);
 

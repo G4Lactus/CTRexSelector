@@ -35,7 +35,8 @@ CTSolverOMP::CTSolverOMP(
     const CTSolverOptions& options)
     : CTSolverBase(X, D, y, options) {
 
-    // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
+    // 1. A writer centers (intercept_) and scales (normalize_) X and D in place and centers its own copy of y,
+    //    a reader runs as given
     if (normalize_ || intercept_) { preprocess(); }
     initialize_inactives();
 

@@ -48,11 +48,18 @@
  * @note RSS, R2 and get_residuals() count the n data rows, and Mallows' Cp
  * takes the rule of CTSolverBase::get_cp(). The p_total penalty rows of the
  * augmented residual stay internal. These numbers belong to the fit of the
- * naive elastic net, y - Z * get_beta() / (1 + lambda2).
+ * naive elastic net, whose coefficients are those of get_beta() without the
+ * factor 1 + lambda2 / ||x_j||^2.
  *
  * @note get_lambda() holds one knot per step, the level at its start, as
- * CT-LARS and CT-IENET do. The current lambda1 of the R enet
- * recursion (minus |gamma * A_A| per step) is kept apart, for get_alpha().
+ * CT-LARS and CT-IENET do. The level is the modulus that the correlations
+ * x_j^H (y - Z b) - lambda2 b_j of the active columns share, with the naive
+ * coefficients b. Its unit is that of the columns x_j as the solver runs on
+ * them, not of columns divided by sqrt(1 + lambda2), and so the unit of
+ * lambda1 beside this lambda2. From the second active variable on the phases
+ * of these correlations are in general not those of b, so a knot does not
+ * say that b minimizes the criterion there. The current level is kept apart
+ * from the knots, for get_alpha().
  *
  * References:
  *  - Zou & Hastie (2005), "Regularization and variable selection via the
@@ -95,7 +102,12 @@ protected:
     double lambda2_{0.0}; ///< L2 regularization parameter
     double d1_{0.0};      ///< Derived parameter: sqrt(lambda2)
     double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2)
-    std::optional<double> lambda_current_;  ///< current lambda1 of the R enet recursion, unset before a step
+    std::optional<double> lambda_current_;  ///< current level in the unit of the knots, unset before a step
+
+    /** @brief Squared norms of the active columns as the solver runs on them. They are aligned with actives_ and
+     *  with the entries of a path step for two reasons: no variable leaves, and a column that is refused as
+     *  collinear enters neither of them, so no norm is stored for it. get_beta() reads them without X and D. */
+    std::vector<double> active_squared_norms_;
 
 public:
     // ============================================================================
@@ -153,9 +165,10 @@ public:
     // ============================================================================
 
     /**
-     * @brief Get EN-corrected coefficient vector at a given path step
-     * (the corrected coefficients of Zou and Hastie, beta_aug / d2, which are
-     * (1 + lambda2) times the naive ones, then de-normalized).
+     * @brief Get EN-corrected coefficient vector at a given path step: the
+     * naive ones times 1 + lambda2 / ||x_j||^2, x_j as the solver runs on it,
+     * then de-normalized. On orthogonal columns this undoes the shrinkage of
+     * the ridge. For columns of norm 1 it is the factor of Zou and Hastie.
      *
      * @param step Path step index (-1 = last step).
      *
@@ -163,15 +176,13 @@ public:
      */
     Eigen::VectorXcd get_beta(int step = -1) const override;
 
-    /**
-     * @brief Get the sparse EN-corrected coefficient path (division by d2
-     * applied BEFORE de-normalization via the pre_divisor seam).
-     */
+    /** @brief Get the sparse EN-corrected coefficient path, whose columns are those of get_beta(). */
     SparseBetaPath get_beta_path() const override;
 
     /**
      * @brief Get elastic net mixing parameter
-     * alpha = lambda1 / (lambda1 + lambda2), with the current lambda1.
+     * alpha = lambda1 / (lambda1 + lambda2), with the current level as
+     * lambda1, in the unit of the knots.
      *
      * @return Mixing parameter in [0, 1], or 1.0 before the first step and without regularization.
      */
@@ -202,7 +213,8 @@ public:
             CEREAL_NVP(lambda2_),
             CEREAL_NVP(d1_),
             CEREAL_NVP(d2_),
-            CEREAL_NVP(lambda_current_)
+            CEREAL_NVP(lambda_current_),
+            CEREAL_NVP(active_squared_norms_)
         );
     }
 
@@ -256,6 +268,10 @@ private:
     // ============================================================================
     // EN-specific Internal Helpers
     // ============================================================================
+
+    /** @brief Returns the factor from the path coefficient of the active column @p k to the corrected one: d2 gives
+     *  the naive coefficient, and 1 + lambda2 / ||x_k||^2 corrects it. */
+    double correction_factor(std::size_t k) const;
 
     /**
      * @brief Returns @p X after checking the CT-ENET arguments. Static, so it runs in the

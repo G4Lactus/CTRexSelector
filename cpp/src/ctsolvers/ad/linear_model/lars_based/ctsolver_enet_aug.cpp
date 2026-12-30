@@ -148,6 +148,8 @@ void CTSolverENETAug::execute_step(std::size_t T_stop, bool early_stop) {
 void CTSolverENETAug::sync_diagnostics_from_inner() {
     mirror_diagnostics(*inner_, inner_warnings_taken_);
     // The steps converted before stay
+    const std::vector<double>& levels = inner_->get_lambda();
+    for (std::size_t k = knots_.size(); k < levels.size(); ++k) { knots_.push_back(levels[k] / d2_); }
     for (std::size_t k = rss_.size(); k < inner_->rss_.size(); ++k) {
         rss_.push_back(data_row_rss(k));
         r2_.push_back(k == 0 ? 0.0 : 1.0 - rss_[k] / rss_[0]);
@@ -161,6 +163,18 @@ double CTSolverENETAug::data_row_rss(std::size_t k) const {
     double theta_sq = 0.0;
     for (const Scalar& theta : inner_->beta_path_sparse_[k].val) { theta_sq += std::norm(theta); }
     return std::max(inner_rss - lambda2_ / (1.0 + lambda2_) * theta_sq, 0.0);
+}
+
+
+std::vector<double> CTSolverENETAug::correction_factors() const {
+    const Eigen::Index n = X_aug_owned_.rows() - num_penalty_rows();
+    std::vector<double> factors;
+    factors.reserve(inner_->actives_.size());
+    for (const std::size_t j : inner_->actives_) {
+        const double squared_norm = inner_->get_column(j).head(n).squaredNorm() / (d2_ * d2_);
+        factors.push_back(d2_ * (1.0 + lambda2_ / squared_norm));
+    }
+    return factors;
 }
 
 // ============================================================================
@@ -202,24 +216,26 @@ std::size_t CTSolverENETAug::checked_path_step(int step, const char* method) con
 
 SparseBetaPath CTSolverENETAug::get_beta_path() const {
     if (!inner_) { return CTSolverBase::get_beta_path(); }
-    // theta / d2 first, then the column scales, as CT-ENET
+    // The correction first, then the column scales, as CT-ENET
     SparseBetaPath path = inner_->get_beta_path();
-    scale_sparse_path(path, d2_);
+    const std::vector<double> factors = correction_factors();
+    for (SparseBetaStep& step : path.steps) {
+        for (std::size_t k = 0; k < step.val.size(); ++k) { step.val[k] *= factors[k]; }
+    }
+    scale_sparse_path(path);
     return path;
 }
 
 
 Eigen::VectorXcd CTSolverENETAug::get_beta(int step) const {
     if (!inner_) { return CTSolverBase::get_beta(step); }  // refuses: no path
-    Eigen::VectorXcd coef = inner_->get_beta(step) / d2_;
+    Eigen::VectorXcd coef = inner_->get_beta(step);
+    const std::vector<double> factors = correction_factors();
+    for (std::size_t k = 0; k < factors.size(); ++k) {
+        coef(static_cast<Eigen::Index>(inner_->actives_[k])) *= factors[k];
+    }
     scale_coefficients(coef);
     return coef;
-}
-
-
-const std::vector<double>& CTSolverENETAug::get_lambda() const noexcept {
-    static const std::vector<double> no_knots;
-    return inner_ ? inner_->get_lambda() : no_knots;
 }
 
 
@@ -227,10 +243,12 @@ double CTSolverENETAug::get_alpha() const {
     // No current level before the first step
     if (!inner_ || current_step_ == 0) { return 1.0; }
 
-    // r_ mirrors the residual of the inner solver with its ridge rows
+    // r_ mirrors the residual of the inner solver with its ridge rows. The columns of the inner solver hold
+    // d2 * x_j, so its level is divided by d2.
     const std::vector<std::size_t>& columns = actives_.empty() ? inactives_ : actives_;
     double lambda1 = 0.0;
     for (const std::size_t j : columns) { lambda1 = std::max(lambda1, std::abs(inner_->get_column(j).dot(r_))); }
+    lambda1 /= d2_;
 
     const double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)
@@ -289,6 +307,7 @@ void CTSolverENETAug::take_over(CTSolverENETAug& loaded) noexcept {
     // The views of the inner solver point to the heap memory of the buffers, which a move keeps
     inner_ = std::move(loaded.inner_);
     inner_warnings_taken_ = loaded.inner_warnings_taken_;
+    knots_ = std::move(loaded.knots_);
     X_aug_owned_ = std::move(loaded.X_aug_owned_);
     D_aug_owned_ = std::move(loaded.D_aug_owned_);
     y_aug_owned_ = std::move(loaded.y_aug_owned_);

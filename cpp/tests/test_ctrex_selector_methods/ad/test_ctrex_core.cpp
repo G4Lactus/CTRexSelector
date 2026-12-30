@@ -681,6 +681,34 @@ TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
     EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
 }
 
+/** @brief Under ZSCORE the columns have the squared norm n - 1, so the elastic nets select there with
+ *  (n - 1) * lambda2 as they do under L2 with lambda2. CT-LARS and CT-OMP read no lambda2. */
+TEST_F(CTRexCoreTest, TheScalingModeIsAUnitOfLambda2) {
+    using Solver = tc::sd::CTSolverType;
+    const auto run = [&](Solver solver, tc::dn::ScalingMode mode, double lambda2) {
+        ct::MatrixXcd X = data_.X;
+        ct::VectorXcd y = data_.y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
+        ctrl.solver_type = solver;
+        ctrl.solver_params.lambda2 = lambda2;
+        ctrl.scaling_mode = mode;
+        return tc::CTRexSelector(Xm, ym, 0.2, ctrl).select();
+    };
+    constexpr double lambda2 = 1.0;
+    const double squared_norm = static_cast<double>(n_ - 1);
+    for (const Solver solver : {Solver::CTLARS, Solver::CTOMP, Solver::CTENET, Solver::CTENET_AUG}) {
+        SCOPED_TRACE(tc::sd::solver_type_name(solver));
+        const tc::CTRexResult l2 = run(solver, tc::dn::ScalingMode::L2, lambda2);
+        const tc::CTRexResult zscore = run(solver, tc::dn::ScalingMode::ZSCORE, squared_norm * lambda2);
+        EXPECT_GT(l2.selected_indices.size(), 0u);
+        EXPECT_EQ(l2.selected_indices, zscore.selected_indices);
+        EXPECT_EQ(l2.T_stop, zscore.T_stop);
+        EXPECT_EQ(l2.Phi_prime, zscore.Phi_prime);
+    }
+}
+
 TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
     Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);

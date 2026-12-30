@@ -448,33 +448,16 @@ void CTSolverBase::record_beta_step() {
 }
 
 
-SparseBetaPath CTSolverBase::make_scaled_sparse_path(double pre_divisor) const {
-    SparseBetaPath out;
-    out.p_total = p_original_ + num_dummies_;
-    out.steps = beta_path_sparse_;
-    scale_sparse_path(out, pre_divisor);
-    return out;
-}
-
-
-void CTSolverBase::scale_sparse_path(SparseBetaPath& path, double pre_divisor) const {
+void CTSolverBase::scale_sparse_path(SparseBetaPath& path) const {
+    if (!normalize_) { return; }
     for (SparseBetaStep& step : path.steps) {
         for (std::size_t k = 0; k < step.idx.size(); ++k) {
-            // Same operation order as in get_beta(): penalty
-            // rescale first (x / 1.0 is bit-exact for the unpenalized case),
-            // then de-normalization by the column norm.
-            Scalar v = step.val[k] / pre_divisor;
-            if (normalize_) {
-                std::size_t j = step.idx[k];
-                if (j < p_original_) {
-                    if (X_scales_.size() > 0) {
-                        v /= X_scales_(static_cast<Eigen::Index>(j));
-                    }
-                } else if (D_scales_.size() > 0) {
-                    v /= D_scales_(static_cast<Eigen::Index>(j - p_original_));
-                }
+            const std::size_t j = step.idx[k];
+            if (j < p_original_) {
+                if (X_scales_.size() > 0) { step.val[k] /= X_scales_(static_cast<Eigen::Index>(j)); }
+            } else if (D_scales_.size() > 0) {
+                step.val[k] /= D_scales_(static_cast<Eigen::Index>(j - p_original_));
             }
-            step.val[k] = v;
         }
     }
 }
@@ -843,7 +826,11 @@ Scalar CTSolverBase::get_intercept(int step) const {
 
 
 SparseBetaPath CTSolverBase::get_beta_path() const {
-    return make_scaled_sparse_path(1.0);
+    SparseBetaPath path;
+    path.p_total = p_original_ + num_dummies_;
+    path.steps = beta_path_sparse_;
+    scale_sparse_path(path);
+    return path;
 }
 
 

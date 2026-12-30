@@ -87,7 +87,7 @@ class CTSolverENETAug : public CTSolverBase {
     // Owned augmented data
     // ========================================================================
     double lambda2_{0.0};  ///< Ridge parameter
-    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) — beta-recovery scale
+    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2), the scale of the data rows of the system
 
     Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
     Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
@@ -103,6 +103,10 @@ class CTSolverENETAug : public CTSolverBase {
     /** @brief Number of warnings of the inner solver that stand in warnings_ already. */
     std::size_t inner_warnings_taken_{0};
 
+    /** @brief The knots of the inner solver over d2, the unit of CTSolverENET::get_lambda(). No field of the
+     *  archive: sync_diagnostics_from_inner() converts them again after a load. */
+    std::vector<double> knots_;
+
     // ========================================================================
     // Internal helpers
     // ========================================================================
@@ -116,13 +120,17 @@ class CTSolverENETAug : public CTSolverBase {
     void build_inner_solver(const CTSolverOptions& options);
 
     /** @brief Copies the diagnostic state of the inner solver into the inherited members, so that the base
-     *  getters report its progress, and appends the RSS and R2 of the data rows for its new steps. Called after
-     *  construction, after every execute_step(), and after a load. */
+     *  getters report its progress, and appends the knots and the RSS and R2 of the data rows for its new steps.
+     *  Called after construction, after every execute_step(), and after a load. */
     void sync_diagnostics_from_inner();
 
     /** @brief Returns the RSS of the n data rows at path column @p k: the inner RSS without the ridge rows,
      *  which hold d1 * d2 * theta_j, so lambda2 / (1 + lambda2) * sum_j |theta_j|^2. Not below 0. */
     double data_row_rss(std::size_t k) const;
+
+    /** @brief Returns the factor of CTSolverENET::correction_factor() for every active column of the inner solver,
+     *  in the order of the entries of a path step. The data rows of the system hold d2 * x_j. */
+    std::vector<double> correction_factors() const;
 
 public:
     // ========================================================================
@@ -179,8 +187,9 @@ public:
 
     /**
      * @brief Return the sparse coefficient path on the original scale: the
-     * corrected coefficients of CTSolverENET::get_beta_path(), theta / d2 with
-     * theta of the inner solver, then divided by the column scales.
+     * corrected coefficients of CTSolverENET::get_beta_path(), theta of the
+     * inner solver times d2 * (1 + lambda2 / ||x_j||^2), then divided by the
+     * column scales.
      */
     SparseBetaPath get_beta_path() const override;
 
@@ -188,14 +197,15 @@ public:
      *  @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path. */
     Eigen::VectorXcd get_beta(int step = -1) const override;
 
-    /** @brief Get regularization parameter sequence: the knots of the inner solver, one per step, empty before
-     *  the first one. They are the knots of CTSolverENET without a conversion. */
-    const std::vector<double>& get_lambda() const noexcept;
+    /** @brief Get regularization parameter sequence: the level at the start of every step, the common modulus of
+     *  the correlations of the active columns in the unit of CTSolverENET::get_lambda(), empty before the first
+     *  step. */
+    const std::vector<double>& get_lambda() const noexcept { return knots_; }
 
     /** @brief Get elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), 1.0 before the first step
      *  and without regularization. lambda1 is the largest correlation modulus of the active columns of the inner
-     *  solver (of the inactive ones when none is active) with its residual. CTSolverENET::get_alpha() takes its
-     *  lambda1 from the step lengths and returns the same value up to rounding at the default tolerance. */
+     *  solver (of the inactive ones when none is active) with its residual, over d2. CTSolverENET::get_alpha()
+     *  takes it from the step lengths and returns the same value up to rounding at the default tolerance. */
     double get_alpha() const;
 
     /** @brief Returns the engine of the inner solver, which breaks the ties. */

@@ -28,16 +28,17 @@ using CTSolverScalingMode = solver_utils::preprocessing::CTSolverScalingMode;
 /**
  * @brief Every T-solver input except X, D, y and the groups of the informed elastic net. Each solver reads
  * the fields of its family. The options hold at construction only: T_stop and early_stop belong to
- * execute_step().
+ * execute_step(). The defaults are those of a direct call. A selector sets other ones: it scales the data
+ * itself, fits an intercept only under its option center, and gives every solver a tie seed of its own.
  */
 struct CTSolverOptions {
     /** @brief Scale the columns of X and D in place (see scaling_mode). Off when the caller scaled the
      *  data, as the selectors do. */
     bool normalize = true;
 
-    /** @brief Center X, D and y in place and fit an intercept: the effective sample size is n - 1, and the
-     *  intercept enters the degrees of freedom. Off when the caller centered the data or the model has no
-     *  intercept. */
+    /** @brief Center X and D in place and the solver's own copy of y, and fit an intercept: the effective sample
+     *  size is n - 1, and the intercept enters the degrees of freedom. The y of the caller is never written. Off
+     *  when the caller centered the data or the model has no intercept. */
     bool intercept = true;
 
     /** @brief Whether a solver with these options writes into X and D (a writer). With both flags off it
@@ -51,9 +52,9 @@ struct CTSolverOptions {
      *  intercept. The data are not touched. Redundant when intercept is true. */
     bool precentered = false;
 
-    /** @brief Scaling of the columns when normalize is true: ZSCORE (default) divides by the norm over
-     *  sqrt(n - 1), the sample SD of a centered column, and L2 by the norm. */
-    CTSolverScalingMode scaling_mode = CTSolverScalingMode::ZSCORE;
+    /** @brief Scaling of the columns when normalize is true: L2 (default) divides by the norm, and ZSCORE by
+     *  the norm over sqrt(n - 1), the sample SD of a centered column. */
+    CTSolverScalingMode scaling_mode = CTSolverScalingMode::L2;
 
     /** @brief Print status and diagnostics during execution. */
     bool verbose = false;
@@ -89,7 +90,8 @@ struct CTSolverOptions {
     double exch_tie_floor = 0.5;
 
     /** @brief L2 (ridge or group-ridge) penalty weight, finite and >= 0. Read by CTENET, CTENETAug, CTIENET
-     *  and CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. */
+     *  and CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. It is relative to the
+     *  columns that the solver runs on: (n - 1) * lambda2 under ZSCORE gives the path of lambda2 under L2. */
     double lambda2 = 0.1;
 };
 

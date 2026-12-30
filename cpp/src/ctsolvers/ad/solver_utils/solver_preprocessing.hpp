@@ -79,7 +79,7 @@ enum class CTSolverScalingMode {
  *             column (L2-norm for CTSolverScalingMode::L2, sample SD for ZSCORE).
  * @param[out] dropped_indices Receives the indices of the columns without variation, sorted. Empty when it is
  *             handed over.
- * @param mode Column-scaling convention (default: CTSolverScalingMode::ZSCORE).
+ * @param mode Column-scaling convention (default: CTSolverScalingMode::L2).
  * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */
 void preprocess_mat_statistics(
@@ -90,7 +90,7 @@ void preprocess_mat_statistics(
     ctrex::cutils::types::VectorXcd& X_means,
     ctrex::cutils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
-    CTSolverScalingMode mode = CTSolverScalingMode::ZSCORE,
+    CTSolverScalingMode mode = CTSolverScalingMode::L2,
     int n_threads = 1
 );
 

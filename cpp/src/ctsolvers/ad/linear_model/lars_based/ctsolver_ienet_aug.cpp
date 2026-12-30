@@ -265,7 +265,7 @@ std::size_t CTSolverIENETAug::checked_path_step(int step, const char* method) co
 SparseBetaPath CTSolverIENETAug::get_beta_path() const {
     if (!inner_) { return CTSolverBase::get_beta_path(); }
     SparseBetaPath path = inner_->get_beta_path();
-    scale_sparse_path(path, 1.0);
+    scale_sparse_path(path);
     return path;
 }
 

@@ -36,6 +36,7 @@ namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
 namespace rnd = ctrex::cutils::random;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 using ctrex::ctsolvers::ad::CTSolverOptions;
+using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
 namespace ctrex::test::ctsolvers {
 
@@ -60,11 +61,13 @@ std::size_t count_warnings(const std::vector<std::string>& warnings, const std::
     }));
 }
 
-/** @brief Centers the columns of M and scales them to the sample standard deviation 1, as ZSCORE does. */
-void standardize(ct::MatrixXcd& M) {
+/** @brief Centers the columns of M and scales them as the mode does: to norm 1 under L2, and to the sample standard
+ *  deviation 1 under ZSCORE. */
+void standardize(ct::MatrixXcd& M, CTSolverScalingMode mode) {
+    const double norm = mode == CTSolverScalingMode::L2 ? 1.0 : std::sqrt(static_cast<double>(M.rows() - 1));
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         M.col(j).array() -= M.col(j).mean();
-        M.col(j) /= M.col(j).norm() / std::sqrt(static_cast<double>(M.rows() - 1));
+        M.col(j) /= M.col(j).norm() / norm;
     }
 }
 
@@ -340,8 +343,9 @@ TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
     EXPECT_NO_THROW(restored.reconnect(X2m, D2m));
 }
 
-/** @brief A writer on matrices that were standardized already warns for X and for D and runs. A reader on
- *  them is silent. A mean counts as zero relative to its column, so the units of the data do not matter. */
+/** @brief A writer on matrices that were standardized already in its scaling mode, L2 by default, warns for X and
+ *  for D and runs. A reader on them is silent, and so is a writer of the other mode, which changes the scale. A mean
+ *  counts as zero relative to its column, so the units of the data do not matter. */
 TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
     const lg::ScopedWarningsOff quiet(true);  // the warnings are read from the solvers
     {
@@ -351,11 +355,22 @@ TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
     }
 
     ct::MatrixXcd Xs = X, Ds = D;
-    standardize(Xs);
-    standardize(Ds);
+    standardize(Xs, CTSolverScalingMode::ZSCORE);
+    standardize(Ds, CTSolverScalingMode::ZSCORE);
     MatMap Xm(Xs.data(), n_, p_);
     MatMap Dm(Ds.data(), n_, L_);
     auto ym = mapY();
+    {
+        CTSolverOptions zscore = writer();
+        zscore.scaling_mode = CTSolverScalingMode::ZSCORE;
+        EXPECT_EQ(lars::CTSolverLARS(Xm, Dm, ym, zscore).get_warnings().size(), 2u) << "for X and for D";
+        EXPECT_TRUE(lars::CTSolverLARS(Xm, Dm, ym, writer()).get_warnings().empty());
+    }
+
+    Xs = X;
+    Ds = D;
+    standardize(Xs, CTSolverScalingMode::L2);
+    standardize(Ds, CTSolverScalingMode::L2);
     {
         const lars::CTSolverLARS again(Xm, Dm, ym, writer());
         EXPECT_EQ(count_warnings(again.get_warnings(), "the input matrix X was already centered and at unit scale",

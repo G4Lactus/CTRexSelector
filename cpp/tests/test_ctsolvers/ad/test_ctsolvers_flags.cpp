@@ -359,13 +359,15 @@ TEST(CTSolverFlagSplit, InterceptCentersAndNormalizeScales) {
 }
 
 
-/** @brief By default a solver centers, scales and counts the intercept: its path on p + L > n columns ends at
- *  n - 1 actives, the rank of centered data. The response carries noise, so no smaller set of columns fits it. */
+/** @brief By default a solver centers, scales to norm 1 and counts the intercept: its path on p + L > n columns
+ *  ends at n - 1 actives, the rank of centered data. The response carries noise, so no smaller set fits it. */
 TEST(CTSolverFlagSplit, ByDefaultASolverCentersScalesAndCountsTheIntercept) {
     const CTSolverOptions defaults;
     EXPECT_TRUE(defaults.normalize);
     EXPECT_TRUE(defaults.intercept);
     EXPECT_FALSE(defaults.precentered);
+    EXPECT_EQ(defaults.scaling_mode, CTSolverScalingMode::L2);
+    EXPECT_EQ(defaults.tie_seed, 0);
     EXPECT_TRUE(defaults.writes_design());
 
     constexpr Eigen::Index n = 12, p = 10, L = 10;
@@ -378,7 +380,7 @@ TEST(CTSolverFlagSplit, ByDefaultASolverCentersScalesAndCountsTheIntercept) {
     lars::CTSolverLARS solver(X_map, D_map, y_map);
     for (Eigen::Index j = 0; j < p; ++j) {
         EXPECT_LE(std::abs(X.col(j).mean()), 1e-14) << "column " << j << " is centered";
-        EXPECT_NEAR(X.col(j).norm(), std::sqrt(static_cast<double>(n - 1)), 1e-12) << "column " << j << " has SD 1";
+        EXPECT_NEAR(X.col(j).norm(), 1.0, 1e-12) << "column " << j << " has norm 1";
     }
     EXPECT_EQ(solver.get_dof().front(), 1u);
     solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);

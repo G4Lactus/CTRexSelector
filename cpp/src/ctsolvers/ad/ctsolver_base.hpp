@@ -211,11 +211,12 @@ protected:
     bool normalize_{true};
 
     /** @brief Column-scaling convention applied when normalize_ is true.
-     *  Default ZSCORE (magnitude-based sample SD, ctlars R convention);
-     *  L2 divides by the column L2-norm instead. */
-    CTSolverScalingMode scaling_mode_{CTSolverScalingMode::ZSCORE};
+     *  Default L2 (the column L2-norm); ZSCORE divides by the
+     *  magnitude-based sample SD instead (ctlars R convention). */
+    CTSolverScalingMode scaling_mode_{CTSolverScalingMode::L2};
 
-    /** @brief Center X, D and y in place and fit an intercept (CTSolverOptions::intercept). Default true. */
+    /** @brief Center X and D in place and the own copy y_, and fit an intercept (CTSolverOptions::intercept). The
+     *  y of the caller is never written. Default true. */
     bool intercept_{true};
 
     /** @brief The caller centered X, D and y (CTSolverOptions::precentered). Default false. */
@@ -751,17 +752,9 @@ protected:
      */
     void record_beta_step();
 
-    /**
-     * @brief Build the consumer-facing sparse path: values are divided by
-     * @p pre_divisor first (1.0 for unpenalized solvers — bit-exact no-op;
-     * same order as in get_beta()) and then de-normalized by
-     * the column norms when normalize_ is set.
-     */
-    SparseBetaPath make_scaled_sparse_path(double pre_divisor) const;
-
-    /** @brief The scaling of make_scaled_sparse_path() on a given path: each value is divided by
-     *  @p pre_divisor first, then by its column scale under normalize_. */
-    void scale_sparse_path(SparseBetaPath& path, double pre_divisor) const;
+    /** @brief Divides every value of a sparse path by its column scale under normalize_. Does nothing without
+     *  scales. */
+    void scale_sparse_path(SparseBetaPath& path) const;
 
     /** @brief Divides dense coefficients (p_original + num_dummies) by their column scales under normalize_.
      *  Does nothing without scales. */

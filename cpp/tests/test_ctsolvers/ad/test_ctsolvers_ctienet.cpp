@@ -142,6 +142,33 @@ TEST_F(CTIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
         lars_path.get_beta_path().dense(), 1e-10));
 }
 
+/** @brief get_beta() returns the naive coefficients. On orthonormal columns with a whole group active the penalty
+ *  divides the mean of the group's coefficients by 1 + lambda2 and leaves their differences, so no single factor
+ *  leads from them to the true ones. */
+TEST_F(CTIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
+    ct::MatrixXcd X = Eigen::HouseholderQR<ct::MatrixXcd>(X_).householderQ() * ct::MatrixXcd::Identity(n_, p_);
+    ct::MatrixXcd D(n_, 0);
+    ct::VectorXcd beta(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        beta(j) = std::polar(1.0 + 0.07 * static_cast<double>(j), 0.2 * static_cast<double>(j));
+    }
+    ct::VectorXcd y = X * beta;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_), Dm(D.data(), n_, 0);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    for (const double lambda2 : {0.5, 3.0}) {
+        lars::CTSolverIENET solver(Xm, Dm, ym, groups_,
+                                   {.normalize = false, .intercept = false, .lambda2 = lambda2});
+        solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+        const ct::VectorXcd naive = solver.get_beta();
+        for (Eigen::Index m = 0; m < 3; ++m) {
+            const ct::VectorXcd group = naive.segment(4 * m, 4), truth = beta.segment(4 * m, 4);
+            EXPECT_LT(std::abs(group.mean() - truth.mean() / (1.0 + lambda2)), 1e-12) << "lambda2 = " << lambda2;
+            EXPECT_LT(((group.array() - group.mean()) - (truth.array() - truth.mean())).matrix().norm(), 1e-12)
+                << "lambda2 = " << lambda2;
+        }
+    }
+}
+
 TEST_F(CTIENETTest, GroupValidationThrows) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 

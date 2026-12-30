@@ -46,6 +46,11 @@
  * Group sizes p_m are the REAL group sizes — dummy copies do not enlarge
  * p_m; dummy layer li*p + j inherits variable j's group (contract
  * L % p == 0 when lambda2 > 0).
+ *
+ * @note get_beta() returns the naive coefficients, without a correction for
+ * the group penalty. On orthonormal columns with a whole group active the
+ * penalty divides the mean of the group's coefficients by 1 + lambda2 and
+ * leaves their differences, so no single factor corrects a group.
  */
 // ============================================================================
 

@@ -174,13 +174,11 @@ struct CTRexControl {
      *  design. An X and y that the caller centered need center = true for that count too. */
     bool center = false;
 
-    /** @brief Column scaling convention applied to X (in place) and to the
-     *  dummy blocks. Default L2;
-     *  ZSCORE divides by the sample SD instead of the norm (both yield
-     *  identical selections for the plain CTRex — uniform column rescaling
-     *  leaves the LARS path order invariant); NONE leaves the DESIGN
-     *  columns untouched (user-managed scaling; dummies then follow the
-     *  unit-L2 standard). */
+    /** @brief Column scaling convention applied to X (in place) and to the dummy blocks. Default L2. ZSCORE
+     *  divides by the sample SD instead of the norm: CTLARS and CTOMP select the same under both, and CTENET and
+     *  CTENET_AUG select under ZSCORE with (n - 1) * solver_params.lambda2 as under L2 with solver_params.lambda2.
+     *  NONE leaves the DESIGN columns untouched (user-managed scaling; dummies then follow the unit-L2
+     *  standard). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain

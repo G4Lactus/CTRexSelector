@@ -121,13 +121,18 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 2: Active set update
         // ========================================================
 
-        // The knot of this step: the level at its start
+        // The knot of this step: the level at its start. The correlations are those of the augmented columns,
+        // which hold d2 * x_j, so the level in the unit of the columns x_j is Cmax / d2.
         current_step_++;
-        lambda_.push_back(Cmax);
+        lambda_.push_back(Cmax / d2_);
         actions_.emplace_back(update_active_set(new_vars));
+        // A refused column is no active one, and no norm is stored for it
+        if (active_squared_norms_.size() < actives_.size()) {
+            active_squared_norms_.push_back(get_column(actives_.back()).squaredNorm());
+        }
 
-        // The current lambda1 starts at the first knot (R enet: penalty <- max(abs(Cvec)))
-        if (!lambda_current_) { lambda_current_ = Cmax; }
+        // The current level starts at the first knot (R enet: penalty <- max(abs(Cvec)))
+        if (!lambda_current_) { lambda_current_ = lambda_.back(); }
 
         // ========================================================
         // STEP 3: Equi-angular computation (phase-aligned)
@@ -167,9 +172,9 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         r_.head(u1.size()) -= gamma * u1;
         r_.tail(u2.size()) -= gamma * u2;
 
-        // The current lambda1 moves down by |gamma * A| (R enet: penalty[k] = penalty[k-1] - |gamma * A|).
-        // It is kept apart from the knots.
-        lambda_current_ = std::max(0.0, *lambda_current_ - std::abs(gamma * A_A_));
+        // The level of the augmented system moves down by |gamma * A| (R enet: penalty[k] = penalty[k-1] -
+        // |gamma * A|), the current level in the unit of the knots by |gamma * A| / d2.
+        lambda_current_ = std::max(0.0, *lambda_current_ - std::abs(gamma * A_A_) / d2_);
 
         // Update diagnostics (observation part only)
         double rss = r_.head(y_.size()).squaredNorm();
@@ -324,28 +329,35 @@ double CTSolverENET::compute_step_size_enet(
 // Output & Accessors
 // ============================================================================
 
+double CTSolverENET::correction_factor(std::size_t k) const {
+    return d2_ * (1.0 + lambda2_ / active_squared_norms_[k]);
+}
+
+
 Eigen::VectorXcd CTSolverENET::get_beta(int step) const {
     const std::size_t use_step = checked_path_step(step, "get_beta()");
 
-    // Recover the corrected elastic-net coefficients (beta_aug / d2)
-    // BEFORE de-normalization — the order is load-bearing.
+    // The corrected coefficients on the columns of the solver, then on the original scale
     Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
     const SparseBetaStep& s = beta_path_sparse_[use_step];
     for (std::size_t k = 0; k < s.idx.size(); ++k) {
-        coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k];
+        coef(static_cast<Eigen::Index>(s.idx[k])) = s.val[k] * correction_factor(k);
     }
-    coef /= d2_;
     scale_coefficients(coef);
     return coef;
 }
 
 
 SparseBetaPath CTSolverENET::get_beta_path() const {
-    // EN-specific: divide by d2 = 1/sqrt(1+lambda2) first, then
-    // de-normalize by the column norms (pre_divisor seam). Matches R enet
-    // post-processing: beta.pure <- beta.pure / d2
-    return make_scaled_sparse_path(d2_);
+    SparseBetaPath path;
+    path.p_total = p_original_ + num_dummies_;
+    path.steps = beta_path_sparse_;
+    for (SparseBetaStep& step : path.steps) {
+        for (std::size_t k = 0; k < step.val.size(); ++k) { step.val[k] *= correction_factor(k); }
+    }
+    scale_sparse_path(path);
+    return path;
 }
 
 
