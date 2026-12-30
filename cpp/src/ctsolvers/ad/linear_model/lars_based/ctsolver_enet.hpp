@@ -180,6 +180,11 @@ public:
     /** @brief Get the ridge parameter. */
     double get_lambda2() const noexcept { return lambda2_; }
 
+    /** @brief Refuses every interval: CT-ENET recomputes its correlations in every step and has no Kahan sum to
+     *  refresh. Its wrapper CTENETAug has no such setter, and the CT-LARS inside it keeps the default interval.
+     *  @throws std::invalid_argument for every @p interval. */
+    void set_kahan_refresh_interval(std::size_t interval) override;
+
     // ============================================================================
     // Serialization & State Management
     // ============================================================================

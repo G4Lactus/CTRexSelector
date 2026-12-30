@@ -137,15 +137,6 @@ struct SelectorRun {
     double seconds = 0.0;
 };
 
-/** @brief Returns the 0-based columns whose indicator is 1. */
-std::vector<std::size_t> selected_columns(const ct::VectorXi& indicator) {
-    std::vector<std::size_t> columns;
-    for (Eigen::Index j = 0; j < indicator.size(); ++j) {
-        if (indicator(j) == 1) { columns.push_back(static_cast<std::size_t>(j)); }
-    }
-    return columns;
-}
-
 /** @brief Returns the run of the plain selector with CT-LARS on its own copy of X and y. */
 SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
@@ -159,7 +150,7 @@ SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_
     const auto result = selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    return {"T-Rex, CT-LARS", selected_columns(result.selected_var), seconds};
+    return {"T-Rex, CT-LARS", result.selected_indices, seconds};
 }
 
 /**
@@ -185,7 +176,7 @@ SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t s
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     return {omp ? "T-Rex+DA BT, CT-OMP" : "T-Rex+DA BT, CT-LARS",
-            selected_columns(selector.get_result().selected_var), seconds};
+            selector.get_result().selected_indices, seconds};
 }
 
 } // namespace

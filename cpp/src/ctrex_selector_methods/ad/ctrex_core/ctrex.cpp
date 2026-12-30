@@ -277,9 +277,9 @@ CTRexSelector::CTRexSelector(
     // The tie band of the solver parameters. This check stands behind the ones of T-Rex+GVS, which does not
     // read the two fields and refuses every value but the default with a text of its own.
     const double tie_alpha = ctrex_control_.solver_params.exch_tie_alpha;
-    if (!fpc::isfinite(tie_alpha)) {
+    if (!fpc::isfinite(tie_alpha) || tie_alpha < 0.0) {
         throw std::invalid_argument(
-            selector_name_ + ": solver_params.exch_tie_alpha must be finite. Got: " +
+            selector_name_ + ": solver_params.exch_tie_alpha must be >= 0 and finite. Got: " +
             ctrex::cutils::text::number(tie_alpha));
     }
     const double tie_floor = ctrex_control_.solver_params.exch_tie_floor;

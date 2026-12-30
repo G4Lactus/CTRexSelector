@@ -121,14 +121,15 @@ private:
 
 /**
  * @brief Collects the warnings of CTREX_WARN for the time of a scope, for a caller that raises them
- *        itself after the call. Scopes nest, and only the outermost one takes the warnings. The end of a
- *        scope does not empty the buffer: a caller takes them also when its call throws, or the next scope
- *        gets them. Warnings stay off where ScopedWarningsOff or set_warnings_enabled() switched them off.
+ *        itself after the call. Scopes nest, and only the outermost one takes the warnings. Its end, also by
+ *        an exception, prints those that nobody took, so none is lost or reaches the next scope. Warnings
+ *        stay off where ScopedWarningsOff or set_warnings_enabled() switched them off: a stream that is off
+ *        at the end of the scope prints none.
  */
 class ScopedWarningCollector {
 public:
     ScopedWarningCollector() noexcept { WarningBuffer::instance().depth().fetch_add(1); }
-    ~ScopedWarningCollector() { WarningBuffer::instance().depth().fetch_sub(1); }
+    ~ScopedWarningCollector();
 
     ScopedWarningCollector(const ScopedWarningCollector&) = delete;
     ScopedWarningCollector& operator=(const ScopedWarningCollector&) = delete;
@@ -230,16 +231,32 @@ inline void emit_info(const std::string& line) {
     write_info_line(line);
 }
 
-/** @brief Hands a warning to the collecting scope, or prints it to std::cerr. The text and its line end are
- *  one write under the lock of the streams, so the warnings of the threads of a parallel region do not run
- *  into each other. */
+/** @brief Prints a warning to std::cerr. The text and its line end are one write under the lock of the
+ *  streams, so the warnings of the threads of a parallel region do not run into each other. */
+inline void write_warning_line(const std::string& text) {
+    const std::lock_guard<std::mutex> lock(InfoChannel::instance().stream_mutex());
+    std::cerr << text + "\n";
+}
+
+/** @brief Hands a warning to the collecting scope, or prints it. */
 inline void emit_warning(const std::string& text) {
     if (collecting_warnings()) {
         WarningBuffer::instance().push(text);
         return;
     }
-    const std::lock_guard<std::mutex> lock(InfoChannel::instance().stream_mutex());
-    std::cerr << text + "\n";
+    write_warning_line(text);
+}
+
+inline ScopedWarningCollector::~ScopedWarningCollector() {
+    WarningBuffer& buffer = WarningBuffer::instance();
+    if (buffer.depth().fetch_sub(1) != 1) { return; }
+    // A destructor must not throw: a text that cannot be printed is given up
+    try {
+        for (const std::string& text : buffer.take()) {
+            if (warnings_enabled()) { write_warning_line(text); }
+        }
+    } catch (...) {
+    }
 }
 
 } // namespace ctrex::cutils::logging

@@ -16,6 +16,7 @@
 #include <exception>
 #include <limits>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -859,13 +860,13 @@ struct TieBand : ctrex::ctsolvers::ad::CTSolverBase {
     static double floor(const CTSolverBase& solver) { return solver.*(&TieBand::exch_tie_floor_); }
 };
 
-/** @brief A tie band whose width is not finite or whose floor lies outside [0, 1) is refused: by a constructor
- *  before X or D is written, and by the setter, which leaves the band as it was. */
+/** @brief A tie band whose width is negative or not finite or whose floor lies outside [0, 1) is refused: by a
+ *  constructor before X or D is written, and by the setter, which leaves the band as it was. */
 TYPED_TEST(CTSolverRulesOfEverySolver, ATieBandOutOfRangeIsRefused) {
-    const std::string alpha_text = ": exch_tie_alpha must be finite. Got: ";
+    const std::string alpha_text = ": exch_tie_alpha must be >= 0 and finite. Got: ";
     const std::string floor_text = ": exch_tie_floor must be in [0, 1). Got: ";
     const std::vector<std::pair<double, std::string>> bad_alphas{
-        {nan_value, "NaN"}, {inf_value, "Inf"}, {-inf_value, "-Inf"}};
+        {-0.25, "-0.25"}, {nan_value, "NaN"}, {inf_value, "Inf"}, {-inf_value, "-Inf"}};
     const std::vector<std::pair<double, std::string>> bad_floors{
         {7.0, "7"}, {1.0, "1"}, {-0.1, "-0.1"}, {nan_value, "NaN"}, {inf_value, "Inf"}};
 
@@ -905,6 +906,87 @@ TYPED_TEST(CTSolverRulesOfEverySolver, ATieBandOutOfRangeIsRefused) {
     solver->set_exchangeable_tie(0.5, 0.999);
     EXPECT_EQ(TieBand::alpha(*solver), 0.5);
     EXPECT_EQ(TieBand::floor(*solver), 0.999);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The tie seed
+// ------------------------------------------------------------------------------------------------
+
+/** @brief A tie seed above 2^32 - 1, whose upper bits the engine cannot take, is refused: by a constructor before X
+ *  or D is written, and by the setter, which leaves the engine as it was. The largest seed is taken. */
+TYPED_TEST(CTSolverRulesOfEverySolver, ATieSeedBeyondTheEngineIsRefused) {
+    constexpr long long largest = std::numeric_limits<std::uint32_t>::max();
+    const std::string text = ": tie_seed must be <= 4294967295. Got: ";
+    const std::vector<std::pair<long long, std::string>> bad_seeds{
+        {largest + 1, "4294967296"}, {std::numeric_limits<long long>::max(), "9223372036854775807"}};
+
+    const Design design = raw_design();
+    for (const Flags& flags : {Flags{false, false}, Flags{true, true}}) {
+        for (const auto& [seed, number] : bad_seeds) {
+            CTSolverOptions options = options_of(flags, 0.5);
+            options.tie_seed = seed;
+            expect_refused_construction<TypeParam>(design, options, "CT-solver" + text + number);
+        }
+    }
+
+    Problem c(design);
+    CTSolverOptions options = options_of({false, false}, 0.5);
+    options.tie_seed = largest;
+    const auto solver = make_solver<TypeParam>(c, options);
+    const std::mt19937 of_the_largest(std::numeric_limits<std::uint32_t>::max());
+    EXPECT_TRUE(solver->get_rng() == of_the_largest);
+    solver->set_tie_seed(7);
+    for (const auto& [seed, number] : bad_seeds) {
+        expect_refusal<std::invalid_argument>([&] { solver->set_tie_seed(seed); },
+                                              tag_of<TypeParam>() + text + number);
+        EXPECT_TRUE(solver->get_rng() == std::mt19937(7u)) << "a refused seed must change nothing";
+    }
+    solver->set_tie_seed(largest);
+    EXPECT_TRUE(solver->get_rng() == of_the_largest);
+}
+
+/** @brief A tie seed below 0 is drawn from std::random_device by the setter as by the options: two solvers get two
+ *  engines, and none is that of the seed 2^32 - 1, the bits of -1. */
+TYPED_TEST(CTSolverRulesOfEverySolver, ANegativeTieSeedOfTheSetterIsDrawn) {
+    Problem c(raw_design());
+    const auto first = make_solver<TypeParam>(c, options_of({false, false}, 0.5));
+    const auto second = make_solver<TypeParam>(c, options_of({false, false}, 0.5));
+    for (const long long seed : {-1LL, std::numeric_limits<long long>::min()}) {
+        first->set_tie_seed(seed);
+        second->set_tie_seed(seed);
+        // Each comparison is equal with probability 2^-32
+        EXPECT_FALSE(first->get_rng() == second->get_rng()) << "seed " << seed;
+        EXPECT_FALSE(first->get_rng() == std::mt19937(static_cast<std::uint32_t>(seed))) << "seed " << seed;
+        const std::mt19937 former = first->get_rng();
+        first->set_tie_seed(seed);
+        EXPECT_FALSE(first->get_rng() == former) << "seed " << seed << ", set again";
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The Kahan refresh interval
+// ------------------------------------------------------------------------------------------------
+
+/** @brief CT-ENET recomputes its correlations in every step, so it refuses a refresh interval, also through a
+ *  reference to CT-LARS. CT-LARS and CT-IENET read the interval and take it. */
+TEST(CTSolverRulesOfCTENET, AKahanRefreshIntervalIsRefused) {
+    const std::string text = "CTENET: the Kahan refresh interval is not read by this solver, which recomputes its "
+                             "correlations in every step. Got: ";
+    Problem c(raw_design());
+    const CTSolverOptions reader = options_of({false, false}, 0.5);
+    const auto enet = make_solver<lars::CTSolverENET>(c, reader);
+    for (const std::size_t interval : {std::size_t{30}, std::size_t{0}, enet->get_kahan_refresh_interval()}) {
+        const std::string expected = text + std::to_string(interval);
+        expect_refusal<std::invalid_argument>([&] { enet->set_kahan_refresh_interval(interval); }, expected);
+        lars::CTSolverLARS& as_lars = *enet;
+        expect_refusal<std::invalid_argument>([&] { as_lars.set_kahan_refresh_interval(interval); }, expected);
+    }
+    const auto lars_solver = make_solver<lars::CTSolverLARS>(c, reader);
+    lars_solver->set_kahan_refresh_interval(30);
+    EXPECT_EQ(lars_solver->get_kahan_refresh_interval(), 30u);
+    const auto ienet = make_solver<lars::CTSolverIENET>(c, reader);
+    ienet->set_kahan_refresh_interval(30);
+    EXPECT_EQ(ienet->get_kahan_refresh_interval(), 30u);
 }
 
 }  // namespace ctrex::test::ctsolvers

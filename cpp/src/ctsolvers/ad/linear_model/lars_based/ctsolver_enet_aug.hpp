@@ -206,8 +206,8 @@ public:
     void set_tolerance(double tol) override;
 
     /** @brief Seeds the tie-breaking engine of the inner solver, which breaks the ties, and the one of the
-     *  wrapper, which stands in for it without data. */
-    void set_tie_seed(uint32_t seed) override;
+     *  wrapper, which stands in for it without data. Refused (nothing changes) above 2^32 - 1. */
+    void set_tie_seed(long long seed) override;
 
     /** @brief Sets the thread budget on the wrapper and on the inner solver, whose regions take it; refused
      *  (nothing changes) below 1. */

@@ -10,6 +10,7 @@
 #include <locale>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -90,6 +91,69 @@ TEST(LoggingTest, CollectorKeepsSwitchedOffWarningsOff) {
     }
     CTREX_WARN("heard");
     EXPECT_EQ(collector.take(), (std::vector<std::string>{"heard"}));
+}
+
+/** @brief The end of the outermost scope prints the warnings that nobody took, each distinct text once with its
+ *  count. What was taken is not printed again, and the next scope starts empty. */
+TEST(LoggingTest, TheEndOfTheOutermostCollectorPrintsWhatNobodyTook) {
+    testing::internal::CaptureStderr();
+    {
+        lg::ScopedWarningCollector outer;
+        CTREX_WARN("taken");
+        EXPECT_EQ(outer.take(), (std::vector<std::string>{"taken"}));
+        CTREX_WARN("left " << 1);
+        {
+            const lg::ScopedWarningCollector inner;
+            CTREX_WARN("left " << 1);
+            CTREX_WARN("inner");
+        }
+        CTREX_WARN("last");
+        std::cerr << "end of the scope\n";  // the inner scope printed nothing
+    }
+    {
+        lg::ScopedWarningCollector next;
+        EXPECT_TRUE(next.take().empty()) << "a warning reached the next scope";
+    }
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), "end of the scope\nleft 1 (2 times)\ninner\nlast\n");
+}
+
+/** @brief A scope that an exception ends prints its warnings and lets the exception pass. */
+TEST(LoggingTest, ACollectorThatAnExceptionEndsPrintsItsWarnings) {
+    testing::internal::CaptureStderr();
+    std::string caught;
+    try {
+        const lg::ScopedWarningCollector collector;
+        CTREX_WARN("before the exception");
+        throw std::runtime_error("the exception of the call");
+    } catch (const std::runtime_error& e) {
+        caught = e.what();
+    }
+    EXPECT_EQ(testing::internal::GetCapturedStderr(), "before the exception\n");
+    EXPECT_EQ(caught, "the exception of the call");
+    EXPECT_FALSE(lg::collecting_warnings());
+}
+
+/** @brief The end of a scope prints nothing that was switched off: no warning that was given while the stream was
+ *  off, and none at all when the stream is off at the end. The next scope starts empty in both cases. */
+TEST(LoggingTest, TheEndOfACollectorKeepsSwitchedOffWarningsOff) {
+    testing::internal::CaptureStderr();
+    {
+        const lg::ScopedWarningCollector collector;
+        const lg::ScopedWarningsOff quiet(true);
+        CTREX_WARN("given while off");
+    }
+    {
+        const lg::ScopedWarningsOff restores_the_switch(true);
+        lg::set_warnings_enabled(true);
+        const lg::ScopedWarningCollector collector;
+        CTREX_WARN("off at the end");
+        lg::set_warnings_enabled(false);
+    }
+    EXPECT_TRUE(lg::warnings_enabled());
+    lg::ScopedWarningCollector next;
+    EXPECT_TRUE(next.take().empty());
+    const std::string printed = testing::internal::GetCapturedStderr();
+    EXPECT_TRUE(printed.empty()) << printed;
 }
 
 /** @brief Warnings of the threads of a parallel region are collected under the lock, and every one is counted. */

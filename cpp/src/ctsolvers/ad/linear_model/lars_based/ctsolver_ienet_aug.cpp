@@ -106,6 +106,7 @@ CTSolverIENETAug::CTSolverIENETAug(
     validate_design(X, D, y, options.intercept, shared_check_owner);
     eps_ = valid_tolerance(options.tol, shared_check_owner);
     n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
+    take_tie_seed(options.tie_seed, shared_check_owner);
     take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
     if (options.writes_design()) {
         refuse_non_finite("X", X, /*on_a_copy=*/true);
@@ -234,8 +235,8 @@ void CTSolverIENETAug::set_tolerance(double tol) {
 }
 
 
-void CTSolverIENETAug::set_tie_seed(uint32_t seed) {
-    CTSolverBase::set_tie_seed(seed);
+void CTSolverIENETAug::set_tie_seed(long long seed) {
+    CTSolverBase::set_tie_seed(seed);  // checks first: a refusal changes nothing
     if (inner_) { inner_->set_tie_seed(seed); }
 }
 

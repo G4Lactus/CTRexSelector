@@ -99,6 +99,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Eigen includes
@@ -194,12 +195,14 @@ public:
              double fdev = 0.0,
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
+        // The warm start belongs to this fit alone, also when it throws
+        const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid);
         setup_group_penalty(groups, X.cols());
         preprocess(X, y);
-        solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax);
+        solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
     }
 
     /**
@@ -217,18 +220,19 @@ public:
              double fdev = 0.0,
              double devmax = 1.0,
              Eigen::Index dfmax = -1) {
+        // The warm start belongs to this fit alone, also when it throws
+        const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid);
         setup_sparse_penalty(K, X.cols());
         preprocess(X, y);
-        solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax);
+        solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
     }
 
     /**
-     * @brief Provide a warm-start path for the NEXT fit() call. A fit that
-     * completes clears it. After a fit that throws it stays set: clear it
-     * with nullptr.
+     * @brief Provide a warm-start path for the NEXT fit() call. That fit
+     * clears it, also when it throws.
      *
      * @details `warm` must be on the STANDARDIZED/solver scale (a previous
      * fit's `get_coef_std()` on the same data, e.g. at a neighboring lambda2)
@@ -300,7 +304,7 @@ private:
         std::vector<double> psz(static_cast<std::size_t>(M), 0.0);
         for (Eigen::Index j = 0; j < p; ++j) {
             const int m = groups(j);
-            if (m < 0 || m >= M) {
+            if (m < 0) {
                 throw std::invalid_argument(
                     "InformedElasticNet: the group ids must run from 0 to M - 1 without gaps. Got: id = " +
                     std::to_string(m) + ", M = " + std::to_string(M));
@@ -382,7 +386,7 @@ private:
     // ---- pathwise CD core ---------------------------------------------------
 
     void solve(double lambda2, Eigen::Ref<const VectorXd> grid, int max_iter,
-               double tol, double fdev, double devmax, Eigen::Index dfmax) {
+               double tol, double fdev, double devmax, Eigen::Index dfmax, const MatrixXcd* warm) {
         lambda1s_ = grid;
         std::sort(lambda1s_.data(), lambda1s_.data() + lambda1s_.size(),
                   std::greater<double>());
@@ -405,7 +409,7 @@ private:
         const bool allow_early_stop = (fdev > 0.0) || (devmax < 1.0);
         const bool allow_dfmax_stop = (dfmax >= 0);
         double rsq_prev = 0.0;
-        if (warm_ != nullptr && (warm_->rows() != p_ || warm_->cols() == 0)) {
+        if (warm != nullptr && (warm->rows() != p_ || warm->cols() == 0)) {
             throw std::invalid_argument(
                 "InformedElasticNet: the warm-start matrix must be p x k with k >= 1, on "
                 "the standardized scale of the solver.");
@@ -481,9 +485,9 @@ private:
             // min(l, cols-1)); residual and penalty state are rebuilt to
             // match. The fixed point is unchanged — only the iteration count
             // shrinks.
-            if (warm_ != nullptr) {
-                const Eigen::Index wl = std::min(l, warm_->cols() - 1);
-                beta = warm_->col(wl) * inv_yscale;
+            if (warm != nullptr) {
+                const Eigen::Index wl = std::min(l, warm->cols() - 1);
+                beta = warm->col(wl) * inv_yscale;
                 // Residual rebuilt via level-1 column ops, NOT a GEMV: a
                 // threaded BLAS gemv is not run-to-run deterministic at the
                 // ULP level, and this feeds the CD iteration (would break
@@ -560,8 +564,6 @@ private:
             }
             rsq_prev = rsq;
         }
-
-        warm_ = nullptr;  // consumed by this fit
 
         // back-scale to original predictor space + intercepts
         beta_.resize(p_, K1);
@@ -640,7 +642,7 @@ private:
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
-    /// non-owning, cleared by a fit that completes. See set_warm_start().
+    /// non-owning, cleared by that fit. See set_warm_start().
     const MatrixXcd* warm_ = nullptr;
 };
 

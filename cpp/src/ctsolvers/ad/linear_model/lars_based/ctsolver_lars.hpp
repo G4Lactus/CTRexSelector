@@ -198,11 +198,12 @@ public:
      *                 Smaller values (10-20) provide higher numerical stability.
      *                 Larger values (50-100) reduce computational cost for stability.
      *
-     * @note It acts from the next step on. Typical range: 10 - 50.
+     * @note It acts from the next step on. Typical range: 10 - 50. Virtual: CT-ENET reads no interval and
+     *       refuses every one.
      *
      * @throws std::invalid_argument if @p interval is 0 (the interval stays unchanged).
      */
-    void set_kahan_refresh_interval(std::size_t interval);
+    virtual void set_kahan_refresh_interval(std::size_t interval);
 
     /**
      * @brief Get current Kahan summation refresh interval.

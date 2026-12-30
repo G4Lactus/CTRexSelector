@@ -185,8 +185,8 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief Read when lambda2 < 0. Default AUTO resolves by track:
      *  EN -> the fixed CTRexGVSSelector::default_lambda2_en, IEN ->
      *  CV_1SE_IEN_CCD (the IEN-geometry tuner; see the GVSLambda2Method
-     *  doc). CV_*_IEN_CCD with gvs_type == EN throws (they consume the
-     *  group structure). */
+     *  doc). CV_*_IEN_CCD with gvs_type == EN is refused at construction
+     *  (they consume the group structure). */
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
     /** @brief Grid ratio of CV_1SE_CCD (its lambda_min_ratio; R call site: 1e-3). */
@@ -361,8 +361,8 @@ private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
      *  constructor, before X is touched. Throws std::invalid_argument with the selector's name: one row first,
      *  then solver_type, dummy_distribution, a field of the base control that is not read, svd_method, corr_max,
-     *  lambda2, a cross-validation size of the rule that will run, fewer than two columns to cluster,
-     *  prior_groups and group_labels. */
+     *  lambda2, a rule of the IEN track on the EN track, a cross-validation size of the rule that will run,
+     *  fewer than two columns to cluster, prior_groups and group_labels. */
     static void resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
 
     /** @brief Checks the solver against the track, then that dummy_distribution holds a known type, and that the

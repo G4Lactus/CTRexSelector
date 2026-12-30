@@ -362,6 +362,13 @@ double CTSolverENET::get_alpha() const {
 }
 
 
+void CTSolverENET::set_kahan_refresh_interval(std::size_t interval) {
+    throw std::invalid_argument(
+        concat_msg(message_tag(), ": the Kahan refresh interval is not read by this solver, which recomputes its "
+                   "correlations in every step. Got: ", interval));
+}
+
+
 // ============================================================================
 // Serialization
 // ============================================================================

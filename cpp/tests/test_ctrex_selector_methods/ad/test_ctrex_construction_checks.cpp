@@ -188,8 +188,9 @@ TEST(ConstructionChecks, ADerivedSelectorRefusesItsOptionsBeforeXIsTouched) {
                     << where << ": the buffer of X is free after the refusal";
             }
 
-            // T-Rex+GVS: corr_max out of range, a lambda2 that is not finite, and prior groups of another size
-            for (int wrong = 0; wrong < 3; ++wrong) {
+            // T-Rex+GVS: corr_max out of range, a lambda2 that is not finite, prior groups of another size, and
+            // the two lambda2 rules of the IEN track on the EN track, beside a given lambda2 and without one
+            for (int wrong = 0; wrong < 5; ++wrong) {
                 Copy c(d);
                 auto control = small_control<tg::CTRexGVSControl>();
                 control.scaling_mode = mode;
@@ -198,8 +199,17 @@ TEST(ConstructionChecks, ADerivedSelectorRefusesItsOptionsBeforeXIsTouched) {
                 if (wrong == 0) { control.corr_max = 1.5; }
                 if (wrong == 1) { control.lambda2 = nan; }
                 if (wrong == 2) { control.prior_groups = {0, 0, 1}; }
+                if (wrong == 3) { control.lambda2_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD; }
+                if (wrong == 4) {
+                    control.lambda2_method = tg::GVSLambda2Method::CV_MIN_IEN_CCD;
+                    control.lambda2 = -1.0;
+                }
                 const std::string text = refusal_text<tg::CTRexGVSSelector>(c, control);
                 EXPECT_TRUE(starts_with(text, "CTRexGVSSelector: ")) << where << ": " << text;
+                if (wrong >= 3) {
+                    EXPECT_EQ(text, "CTRexGVSSelector: the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD of lambda2_method "
+                                    "read the group structure and need gvs_type = IEN.") << where;
+                }
                 EXPECT_TRUE(c.X_keeps_its_bits()) << where << ", T-Rex+GVS, option " << wrong;
                 auto valid = small_control<tg::CTRexGVSControl>();
                 valid.lambda2 = 0.1;
@@ -399,15 +409,16 @@ TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItI
 }
 
 
-/** @brief The plain selector and T-Rex+DA refuse a tie band of the solver parameters whose width is not finite
- *  or whose floor lies outside [0, 1), also for a solver that does not read the band. T-Rex+GVS refuses the
- *  same values with its own text, because it does not read the two fields. */
+/** @brief The plain selector and T-Rex+DA refuse a tie band of the solver parameters whose width is negative or
+ *  not finite or whose floor lies outside [0, 1), also for a solver that does not read the band. T-Rex+GVS
+ *  refuses the same values with its own text, because it does not read the two fields. */
 TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
     namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
     const Data d;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
-    const std::vector<std::pair<double, std::string>> bad_alphas{{nan, "NaN"}, {inf, "Inf"}, {-inf, "-Inf"}};
+    const std::vector<std::pair<double, std::string>> bad_alphas{
+        {-0.25, "-0.25"}, {nan, "NaN"}, {inf, "Inf"}, {-inf, "-Inf"}};
     const std::vector<std::pair<double, std::string>> bad_floors{
         {7.0, "7"}, {1.0, "1"}, {-0.1, "-0.1"}, {nan, "NaN"}, {inf, "Inf"}};
     const auto check = [&]<class Kind>(const Kind&) {
@@ -416,7 +427,8 @@ TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
             control.solver_type = type;
             for (const auto& [value, number] : bad_alphas) {
                 control.solver_params.exch_tie_alpha = value;
-                expect_refused<Kind>(d, control, "solver_params.exch_tie_alpha must be finite. Got: " + number);
+                expect_refused<Kind>(d, control,
+                                     "solver_params.exch_tie_alpha must be >= 0 and finite. Got: " + number);
             }
             control.solver_params.exch_tie_alpha = 0.25;
             for (const auto& [value, number] : bad_floors) {
@@ -432,6 +444,10 @@ TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
     check(DependencyAware{});
 
     auto grouped = valid_control<Grouped>();
+    grouped.solver_params.exch_tie_alpha = -0.25;
+    expect_refused<Grouped>(d, grouped, "solver_params.exch_tie_alpha is not read by T-Rex+GVS, which runs no greedy "
+                            "solver. Got: -0.25.");
+    grouped = valid_control<Grouped>();
     grouped.solver_params.exch_tie_floor = 7.0;
     expect_refused<Grouped>(d, grouped, "solver_params.exch_tie_floor is not read by T-Rex+GVS, which runs no greedy "
                             "solver. Got: 7.");

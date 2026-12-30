@@ -571,15 +571,14 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
 
 TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
     // Misuse gate: the IEN-geometry oracles consume the group structure and
-    // must refuse the EN track.
+    // must refuse the EN track, at construction.
     {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = tg::GVSType::EN;
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
-        EXPECT_THROW(s.select(), std::invalid_argument);
+        EXPECT_THROW(tg::CTRexGVSSelector(Xm, ym, 0.2, ctrl), std::invalid_argument);
     }
 
     // IEN + CV_1SE_IEN_CCD end-to-end: positive solver-scale lambda2 and a

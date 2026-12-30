@@ -12,6 +12,9 @@
 // std includes
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <limits>
+#include <random>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -64,7 +67,7 @@ CTSolverBase::CTSolverBase(
     // The tolerance (checked), the tie seed and the tie band of the options
     eps_ = valid_tolerance(options.tol, shared_check_owner);
     n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
-    if (options.tie_seed >= 0) { rng_.seed(tie_engine_seed(options.tie_seed)); }
+    take_tie_seed(options.tie_seed, shared_check_owner);
     take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
 
     // Row bound of the active set and n of Cp: centered data (fitted intercept or centered by the caller)
@@ -129,18 +132,28 @@ int CTSolverBase::resolve_thread_budget(int n_threads, const std::string& owner)
 void CTSolverBase::take_tie_band(double alpha, double floor, const std::string& owner) {
     if (!is_tie_alpha(alpha)) {
         throw std::invalid_argument(
-            concat_msg(owner, ": exch_tie_alpha must be finite. Got: ", ctrex::cutils::text::number(alpha)));
+            concat_msg(owner, ": exch_tie_alpha must be >= 0 and finite. Got: ", ctrex::cutils::text::number(alpha)));
     }
     if (!is_tie_floor(floor)) {
         throw std::invalid_argument(
             concat_msg(owner, ": exch_tie_floor must be in [0, 1). Got: ", ctrex::cutils::text::number(floor)));
     }
-    exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
+    exch_tie_alpha_ = alpha;
     exch_tie_floor_ = floor;
 }
 
 
-bool CTSolverBase::is_tie_alpha(double alpha) noexcept { return fpc::isfinite(alpha); }
+void CTSolverBase::take_tie_seed(long long tie_seed, const std::string& owner) {
+    // The engine takes a seed of 32 bits
+    constexpr long long largest = std::numeric_limits<std::uint32_t>::max();
+    if (tie_seed > largest) {
+        throw std::invalid_argument(concat_msg(owner, ": tie_seed must be <= ", largest, ". Got: ", tie_seed));
+    }
+    rng_.seed(tie_seed < 0 ? std::random_device{}() : static_cast<std::uint32_t>(tie_seed));
+}
+
+
+bool CTSolverBase::is_tie_alpha(double alpha) noexcept { return fpc::isfinite(alpha) && alpha >= 0.0; }
 
 
 bool CTSolverBase::is_tie_floor(double floor) noexcept { return fpc::isfinite(floor) && floor >= 0.0 && floor < 1.0; }

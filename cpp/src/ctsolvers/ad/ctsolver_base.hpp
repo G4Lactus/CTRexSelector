@@ -352,9 +352,12 @@ public:
      * @brief Set the random seed for reproducible tie-breaking. Virtual: the augmented wrappers forward
      * it to their inner solver, whose engine breaks the ties.
      *
-     * @param seed The seed value to initialize the random engine.
+     * @param seed As CTSolverOptions::tie_seed: in [0, 2^32 - 1] a fixed seed, below 0 one that is drawn from
+     *             std::random_device.
+     *
+     * @throws std::invalid_argument if @p seed exceeds 2^32 - 1 (the engine stays).
      */
-    virtual void set_tie_seed(uint32_t seed) { rng_.seed(seed); }
+    virtual void set_tie_seed(long long seed) { take_tie_seed(seed, message_tag()); }
 
     /** @brief Sets the thread budget of the solver's own regions (CTSolverOptions::n_threads). Virtual: the
      *  augmented wrappers forward it to their inner solver.
@@ -363,12 +366,6 @@ public:
 
     /** @brief Returns the thread budget of the solver's own regions, at least 1. */
     [[nodiscard]] int get_num_threads() const noexcept { return n_threads_; }
-
-    /** @brief Returns the seed of the tie-break engine for a tie seed >= 0 of the options: its low 32 bits,
-     *  so a tie seed below 2^32 gives the engine of set_tie_seed() with that number. */
-    static std::uint32_t tie_engine_seed(long long tie_seed) noexcept {
-        return static_cast<std::uint32_t>(tie_seed);
-    }
 
     /** @brief Get the current random engine state (for serialization and reporting). Virtual: the augmented
      *  wrappers return the engine of their inner solver, which breaks the ties. */
@@ -402,12 +399,12 @@ public:
      * wrappers forward it to their inner solver (the LARS family never
      * reads the band).
      *
-     * @param alpha Band width in units of the pairwise noise sd, finite (<= 0: off).
+     * @param alpha Band width in units of the pairwise noise sd, >= 0 and finite (0: off).
      * @param floor Minimum |correlation| for exchangeability candidates, in
      *              [0, 1) (default 0.5).
      *
-     * @throws std::invalid_argument if @p alpha is not finite or @p floor lies
-     *         outside [0, 1), NaN included (the band stays unchanged).
+     * @throws std::invalid_argument if @p alpha is negative or not finite, or
+     *         @p floor lies outside [0, 1), NaN included (the band stays unchanged).
      */
     virtual void set_exchangeable_tie(double alpha, double floor = 0.5) {
         take_tie_band(alpha, floor, message_tag());
@@ -665,12 +662,17 @@ protected:
      * @brief Checks the band of set_exchangeable_tie() and takes it. A constructor calls it with the band of
      * its options, before the solver knows its tag.
      *
-     * @throws std::invalid_argument naming @p owner if @p alpha is not finite or @p floor lies outside [0, 1).
+     * @throws std::invalid_argument naming @p owner if @p alpha is negative or not finite, or @p floor lies
+     *         outside [0, 1).
      */
     void take_tie_band(double alpha, double floor, const std::string& owner);
 
-    /** @brief Returns whether @p alpha is a width of the tie band: finite. The rule of take_tie_band() and of the
-     *  check of a load. */
+    /** @brief Checks the seed of set_tie_seed() and seeds the tie-break engine, as take_tie_band() does it.
+     *  @throws std::invalid_argument naming @p owner if @p tie_seed exceeds 2^32 - 1. */
+    void take_tie_seed(long long tie_seed, const std::string& owner);
+
+    /** @brief Returns whether @p alpha is a width of the tie band: finite and not negative. The rule of
+     *  take_tie_band() and of the check of a load. */
     [[nodiscard]] static bool is_tie_alpha(double alpha) noexcept;
 
     /** @brief Returns whether @p floor is a floor of the tie band: in [0, 1). The rule of take_tie_band() and of

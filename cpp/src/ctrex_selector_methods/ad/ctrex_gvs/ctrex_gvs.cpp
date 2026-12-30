@@ -279,6 +279,15 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
             ctrex::cutils::text::number(control.lambda2));
     }
 
+    // The rules of the IEN geometry consume the group structure, which the EN track does not have in its
+    // penalty. They are refused there also beside a lambda2 that is given.
+    if (control.gvs_type != GVSType::IEN && (control.lambda2_method == GVSLambda2Method::CV_1SE_IEN_CCD ||
+                                             control.lambda2_method == GVSLambda2Method::CV_MIN_IEN_CCD)) {
+        throw std::invalid_argument(
+            who + "the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD of lambda2_method read the "
+            "group structure and need gvs_type = IEN.");
+    }
+
     // The sizes of the cross-validation that will choose lambda2, so that
     // the refusal does not come from a tuner in the middle of select().
     // The fixed default of the EN track (AUTO there) runs none.
@@ -480,17 +489,11 @@ void CTRexGVSSelector::on_select_begin() {
     }
 
     // Resolve the AUTO track default (EN -> the fixed default_lambda2_en,
-    // IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner) and gate the
-    // IEN-geometry rules: they consume the group structure, which the EN
-    // track does not have in its penalty.
+    // IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner). The constructor
+    // refuses the IEN-geometry rules on the EN track.
     const GVSLambda2Method method = resolved_lambda2_method(gvs_control_);
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
-    if (ien_method && gvs_control_.gvs_type != GVSType::IEN) {
-        throw std::invalid_argument(
-            "CTRexGVSSelector: the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD of lambda2_method read the "
-            "group structure and need gvs_type = IEN.");
-    }
 
     gvs_result_.lambda2_cv_diagnostics = ms::Lambda2CVDiagnostics{};
     const auto tuner_t0 = std::chrono::steady_clock::now();

@@ -261,6 +261,46 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
         << "a warm start from the solution must save sweeps";
 }
 
+/** @brief A warm start belongs to one fit, also when that fit throws: a matrix of a wrong size is refused once and
+ *  the next fit runs, and a warm start whose fit was refused for another input does not reach the next fit. */
+TEST(InformedElasticNetTest, AFitThatThrowsClearsItsWarmStart) {
+    const auto d = make_grouped_data(40, 3, 4, 55);
+    const ct::VectorXd grid = ct::VectorXd::LinSpaced(4, 2.0, 0.5);
+    const ms::InformedElasticNet::SparseK K = group_mean_K(d.groups);
+    const auto refusal_of = [](auto&& fit) -> std::string {
+        try {
+            fit();
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no std::invalid_argument)";
+    };
+
+    ms::InformedElasticNet cold;
+    cold.fit(d.X, d.y, 0.9, d.groups, grid);
+    const ct::MatrixXcd solution = cold.get_coef_std();
+    const ct::MatrixXcd wrong = ct::MatrixXcd::Zero(d.X.cols() + 1, 2);
+    const std::string text = "InformedElasticNet: the warm-start matrix must be p x k with k >= 1, on the "
+                             "standardized scale of the solver.";
+    ms::InformedElasticNet en;
+    en.set_warm_start(&wrong);
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, d.groups, grid); }), text);
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, d.groups, grid); }), "(no std::invalid_argument)");
+    en.set_warm_start(&wrong);
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, K, grid); }), text);
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, K, grid); }), "(no std::invalid_argument)");
+
+    // A refused id, then a cold start: the sweeps of the first fit, where the solution would save most of them
+    Eigen::VectorXi bad_groups = d.groups;
+    bad_groups(5) = -1;
+    en.set_warm_start(&solution);
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, bad_groups, grid); }),
+              "InformedElasticNet: the group ids must run from 0 to M - 1 without gaps. Got: id = -1, M = 3");
+    en.fit(d.X, d.y, 0.9, d.groups, grid);
+    EXPECT_EQ(en.get_num_sweeps(), cold.get_num_sweeps());
+    EXPECT_TRUE((en.get_coef_std().array() == solution.array()).all());
+}
+
 TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     const auto d = make_grouped_data(30, 3, 3, 77);
     ct::MatrixXcd Xs;

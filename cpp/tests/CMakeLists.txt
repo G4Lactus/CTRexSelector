@@ -133,3 +133,16 @@ endfunction()
 add_ctrex_refused_control(0)
 add_ctrex_refused_control(1 "CTRexSelector takes a CTRexControl")
 add_ctrex_refused_control(2 "CTRexSelector takes a CTRexControl")
+
+# 8. The arguments of the demos: a wrong one ends in the reason and the usage line, not in an abort
+if(CTREX_BUILD_DEMOS)
+    function(add_ctrex_demo_refusal NAME DEMO)
+        add_test(NAME DemoArguments.${NAME} COMMAND ${DEMO} ${ARGN})
+        set_tests_properties(DemoArguments.${NAME} PROPERTIES
+            PASS_REGULAR_EXPRESSION "${DEMO}: [^\r\n]+[\r\n]+Usage: ${DEMO} ")
+    endfunction()
+
+    add_ctrex_demo_refusal(NoNumber demo_ctrex abc)
+    add_ctrex_demo_refusal(MoreActivesThanColumns demo_ctrex 100 50 60)
+    add_ctrex_demo_refusal(TargetFDRAboveOne demo_ctrex 100 50 5 2.0 1.5)
+endif()
