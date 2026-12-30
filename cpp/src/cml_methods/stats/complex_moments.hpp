@@ -101,7 +101,10 @@ inline ctrex::cutils::types::MatrixXcd complex_covariance(
  * makes the correlation 0/0, and the resulting NaNs would silently poison
  * every downstream consumer (clustering in particular). The guard is
  * relative (vs. the largest variance) and bit-based (fp_classify), so it
- * holds even when a consumer compiles this header with -ffast-math.
+ * holds even when a consumer compiles this header with -ffast-math. It
+ * refuses a variance at or below 1e-12 times the largest one: the residue
+ * that centering leaves of a constant column, and with it a column in units
+ * a million times smaller than the others, which it cannot tell apart.
  *
  * @return Complex correlation matrix with unit real diagonal.
  *
@@ -136,9 +139,10 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
             throw std::invalid_argument(
                 "complex_corr: column " + std::to_string(j) +
-                " (0-based) has a variance that is not finite or (nearly) zero, so its correlation is "
-                "undefined (0/0). A constant column becomes zero under centering. Disable centering "
-                "(center = false) or drop the column.");
+                " (0-based) has a variance that is not finite or at most 1e-12 times the largest one, so its "
+                "correlation is not reliable. A constant column leaves such a variance after centering, and so "
+                "does a column in units a million times smaller than the others. Drop the column or bring it "
+                "to the scale of the others.");
         }
     }
 

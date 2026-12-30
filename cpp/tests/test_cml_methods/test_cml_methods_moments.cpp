@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <limits>
+#include <stdexcept>
+
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 
@@ -93,6 +96,56 @@ TEST_F(ComplexMomentsTest, CorrelationRejectsZeroVarianceColumn) {
     X_const.col(4).array() -= X_const.col(4).mean();
     EXPECT_THROW(stats::corr_distance_matrix(X_const),
                  std::invalid_argument);
+
+    // A constant whose mean is not exact leaves a rounding residue and no zero column. It is refused as well.
+    for (const ct::Scalar constant : {ct::Scalar(0.1, 0.0), ct::Scalar(0.3, 0.0), ct::Scalar(1.0 / 3.0, 0.7),
+                                      ct::Scalar(1.6, 1.2)}) {
+        ct::MatrixXcd X_residue = X_;
+        X_residue.col(4).setConstant(constant);
+        X_residue.col(4).array() -= X_residue.col(4).mean();
+        EXPECT_THROW(stats::corr_distance_matrix(X_residue), std::invalid_argument) << constant;
+    }
+
+    // A variance that is not finite is refused as well
+    ct::MatrixXcd cov = stats::hermitian_second_moment(X_);
+    cov(1, 1) = ct::Scalar(std::numeric_limits<double>::infinity(), 0.0);
+    EXPECT_THROW(stats::complex_corr(cov), std::invalid_argument);
+    cov(1, 1) = ct::Scalar(std::numeric_limits<double>::quiet_NaN(), 0.0);
+    EXPECT_THROW(stats::complex_corr(cov), std::invalid_argument);
+
+    // The text names the column and both causes of a small variance
+    try {
+        stats::complex_corr(stats::hermitian_second_moment(X_dead));
+        ADD_FAILURE() << "a zero column must be refused";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ(e.what(),
+                     "complex_corr: column 2 (0-based) has a variance that is not finite or at most 1e-12 times "
+                     "the largest one, so its correlation is not reliable. A constant column leaves such a "
+                     "variance after centering, and so does a column in units a million times smaller than the "
+                     "others. Drop the column or bring it to the scale of the others.");
+    }
+}
+
+TEST_F(ComplexMomentsTest, AColumnInOtherUnitsKeepsItsCorrelationsDownToTheFloor) {
+    // A correlation does not depend on the units of a column. The guard cannot tell a column in small units from
+    // the residue of a centered constant column, so it refuses a variance at or below 1e-12 times the largest.
+    const ct::MatrixXcd corr = stats::complex_corr(stats::hermitian_second_moment(X_));
+    const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
+    for (const double factor : {1e-3, 1e-5, 1e3}) {
+        ct::MatrixXcd X_units = X_;
+        X_units.col(2) *= factor;
+        ct::MatrixXcd corr_units;
+        ASSERT_NO_THROW(corr_units = stats::complex_corr(stats::hermitian_second_moment(X_units)))
+            << "factor " << factor;
+        EXPECT_LE((corr_units - corr).cwiseAbs().maxCoeff(), 1e-12) << "factor " << factor;
+        EXPECT_LE((stats::corr_distance_matrix(X_units) - dist).cwiseAbs().maxCoeff(), 1e-12)
+            << "factor " << factor;
+    }
+    for (const double factor : {1e-7, 1e-30}) {
+        ct::MatrixXcd X_units = X_;
+        X_units.col(2) *= factor;
+        EXPECT_THROW(stats::corr_distance_matrix(X_units), std::invalid_argument) << "factor " << factor;
+    }
 }
 
 } /* End of namespace ctrex::test::ml_methods */

@@ -13,6 +13,7 @@
 #include <Eigen/Dense>
 
 #include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/logging/logger.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
@@ -1271,6 +1272,25 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
         ASSERT_NO_THROW(units.probe.setup_da()) << "method " << method;
         plain.probe.setup_da();
         EXPECT_EQ(units.probe.gr_j_list_, plain.probe.gr_j_list_) << "method " << method;
+    }
+
+    // Where the selector leaves the scaling to the caller, that column lies below the floor of the correlation,
+    // as the residue of a centered constant column does. It is refused with its number.
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+        da::CTRexDAControl ctrl;
+        ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+        ctrl.da_method = method;
+        DAProbeRun units(X_units, y, ctrl);
+        try {
+            units.probe.setup_da();
+            ADD_FAILURE() << "method " << static_cast<int>(method) << " accepts the column";
+        } catch (const std::invalid_argument& e) {
+            EXPECT_NE(std::string(e.what()).find("column 3 (0-based) has a variance that is not finite or at most "
+                                                 "1e-12 times the largest one"),
+                      std::string::npos)
+                << e.what();
+        }
     }
 }
 

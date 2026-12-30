@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/logging/logger.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -1031,6 +1032,30 @@ TEST_F(CTRexGVSTest, TheGroupsAreThoseOfTheWorkingDesign) {
     ct::MatrixXcd X_units = X_;
     X_units.col(7) *= 1e-8;
     expect_true_groups(groups(X_units, false), "one column in other units");
+
+    // Where the selector leaves the scaling to the caller, that column lies below the floor of the correlation,
+    // as the residue of a centered constant column does. It is refused with its number.
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    const auto unscaled = [&] {
+        ct::MatrixXcd X = X_units;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+        ctrl.lambda2 = 0.1;
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
+        selector.select();
+    };
+    try {
+        unscaled();
+        ADD_FAILURE() << "the column is accepted";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_NE(std::string(e.what()).find("column 7 (0-based) has a variance that is not finite or at most "
+                                             "1e-12 times the largest one"),
+                  std::string::npos)
+            << e.what();
+    }
 }
 
 // ---------------------------------------------------------------------------
