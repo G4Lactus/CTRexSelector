@@ -66,11 +66,16 @@ cpp/
   wrapper (`CTENET_AUG`). The **IEN** track runs the native pathwise CT-IENet
   (`CTIENET`, which the default `CTENET` stands for there) or its group-augmented
   wrapper (`CTIENET_AUG`). The wrappers cross-check the paths of the natives.
-  The `lambda2` oracle (`GVSLambda2Method`) is complex
-  ridge CV (`RIDGE_CV_1SE`), glmnet-style CCD CV (`CV_1SE_CCD` / `CV_MIN_CCD`)
-  or, for the IEN geometry, a 2-D CCD CV (`CV_1SE_IEN_CCD` / `CV_MIN_IEN_CCD`);
-  `AUTO` (default) picks the track default. `get_lambda2_cv_diagnostics()` exposes
-  the tuner's health record; `cv_seed` fixes the folds.
+  `lambda2` sets the grouping effect of the EN track. A large value makes the
+  solver rank the variables by their correlation with the response, so the
+  members of a group enter together, and 0 switches the effect off. The default
+  of the EN track is the fixed value 3 for columns of norm 1, where the gain of
+  grouping is reached. The rule `CV_1SE_CCD` of `GVSLambda2Method` takes the
+  one-standard-error value of a cross-validated ridge regression over the scale
+  of the response instead, and it reads `X` and `y` alone. The default of the IEN
+  track is a two-dimensional cross-validation by cyclic coordinate descent (CCD)
+  in the IEN geometry (`CV_1SE_IEN_CCD`, beside it `CV_MIN_IEN_CCD`). `get_lambda2_cv_diagnostics()` exposes the health record of
+  a rule that ran, and `cv_seed` fixes the folds.
 - **`CTRexDASelector`** (`ctrex_da`) — dependency-aware selection. Deflates each
   variable's selection frequency by a penalty derived from its correlated
   neighbors; neighbor methods `AR1`, `EQUI` (2-D calibration) and `BT`, `NN`,
@@ -271,15 +276,19 @@ differences. They follow the coherence within their cluster, though not the one
 between two clusters. Their matrices are not centered, so without `center = true`
 a mean of the columns counts as a part of the covariance.
 
-The grouped selector has three limits of its own, which hold with either kind of
+The grouped selector is made for orthogonal groups whose variables are all
+active, and for a small group of active variables beside single active
+variables. For data without groups, single variable selection with the plain
+selector and CT-LARS or CT-OMP is the preferred way. The grouped selector has
+three limits of its own, which hold with either kind of
 cluster dummy. The target FDR counts variables, while a group enters as a whole.
 A null column that shares a group with a true variable is selected with it, and
 the FDP on variables can then lie far above the target. On a steering matrix a
 source brings the neighboring atoms of its group in this way. A few large groups
 enter as blocks, which the count of the dummies does not follow. With groups of
-20 columns and more and a large `lambda2` the selector can therefore exceed the
-target FDR by a few points. With clusters, `LLoopStrategy::SKIPL` can exceed it
-as well.
+20 columns and more and a `lambda2` of 10 or more the selector can therefore
+exceed the target FDR by a few points, while it kept the target at the default
+of 3. With clusters, `LLoopStrategy::SKIPL` can exceed it as well.
 
 Before anything is written to `X`, the constructor refuses with
 `std::invalid_argument` an empty `X`, a `y` of another length, a non-finite

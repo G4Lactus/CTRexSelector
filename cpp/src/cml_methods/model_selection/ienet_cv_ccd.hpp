@@ -12,8 +12,7 @@
  * selects lambda2 over a DIRECT grid by profiling the lambda1 path. Complex
  * port of the real-valued reference's `ienet_cv_ccd` (sped-up variant) —
  * companion of `enet_cv_ccd` for the IEN geometry: the selected lambda2 is
- * consumable AS-IS by `CTSolverIENET` / `CTSolverIENETAug` (no p/2
- * conversion).
+ * consumable AS-IS by `CTSolverIENET` / `CTSolverIENETAug`.
  *
  * @details
  *   **Objective (solver scale).** `InformedElasticNet` computes exact

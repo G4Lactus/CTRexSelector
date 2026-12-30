@@ -445,7 +445,8 @@ private:
  * @note The 1-SE spread is computed ACROSS FOLDS (glmnet-correct SEM), which
  * deliberately differs from the existing complex-ridge lambda_cv (whose 1-SE
  * spread is across the grid — an R CTrex quirk kept there for parity).
- * For ridge (alpha = 0) the T-Rex conversion is lambda_2_lars = lambda.1se * p/2.
+ * For ridge (alpha = 0), lambda.1se over the root mean square of the centered
+ * response is the lambda2 of the same fit on centered columns of norm 1.
  */
 class ElasticNetCV {
 public:

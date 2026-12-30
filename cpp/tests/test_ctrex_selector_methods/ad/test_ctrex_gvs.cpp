@@ -10,6 +10,7 @@
 
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/logging/logger.hpp>
+#include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -317,23 +318,15 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.lambda2_method = method;
         return ctrl;
     };
-    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::RIDGE_CV_1SE,
-                              tg::GVSLambda2Method::CV_MIN_CCD}) {
-        auto ctrl = control(tg::GVSType::EN, method);
+    {
+        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::CV_1SE_CCD);
         ctrl.cv_n_folds = 1;
         expect_refused(ctrl, {who + "cv_n_folds must be in [2, n]", "cv_n_folds = 1, n = 80"});
         ctrl.cv_n_folds = 81;
         expect_refused(ctrl, {who + "cv_n_folds must be in [2, n]", "cv_n_folds = 81, n = 80"});
         ctrl.cv_n_folds = 10;
         ctrl.cv_n_lambda = 0;
-        expect_refused(ctrl, {who + "cv_n_lambda must be >= 1", "cv_n_lambda = 0"});
-    }
-    {
-        // The ridge rule counts its grid in an int
-        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::RIDGE_CV_1SE);
-        ctrl.cv_n_lambda = Eigen::Index{1} << 31;
-        expect_refused(ctrl, {who + "cv_n_lambda must be <= 2147483647 for the rule RIDGE_CV_1SE",
-                              "cv_n_lambda = 2147483648"});
+        expect_refused(ctrl, {who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD", "cv_n_lambda = 0"});
     }
     for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
         auto ctrl = control(tg::GVSType::IEN, method);
@@ -350,10 +343,19 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
 
     // The edges of the fold count, and the sizes that the rule does not read
     {
-        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::CV_1SE_CCD);
         ctrl.cv_n_folds = 80;
         expect_accepted(ctrl);
         ctrl.cv_n_folds = 2;
+        ctrl.cv_n_lambda2 = 0;
+        ctrl.cv_n_lambda1 = 0;
+        expect_accepted(ctrl);
+    }
+    {
+        // The default of the EN track is a fixed value: no cross-validation runs, and no size is read
+        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::AUTO);
+        ctrl.cv_n_folds = 0;
+        ctrl.cv_n_lambda = 0;
         ctrl.cv_n_lambda2 = 0;
         ctrl.cv_n_lambda1 = 0;
         expect_accepted(ctrl);
@@ -407,15 +409,17 @@ TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
 }
 
 TEST_F(CTRexGVSTest, ScalingModeParity) {
-    // L2 and ZSCORE runs must produce the identical selection for BOTH
-    // lambda oracles: the auto-computed lambda2 is converted to the working
-    // column scale (factor n - 1 between the modes), which makes the
-    // augmented systems global scalar multiples of each other, and LARS
-    // paths are invariant under global column scaling. Regression for the
-    // missing scale_adjust (the parent's 5ad5425 class of bug).
-    for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
+    // L2 and ZSCORE runs must produce the identical selection for the
+    // default of the EN track and for the rule CV_1SE_CCD: the default and
+    // every computed lambda2 are converted to the working column scale
+    // (factor n - 1 between the modes), which makes the augmented systems
+    // global scalar multiples of each other, and LARS paths are invariant
+    // under global column scaling.
+    for (auto method : {tg::GVSLambda2Method::AUTO,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
         for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+            // AUTO on the IEN track is its tuner, which has tests of its own
+            if (method == tg::GVSLambda2Method::AUTO && type == tg::GVSType::IEN) { continue; }
             auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
             ctrl.K = 20;
             ctrl.max_dummy_multiplier = 2;
@@ -473,14 +477,14 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
 TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
     // ScalingMode::NONE contract (unit-L2-commensurate design): NONE on a
     // pre-unit-L2-normalized copy must select identically to L2 on the raw
-    // design, with the auto lambda2 on the same unit-L2 working scale for
-    // BOTH oracles — NONE is deliberately NOT lumped with ZSCORE.
+    // design, with lambda2 on the same unit-L2 working scale for the default
+    // and for the rule CV_1SE_CCD: NONE is deliberately NOT lumped with ZSCORE.
     ct::MatrixXcd X_unit = X_;
     for (Eigen::Index j = 0; j < p_; ++j) {
         X_unit.col(j) /= X_unit.col(j).norm();
     }
 
-    for (auto method : {tg::GVSLambda2Method::RIDGE_CV_1SE,
+    for (auto method : {tg::GVSLambda2Method::AUTO,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
@@ -518,8 +522,8 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
 
 TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
     // AUTO (the default) must behave exactly like the explicit track
-    // default: EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (same seed => same
-    // folds => identical lambda2 and selection).
+    // default: EN -> the fixed default_lambda2_en, IEN -> CV_1SE_IEN_CCD
+    // (same seed => same folds => identical lambda2 and selection).
     auto run = [&](tg::GVSType type, tg::GVSLambda2Method method,
                    double& lambda_out) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
@@ -537,14 +541,21 @@ TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
         return res;
     };
 
-    for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-        const auto expected = (type == tg::GVSType::IEN)
-            ? tg::GVSLambda2Method::CV_1SE_IEN_CCD
-            : tg::GVSLambda2Method::CV_1SE_CCD;
+    {
+        // The EN track: AUTO is the fixed value, whatever a rule would pick
+        double lambda_auto = 0.0, lambda_rule = 0.0;
+        run(tg::GVSType::EN, tg::GVSLambda2Method::AUTO, lambda_auto);
+        run(tg::GVSType::EN, tg::GVSLambda2Method::CV_1SE_CCD, lambda_rule);
+        EXPECT_EQ(lambda_auto, tg::CTRexGVSSelector::default_lambda2_en);
+        EXPECT_NE(lambda_rule, lambda_auto);
+    }
+    {
+        // The IEN track: AUTO is its tuner
+        const auto type = tg::GVSType::IEN;
         double lambda_auto = 0.0, lambda_explicit = 0.0;
         const auto res_auto =
             run(type, tg::GVSLambda2Method::AUTO, lambda_auto);
-        const auto res_explicit = run(type, expected, lambda_explicit);
+        const auto res_explicit = run(type, tg::GVSLambda2Method::CV_1SE_IEN_CCD, lambda_explicit);
         // Relative tolerance instead of bit equality: with an external BLAS
         // (OpenBLAS) the first and the second selector of a process can land
         // a few ulps apart (kernel/buffer history inside the BLAS); Eigen's
@@ -669,6 +680,158 @@ TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
     // The CCD oracle produced a positive L2 penalty and a valid selection.
     EXPECT_GT(selector.get_lambda2_used(), 0.0);
     EXPECT_EQ(result.selected_var.size(), p_);
+}
+
+TEST_F(CTRexGVSTest, TheDefaultOfTheEnTrackIsAFixedLambda2) {
+    // Without a value and without a rule the EN track runs lambda2 = 3 on columns of norm 1. No cross-validation
+    // runs, the selection is the one of the value named, and z-scored columns get the value times n - 1.
+    auto run = [&](tc::dn::ScalingMode scaling, double lambda2, double& used, bool& ran) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 2;
+        ctrl.scaling_mode = scaling;
+        ctrl.lambda2 = lambda2;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+        const Eigen::VectorXi selected = s.select().selected_var;
+        used = s.get_lambda2_used();
+        ran = s.get_lambda2_cv_diagnostics().ran;
+        return selected;
+    };
+    const double fixed = tg::CTRexGVSSelector::default_lambda2_en;
+    ASSERT_EQ(fixed, 3.0);
+
+    double used = 0.0;
+    double used_named = 0.0;
+    bool ran = true;
+    bool ran_named = true;
+    const Eigen::VectorXi by_default = run(tc::dn::ScalingMode::L2, -1.0, used, ran);
+    const Eigen::VectorXi by_name = run(tc::dn::ScalingMode::L2, fixed, used_named, ran_named);
+    EXPECT_EQ(used, fixed);
+    EXPECT_FALSE(ran) << "the default of the EN track runs no cross-validation";
+    EXPECT_FALSE(ran_named);
+    EXPECT_TRUE((by_default.array() == by_name.array()).all());
+
+    double used_zscore = 0.0;
+    bool ran_zscore = true;
+    run(tc::dn::ScalingMode::ZSCORE, -1.0, used_zscore, ran_zscore);
+    EXPECT_EQ(used_zscore, fixed * static_cast<double>(n_ - 1));
+    EXPECT_FALSE(ran_zscore);
+}
+
+TEST_F(CTRexGVSTest, TheCrossValidatedRuleDoesNotFollowTheUnitsOfTheResponse) {
+    // CV_1SE_CCD cross-validates the response over its scale. A response in any other units gives the same
+    // lambda2 and the same selection, with and without centering.
+    auto run = [&](double units, bool center, double& used, bool& ran) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_ * units;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 2;
+        ctrl.center = center;
+        ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+        ctrl.cv_seed = 5;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+        const Eigen::VectorXi selected = s.select().selected_var;
+        used = s.get_lambda2_used();
+        ran = s.get_lambda2_cv_diagnostics().ran;
+        return selected;
+    };
+    for (const bool center : {false, true}) {
+        double used = 0.0;
+        bool ran = false;
+        const Eigen::VectorXi selected = run(1.0, center, used, ran);
+        EXPECT_TRUE(ran);
+        EXPECT_GT(used, 0.0);
+        for (const double units : {1e-150, 1e-30, 1e-13, 1e-3, 1e3, 1e30, 1e150}) {
+            double used_units = 0.0;
+            bool ran_units = false;
+            const Eigen::VectorXi selected_units = run(units, center, used_units, ran_units);
+            EXPECT_NEAR(used_units, used, 1e-9 * used) << "units " << units << ", center " << center;
+            EXPECT_TRUE((selected.array() == selected_units.array()).all())
+                << "units " << units << ", center " << center;
+        }
+
+        // The value is the lambda.1se of the class over the root mean square of the centered response
+        if (!center) {
+            ctrex::cml_methods::model_selection::ElasticNetCV cv;
+            cv.fit(X_, y_, /*alpha=*/0.0, /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u);
+            const ct::VectorXcd deviations = (y_.array() - y_.mean()).matrix();
+            const double scale = deviations.norm() / std::sqrt(static_cast<double>(n_));
+            EXPECT_NEAR(used, cv.get_cv_1se() / scale, 1e-9 * used);
+        }
+    }
+}
+
+TEST_F(CTRexGVSTest, TheCrossValidatedRuleNeedsAResponseWithVariation) {
+    // A response without variation has no scale to divide by: a constant one and a zero one, each with and
+    // without the centering of the selector.
+    const auto refused = [&](const ct::VectorXcd& response, bool center, const std::string& what) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = response;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.center = center;
+        ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+        ctrex::cutils::logging::ScopedWarningCollector collector;
+        tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
+        try {
+            selector.select();
+            ADD_FAILURE() << what << ": a response without variation must be refused by the rule";
+        } catch (const std::invalid_argument& e) {
+            EXPECT_STREQ(e.what(), "CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response "
+                                   "with variation. Give lambda2 a value, or leave lambda2_method at its default.")
+                << what;
+        }
+    };
+    const ct::VectorXcd constant = ct::VectorXcd::Constant(n_, ct::Scalar(0.3, 0.7));
+    refused(constant, false, "constant");
+    refused(constant, true, "constant, centered by the selector");
+    refused(ct::VectorXcd::Zero(n_), false, "zero");
+    refused(ct::VectorXcd::Zero(n_), true, "zero, centered by the selector");
+}
+
+TEST_F(CTRexGVSTest, LambdaOverTheScaleOfTheResponseIsTheRidgeOnColumnsOfNormOne) {
+    // The conversion behind CV_1SE_CCD: the ridge fit of the cross-validation class at lambda is the ridge
+    // regression on centered columns of norm 1 with the penalty lambda over the scale of the response.
+    const double lambda = 0.37;
+    ct::VectorXd grid(1);
+    grid << lambda;
+    // The class iterates: a tolerance of 1e-13 brings its fit to the closed form
+    ctrex::cml_methods::model_selection::ElasticNet ridge;
+    ridge.fit(X_, y_, grid, /*alpha=*/0.0, /*standardize=*/true, /*intercept=*/true, /*use_strong_rule=*/false,
+              /*max_iter=*/1000000, /*tol=*/1e-13);
+    ASSERT_TRUE(ridge.get_converged());
+    const ct::VectorXcd beta = ridge.get_coef().col(0);
+
+    ct::MatrixXcd X_unit = X_;
+    ct::VectorXd norms(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        X_unit.col(j).array() -= X_unit.col(j).mean();
+        norms(j) = X_unit.col(j).norm();
+        X_unit.col(j) /= norms(j);
+    }
+    const ct::VectorXcd y_centered = (y_.array() - y_.mean()).matrix();
+    const double scale = y_centered.norm() / std::sqrt(static_cast<double>(n_));
+    const auto ridge_of = [&](double penalty) {
+        const ct::MatrixXcd gram =
+            X_unit.adjoint() * X_unit + penalty * ct::MatrixXcd::Identity(p_, p_);
+        ct::VectorXcd solution = gram.llt().solve(X_unit.adjoint() * y_centered);
+        solution.array() /= norms.array();
+        return solution;
+    };
+    const ct::VectorXcd expected = ridge_of(lambda / scale);
+    EXPECT_LE((beta - expected).norm(), 1e-9 * expected.norm());
+
+    // A factor p / 2 in place of the scale gives another fit
+    const ct::VectorXcd other = ridge_of(lambda * static_cast<double>(p_) / 2.0);
+    EXPECT_GT((beta - other).norm(), 0.1 * expected.norm());
 }
 
 // ---------------------------------------------------------------------------

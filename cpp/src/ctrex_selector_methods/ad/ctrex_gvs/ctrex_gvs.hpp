@@ -50,10 +50,10 @@
  *    The wrapper is the cross-check of its native twin and gets the same
  *    inputs. Their coefficient paths agree up to rounding errors before
  *    the row bound, without ties and at the default tolerance.
- * 4. lambda2, unless given explicitly, from the rule lambda2_method: by
- *    default (AUTO) CV_1SE_CCD on the EN track and CV_1SE_IEN_CCD on the
- *    IEN track; the complex ridge CV of the R code (RIDGE_CV_1SE) stays
- *    selectable.
+ * 4. lambda2, unless given explicitly, by lambda2_method: by default (AUTO)
+ *    the fixed value default_lambda2_en on the EN track and the rule
+ *    CV_1SE_IEN_CCD on the IEN track. The rule CV_1SE_CCD is made for
+ *    the EN track.
  *
  * @note Deviations from R (documented): lambda2 is computed ONCE at
  * select() start with seed-deterministic folds (R re-runs the CV with
@@ -105,30 +105,32 @@ enum class GVSType {
 
 
 /**
- * @brief Oracle for the auto-selected L2 penalty lambda2.
+ * @brief Rule for lambda2 where the control gives no value (lambda2 < 0).
  *
- * @details EN-shaped oracles (RIDGE_CV_1SE, CV_*_CCD) calibrate lambda2 in
- * the identity-ridge geometry; for the IEN track that geometry is WRONG
- * (the CTIENET penalty is the group-mean K, and with EN-shaped calibration
- * better groups make IEN worse — the reference's demo-08 finding). The
- * CV_*_IEN_CCD oracles run the 2D (lambda2 x lambda_1) CV in the exact IEN
- * solver objective with lambda_1 profiled out and return SOLVER-SCALE
- * lambda2 (no p/2 conversion; only the ZSCORE working-scale factor).
- * Prediction-CV is biased toward small lambda2 for terminating selectors
- * (it validates shrinkage, not support recovery) — the *_min rules can pin
- * to the lower grid edge; prefer the 1SE rules.
+ * @details On the EN track a large lambda2 makes the solver rank the
+ * variables by their correlation with the response, so the members of a
+ * group enter together. The selector is made for groups whose members are
+ * all active, beside single active variables, and for groups that are not
+ * correlated with each other. There the gain is reached at a lambda2 of
+ * about 3 on columns of norm 1, which is the default of the EN track
+ * (CTRexGVSSelector::default_lambda2_en). A group that holds null
+ * variables is outside that scenario: the penalty draws them into the
+ * active set.
  *
- * RIDGE_CV_1SE is the legacy R CTrex oracle, kept selectable for parity: its
- * "1SE" band is the SD of the CV curve across the lambda grid (an R quirk,
- * not a fold standard error) — the reference has since dropped it.
+ * CV_1SE_CCD cross-validates a ridge regression of the response over its
+ * scale on X. Its lambda.1se is the lambda2 of the same ridge fit on
+ * centered columns of norm 1. It reads X and y alone and does not follow
+ * the units of y. It is made for the EN track.
+ *
+ * The CV_*_IEN_CCD rules run the 2D (lambda2 x lambda_1) CV in the exact
+ * IEN solver objective with lambda_1 profiled out and return lambda2 on
+ * the solver scale. They read the group structure and need gvs_type = IEN.
  */
 enum class GVSLambda2Method {
-    RIDGE_CV_1SE,   // Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE).
-    CV_1SE_CCD,   // Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
-    CV_MIN_CCD,   // Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
+    CV_1SE_CCD,      // Ridge CV lambda.1se over the scale of the response (made for the EN track).
     CV_1SE_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
     CV_MIN_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
-    AUTO           // Track default: EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD.
+    AUTO             // Track default: EN -> the fixed default_lambda2_en, IEN -> CV_1SE_IEN_CCD.
 };
 
 
@@ -167,29 +169,30 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  the cut. */
     double corr_max = 0.5;
 
-    /** @brief L2 penalty, finite; negative = auto via the configured lambda oracle.
+    /** @brief L2 penalty, finite; negative = the default of the track by lambda2_method.
      *  A fixed value (>= 0) is interpreted in the WORKING column scale
      *  (CTRexControl::scaling_mode): under ZSCORE the columns have squared norm
      *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
      *  be multiplied by (n - 1) by the caller if the same effective
      *  shrinkage is desired. Under NONE the working scale is the unit-L2
      *  standard (see the ScalingMode::NONE contract; both fixed and
-     *  auto-computed values are treated exactly as under L2). Auto-computed
-     *  values are converted to the working scale internally (GVS selection
-     *  is scaling-mode invariant). */
+     *  computed values are treated exactly as under L2). The default of the
+     *  EN track and every computed value are converted to the working scale
+     *  internally (GVS selection is scaling-mode invariant). 0 switches the
+     *  grouping effect of the solver off. */
     double lambda2 = -1.0;
 
-    /** @brief Oracle used when lambda2 < 0. Default AUTO resolves by track:
-     *  EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD (the IEN-geometry tuner;
-     *  see the GVSLambda2Method doc). CV_*_IEN_CCD with gvs_type == EN
-     *  throws (they consume the group structure). */
+    /** @brief Read when lambda2 < 0. Default AUTO resolves by track:
+     *  EN -> the fixed CTRexGVSSelector::default_lambda2_en, IEN ->
+     *  CV_1SE_IEN_CCD (the IEN-geometry tuner; see the GVSLambda2Method
+     *  doc). CV_*_IEN_CCD with gvs_type == EN throws (they consume the
+     *  group structure). */
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
-    /** @brief Grid ratio of RIDGE_CV_1SE and CV_*_CCD (the lambda_min_ratio
-     *  of CV_*_CCD; R call site: 1e-3). */
+    /** @brief Grid ratio of CV_1SE_CCD (its lambda_min_ratio; R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Grid size of RIDGE_CV_1SE and CV_*_CCD (R call site: 100). */
+    /** @brief Grid size of CV_1SE_CCD (R call site: 100). */
     Eigen::Index cv_n_lambda = 100;
 
     /** @brief Folds of every lambda2 rule, in [2, n] (R call site: 10). */
@@ -225,12 +228,13 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
  * and the grouping and lambda2 of the run.
  */
 struct CTRexGVSResult : ctrex_core::CTRexResult {
-    /** @brief lambda2 of the run: the supplied value, or the pick of the
-     *  rule lambda2_method. -1 before a run. */
+    /** @brief lambda2 of the run: the supplied value, the fixed default of the
+     *  EN track, or the pick of the rule lambda2_method. -1 before a run. */
     double lambda2_used = -1.0;
 
     /** @brief What the lambda2 tuner did to arrive at lambda2_used
-     *  (`ran == false`: the value came from the caller). */
+     *  (`ran == false`: no rule ran, the value came from the caller or is
+     *  the fixed default of the EN track). */
     ctrex::cml_methods::model_selection::Lambda2CVDiagnostics lambda2_cv_diagnostics{};
 
     /** @brief Penalty of the grouped selection that was applied. */
@@ -256,6 +260,10 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
  */
 class CTRexGVSSelector : public ctrex_core::CTRexSelector {
 public:
+    /** @brief lambda2 of the EN track where the control gives no value and no rule, for columns of
+     *  norm 1. The gain of grouping is reached there, and groups of 20 keep the FDR. */
+    static constexpr double default_lambda2_en = 3.0;
+
     /**
      * @brief Construct a GVS Complex T-Rex selector.
      *
@@ -317,8 +325,9 @@ public:
     const std::vector<std::string>& get_group_labels() const noexcept { return gvs_result_.group_labels; }
 
     /** @brief Health record of the lambda2 CV tuner run (valid after
-     *  select(); `ran == false` when lambda2 was user-supplied). The
-     *  structural fields are filled by the CV_*_IEN_CCD oracles only. */
+     *  select(); `ran == false` when no rule ran: lambda2 was supplied or
+     *  is the fixed default of the EN track). The structural fields are
+     *  filled by the CV_*_IEN_CCD rules only. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
@@ -365,8 +374,9 @@ private:
     /** @brief Returns the solver of the control, where the default CTENET stands for CTIENET on the IEN track. */
     static ctrex_core::sd::CTSolverType resolved_solver_type(const CTRexGVSControl& control);
 
-    /** @brief Returns the lambda2 rule of the control, AUTO resolved by
-     *  track (EN -> CV_1SE_CCD, IEN -> CV_1SE_IEN_CCD). */
+    /** @brief Returns the lambda2 rule of the control. AUTO becomes
+     *  CV_1SE_IEN_CCD on the IEN track and stays AUTO on the EN track, where
+     *  it stands for the fixed default_lambda2_en. */
     static GVSLambda2Method resolved_lambda2_method(const CTRexGVSControl& control);
 
     /** @brief Returns the base part of the control with the resolved solver and with the default lambda2 in

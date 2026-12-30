@@ -27,9 +27,11 @@
 // ml_methods includes
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
-#include <cml_methods/model_selection/ridge_cv.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
+
+// tsolvers includes
+#include <ctsolvers/ad/solver_utils/solver_preprocessing.hpp>
 
 // utils includes
 #include <cutils/datageneration/utils_dummygen.hpp>
@@ -280,8 +282,10 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
     }
 
     // The sizes of the cross-validation that will choose lambda2, so that
-    // the refusal does not come from a tuner in the middle of select()
-    if (control.lambda2 < 0.0) {
+    // the refusal does not come from a tuner in the middle of select().
+    // The fixed default of the EN track (AUTO there) runs none.
+    const GVSLambda2Method method = resolved_lambda2_method(control);
+    if (control.lambda2 < 0.0 && method != GVSLambda2Method::AUTO) {
         if (control.cv_n_folds < 2 ||
             static_cast<Eigen::Index>(control.cv_n_folds) > n) {
             throw std::invalid_argument(
@@ -289,7 +293,6 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                 std::to_string(control.cv_n_folds) + ", n = " +
                 std::to_string(n));
         }
-        const GVSLambda2Method method = resolved_lambda2_method(control);
         if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
             method == GVSLambda2Method::CV_MIN_IEN_CCD) {
             if (control.cv_n_lambda2 < 1 || control.cv_n_lambda1 < 1) {
@@ -302,14 +305,7 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
             }
         } else if (control.cv_n_lambda < 1) {
             throw std::invalid_argument(
-                who + "cv_n_lambda must be >= 1 for the rules RIDGE_CV_1SE, "
-                "CV_1SE_CCD and CV_MIN_CCD. Got: cv_n_lambda = " +
-                std::to_string(control.cv_n_lambda));
-        } else if (method == GVSLambda2Method::RIDGE_CV_1SE &&
-                   control.cv_n_lambda > std::numeric_limits<int>::max()) {
-            // The ridge rule counts its grid in an int
-            throw std::invalid_argument(
-                who + "cv_n_lambda must be <= 2147483647 for the rule RIDGE_CV_1SE. Got: cv_n_lambda = " +
+                who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
                 std::to_string(control.cv_n_lambda));
         }
     }
@@ -378,9 +374,10 @@ GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method(const CTRexGVSControl
     if (control.lambda2_method != GVSLambda2Method::AUTO) {
         return control.lambda2_method;
     }
+    // On the EN track AUTO stays AUTO: it stands for the fixed default_lambda2_en
     return (control.gvs_type == GVSType::IEN)
         ? GVSLambda2Method::CV_1SE_IEN_CCD
-        : GVSLambda2Method::CV_1SE_CCD;
+        : GVSLambda2Method::AUTO;
 }
 
 
@@ -463,9 +460,9 @@ void CTRexGVSSelector::on_select_begin() {
     }
 
     // 3. lambda2: given (working-scale units, see the control parameter
-    //    doc), or auto via the configured oracle with seed-deterministic
-    //    folds. Auto-computed lambdas are calibrated on a FIXED column scale
-    //    and then converted to the working scale: the ridge penalty balances
+    //    doc), the fixed default of the EN track, or a rule with
+    //    seed-deterministic folds. The default and a computed lambda are
+    //    stated on a FIXED column scale and then converted to the working scale: the ridge penalty balances
     //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
     //    lambda transfers between the scales by the factor (n - 1). With
     //    that conversion the augmented system [c X; sqrt(lambda2) I] is a
@@ -484,12 +481,10 @@ void CTRexGVSSelector::on_select_begin() {
         case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
     }
 
-    // Resolve the AUTO track default (EN -> CV_1SE_CCD, the EN-geometry
-    // glmnet oracle; IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner) and gate
-    // the IEN-geometry oracles: with EN-shaped calibration better groups
-    // make IEN worse (reference demo-08 finding), and conversely the
-    // CV_*_IEN_CCD oracles consume the group structure, which the EN track
-    // does not have in its penalty.
+    // Resolve the AUTO track default (EN -> the fixed default_lambda2_en,
+    // IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner) and gate the
+    // IEN-geometry rules: they consume the group structure, which the EN
+    // track does not have in its penalty.
     const GVSLambda2Method method = resolved_lambda2_method(gvs_control_);
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
@@ -501,13 +496,17 @@ void CTRexGVSSelector::on_select_begin() {
 
     gvs_result_.lambda2_cv_diagnostics = ms::Lambda2CVDiagnostics{};
     const auto tuner_t0 = std::chrono::steady_clock::now();
+    const bool rule_runs = gvs_control_.lambda2 < 0.0 && method != GVSLambda2Method::AUTO;
     if (gvs_control_.lambda2 >= 0.0) {
         gvs_result_.lambda2_used = gvs_control_.lambda2;
+    } else if (method == GVSLambda2Method::AUTO) {
+        // The fixed default of the EN track, stated for columns of norm 1
+        gvs_result_.lambda2_used = working_unit_l2 ? default_lambda2_en : default_lambda2_en * sd2;
     } else if (ien_method) {
         // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
         // out; well-posed in any p/n regime. The tuner standardizes
         // internally to the solver scale (centered, unit-L2 columns), so its
-        // pick is on the solver scale directly — NO p/2 conversion, only the
+        // pick is on the solver scale directly, with only the
         // ZSCORE working-scale factor. The lambda2 grid size is
         // cv_n_lambda2 (NOT cv_n_lambda — the scan is a 2D surface); the nuisance
         // lambda_1 path length is cv_n_lambda1. Warm-started across
@@ -524,50 +523,35 @@ void CTRexGVSSelector::on_select_begin() {
             ? cv.get_cv_min()
             : cv.get_cv_1se();
         gvs_result_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
-    } else if (method == GVSLambda2Method::RIDGE_CV_1SE) {
-        // lambda_cv has no internal standardization, so calibrate it on the R
-        // reference scale (ZSCORE columns, squared norm n - 1) regardless of
-        // the working mode: under ZSCORE feed X_ as is (bit-identical to R);
-        // under L2 (and NONE via the unit-L2 contract) the columns differ
-        // only by the uniform factor sqrt(n - 1), and the resulting lambda
-        // converts back by 1/(n - 1).
-        const auto folds = ms::make_fold_assignment(
-            n_, gvs_control_.cv_n_folds, resolved_cv_seed_);
-        double lambda_zscore = 0.0;
-        if (working_unit_l2) {
-            const ct::MatrixXcd X_zscore = (*X_) * std::sqrt(sd2);
-            lambda_zscore = ms::lambda_cv(X_zscore, y_centered_, folds,
-                                         gvs_control_.cv_epsilon,
-                                         static_cast<int>(gvs_control_.cv_n_lambda)).lambda_1se;
-        } else {
-            lambda_zscore = ms::lambda_cv(*X_, y_centered_, folds,
-                                         gvs_control_.cv_epsilon,
-                                         static_cast<int>(gvs_control_.cv_n_lambda)).lambda_1se;
-        }
-        gvs_result_.lambda2_used =
-            working_unit_l2 ? lambda_zscore / sd2 : lambda_zscore;
     } else {
-        // Complex glmnet-style CCD ridge CV. ElasticNetCV standardizes
-        // internally, so its lambda is invariant to the working column scale;
-        // lambda * p / 2 converts to LARS units on the UNIT-L2 scale (R
-        // lm_dummy convention), and the (n - 1) factor converts to the
-        // working scale under ZSCORE (TRexSelector scale_adjust).
+        // A response without variation has no scale: constant by the test of the solvers, or zero
+        ct::VectorXcd deviations = y_centered_;
+        ct::Scalar response_mean(0.0, 0.0);
+        const bool varies = ctrex::ctsolvers::ad::solver_utils::preprocessing::center_response(
+            deviations, response_mean, std::numeric_limits<double>::epsilon());
+        const double response_scale = deviations.norm() / std::sqrt(static_cast<double>(n_));
+        if (!varies || response_scale == 0.0) {
+            throw std::invalid_argument(
+                "CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response with variation. "
+                "Give lambda2 a value, or leave lambda2_method at its default.");
+        }
+
+        // Ridge cross-validation of the response over its scale. Its lambda.1se is the lambda2 of the same
+        // fit on centered columns of norm 1, and no unit of y reaches a limit of the class. The (n - 1)
+        // factor converts to the working scale under ZSCORE.
+        const ct::VectorXcd unit_response = deviations / response_scale;
         ms::ElasticNetCV cv;
-        cv.fit(*X_, y_centered_, /*alpha=*/0.0, gvs_control_.cv_n_folds,
+        cv.fit(*X_, unit_response, /*alpha=*/0.0, gvs_control_.cv_n_folds,
                /*n_lambda=*/gvs_control_.cv_n_lambda,
                /*lambda_min_ratio=*/gvs_control_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
-        const double lam = (method == GVSLambda2Method::CV_1SE_CCD)
-            ? cv.get_cv_1se()
-            : cv.get_cv_min();
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
-        gvs_result_.lambda2_used =
-            lam * static_cast<double>(p_) / 2.0 * scale_adjust;
+        gvs_result_.lambda2_used = cv.get_cv_1se() * scale_adjust;
     }
 
-    // Tuner health record: ran + wall-clock for every auto oracle (the
+    // Tuner health record: ran + wall-clock for every rule that ran (the
     // CV_*_IEN_CCD branch already filled the structural fields).
-    if (gvs_control_.lambda2 < 0.0) {
+    if (rule_runs) {
         gvs_result_.lambda2_cv_diagnostics.ran = true;
         gvs_result_.lambda2_cv_diagnostics.seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - tuner_t0).count();
