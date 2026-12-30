@@ -615,8 +615,9 @@ public:
      *                          <= 0 disables the cap). The dominant speed
      *                          mechanism of the tuner.
      *
-     * @details Every fit drops the earlier fit first: a fit that throws leaves
-     * no fit (get_cv_min() and the profiled getters throw, the vectors are empty).
+     * @details Every fit drops the earlier fit first. A fit that throws, wherever it
+     * does, leaves the object as before a first fit (get_cv_min() and the profiled
+     * getters throw, the vectors are empty).
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -631,9 +632,14 @@ public:
              double tol = 1e-7,
              double dfmax_ratio = 0.8) {
         reset_fit();
-        groups_ = groups;
-        run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
-              lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
+        try {
+            groups_ = groups;
+            run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
+                  lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
+        } catch (...) {
+            reset_fit();  // the grids and the path lengths are written before the fits that can throw
+            throw;
+        }
     }
 
     // --- accessors ----------------------------------------------------------
@@ -692,8 +698,8 @@ public:
     }
 
     /** @brief The structural half of the tuner health record; `seconds` is
-     *  the caller's to fill (this class does not time itself). `ran` is false
-     *  before a fit and after one that threw, and the other fields then hold no result. */
+     *  the caller's to fill (this class does not time itself). Before a fit and
+     *  after one that threw it is the record of no run. */
     Lambda2CVDiagnostics get_diagnostics() const {
         Lambda2CVDiagnostics d;
         d.ran = fitted_;
@@ -1009,6 +1015,7 @@ private:
     /** @brief Drops every fitted quantity, so the object reads as before a first fit. */
     void reset_fit() {
         fitted_ = false;
+        groups_.resize(0);
         lambdas_.resize(0);
         lambda1s_.resize(0);
         cv_mse_.resize(0);

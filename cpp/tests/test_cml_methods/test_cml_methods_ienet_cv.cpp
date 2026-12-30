@@ -414,6 +414,77 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     }
 }
 
+// Every getter of the object reads as on one that was never fitted.
+void expect_the_state_before_a_fit(const ms::InformedElasticNetCV& cv, const std::string& when) {
+    SCOPED_TRACE(when);
+    const ms::InformedElasticNetCV fresh;
+    EXPECT_EQ(cv.get_lambdas().size(), fresh.get_lambdas().size());
+    EXPECT_EQ(cv.get_lambda1s().size(), fresh.get_lambda1s().size());
+    EXPECT_EQ(cv.get_path_lengths().size(), fresh.get_path_lengths().size());
+    EXPECT_EQ(cv.get_cv_mse().size(), fresh.get_cv_mse().size());
+    EXPECT_EQ(cv.get_cv_sem().size(), fresh.get_cv_sem().size());
+    EXPECT_EQ(cv.get_lambda1_profile().size(), fresh.get_lambda1_profile().size());
+    EXPECT_EQ(cv.get_cv_mse_full().rows(), fresh.get_cv_mse_full().rows());
+    EXPECT_EQ(cv.get_cv_mse_full().cols(), fresh.get_cv_mse_full().cols());
+    EXPECT_EQ(cv.get_index_min(), fresh.get_index_min());
+    EXPECT_EQ(cv.get_index_1se(), fresh.get_index_1se());
+    const auto record = cv.get_diagnostics(), none = fresh.get_diagnostics();
+    EXPECT_FALSE(record.ran);
+    EXPECT_EQ(record.seconds, none.seconds);
+    EXPECT_EQ(record.num_profile_at_edge, none.num_profile_at_edge);
+    EXPECT_EQ(record.support_cap, none.support_cap);
+    EXPECT_EQ(record.low_dimensional, none.low_dimensional);
+    EXPECT_THROW(cv.get_cv_min(), std::logic_error);
+    EXPECT_THROW(cv.get_cv_1se(), std::logic_error);
+    EXPECT_THROW(cv.get_lambda1_at_min(), std::logic_error);
+    EXPECT_THROW(cv.get_lambda1_at_1se(), std::logic_error);
+}
+
+// The group ids are read by the first fit of the reference scan, when both grids and the support cap are set.
+TEST(InformedElasticNetCVTest, AThrowOfTheReferenceScanLeavesNothingBehind) {
+    const auto d = make_grouped_data(30, 3, 3, 44);
+    Eigen::VectorXi gap = d.groups, negative = d.groups;
+    gap(0) = 99;
+    negative(8) = -1;
+    for (const Eigen::VectorXi& groups : {gap, negative}) {
+        ms::InformedElasticNetCV cv;
+        EXPECT_THROW(cv.fit(d.X, d.y, groups, 5, 6, 1e3, 6), std::invalid_argument);
+        expect_the_state_before_a_fit(cv, "group ids with a gap or below 0");
+    }
+}
+
+TEST(InformedElasticNetCVTest, ARefusedArgumentLeavesNothingBehind) {
+    const auto d = make_grouped_data(30, 3, 3, 45);
+    ms::InformedElasticNetCV cv;
+    EXPECT_THROW(cv.fit(d.X, d.y.head(29), d.groups, 5, 6, 1e3, 6), std::invalid_argument);
+    expect_the_state_before_a_fit(cv, "a response of 29 entries for 30 rows");
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 6, 1e3, 6, -1.0, 0, /*max_iter=*/0), std::invalid_argument);
+    expect_the_state_before_a_fit(cv, "no sweep");
+}
+
+TEST(InformedElasticNetCVTest, AThrowAfterACompletedFitDropsThatFitToo) {
+    const auto d = make_grouped_data(30, 3, 3, 46);
+    Eigen::VectorXi gap = d.groups;
+    gap(0) = 99;
+    const ct::VectorXcd constant = ct::VectorXcd::Constant(30, ct::Scalar(2.0, 1.0));
+    ms::InformedElasticNetCV cv;
+    const auto completes = [&] {
+        cv.fit(d.X, d.y, d.groups, 5, 6, 1e3, 6);
+        ASSERT_EQ(cv.get_lambdas().size(), 6);
+        ASSERT_GT(cv.get_diagnostics().support_cap, 0);
+    };
+    completes();
+    EXPECT_THROW(cv.fit(d.X, d.y, d.groups, /*n_folds=*/1), std::invalid_argument);
+    expect_the_state_before_a_fit(cv, "refused by the checks");
+    completes();
+    EXPECT_THROW(cv.fit(d.X, constant, d.groups, 5, 6, 1e3, 6), std::runtime_error);
+    expect_the_state_before_a_fit(cv, "no anchor of the grids");
+    completes();
+    EXPECT_THROW(cv.fit(d.X, d.y, gap, 5, 6, 1e3, 6), std::invalid_argument);
+    expect_the_state_before_a_fit(cv, "thrown by the reference scan");
+    completes();
+}
+
 // The record says ran for a fit that completed, and for no other state: not before a fit, not after one that
 // the checks refuse, that finds no anchor of its grids, or that throws in the reference scan.
 TEST(InformedElasticNetCVTest, TheDiagnosticsSayRanAfterACompletedFitOnly) {
