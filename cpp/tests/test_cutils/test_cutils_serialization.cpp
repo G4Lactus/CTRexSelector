@@ -98,6 +98,35 @@ TEST(SerializationTest, ComplexSparseMatrixRoundTrip) {
     EXPECT_TRUE(Eigen::MatrixXcd(loaded).isApprox(Eigen::MatrixXcd(sm)));
 }
 
+// A machine of the other byte order swaps the bytes of the real part and of the imaginary part, each alone, and
+// keeps their order. So the bytes of a complex matrix are those of its parts, written one by one, in either order.
+TEST(SerializationTest, AComplexEntryKeepsItsPartsInEitherByteOrder) {
+    using Options = cereal::PortableBinaryOutputArchive::Options;
+    ct::MatrixXcd m(1, 2);
+    m << ct::Scalar(1.0, 2.0), ct::Scalar(-3.0, 0.5);
+    for (const bool little_endian : {true, false}) {
+        SCOPED_TRACE(little_endian ? "little endian" : "big endian");
+        const Options options = little_endian ? Options::LittleEndian() : Options::BigEndian();
+        std::stringstream matrix, parts;
+        {
+            cereal::PortableBinaryOutputArchive oar(matrix, options);
+            oar(m);
+        }
+        {
+            cereal::PortableBinaryOutputArchive oar(parts, options);
+            oar(std::size_t{1}, std::size_t{2}, 1.0, 2.0, -3.0, 0.5);
+        }
+        EXPECT_TRUE(matrix.str() == parts.str());
+
+        ct::MatrixXcd loaded;
+        cereal::PortableBinaryInputArchive iar(parts);
+        iar(loaded);
+        ASSERT_EQ(loaded.cols(), 2);
+        EXPECT_EQ(loaded(0, 0), ct::Scalar(1.0, 2.0));
+        EXPECT_EQ(loaded(0, 1), ct::Scalar(-3.0, 0.5));
+    }
+}
+
 // A damaged file can state any size. A size that no matrix of the type has is refused before the matrix is
 // touched: a resize to it would read the file into memory that the matrix does not own.
 TEST(SerializationTest, ASizeThatNoMatrixHasIsRefused) {

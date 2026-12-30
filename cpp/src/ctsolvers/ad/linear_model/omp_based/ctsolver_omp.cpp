@@ -32,10 +32,8 @@ CTSolverOMP::CTSolverOMP(
     Eigen::Map<Eigen::MatrixXcd>& X,
     Eigen::Map<Eigen::MatrixXcd>& D,
     Eigen::Map<Eigen::VectorXcd>& y,
-    const CTSolverOptions& options,
-    SolverTypeOMPBased algorithm_type)
-    : CTSolverBase(X, D, y, options),
-      algo_type_(algorithm_type) {
+    const CTSolverOptions& options)
+    : CTSolverBase(X, D, y, options) {
 
     // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
     if (normalize_ || intercept_) { preprocess(); }
@@ -60,16 +58,13 @@ CTSolverOMP::CTSolverOMP(
     rss_.emplace_back(rss);
     r2_.emplace_back(0.0);
     dof_.emplace_back(intercept_dof());
-    dummies_at_step_.reserve(max_actives_ + 1);
-    dummies_at_step_.push_back(0);
 
     // 4. Initial correlations (c_j = x_j^H y). No Kahan compensation —
     // OMP recomputes correlations from the exact residual every step.
     initialize_correlations();
 }
 
-CTSolverOMP::CTSolverOMP()
-    : CTSolverBase(), algo_type_(SolverTypeOMPBased::CTOMP) {}
+CTSolverOMP::CTSolverOMP() : CTSolverBase() {}
 
 
 // ============================================================================
@@ -113,13 +108,11 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         double rss = r_.squaredNorm();
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
-        update_dummy_tracking();
         dof_.push_back(actives_.size() + intercept_dof());
 
         // ========================================================
-        // STEP 4: Inactives and correlations update
+        // STEP 4: Correlations update
         // ========================================================
-        update_inactive_set();
         update_correlations();
     }
 }
@@ -136,7 +129,6 @@ void CTSolverOMP::update_correlations() {
 std::vector<int> CTSolverOMP::update_active_set(
     const std::vector<std::size_t>& new_vars) {
     std::vector<int> actions_this_step;
-    any_dropped_ = false;
 
     for (auto j_new : new_vars) {
         // update_R never mutates R_. The rank stays where it was when it refuses the column
@@ -146,8 +138,8 @@ std::vector<int> CTSolverOMP::update_active_set(
         if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
-            any_dropped_ = true;
-            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was dropped."));
+            std::erase(inactives_, j_new);
+            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was refused."));
         } else {
             R_ = new_R;
             actives_.push_back(j_new);

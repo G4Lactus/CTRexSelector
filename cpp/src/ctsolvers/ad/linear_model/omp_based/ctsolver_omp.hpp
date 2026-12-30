@@ -54,20 +54,11 @@ namespace ctrex::ctsolvers::ad::linear_model::omp_based {
 
 // ===================================================================================
 
-/** @brief OMP-family algorithm variants (future: CTGP, CTMP, ...). */
-enum class SolverTypeOMPBased : int {
-    CTOMP = 0
-};
-
 /**
  * @brief Complex Terminating Orthogonal Matching Pursuit (CT-OMP) solver
  * with dummy variable support for FDR control.
  */
 class CTSolverOMP : public CTSolverBase {
-
-protected:
-    /** @brief Algorithm variant type. */
-    SolverTypeOMPBased algo_type_{SolverTypeOMPBased::CTOMP};
 
 public:
     // ============================================================================
@@ -80,8 +71,7 @@ public:
     CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
                 Eigen::Map<Eigen::MatrixXcd>& D,
                 Eigen::Map<Eigen::VectorXcd>& y,
-                const CTSolverOptions& options = CTSolverOptions(),
-                SolverTypeOMPBased algorithm_type = SolverTypeOMPBased::CTOMP);
+                const CTSolverOptions& options = CTSolverOptions());
 
     /**
      * @brief Default constructor for serialization or deferred
@@ -126,12 +116,7 @@ public:
     /**
      * @brief Convert solver type to human-readable string.
      */
-    std::string solver_type_to_string() const override {
-        switch (algo_type_) {
-            case SolverTypeOMPBased::CTOMP: return "CTOMP";
-        }
-        return "CTOMP";
-    }
+    std::string solver_type_to_string() const override { return "CTOMP"; }
 
     // ============================================================================
     // De-/Serialization
@@ -145,15 +130,7 @@ public:
      */
     template<class Archive>
     void serialize(Archive& archive) {
-        // Enum passes through a local int (reinterpret_cast aliasing is
-        // UB); the assignment after archive() applies the loaded value and
-        // is a no-op round-trip on save.
-        int algo_type = static_cast<int>(algo_type_);
-        archive(
-            cereal::base_class<CTSolverBase>(this),
-            cereal::make_nvp("algo_type", algo_type)
-        );
-        algo_type_ = static_cast<SolverTypeOMPBased>(algo_type);
+        archive(cereal::base_class<CTSolverBase>(this));
     }
 
     /**

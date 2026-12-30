@@ -127,17 +127,23 @@ int CTSolverBase::resolve_thread_budget(int n_threads, const std::string& owner)
 
 
 void CTSolverBase::take_tie_band(double alpha, double floor, const std::string& owner) {
-    if (!fpc::isfinite(alpha)) {
+    if (!is_tie_alpha(alpha)) {
         throw std::invalid_argument(
             concat_msg(owner, ": exch_tie_alpha must be finite. Got: ", ctrex::cutils::text::number(alpha)));
     }
-    if (fpc::isnan(floor) || floor < 0.0 || floor >= 1.0) {
+    if (!is_tie_floor(floor)) {
         throw std::invalid_argument(
             concat_msg(owner, ": exch_tie_floor must be in [0, 1). Got: ", ctrex::cutils::text::number(floor)));
     }
     exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
     exch_tie_floor_ = floor;
 }
+
+
+bool CTSolverBase::is_tie_alpha(double alpha) noexcept { return fpc::isfinite(alpha); }
+
+
+bool CTSolverBase::is_tie_floor(double floor) noexcept { return fpc::isfinite(floor) && floor >= 0.0 && floor < 1.0; }
 
 
 int CTSolverBase::threads_for(double work) const noexcept {
@@ -388,11 +394,6 @@ void CTSolverBase::warn_if_already_preprocessed(const char* which, const Eigen::
 }
 
 
-void CTSolverBase::update_dummy_tracking() {
-    dummies_at_step_.push_back(num_active_dummies_);
-}
-
-
 void CTSolverBase::initialize_inactives() {
     inactives_.clear();
     std::size_t p_tot = p_original_ + num_dummies_;
@@ -412,25 +413,6 @@ void CTSolverBase::initialize_inactives() {
                 inactives_.push_back(j);
         }
     }
-}
-
-
-void CTSolverBase::update_inactive_set() {
-    if (!any_dropped_) return;
-
-    inactives_.clear();
-    std::unordered_set<std::size_t> active_set(actives_.begin(), actives_.end());
-    std::unordered_set<std::size_t> dropped_set(
-        dropped_indices_.begin(), dropped_indices_.end());
-    std::size_t p_tot = p_original_ + num_dummies_;
-
-    for (std::size_t j = 0; j < p_tot; ++j) {
-        if (active_set.find(j) == active_set.end() &&
-            dropped_set.find(j) == dropped_set.end())
-            inactives_.push_back(j);
-    }
-
-    any_dropped_ = false;
 }
 
 // ============================================================================
@@ -556,10 +538,29 @@ std::runtime_error CTSolverBase::misfit(const char* field) const {
 }
 
 
+std::runtime_error CTSolverBase::foreign_file(const std::string& name) const {
+    const auto is_a_sign_of_a_name = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    };
+    if (name.empty() || !std::ranges::all_of(name, is_a_sign_of_a_name)) {
+        return std::runtime_error("the file names no solver.");
+    }
+    return std::runtime_error(
+        concat_msg("the file was written by ", name, ", not by ", solver_type_to_string(), "."));
+}
+
+
+void CTSolverBase::check_loaded_settings() const {
+    if (!fpc::isfinite(eps_) || eps_ <= 0.0) { throw misfit("eps_"); }
+    if (!is_tie_alpha(exch_tie_alpha_)) { throw misfit("exch_tie_alpha_"); }
+    if (!is_tie_floor(exch_tie_floor_)) { throw misfit("exch_tie_floor_"); }
+}
+
+
 void CTSolverBase::check_loaded_standardization() const {
     const std::size_t p = p_original_;
     const std::size_t L = num_dummies_;
-    if (!fpc::isfinite(eps_) || eps_ <= 0.0) { throw misfit("eps_"); }
+    check_loaded_settings();
     if (dummy_start_index_ != p) { throw misfit("dummy_start_index_"); }
     if (scaling_mode_ != CTSolverScalingMode::L2 && scaling_mode_ != CTSolverScalingMode::ZSCORE) {
         throw misfit("scaling_mode");
@@ -576,6 +577,8 @@ void CTSolverBase::check_loaded_standardization() const {
 void CTSolverBase::take_loaded_state(CTSolverBase& loaded) noexcept {
     // The fields of serialize_standardization()
     eps_ = loaded.eps_;
+    exch_tie_alpha_ = loaded.exch_tie_alpha_;
+    exch_tie_floor_ = loaded.exch_tie_floor_;
     p_original_ = loaded.p_original_;
     num_dummies_ = loaded.num_dummies_;
     dummy_start_index_ = loaded.dummy_start_index_;

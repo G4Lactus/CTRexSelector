@@ -1,21 +1,29 @@
 // The end of a path. A path ends at the level 0: where the active columns fit the response, and where the data
 // have no further direction. Zero is measured against the level at which the path starts, so the units of the
 // response change no step. The root of the step equation is exact at a full step, so that end is reached.
+// A solver that was saved and loaded reaches the same end, bit for bit, and a cut or foreign file is refused.
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <vector>
+
+#include <cereal/archives/portable_binary.hpp>
 
 #include <Eigen/Dense>
 
@@ -108,6 +116,16 @@ Design design_above_the_bound(Eigen::Index n, Eigen::Index p, Eigen::Index L, do
     return d;
 }
 
+/** @brief 30 rows, 12 variables and 12 dummies with noise and three dependent columns: variable 11 is variable 0
+ *  with another phase, variable 10 the sum of the variables 1 and 3, and dummy 7 is dummy 2 with another phase. */
+Design design_with_refused_columns(std::uint64_t seed) {
+    Design d = design_with_noise(seed);
+    d.X.col(11) = std::polar(1.0, 0.7) * d.X.col(0);
+    d.X.col(10) = d.X.col(1) + d.X.col(3);
+    d.D.col(7) = std::polar(1.0, -1.1) * d.D.col(2);
+    return d;
+}
+
 /** @brief The solvers that take groups. */
 template <typename T>
 constexpr bool is_informed = std::is_same_v<T, lars::CTSolverIENET> || std::is_same_v<T, lars::CTSolverIENETAug>;
@@ -162,6 +180,62 @@ public:
 private:
     std::string path_;
 };
+
+/** @brief Returns the bytes of a file. */
+std::string bytes_of(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/** @brief Writes @p bytes into a file. */
+void write_file(const std::string& path, const std::string& bytes) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc)
+        .write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+}
+
+/** @brief The bytes of two neighbouring numbers as an archive holds them. */
+std::string bytes_of_the_pair(double first, double second) {
+    const std::array<double, 2> values{first, second};
+    std::string bytes(sizeof(values), '\0');
+    std::memcpy(bytes.data(), values.data(), sizeof(values));
+    return bytes;
+}
+
+/** @brief Returns the archive of a solver as bytes. */
+template <typename T>
+std::string archive_of(const T& solver) {
+    std::ostringstream out(std::ios::binary);
+    {
+        cereal::PortableBinaryOutputArchive archive(out);
+        archive(solver);
+    }
+    return out.str();
+}
+
+/** @brief Loads the archive @p bytes into a solver that exists. */
+template <typename T>
+void load_into(T& solver, const std::string& bytes) {
+    std::istringstream in(bytes, std::ios::binary);
+    cereal::PortableBinaryInputArchive archive(in);
+    archive(solver);
+}
+
+/** @brief Calls @p call with the type of every solver of a list. */
+template <typename... Solvers, typename Call>
+void for_each_solver(::testing::Types<Solvers...>, Call&& call) {
+    (call(std::type_identity<Solvers>{}), ...);
+}
+
+/** @brief Returns the error of T::load() on a file, or an empty text when it takes the file. */
+template <typename T>
+std::string refusal_of(const std::string& path, MatMap& X, MatMap& D) {
+    try {
+        (void)T::load(path, X, D);
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return {};
+}
 
 /** @brief Names a typed test by its solver. */
 struct NameOfASolver {
@@ -362,6 +436,175 @@ TYPED_TEST(CTSolverPathEnd, ALoadedSolverEndsItsPathWhereOneRunDoes) {
     EXPECT_EQ(loaded.get_actions(), one.solver->get_actions());
     EXPECT_EQ(loaded.get_rss(), one.solver->get_rss());
     EXPECT_LE(loaded.get_actions().size(), 58u);
+}
+
+/** @brief A solver that is saved at one dummy and loaded goes on to the end of its path as a solver that was never
+ *  saved: every getter returns equal numbers, for a reader and a writer, at lambda2 = 0 and with a ridge. Columns
+ *  are refused in front of the save and behind the load. A save right after the load writes the same file. */
+TYPED_TEST(CTSolverPathEnd, ALoadedSolverGoesOnAsOneThatWasNeverSaved) {
+    const lg::ScopedWarningsOff quiet(true);
+    std::ptrdiff_t refused_in_front = 0, refused_behind = 0;
+    std::vector<double> ridges{0.0};
+    if (has_a_ridge<TypeParam>) { ridges.push_back(0.5); }
+    for (const double lambda2 : ridges) {
+        for (const bool writer : {false, true}) {
+            for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+                SCOPED_TRACE(::testing::Message() << "lambda2 " << lambda2 << (writer ? ", writer" : ", reader")
+                                                  << ", seed " << seed);
+                const Design d = design_with_refused_columns(seed);
+                const CTSolverOptions options{.normalize = writer, .intercept = writer, .lambda2 = lambda2};
+                Path<TypeParam> one(d, options, /*T_stop=*/1);
+                Path<TypeParam> saved(d, options, /*T_stop=*/1);
+                const TemporaryFile file, second_file;
+                saved.solver->save(file.path());
+                TypeParam loaded = TypeParam::load(file.path(), saved.X_map, saved.D_map);
+                loaded.save(second_file.path());
+                EXPECT_TRUE(bytes_of(second_file.path()) == bytes_of(file.path())) << "a second save";
+
+                const std::size_t steps_at_save = loaded.get_num_steps();
+                one.solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+                loaded.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+                EXPECT_EQ(loaded.get_actions(), one.solver->get_actions());
+                EXPECT_EQ(loaded.get_actives(), one.solver->get_actives());
+                EXPECT_EQ(loaded.get_inactives(), one.solver->get_inactives());
+                EXPECT_EQ(loaded.get_dropped_indices(), one.solver->get_dropped_indices());
+                EXPECT_EQ(loaded.get_actives().size() + loaded.get_inactives().size() +
+                              loaded.get_dropped_indices().size(), 24u) << "a refused column is no candidate";
+                EXPECT_EQ(loaded.get_num_active_dummies(), one.solver->get_num_active_dummies());
+                EXPECT_EQ(loaded.get_dof(), one.solver->get_dof());
+                EXPECT_EQ(loaded.get_rss(), one.solver->get_rss());
+                EXPECT_EQ(loaded.get_r2(), one.solver->get_r2());
+                EXPECT_EQ(loaded.get_warnings(), one.solver->get_warnings());
+                EXPECT_TRUE(loaded.get_residuals() == one.solver->get_residuals());
+                EXPECT_TRUE(loaded.get_beta_path().dense() == one.solver->get_beta_path().dense());
+                if constexpr (requires { loaded.get_lambda(); }) {
+                    EXPECT_EQ(loaded.get_lambda(), one.solver->get_lambda());
+                }
+                for (std::size_t k = 0; k < loaded.get_actions().size(); ++k) {
+                    (k < steps_at_save ? refused_in_front : refused_behind) +=
+                        std::ranges::count_if(loaded.get_actions()[k], [](int action) { return action < 0; });
+                }
+            }
+        }
+    }
+    EXPECT_GT(refused_in_front, 0);
+    EXPECT_GT(refused_behind, 0);
+}
+
+/** @brief A file that was cut is refused by load() of every solver, wherever the cut lies: the text names the bytes
+ *  that are missing. The whole file loads. */
+TYPED_TEST(CTSolverPathEnd, ACutFileIsRefused) {
+    const Design d = design_with_refused_columns(1);
+    Path<TypeParam> path(d, CTSolverOptions{.lambda2 = has_a_ridge<TypeParam> ? 0.5 : 0.0}, /*T_stop=*/2);
+    const TemporaryFile file;
+    path.solver->save(file.path());
+    EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map), "");
+
+    const std::string whole = bytes_of(file.path());
+    std::vector<std::size_t> sizes{0, 1, whole.size() - 8, whole.size() - 1};
+    for (std::size_t part = 1; part < 97; ++part) { sizes.push_back(whole.size() * part / 97); }
+    for (const std::size_t size : sizes) {
+        SCOPED_TRACE(::testing::Message() << size << " of " << whole.size() << " bytes");
+        write_file(file.path(), whole.substr(0, size));
+        const std::string said = refusal_of<TypeParam>(file.path(), path.X_map, path.D_map);
+        EXPECT_NE(said.find("Failed to read"), std::string::npos) << said;
+    }
+}
+
+/** @brief A file whose tie band no solver writes is refused by load() of every solver, by the rule of the constructor
+ *  and with the name of the field: a width that is NaN and a floor of 1. A wrapper holds the band twice, its own and
+ *  the one of its inner solver, and either one is refused. X, D and y keep their bits. */
+TYPED_TEST(CTSolverPathEnd, AFileWithATieBandThatNoSolverWritesIsRefused) {
+    const Design d = design_with_refused_columns(1);
+    CTSolverOptions options = reader_options();
+    options.exch_tie_alpha = 0.25;
+    options.exch_tie_floor = 0.75;
+    Path<TypeParam> path(d, options, /*T_stop=*/2);
+    const TemporaryFile file;
+    path.solver->save(file.path());
+    const std::string whole = bytes_of(file.path());
+    const std::string band = bytes_of_the_pair(0.25, 0.75);
+
+    struct Damage { double alpha, floor; std::string field; };
+    const std::array<Damage, 2> damages{Damage{std::numeric_limits<double>::quiet_NaN(), 0.75, "exch_tie_alpha_"},
+                                        Damage{0.25, 1.0, "exch_tie_floor_"}};
+    const std::string expected = path.solver->solver_type_to_string() + ": load() of '" + file.path() +
+                                 "': the file is cut, damaged or of another solver: the field ";
+    int bands = 0;
+    for (std::size_t at = whole.find(band); at != std::string::npos; at = whole.find(band, at + 1)) {
+        ++bands;
+        for (const Damage& damage : damages) {
+            std::string damaged = whole;
+            damaged.replace(at, band.size(), bytes_of_the_pair(damage.alpha, damage.floor));
+            write_file(file.path(), damaged);
+            EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map),
+                      expected + damage.field + " holds a value that no solver with p = 12 and L = 12 writes.");
+        }
+    }
+    constexpr bool is_a_wrapper =
+        std::is_same_v<TypeParam, lars::CTSolverENETAug> || std::is_same_v<TypeParam, lars::CTSolverIENETAug>;
+    EXPECT_EQ(bands, is_a_wrapper ? 2 : 1);
+    EXPECT_TRUE(path.X == d.X && path.D == d.D && path.y == d.y);
+    write_file(file.path(), whole);
+    EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map), "");
+}
+
+/** @brief Every file names the solver that wrote it, and a solver takes the files of its own kind alone. On all 36
+ *  pairs of a file and a solver a foreign file is refused with both names, by load() and by a load into a solver
+ *  that exists, which keeps its state. A file that is none of a solver is refused too. */
+TEST(CTSolverForeignFile, ASolverTakesTheFilesOfItsOwnKindAlone) {
+    const lg::ScopedWarningsOff quiet(true);
+    const Design d = design_with_refused_columns(1);
+    const CTSolverOptions options{.normalize = false, .intercept = false, .lambda2 = 0.5};
+    const TemporaryFile file;
+    struct Saved { std::string name, bytes; };
+    std::vector<Saved> files;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        files.push_back({NameOfASolver::GetName<T>(0), archive_of(*Path<T>(d, options, /*T_stop=*/2).solver)});
+    });
+    ASSERT_EQ(files.size(), 6u);
+
+    // Which files load() takes
+    std::vector<std::string> foreign_files_taken;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        const std::string own = NameOfASolver::GetName<T>(0);
+        Path<T> path(d, options, /*T_stop=*/1);
+        for (const Saved& saved : files) {
+            write_file(file.path(), saved.bytes);
+            const bool taken = refusal_of<T>(file.path(), path.X_map, path.D_map).empty();
+            if (saved.name == own) {
+                EXPECT_TRUE(taken) << own;
+            } else if (taken) {
+                foreign_files_taken.push_back(saved.name + " into " + own);
+            }
+        }
+    });
+    ASSERT_EQ(foreign_files_taken, std::vector<std::string>{});
+
+    // What the refusals say, and what they leave
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        const std::string own = NameOfASolver::GetName<T>(0);
+        const std::string why = own + ": load() of '" + file.path() +
+                                "': the file is cut, damaged or of another solver: the file ";
+        Path<T> path(d, options, /*T_stop=*/1);
+        const std::string before = archive_of(*path.solver);
+        for (const Saved& saved : files) {
+            SCOPED_TRACE("the file of " + saved.name + " into " + own);
+            if (saved.name == own) {
+                Path<T> target(d, options, /*T_stop=*/1);
+                load_into(*target.solver, saved.bytes);
+                EXPECT_TRUE(archive_of(*target.solver) == saved.bytes);
+                continue;
+            }
+            write_file(file.path(), saved.bytes);
+            EXPECT_EQ(refusal_of<T>(file.path(), path.X_map, path.D_map),
+                      why + "was written by " + saved.name + ", not by " + own + ".");
+            EXPECT_THROW(load_into(*path.solver, saved.bytes), std::runtime_error);
+            EXPECT_TRUE(archive_of(*path.solver) == before) << "the solver that was to take the file";
+        }
+        write_file(file.path(), "These lines are no file of a solver.\n");
+        EXPECT_EQ(refusal_of<T>(file.path(), path.X_map, path.D_map), why + "names no solver.");
+    });
 }
 
 

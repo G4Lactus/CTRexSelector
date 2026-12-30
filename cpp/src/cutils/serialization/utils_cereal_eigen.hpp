@@ -13,8 +13,8 @@
  * @details Unlike the real-valued TRexSelector reference, the scalar guard
  * admits std::complex<T> of arithmetic T in addition to plain arithmetic
  * scalars, since the whole CTRexSelector stack works on Eigen::MatrixXcd.
- * std::complex<double> is trivially copyable, so cereal::binary_data remains
- * a valid (and portable, fixed-layout re/im pair) serialization strategy.
+ * An entry of a dense complex matrix is written as two reals, its real and its
+ * imaginary part, so a machine of the other byte order reads the same entry.
  */
 // ===================================================================================
 
@@ -82,7 +82,9 @@ void save(Archive &ar, const Eigen::PlainObjectBase<Derived>& m) {
     std::size_t rows = m.rows();
     std::size_t cols = m.cols();
     ar(rows, cols);
-    ar(cereal::binary_data(m.data(), rows * cols * sizeof(Scalar)));
+    // The archive swaps the bytes of each value, so the parts of a complex entry go in as two values
+    using Real = typename Eigen::NumTraits<Scalar>::Real;
+    ar(cereal::binary_data(reinterpret_cast<const Real*>(m.data()), rows * cols * sizeof(Scalar)));
 }
 
 
@@ -115,7 +117,8 @@ void load(Archive &ar, Eigen::PlainObjectBase<Derived>& m) {
                                  std::to_string(cols) + " entries.");
     }
     m.resize(static_cast<Eigen::Index>(rows), static_cast<Eigen::Index>(cols));
-    ar(cereal::binary_data(m.data(), rows * cols * sizeof(Scalar)));
+    using Real = typename Eigen::NumTraits<Scalar>::Real;
+    ar(cereal::binary_data(reinterpret_cast<Real*>(m.data()), rows * cols * sizeof(Scalar)));
 }
 
 

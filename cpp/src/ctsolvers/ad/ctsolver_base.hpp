@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <fstream>
 #include <limits>
 #include <locale>
@@ -160,7 +161,7 @@ protected:
      *  Gram matrix (G = R^H R), real positive diagonal. */
     Eigen::MatrixXcd R_{};
 
-    /** @brief Rank of the last update to R. */
+    /** @brief Rank of the last update to R. Not serialized: every update sets it before it is read. */
     int last_update_R_rank_{0};
 
     // ==========================================================================
@@ -202,9 +203,6 @@ protected:
 
     /** @brief Indices of all variables dropped so far: without variation, or refused as collinear. */
     std::vector<std::size_t> dropped_indices_{};
-
-    /** @brief Flag indicating if any variables have been dropped. Default is false. */
-    bool any_dropped_{false};
 
     // ==========================================================================
     // Configuration & Preprocessing
@@ -313,9 +311,6 @@ protected:
 
     /** @brief Start index of dummy variables. Default is 0. */
     std::size_t dummy_start_index_{0};
-
-    /** @brief Indices of dummy variables at each step. */
-    std::vector<std::size_t> dummies_at_step_{};
 
     // ==========================================================================
     // Constructors
@@ -674,6 +669,14 @@ protected:
      */
     void take_tie_band(double alpha, double floor, const std::string& owner);
 
+    /** @brief Returns whether @p alpha is a width of the tie band: finite. The rule of take_tie_band() and of the
+     *  check of a load. */
+    [[nodiscard]] static bool is_tie_alpha(double alpha) noexcept;
+
+    /** @brief Returns whether @p floor is a floor of the tie band: in [0, 1). The rule of take_tie_band() and of
+     *  the check of a load. */
+    [[nodiscard]] static bool is_tie_floor(double floor) noexcept;
+
     /** @brief Returns the team size of a region with @p work matrix entries under the budget of the solver:
      *  1 for a budget of 1, below the work threshold and inside a team of the caller, else the budget. */
     [[nodiscard]] int threads_for(double work) const noexcept;
@@ -712,16 +715,8 @@ protected:
      *  @throws std::logic_error with the text of an unconnected solver, in every case. */
     [[noreturn]] void refuse_without_data() const;
 
-    /** @brief Update the tracking of dummy variables. */
-    void update_dummy_tracking();
-
     /** @brief Initialize inactives_ to all predictor indices not in dropped_indices_. */
     void initialize_inactives();
-
-    /** @brief Rebuild inactives_ after a column was refused as collinear, excluding actives_ and
-     * dropped_indices_. A no-op when no column was refused in the step.
-     */
-    void update_inactive_set();
 
     // ============================================================================
     // Beta Path Storage (sparse)
@@ -791,6 +786,10 @@ protected:
      *  warnings behind the first @p warnings_taken are appended to the own ones and counted there. */
     void mirror_diagnostics(const CTSolverBase& inner, std::size_t& warnings_taken);
 
+    /** @brief Checks the tolerance and the tie band that a load read, by the rules of the constructor.
+     *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
+    void check_loaded_settings() const;
+
     /** @brief Checks what serialize_standardization() read against the sizes p and L that it read.
      *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
     void check_loaded_standardization() const;
@@ -798,6 +797,10 @@ protected:
     /** @brief Returns the error of a load whose field @p field holds a value that no solver of the sizes of the
      *  archive writes: a wrong size, or a value that is wrong in itself. It has no tag: run_load() adds it. */
     std::runtime_error misfit(const char* field) const;
+
+    /** @brief Returns the error of a load of a file that names the solver @p name and not this one. A name that is
+     *  empty or holds another sign than a letter or a digit is none. It has no tag: run_load() adds it. */
+    std::runtime_error foreign_file(const std::string& name) const;
 
     /** @brief Runs @p load, the reading of an archive into this solver.
      *  @throws std::runtime_error with the tag of this solver and @p source for every error of @p load: a cut
@@ -813,8 +816,8 @@ protected:
     }
 
     /** @brief The commit of a load: moves what serialize_standardization() and mirror_diagnostics() put into
-     *  @p loaded into this solver. It only moves, so it does not throw. The thread budget and the tie band
-     *  stay, because they are no part of an archive. */
+     *  @p loaded into this solver. It only moves, so it does not throw. The thread budget stays, because it is
+     *  no part of an archive. */
     void take_loaded_state(CTSolverBase& loaded) noexcept;
 
     // ============================================================================
@@ -973,8 +976,7 @@ protected:
                           bool early_stop);
 
     /** @brief Exchangeable-tie band width in pairwise-noise sd units
-     *  (0 = off; see set_exchangeable_tie()). Not serialized: the dispatch
-     *  factory re-applies it from CTSolverParams on construction. */
+     *  (0 = off; see set_exchangeable_tie()). */
     double exch_tie_alpha_{0.0};
 
     /** @brief Minimum |correlation| for exchangeable-tie candidates. */
@@ -1086,7 +1088,8 @@ protected:
 
     /**
      * @brief Shared implementation for the per-solver static load() methods:
-     * default-construct, deserialize, and reconnect to the given maps.
+     * default-construct, deserialize, and reconnect to the given maps. Every
+     * error of the reading carries the tag of the solver and the name of the file.
      */
     template <typename Derived>
     static Derived load_impl(const std::string& filename,
@@ -1098,8 +1101,10 @@ protected:
             throw std::runtime_error(
                 solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading."));
         }
-        cereal::PortableBinaryInputArchive iarchive(is);
-        iarchive(solver);
+        solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
+            cereal::PortableBinaryInputArchive iarchive(is);
+            iarchive(solver);
+        });
         solver.reconnect(X, D);
         return solver;
     }
@@ -1112,9 +1117,14 @@ protected:
      * @param archive Output/input archive object.
      *
      * @note X_ and D_ are not serialized and must be reconnected after deserialization.
+     *
+     * @throws std::runtime_error on a load of a file of another solver, and of a tolerance or a tie band that
+     * no solver writes.
      */
     template<class Archive>
     void serialize(Archive& archive) {
+        serialize_name(archive);
+
         // Enums pass through a local int (reinterpret_cast aliasing is UB);
         // the assignments after archive() apply loaded values and are no-op
         // round-trips on save.
@@ -1133,10 +1143,9 @@ protected:
             // Active set
             CEREAL_NVP(actives_), CEREAL_NVP(inactives_),
             CEREAL_NVP(dropped_indices_), CEREAL_NVP(max_actives_),
-            CEREAL_NVP(any_dropped_),
 
             // Cholesky Factor
-            CEREAL_NVP(R_), CEREAL_NVP(last_update_R_rank_),
+            CEREAL_NVP(R_),
 
             // Residuals and correlations
             CEREAL_NVP(y_), CEREAL_NVP(r_), CEREAL_NVP(correlations_),
@@ -1149,7 +1158,8 @@ protected:
             CEREAL_NVP(y_mean_), CEREAL_NVP(effective_n_),
 
             // Numerics, tie-breaking, and diagnostics
-            CEREAL_NVP(eps_), CEREAL_NVP(first_level_)
+            CEREAL_NVP(eps_), CEREAL_NVP(first_level_),
+            CEREAL_NVP(exch_tie_alpha_), CEREAL_NVP(exch_tie_floor_)
         );
         serialize_engine(archive);
         archive(
@@ -1157,8 +1167,7 @@ protected:
 
             // T-Solver specific
             CEREAL_NVP(num_dummies_), CEREAL_NVP(num_active_dummies_),
-            CEREAL_NVP(p_original_), CEREAL_NVP(dummy_start_index_),
-            CEREAL_NVP(dummies_at_step_)
+            CEREAL_NVP(p_original_), CEREAL_NVP(dummy_start_index_)
         );
 
         scaling_mode_ = static_cast<CTSolverScalingMode>(scaling_mode);
@@ -1169,6 +1178,26 @@ protected:
         beta_pos_.reserve(beta_idx_.size());
         for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
             beta_pos_[beta_idx_[s]] = s;
+        }
+        if constexpr (Archive::is_loading::value) { check_loaded_settings(); }
+    }
+
+    /** @brief Serializes the name of the solver, the first field of its file. It is the name of the object itself
+     *  (solver_type_to_string()), so a derived solver, whose fields follow those of its base, is no file of the base.
+     *  @throws std::runtime_error on a load of a file with another name or none. No other field is read then. */
+    template<class Archive>
+    void serialize_name(Archive& archive) const {
+        const std::string own = solver_type_to_string();
+        std::uint64_t length = own.size();
+        archive(cereal::make_nvp("name_length", length));
+        if constexpr (Archive::is_loading::value) {
+            // A file of something else can state any length, so it is checked in front of the memory
+            constexpr std::uint64_t longest_name = 64;
+            std::string name(length <= longest_name ? static_cast<std::size_t>(length) : 0, '\0');
+            archive(cereal::binary_data(name.data(), name.size()));
+            if (name != own) { throw foreign_file(name); }
+        } else {
+            archive(cereal::binary_data(own.data(), own.size()));
         }
     }
 
@@ -1185,14 +1214,14 @@ protected:
     }
 
     /** @brief Serializes what a solver by row augmentation holds of its own beside its system: the tolerance,
-     *  the sizes, the flags, the scaling mode, the statistics of the standardization, the drop set and the
-     *  warnings. Its diagnostics are those of the inner solver, which a load mirrors again. */
+     *  the tie band, the sizes, the flags, the scaling mode, the statistics of the standardization, the drop set
+     *  and the warnings. Its diagnostics are those of the inner solver, which a load mirrors again. */
     template<class Archive>
     void serialize_standardization(Archive& archive) {
         // The enum passes through a local int, as in serialize()
         int scaling_mode = static_cast<int>(scaling_mode_);
         archive(
-            CEREAL_NVP(eps_),
+            CEREAL_NVP(eps_), CEREAL_NVP(exch_tie_alpha_), CEREAL_NVP(exch_tie_floor_),
             CEREAL_NVP(p_original_), CEREAL_NVP(num_dummies_),
             CEREAL_NVP(dummy_start_index_), CEREAL_NVP(effective_n_),
             CEREAL_NVP(normalize_), CEREAL_NVP(intercept_), CEREAL_NVP(precentered_),

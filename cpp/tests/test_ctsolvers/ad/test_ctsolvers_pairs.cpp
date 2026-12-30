@@ -331,6 +331,13 @@ void load_into(T& solver, const std::string& bytes) {
     archive(solver);
 }
 
+/** @brief Reads the tie band of a solver, its width and its floor, which has no getter. */
+struct TieBand : CTSolverBase {
+    static std::pair<double, double> of(const CTSolverBase& solver) {
+        return {solver.*(&TieBand::exch_tie_alpha_), solver.*(&TieBand::exch_tie_floor_)};
+    }
+};
+
 /** @brief Writes @p bytes into a file. */
 void write_file(const std::string& path, const std::string& bytes) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -1042,7 +1049,7 @@ std::vector<double> lambda2_values_of_the_near_copy() {
 }
 
 const std::string warning_of_the_near_copy =
-    "variable 1 (0-based) is collinear with the active set and was dropped.";
+    "variable 1 (0-based) is collinear with the active set and was refused.";
 
 }  // namespace
 
@@ -1864,6 +1871,8 @@ TYPED_TEST(CTSolverWrappers, ALoadedWrapperIsTheSavedOne) {
                 options.scaling_mode = mode;
                 options.tie_seed = 7;
                 options.tol = 1e-12;
+                options.exch_tie_alpha = 0.25;
+                options.exch_tie_floor = 0.75;
                 SCOPED_TRACE(describe(options));
                 Problem c(design), d(other);
                 const auto saved = make_solver<TypeParam>(c, options);
@@ -1875,6 +1884,7 @@ TYPED_TEST(CTSolverWrappers, ALoadedWrapperIsTheSavedOne) {
                 TypeParam loaded = TypeParam::load(file.path(), c.X_map, c.D_map);
                 EXPECT_EQ(differing_getters(at_save, state_of(loaded)), no_getter) << "after load()";
                 EXPECT_TRUE(archive_of(loaded) == bytes) << "a second save, after load()";
+                EXPECT_EQ(TieBand::of(loaded), std::pair(0.25, 0.75)) << "after load()";
 
                 // The built wrapper has other flags, another lambda2, a path, a tie seed and a tolerance of its own
                 CTSolverOptions built_options = options_of(!flags.normalize, !flags.intercept, 1.0);
@@ -1885,6 +1895,7 @@ TYPED_TEST(CTSolverWrappers, ALoadedWrapperIsTheSavedOne) {
                 EXPECT_EQ(differing_getters(at_save, state_of(*built)), no_getter)
                     << "after the load into a built wrapper";
                 EXPECT_TRUE(archive_of(*built) == bytes) << "a second save, after the load into a built wrapper";
+                EXPECT_EQ(TieBand::of(*built), std::pair(0.25, 0.75)) << "after the load into a built wrapper";
 
                 saved->execute_step(/*T_stop=*/4, /*early_stop=*/true);
                 loaded.execute_step(/*T_stop=*/4, /*early_stop=*/true);
@@ -1975,10 +1986,10 @@ Design design_of_a_refused_load() {
     return d;
 }
 
-/** @brief The bytes of the integers as an archive holds them. */
-template <typename Integer>
-std::string bytes_of(const std::vector<Integer>& values) {
-    std::string bytes(values.size() * sizeof(Integer), '\0');
+/** @brief The bytes of the numbers as an archive holds them. */
+template <typename Number>
+std::string bytes_of(const std::vector<Number>& values) {
+    std::string bytes(values.size() * sizeof(Number), '\0');
     std::memcpy(bytes.data(), values.data(), bytes.size());
     return bytes;
 }
@@ -2055,18 +2066,22 @@ TYPED_TEST(CTSolverWrappers, ACutFileChangesNothing) {
 }
 
 /** @brief A file whose fields do not fit its sizes is refused, and a built wrapper stays as it was: a dropped column
- *  beyond the p + L columns, a drop set of the wrapper that is not the one of its inner solver, an augmented X
- *  with rows and columns exchanged, and a group beyond the M groups. */
+ *  beyond the p + L columns, a drop set of the wrapper that is not the one of its inner solver, a tie band with a
+ *  width that is NaN or a floor of 1, an augmented X with rows and columns exchanged, and a group beyond the M
+ *  groups. */
 TYPED_TEST(CTSolverWrappers, ADamagedFileChangesNothing) {
     const lg::ScopedWarningsOff quiet(true);
     const TemporaryFile file;
     for (const double lambda2 : {0.0, 0.5}) {
-        const CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, lambda2);
+        CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, lambda2);
+        options.exch_tie_alpha = 0.25;
+        options.exch_tie_floor = 0.75;
         Problem c(design_of_a_refused_load());
         const auto saved = make_solver<TypeParam>(c, options);
         saved->execute_step(/*T_stop=*/2, /*early_stop=*/true);
         const std::string bytes = archive_of(*saved);
 
+        using Band = std::vector<double>;
         struct Damage {
             std::string name, before, after;
             bool first_alone = false;  // the first occurrence is the field of the wrapper, the second the inner one
@@ -2076,6 +2091,8 @@ TYPED_TEST(CTSolverWrappers, ADamagedFileChangesNothing) {
         std::vector<Damage> damages{
             {"the drop set", bytes_of(Sizes{2, 3, 13}), bytes_of(Sizes{2, 3, 16})},
             {"the drop set of the wrapper alone", bytes_of(Sizes{2, 3, 13}), bytes_of(Sizes{2, 3, 12}), true},
+            {"the width of the tie band", bytes_of(Band{0.25, 0.75}), bytes_of(Band{nan_value, 0.75})},
+            {"the floor of the tie band", bytes_of(Band{0.25, 0.75}), bytes_of(Band{0.25, 1.0})},
             {"the augmented X", bytes_of(Sizes{60 + penalty_rows, 8}), bytes_of(Sizes{8, 60 + penalty_rows})}};
         if constexpr (is_informed<TypeParam>) {
             damages.push_back({"the groups", bytes_of(std::vector<std::int32_t>{0, 0, 0, 0, 1, 1, 1, 1}),

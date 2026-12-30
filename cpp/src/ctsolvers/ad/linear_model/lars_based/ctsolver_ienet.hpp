@@ -82,9 +82,8 @@ protected:
     Eigen::VectorXi groups_;           ///< 0-based contiguous group ids (length p)
     std::size_t M_{0};                 ///< Number of groups
     std::vector<int> group_of_unified_; ///< Group id per column of [X D]
-    Eigen::VectorXd group_size_;       ///< REAL group sizes p_m
     Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group
-    Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums
+    Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums, set in every step
 
 public:
     // ============================================================================
@@ -165,9 +164,7 @@ public:
             CEREAL_NVP(groups_),
             CEREAL_NVP(M_),
             CEREAL_NVP(group_of_unified_),
-            CEREAL_NVP(group_size_),
-            CEREAL_NVP(l2_over_pm_),
-            CEREAL_NVP(group_dir_sums_)
+            CEREAL_NVP(l2_over_pm_)
         );
     }
 

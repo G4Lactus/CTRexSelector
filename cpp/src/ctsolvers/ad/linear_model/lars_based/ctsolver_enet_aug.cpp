@@ -274,7 +274,6 @@ void CTSolverENETAug::connect_loaded_state(const CTSolverENETAug& target) {
 
     // What the archive does not hold comes from the target
     inner_->set_num_threads(target.n_threads_);
-    inner_->set_exchangeable_tie(target.exch_tie_alpha_, target.exch_tie_floor_);
     MapMatXcd X_map(X_aug_owned_.data(), rows, X_aug_owned_.cols());
     MapMatXcd D_map(D_aug_owned_.data(), rows, D_aug_owned_.cols());
     inner_->reconnect(X_map, D_map);

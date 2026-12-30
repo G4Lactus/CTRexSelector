@@ -62,12 +62,11 @@ CTSolverIENET::CTSolverIENET(
     }
 
     // ---- Group sizes p_m (REAL sizes) and derived constants ---------------
-    group_size_ = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(M_));
+    Eigen::VectorXd group_size = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(M_));
     for (std::size_t j = 0; j < p; ++j) {
-        group_size_(groups_(static_cast<Eigen::Index>(j))) += 1.0;
+        group_size(groups_(static_cast<Eigen::Index>(j))) += 1.0;
     }
-    l2_over_pm_ = lambda2_ * group_size_.cwiseInverse();
-    group_dir_sums_ = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
+    l2_over_pm_ = lambda2_ * group_size.cwiseInverse();
 
     // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M ---------
     std::size_t pcols_available = p + L - dropped_indices_.size();
@@ -177,9 +176,6 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         actions_.emplace_back(update_active_set_ienet(new_vars));
 
-        // A refused column is no candidate of this step
-        update_inactive_set();
-
         // ========================================================
         // STEP 4: Equi-angular computation (phase-aligned) and the
         //         complex group direction sums tau
@@ -213,7 +209,6 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         rss_.push_back(rss);
         r2_.push_back(1.0 - rss / rss_[0]);
 
-        update_dummy_tracking();
         dof_.push_back(actives_.size() + intercept_dof());
     }
 }
@@ -227,7 +222,6 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
     const std::vector<std::size_t>& new_vars) {
 
     std::vector<int> actions_this_step;
-    any_dropped_ = false;
 
     for (auto j_new : new_vars) {
         // update_R_ienet never mutates R_. The rank stays where it was when it refuses the column
@@ -237,8 +231,8 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
         if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
-            any_dropped_ = true;
-            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was dropped."));
+            std::erase(inactives_, j_new);  // no candidate of this step any more
+            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was refused."));
         } else {
             R_ = new_R;
             actives_.push_back(j_new);
@@ -299,7 +293,8 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
 void CTSolverIENET::compute_group_dir_sums(
     const Eigen::Ref<const Eigen::VectorXcd>& w_A) {
 
-    group_dir_sums_.setZero();
+    // Sized here, because a loaded solver comes without it
+    group_dir_sums_.setZero(static_cast<Eigen::Index>(M_));
     for (std::size_t k = 0; k < actives_.size(); ++k) {
         group_dir_sums_(group_of_unified_[actives_[k]]) +=
             w_A(static_cast<Eigen::Index>(k));

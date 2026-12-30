@@ -170,9 +170,8 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
     if constexpr (std::is_same_v<TSolver, lars::CTSolverIENET> ||
                   std::is_same_v<TSolver, lars::CTSolverIENETAug>) {
         return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, cfg.groups, options);
-    } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP>) {
-        return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, options, omp::SolverTypeOMPBased::CTOMP);
-    } else if constexpr (std::is_same_v<TSolver, lars::CTSolverLARS> ||
+    } else if constexpr (std::is_same_v<TSolver, omp::CTSolverOMP> ||
+                         std::is_same_v<TSolver, lars::CTSolverLARS> ||
                          std::is_same_v<TSolver, lars::CTSolverENET> ||
                          std::is_same_v<TSolver, lars::CTSolverENETAug>) {
         return std::make_unique<TSolver>(cfg.X, cfg.D, cfg.y, options);

@@ -117,7 +117,7 @@ TEST(LoggingTest, AWarningOfAParallelRegionIsWrittenWhole) {
     #pragma omp parallel for num_threads(8) schedule(static, 1)
 #endif
     for (int i = 0; i < n; ++i) {
-        CTREX_WARN("CTLARS: variable " << i << " (0-based) is collinear with the active set and was dropped.");
+        CTREX_WARN("CTLARS: variable " << i << " (0-based) is collinear with the active set and was refused.");
     }
     std::istringstream in(testing::internal::GetCapturedStderr());
     std::vector<std::string> lines;
@@ -127,7 +127,7 @@ TEST(LoggingTest, AWarningOfAParallelRegionIsWrittenWhole) {
     std::vector<std::string> expected;
     for (int i = 0; i < n; ++i) {
         expected.push_back("CTLARS: variable " + std::to_string(i) +
-                           " (0-based) is collinear with the active set and was dropped.");
+                           " (0-based) is collinear with the active set and was refused.");
     }
     std::sort(expected.begin(), expected.end());
     EXPECT_EQ(lines, expected);

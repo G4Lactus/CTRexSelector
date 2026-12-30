@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstdint>
+#include <cstdio>
 #include <random>
 #include <set>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -319,6 +322,51 @@ TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
     EXPECT_EQ(loaded.get_actives(), cold.get_actives());
     EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(
         cold.get_beta_path().dense(), 1e-12));
+}
+
+/** @brief A solver with a tie band goes on after load() as a solver that was never saved, bit for bit. With the band
+ *  off, or with the default floor, the steps after the load are other ones. */
+TEST_F(CTOMPTest, ALoadedSolverKeepsTheTieBand) {
+    build_data(/*real_valued=*/false, /*seed=*/777u);
+    constexpr double alpha = 1.0, floor = 0.2;
+    const std::string path =
+        ::testing::TempDir() + "ctomp_tie_band_" + std::to_string(std::random_device{}()) + ".bin";
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+
+    int other_without_band = 0, other_with_default_floor = 0;
+    for (uint32_t seed = 1; seed <= 20; ++seed) {
+        SCOPED_TRACE("tie seed " + std::to_string(seed));
+        const auto run_to_the_first_dummy = [&] {
+            auto solver = make_solver();
+            solver.set_exchangeable_tie(alpha, floor);
+            solver.set_tie_seed(seed);
+            solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+            return solver;
+        };
+        auto never_saved = run_to_the_first_dummy();
+        never_saved.execute_step(/*T_stop=*/5, /*early_stop=*/true);
+        run_to_the_first_dummy().save(path);
+
+        auto loaded = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        loaded.execute_step(/*T_stop=*/5, /*early_stop=*/true);
+        EXPECT_EQ(loaded.get_actions(), never_saved.get_actions());
+        EXPECT_TRUE(loaded.get_beta_path().dense() == never_saved.get_beta_path().dense());
+        EXPECT_EQ(loaded.get_rss(), never_saved.get_rss());
+
+        auto without_band = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        without_band.set_exchangeable_tie(0.0);
+        without_band.execute_step(/*T_stop=*/5, /*early_stop=*/true);
+        if (without_band.get_actions() != never_saved.get_actions()) { ++other_without_band; }
+
+        auto with_default_floor = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        with_default_floor.set_exchangeable_tie(alpha);
+        with_default_floor.execute_step(/*T_stop=*/5, /*early_stop=*/true);
+        if (with_default_floor.get_actions() != never_saved.get_actions()) { ++other_with_default_floor; }
+    }
+    std::remove(path.c_str());
+    EXPECT_GE(other_without_band, 10);
+    EXPECT_GE(other_with_default_floor, 10);
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

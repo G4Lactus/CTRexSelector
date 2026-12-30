@@ -226,8 +226,8 @@ public:
 
     friend class cereal::access;
 
-    /** @brief Serialize the penalty, the standardization, the owned buffers and the inner solver. The thread
-     *  budget is no part of the archive: a loaded inner solver takes the one of this solver.
+    /** @brief Serialize the name of the solver, the penalty, the standardization, the owned buffers and the inner
+     *  solver. The thread budget is no part of the archive: a loaded inner solver takes the one of this solver.
      *  @throws std::runtime_error on a load of a file that is cut, damaged or of another solver. It changes
      *  nothing here. */
     template<class Archive>
@@ -254,6 +254,7 @@ private:
      *  without an inner solver, whose engine is the one in use. */
     template<class Archive>
     void serialize_fields(Archive& archive) {
+        serialize_name(archive);
         archive(CEREAL_NVP(lambda2_), CEREAL_NVP(d2_));
         serialize_standardization(archive);
         archive(CEREAL_NVP(X_aug_owned_), CEREAL_NVP(D_aug_owned_), CEREAL_NVP(y_aug_owned_), CEREAL_NVP(inner_));
@@ -261,7 +262,7 @@ private:
     }
 
     /** @brief Checks the fields that a load read into this solver, connects the inner solver to the buffers
-     *  under the thread budget and the tie band of @p target, and mirrors its diagnostics.
+     *  under the thread budget of @p target, and mirrors its diagnostics.
      *  @throws std::runtime_error naming the field that does not fit. */
     void connect_loaded_state(const CTSolverENETAug& target);
 

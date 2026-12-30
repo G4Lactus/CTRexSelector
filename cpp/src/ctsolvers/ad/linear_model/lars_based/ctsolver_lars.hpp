@@ -95,7 +95,7 @@ protected:
     Eigen::VectorXcd correlation_compensation_{};
 
     /** @brief Equiangular vector normalization value for current step
-     *  (A_A = 1 / sqrt(Re(s^H G^-1 s)), real). */
+     *  (A_A = 1 / sqrt(Re(s^H G^-1 s)), real). Not serialized: every step sets it before it is read. */
     double A_A_{};
 
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
@@ -228,7 +228,6 @@ public:
             cereal::base_class<CTSolverBase>(this),
             CEREAL_NVP(lambda_),
             CEREAL_NVP(correlation_compensation_),
-            CEREAL_NVP(A_A_),
             CEREAL_NVP(kahan_refresh_interval_)
         );
     }
@@ -282,8 +281,8 @@ protected:
      *
      * @details For each candidate, tries a Hermitian Cholesky rank-1 update and
      *          accepts on rank increase, or flags the column as dropped
-     *          (collinear) otherwise. Updates actives, dropped indices, and the
-     *          active-dummy counter.
+     *          (collinear) otherwise. Updates actives, inactives, dropped
+     *          indices, and the active-dummy counter.
      *
      * @param new_vars Candidate indices for addition.
      *

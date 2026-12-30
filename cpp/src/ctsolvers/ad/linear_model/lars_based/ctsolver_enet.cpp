@@ -142,19 +142,14 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         Eigen::VectorXcd u2 = equiangular_vector_u2(w_A);
 
         // ========================================================
-        // STEP 5: Update max_actives_ if collinear variables were
-        // discovered. For EN (lambda2 > 0) all non-collinear variables
-        // can be active.
+        // STEP 5: max_actives_ leaves out the collinear variables
+        // discovered so far. For EN (lambda2 > 0) all non-collinear
+        // variables can be active.
         // ========================================================
-        if (any_dropped_) {
-            std::size_t p_total = p_original_ + num_dummies_;
-            max_actives_ = (lambda2_ > 0)
-                ? p_total - dropped_indices_.size()
-                : std::min(p_total - dropped_indices_.size(), effective_n_);
-        }
-
-        // A refused column is no candidate of this step
-        update_inactive_set();
+        const std::size_t p_total = p_original_ + num_dummies_;
+        max_actives_ = (lambda2_ > 0)
+            ? p_total - dropped_indices_.size()
+            : std::min(p_total - dropped_indices_.size(), effective_n_);
 
         // ========================================================
         // STEP 6: Compute step size gamma (the next variable to enter)
@@ -187,8 +182,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         update_correlations_enet();
         record_beta_step();
 
-        // CT-ENET: record dummy count and DoF of the step
-        update_dummy_tracking();
+        // CT-ENET: record the DoF of the step
         dof_.push_back(actives_.size() + intercept_dof());
     }
 }
