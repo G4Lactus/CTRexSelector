@@ -102,6 +102,28 @@ protected:
         selector.select();
         return selector.get_result();
     }
+
+    /** @brief Runs AR1 with a coefficient, up to 5p dummies and its own copy of the data: the restore of X is
+     *  exact only up to rounding. */
+    da::CTRexDAResult run_ar1(double corr_coef, tc::dn::ScalingMode scaling_mode = tc::dn::ScalingMode::L2) const {
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 5;
+        ctrl.scaling_mode = scaling_mode;
+        ctrl.da_method = da::DAMethod::AR1;
+        ctrl.corr_coef = corr_coef;
+
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+        selector.select();
+        return selector.get_result();
+    }
+
+    /** @brief A coefficient that gives AR1 the half-width 2, less than a group of the design. */
+    static constexpr double narrow_window_ = 0.1;
 };
 
 // ---------------------------------------------------------------------------
@@ -114,7 +136,7 @@ TEST_F(CTRexDATest, TheResultHoldsItsDefaultsBeforeSelect) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
-    ctrl.da_method = da::DAMethod::EQUI;
+    ctrl.da_method = da::DAMethod::AR1;
     const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
 
     const da::CTRexDAResult& result = selector.get_result();
@@ -133,7 +155,7 @@ TEST_F(CTRexDATest, TheResultHoldsItsDefaultsBeforeSelect) {
 }
 
 TEST_F(CTRexDATest, TheGettersReadTheResult) {
-    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI, da::DAMethod::BT, da::DAMethod::NN}) {
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::BT, da::DAMethod::NN}) {
         const std::string where = "method " + std::to_string(static_cast<int>(method));
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.K = 20;
@@ -156,7 +178,7 @@ TEST_F(CTRexDATest, TheGettersReadTheResult) {
         EXPECT_EQ(selector.get_Phi_array_bt(), result.Phi_array_bt) << where;
         EXPECT_EQ(selector.get_R_array_bt(), result.R_array_bt) << where;
 
-        // One matrix per point of the grid, and no grid for AR1 and EQUI
+        // One matrix per point of the grid, and no grid for AR1
         const bool has_grid = method == da::DAMethod::BT || method == da::DAMethod::NN;
         const auto grid_len = static_cast<std::size_t>(result.rho_grid.size());
         EXPECT_EQ(grid_len > 0, has_grid) << where;
@@ -213,22 +235,16 @@ TEST_F(CTRexDATest, TheSelectionOfTheRhoMethodsIsTakenAtTStar) {
     }
 }
 
-// AR1 and EQUI select on the deflated occurrences of the 2-D grid, at the cell (T_star, v_thresh).
-TEST_F(CTRexDATest, TheSelectionOfThe2DMethodsIsTakenAtTStar) {
-    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI}) {
-        const auto res = run_da(method);
-        const std::string where = "method " + std::to_string(static_cast<int>(method));
-        EXPECT_EQ(res.selected_indices, tc::selected_indices_of(res.selected_var)) << where;
-        if (res.T_star == 0) {
-            EXPECT_EQ(res.v_thresh, 1.0) << where;
-            EXPECT_EQ(res.selected_var.sum(), 0) << where;
-            continue;
-        }
-        const auto row = static_cast<Eigen::Index>(res.T_star) - 1;
-        ASSERT_LT(row, res.Phi_mat.rows()) << where;
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            EXPECT_EQ(res.selected_var(j) == 1, res.Phi_mat(row, j) > res.v_thresh) << where << ", variable " << j;
-        }
+// AR1 selects on the deflated occurrences of the 2-D grid, at the cell (T_star, v_thresh).
+TEST_F(CTRexDATest, TheSelectionOfAR1IsTakenAtTStar) {
+    const auto res = run_ar1(narrow_window_);
+    EXPECT_EQ(res.selected_indices, tc::selected_indices_of(res.selected_var));
+    ASSERT_GT(res.T_star, 0u);
+    ASSERT_GT(res.selected_var.sum(), 0);
+    const auto row = static_cast<Eigen::Index>(res.T_star) - 1;
+    ASSERT_LT(row, res.Phi_mat.rows());
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        EXPECT_EQ(res.selected_var(j) == 1, res.Phi_mat(row, j) > res.v_thresh) << "variable " << j;
     }
 }
 
@@ -258,13 +274,11 @@ TEST_F(CTRexDATest, TheMeanFdpOfTheRhoMethodsStaysBelowTheTarget) {
     }
 }
 
+// L2 and ZSCORE runs select identically and stop at the same T, because the coherences do not depend on the scale
+// of a column and the dummies are standardized per mode. Up to 5p dummies let the T-loop run (T_stop > 1) for every
+// method on this design. The estimate of AR1 is that of a wide window there, which leaves nothing to select, so the
+// run takes a supplied coefficient and the estimates of the two modes are compared by themselves.
 TEST_F(CTRexDATest, ScalingModeParity) {
-    // The DA estimators (AR1/EQUI/NN/BT) are scale-invariant and the plain
-    // dummies are standardized per mode, so L2 and ZSCORE runs must select
-    // identically and stop at the same T (mirrors the parent's DA
-    // ScalingModeParity test). Each run gets its own copy of the fixture: the
-    // restore of X is exact only up to rounding. Up to 5p dummies let the
-    // T-loop run (T_stop > 1) for every method on this design.
     std::vector<Eigen::Index> level(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
 
@@ -274,6 +288,7 @@ TEST_F(CTRexDATest, ScalingModeParity) {
         ctrl.max_dummy_multiplier = 5;
         ctrl.scaling_mode = mode;
         ctrl.da_method = method;
+        if (method == da::DAMethod::AR1) { ctrl.corr_coef = narrow_window_; }
         if (prior_groups) { ctrl.prior_groups = {level}; }
 
         ct::MatrixXcd X = X_;
@@ -299,6 +314,11 @@ TEST_F(CTRexDATest, ScalingModeParity) {
             EXPECT_EQ(res_l2.T_stop, res_z.T_stop) << where;
         }
     }
+
+    const double of_l2 = run_ar1(da::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::L2).corr_coef_used;
+    const double of_z = run_ar1(da::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::ZSCORE).corr_coef_used;
+    EXPECT_GT(of_l2, 0.5);
+    EXPECT_NEAR(of_l2, of_z, 1e-12);
 }
 
 TEST_F(CTRexDATest, XRestoredAfterSelect) {
@@ -373,7 +393,6 @@ class DAProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
     double ar1() const { return estimate_ar1_corr(); }
-    double equi() const { return estimate_equi_corr(); }
 };
 
 TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
@@ -405,6 +424,26 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
     DAProbe probe(Xm, ym, 0.2, ctrl);
 
     EXPECT_NEAR(probe.ar1(), rho, 0.08);
+}
+
+// Columns that are multiples of each other have the coherence 1. The estimate is never above it, so it stays a
+// correlation coefficient.
+TEST(CTRexDAEstimator, AR1OfProportionalColumnsIsAtMostOne) {
+    const Eigen::Index n = 30, p = 8;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+        ct::MatrixXcd draws(n, p);
+        dg::generate_dummies(draws, n, p, seed);
+        ct::MatrixXcd X(n, p);
+        for (Eigen::Index j = 0; j < p; ++j) { X.col(j) = draws(0, j) * draws.col(0); }
+        ct::VectorXcd y = draws.col(1);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(1);
+        ctrl.da_method = da::DAMethod::AR1;
+        const DAProbe probe(Xm, ym, 0.2, ctrl);
+        EXPECT_LE(probe.ar1(), 1.0) << "seed " << seed;
+        EXPECT_NEAR(probe.ar1(), 1.0, 1e-12) << "seed " << seed;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -709,9 +748,9 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
 // Deflation: every method divides every step of the occurrence history by
 // the penalty of the last step,
 //   Phi^DA_t(j) = Phi_t(j) / (2 - min |Phi_T(j) - Phi_T(k)|),  t = 1..T,
-// over the comparison set of j (AR1 window, all others for EQUI, the group
-// mates for BT-style; an empty set divides by 2). One factor per variable
-// keeps the increments of the history non-negative.
+// over the comparison set of j (the window of AR1, the group mates for
+// BT-style; an empty set divides by 2). One factor per variable keeps the
+// increments of the history non-negative. The shares hold K = 20 votes.
 // ---------------------------------------------------------------------------
 TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     const Eigen::Index n = 30;
@@ -767,20 +806,12 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         ctrl.da_method = method;
         return ctrl;
     };
-    // AR1 and EQUI through da_correct_2d: the history and Phi, deflated in place.
-    auto deflate_2d = [&](da::DAMethod method, auto&& prepare) {
-        DAProbeRun run(X, y, control(method));
-        prepare(run.probe);
-        ct::MatrixXd history = phi;
-        ct::VectorXd Phi = phi_last;
-        run.probe.da_correct_2d(history, Phi);
-        return std::pair{history, Phi};
-    };
-
-    // AR1 with a half-width of 1: the direct neighbors.
-    const auto [ar1, ar1_Phi] = deflate_2d(da::DAMethod::AR1, [](DASetupProbe& probe) {
-        probe.kap_ = 1;
-    });
+    // AR1 through da_correct_2d: the history and Phi, deflated in place. A half-width of 1 holds the direct neighbors.
+    DAProbeRun ar1_run(X, y, control(da::DAMethod::AR1));
+    ar1_run.probe.kap_ = 1;
+    ct::MatrixXd ar1 = phi;
+    ct::VectorXd ar1_Phi = phi_last;
+    ar1_run.probe.da_correct_2d(ar1, ar1_Phi);
     expect_last_step(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
     EXPECT_TRUE(ar1_Phi == ar1.col(T - 1));
 
@@ -788,20 +819,6 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     // its value 0.5 / 2 of step 3: a negative increment.
     EXPECT_DOUBLE_EQ(ar1(3, 1), 0.5 / 2.0);
     EXPECT_DOUBLE_EQ(ar1(3, 2), 0.5 / 2.0);
-
-    // EQUI: all other variables.
-    const auto [equi, equi_Phi] = deflate_2d(da::DAMethod::EQUI, [](DASetupProbe& probe) {
-        probe.corr_coef_used_ = 0.5;
-    });
-    expect_last_step(equi, {{1, 2, 3}, {0, 2, 3}, {0, 1, 3}, {0, 1, 2}}, "EQUI");
-    EXPECT_TRUE(equi_Phi == equi.col(T - 1));
-
-    // EQUI at or below the correlation threshold is skipped.
-    const auto [equi_off, equi_off_Phi] = deflate_2d(da::DAMethod::EQUI, [](DASetupProbe& probe) {
-        probe.corr_coef_used_ = 0.01;
-    });
-    EXPECT_TRUE(equi_off == phi);
-    EXPECT_TRUE(equi_off_Phi == phi_last);
 
     // BT-style with two cut levels: the pairs {0, 1} and {2, 3}, then
     // singletons. The deflated history enters only Phi_prime, so the pin is
@@ -835,9 +852,154 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     }
 }
 
+// A deflated share compares with every voting level as the exact quotient m / (2 K - |m - m'|) of the votes does, for
+// every pair of vote counts, and a share that equals a level is not above it. At K = 20 eleven quotients equal a level,
+// 18 / 36 at the level 0.5 among them. K * (m / K) lies above m = 7 at K = 25 and below m = 1 at K = 49, so a count
+// that is not rounded to the nearest number fails.
+TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
+    const Eigen::Index n = 20;
+    ct::MatrixXcd X(n, 2);
+    dg::generate_dummies(X, n, 2, 9);
+    const ct::VectorXcd y = X.col(0);
+    for (const auto& [K, expected_ties] : {std::pair{20, 11}, std::pair{25, 10}, std::pair{49, 19}}) {
+        const int num_levels = (K + 1) / 2;
+        ct::VectorXd V(num_levels);
+        for (int i = 0; i < num_levels; ++i) { V(i) = (K + 2.0 * i) / (2.0 * K); }
+
+        da::CTRexDAControl ctrl;
+        ctrl.K = static_cast<std::size_t>(K);
+        ctrl.da_method = da::DAMethod::AR1;
+        DAProbeRun ar1(X, y, ctrl);
+        ar1.probe.kap_ = 1;
+        ctrl.da_method = da::DAMethod::BT;
+        DAProbeRun bt(X, y, ctrl);
+        bt.probe.use_bt_style_ = true;
+        bt.probe.rho_grid_len_ = 1;
+        bt.probe.gr_j_list_ = {{{1}}, {{0}}};
+
+        int ties = 0;
+        for (int m = 0; m <= K; ++m) {
+            for (int mate = 0; mate <= K; ++mate) {
+                const ct::VectorXd shares{{m / static_cast<double>(K), mate / static_cast<double>(K)}};
+                ct::MatrixXd history = shares;
+                ct::VectorXd of_ar1 = shares;
+                ar1.probe.da_correct_2d(history, of_ar1);
+                const ct::VectorXd of_bt = bt.probe.evaluate_experiment({shares, shares}, 1, 4, V).Phi;
+                for (int i = 0; i < num_levels; ++i) {
+                    // m / (2 K - |m - mate|) against (K + 2 i) / (2 K), in whole numbers
+                    const int difference = 2 * K * m - (K + 2 * i) * (2 * K - std::abs(m - mate));
+                    const std::string where = std::to_string(m) + " and " + std::to_string(mate) + " of " +
+                                              std::to_string(K) + " votes, level " + std::to_string(V(i));
+                    EXPECT_EQ(of_ar1(0) > V(i), difference > 0) << "AR1, " << where;
+                    EXPECT_EQ(of_bt(0) > V(i), difference > 0) << "BT, " << where;
+                    if (difference == 0) {
+                        ++ties;
+                        EXPECT_EQ(of_ar1(0), V(i)) << "AR1, " << where;
+                        EXPECT_EQ(of_bt(0), V(i)) << "BT, " << where;
+                    }
+                }
+            }
+        }
+        EXPECT_EQ(ties, expected_ties) << "K = " << K;
+    }
+}
+
+/** @brief Returns a chain of proper columns with the correlation rho^|i - j|. */
+ct::MatrixXcd chain_of_columns(Eigen::Index n, Eigen::Index p, double rho, std::mt19937& gen) {
+    rnd::Normal normal;
+    ct::MatrixXcd X(n, p);
+    for (Eigen::Index i = 0; i < n; ++i) {
+        for (Eigen::Index j = 0; j < p; ++j) {
+            const ct::Scalar e = fx::draw_complex(normal, gen);
+            X(i, j) = j == 0 ? e : rho * X(i, j - 1) + std::sqrt(1.0 - rho * rho) * e;
+        }
+    }
+    return X;
+}
+
+/** @brief Returns the matrix with a random phase on every column. */
+ct::MatrixXcd with_random_phases(ct::MatrixXcd X, std::mt19937& gen) {
+    rnd::UniformReal phase(0.0, 6.283185);
+    for (Eigen::Index j = 0; j < X.cols(); ++j) { X.col(j) *= std::polar(1.0, phase(gen)); }
+    return X;
+}
+
+// A run of AR1 deflates the votes: row T of its occurrences is that of the plain run with the same dummies (SKIPL),
+// each count divided by 2 K minus the distance to the nearest count in the window.
+TEST(CTRexDADeflation, ARunOfAR1DeflatesTheVotesOfThePlainRun) {
+    constexpr int K = 20;
+    const Eigen::Index n = 60, p = 12, width = 2;
+    std::mt19937 gen(3);
+    const ct::MatrixXcd X = chain_of_columns(n, p, 0.9, gen);
+    // Two neighbors are active, so members of one window share votes
+    ct::VectorXcd y = X.col(5) + X.col(6);
+    rnd::Normal normal;
+    for (Eigen::Index i = 0; i < n; ++i) { y(i) += fx::draw_complex(normal, gen, 3.0); }
+
+    auto occurrences = [&](auto ctrl, auto make_selector) {
+        ctrl.K = K;
+        ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+        ctrl.max_dummy_multiplier = 2;
+        ct::MatrixXcd X_run = X;
+        ct::VectorXcd y_run = y;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+        return make_selector(Xm, ym, ctrl).select().Phi_mat;
+    };
+    const ct::MatrixXd plain =
+        occurrences(fx::quiet_control<tc::CTRexControl>(4),
+                    [](auto& Xm, auto& ym, const auto& ctrl) { return tc::CTRexSelector(Xm, ym, 0.5, ctrl); });
+    auto ar1 = fx::quiet_control<da::CTRexDAControl>(4);
+    ar1.da_method = da::DAMethod::AR1;
+    ar1.corr_coef = 0.1;  // half-width 2
+    const ct::MatrixXd deflated = occurrences(
+        ar1, [](auto& Xm, auto& ym, const auto& ctrl) { return da::CTRexDASelector(Xm, ym, 0.5, ctrl); });
+
+    const Eigen::Index rows = std::min(plain.rows(), deflated.rows());
+    ASSERT_GE(rows, 2);
+    const ct::MatrixXd votes = (K * plain).array().round();
+    for (Eigen::Index t = 0; t < rows; ++t) {
+        for (Eigen::Index j = 0; j < p; ++j) {
+            double nearest = K;
+            for (Eigen::Index k = std::max<Eigen::Index>(0, j - width); k <= std::min(p - 1, j + width); ++k) {
+                if (k != j) { nearest = std::min(nearest, std::abs(votes(t, j) - votes(t, k))); }
+            }
+            EXPECT_EQ(deflated(t, j), votes(t, j) / (2.0 * K - nearest)) << "T = " << t + 1 << ", variable " << j;
+        }
+    }
+    EXPECT_GT((plain.topRows(rows) - deflated.topRows(rows)).maxCoeff(), 0.0) << "the votes are deflated";
+}
+
 // ---------------------------------------------------------------------------
 // AR1 window and coefficient inputs.
 // ---------------------------------------------------------------------------
+
+// The estimate, the window and the run of AR1 are the same for a design and for the design with a random phase on every
+// column, with more columns than rows and with fewer. The coherence of neighbors is 0.5, which gives the half-width 6.
+TEST(CTRexDAWindow, AR1DoesNotDependOnThePhasesOfTheColumns) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{100, 200}, {150, 100}}) {
+        const std::string where = "n = " + std::to_string(n) + ", p = " + std::to_string(p);
+        std::mt19937 gen(5);
+        const ct::MatrixXcd X = chain_of_columns(n, p, 0.5, gen);
+        const ct::MatrixXcd turned = with_random_phases(X, gen);
+        ct::VectorXcd y = X.col(p / 4) + X.col(3 * p / 4);
+        rnd::Normal normal;
+        for (Eigen::Index i = 0; i < n; ++i) { y(i) += fx::draw_complex(normal, gen); }
+
+        da::CTRexDAControl ctrl;
+        ctrl.da_method = da::DAMethod::AR1;
+        DAProbeRun of_drawn(X, y, ctrl), of_turned(turned, y, ctrl);
+        const tc::CTRexResult drawn_result = of_drawn.probe.select(), turned_result = of_turned.probe.select();
+        EXPECT_NEAR(of_drawn.probe.corr_coef_used_, 0.5, 0.05) << where;
+        EXPECT_NEAR(of_turned.probe.corr_coef_used_, of_drawn.probe.corr_coef_used_, 1e-12) << where;
+        EXPECT_EQ(of_drawn.probe.kap_, 6U) << where;
+        EXPECT_EQ(of_turned.probe.kap_, 6U) << where;
+        EXPECT_FALSE(drawn_result.selected_indices.empty()) << where;
+        EXPECT_EQ(turned_result.selected_indices, drawn_result.selected_indices) << where;
+        EXPECT_EQ(turned_result.Phi_mat, drawn_result.Phi_mat) << where;
+    }
+}
+
 TEST(CTRexDAWindow, AR1HalfWidthFormulaLimitsAndRejections) {
     const std::size_t p = 40;
 
@@ -909,9 +1071,9 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
     dg::generate_dummies(X, n, p, 7);
     const ct::VectorXcd y = X.col(0);
 
-    auto coefficient = [&](da::DAMethod method, double corr_coef, std::string& warning) {
+    auto coefficient = [&](double corr_coef, std::string& warning) {
         da::CTRexDAControl ctrl;
-        ctrl.da_method = method;
+        ctrl.da_method = da::DAMethod::AR1;
         ctrl.corr_coef = corr_coef;
         DAProbeRun run(X, y, ctrl);
         testing::internal::CaptureStderr();
@@ -921,23 +1083,19 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
     };
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI}) {
-        const std::string name = (method == da::DAMethod::AR1) ? "AR1" : "EQUI";
-        std::string warning;
-        const double estimated = coefficient(method, da::AUTO_ESTIMATE_CORRELATION, warning);
-        EXPECT_TRUE(warning.empty()) << name << ": the sentinel requests the estimate silently.";
+    std::string warning;
+    const double estimated = coefficient(da::AUTO_ESTIMATE_CORRELATION, warning);
+    EXPECT_TRUE(warning.empty()) << "The sentinel requests the estimate silently.";
 
-        for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
-            EXPECT_DOUBLE_EQ(coefficient(method, unusable, warning), estimated) << name << ", " << unusable;
-            EXPECT_NE(warning.find("corr_coef"), std::string::npos) << name << ", " << unusable;
-            EXPECT_EQ(std::count(warning.begin(), warning.end(), '\n'), 1)
-                << name << ", " << unusable << ": one warning";
-        }
+    for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
+        EXPECT_DOUBLE_EQ(coefficient(unusable, warning), estimated) << unusable;
+        EXPECT_NE(warning.find("corr_coef"), std::string::npos) << unusable;
+        EXPECT_EQ(std::count(warning.begin(), warning.end(), '\n'), 1) << unusable << ": one warning";
+    }
 
-        for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
-            EXPECT_DOUBLE_EQ(coefficient(method, usable, warning), usable) << name << ", " << usable;
-            EXPECT_TRUE(warning.empty()) << name << ", " << usable;
-        }
+    for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
+        EXPECT_DOUBLE_EQ(coefficient(usable, warning), usable) << usable;
+        EXPECT_TRUE(warning.empty()) << usable;
     }
 }
 
@@ -965,17 +1123,18 @@ TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
     };
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    for (const auto method : {da::DAMethod::AR1, da::DAMethod::EQUI, da::DAMethod::BT, da::DAMethod::NN}) {
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::BT, da::DAMethod::NN}) {
         EXPECT_THROW(construct(method, nan), std::invalid_argument) << static_cast<int>(method);
         EXPECT_THROW(construct(method, -0.1), std::invalid_argument) << static_cast<int>(method);
         EXPECT_THROW(construct(method, 1.5), std::invalid_argument) << static_cast<int>(method);
         EXPECT_NO_THROW(construct(method, 0.0)) << static_cast<int>(method);
     }
 
-    // AR1: a threshold of 1 leaves no neighbor in the window; EQUI keeps [0, 1].
+    // AR1: a threshold of 1 leaves no neighbor in the window. The other methods do not read it and keep [0, 1].
     EXPECT_THROW(construct(da::DAMethod::AR1, 1.0), std::invalid_argument);
     EXPECT_NO_THROW(construct(da::DAMethod::AR1, 0.999));
-    EXPECT_NO_THROW(construct(da::DAMethod::EQUI, 1.0));
+    EXPECT_NO_THROW(construct(da::DAMethod::BT, 1.0));
+    EXPECT_NO_THROW(construct(da::DAMethod::NN, 1.0));
     try {
         construct(da::DAMethod::AR1, 1.0);
         FAIL() << "AR1 accepted rho_thresh_da = 1.";
@@ -1346,9 +1505,8 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
         EXPECT_NO_THROW(construct(method, 1)) << static_cast<int>(method);
         EXPECT_NO_THROW(construct(method, 0)) << static_cast<int>(method);
     }
-    // AR1 and EQUI do not use the grid.
+    // AR1 does not use the grid.
     EXPECT_NO_THROW(construct(da::DAMethod::AR1, p + 1));
-    EXPECT_NO_THROW(construct(da::DAMethod::EQUI, p + 1));
 
     try {
         construct(da::DAMethod::NN, p + 1);
@@ -1364,6 +1522,61 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
         DAProbeRun run(X_, y_, control(da::DAMethod::NN, grid_length));
         run.probe.setup_da();
         EXPECT_EQ(run.probe.rho_grid_len_, expected) << "hc_grid_length = " << grid_length;
+    }
+}
+
+// A number that is no value of DAMethod runs no method: the constructor refuses it, also beside prior groups.
+TEST_F(CTRexDATest, AnUnknownMethodIsRefused) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (const bool prior_groups : {false, true}) {
+        for (const int number : {-1, 4, 99}) {
+            const std::string where = "da_method = " + std::to_string(number) + (prior_groups ? ", prior groups" : "");
+            auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+            ctrl.da_method = static_cast<da::DAMethod>(number);
+            if (prior_groups) { ctrl.prior_groups = {level}; }
+            try {
+                const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+                ADD_FAILURE() << where << " was accepted.";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_STREQ(error.what(), "CTRexDASelector: da_method must be AR1, BT, NN or PRIOR_GROUPS.") << where;
+            }
+        }
+    }
+}
+
+// Prior groups replace every method: the run is the one of PRIOR_GROUPS, bit for bit.
+TEST_F(CTRexDATest, PriorGroupsReplaceEveryMethod) {
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    auto run = [&](da::DAMethod method) {
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 5;
+        ctrl.da_method = method;
+        ctrl.prior_groups = {level};
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+        selector.select();
+        return selector.get_result();
+    };
+
+    const da::CTRexDAResult expected = run(da::DAMethod::PRIOR_GROUPS);
+    ASSERT_FALSE(expected.selected_indices.empty());
+    for (const auto method : {da::DAMethod::AR1, da::DAMethod::BT, da::DAMethod::NN}) {
+        const std::string where = "method " + std::to_string(static_cast<int>(method));
+        const da::CTRexDAResult result = run(method);
+        EXPECT_EQ(result.da_method_used, da::DAMethod::PRIOR_GROUPS) << where;
+        EXPECT_EQ(result.selected_indices, expected.selected_indices) << where;
+        EXPECT_EQ(result.T_stop, expected.T_stop) << where;
+        EXPECT_EQ(result.rho_thresh, expected.rho_thresh) << where;
+        EXPECT_EQ(result.rho_grid, expected.rho_grid) << where;
+        EXPECT_EQ(result.Phi_array_bt, expected.Phi_array_bt) << where;
     }
 }
 

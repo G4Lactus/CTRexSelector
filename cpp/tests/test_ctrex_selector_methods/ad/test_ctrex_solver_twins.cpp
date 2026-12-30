@@ -495,14 +495,14 @@ TEST(SolverTwins, ThePlainSelectorSelectsAlikeWithBothElasticNets) {
 }
 
 /** @brief T-Rex+DA gives one result, bit for bit, with CT-ENET and with CT-ENET-Aug, for every method. BT, AR1
- *  and PRIOR_GROUPS select variables on these data. EQUI and NN deflate the votes so far that nothing is
- *  selected, and their runs compare the votes and the FDP estimates. */
+ *  and PRIOR_GROUPS select variables on these data. NN deflates the votes so far that nothing is selected, and
+ *  its runs compare the votes and the FDP estimates. */
 TEST(SolverTwins, TRexDASelectsAlikeWithBothElasticNets) {
     const Data d = weakly_correlated_data(2);
     for (const auto& [method, name, selects] :
          {std::tuple{da::DAMethod::BT, "BT", true}, std::tuple{da::DAMethod::AR1, "AR1", true},
           std::tuple{da::DAMethod::PRIOR_GROUPS, "PRIOR_GROUPS", true},
-          std::tuple{da::DAMethod::EQUI, "EQUI", false}, std::tuple{da::DAMethod::NN, "NN", false}}) {
+          std::tuple{da::DAMethod::NN, "NN", false}}) {
         for (const bool center : {false, true}) {
             SCOPED_TRACE(std::string(name) + (center ? ", center" : ", no center"));
             auto control = small_control<DependencyAware>();

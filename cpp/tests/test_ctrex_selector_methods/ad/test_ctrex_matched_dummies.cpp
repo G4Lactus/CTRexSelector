@@ -889,8 +889,8 @@ bool holds_for_all(const std::vector<ct::MatrixXcd>& blocks, bool (*property)(co
 }
 
 /** @brief The methods of T-Rex+DA. */
-const std::vector<da::DAMethod> da_methods = {da::DAMethod::AR1, da::DAMethod::EQUI, da::DAMethod::BT,
-                                              da::DAMethod::NN, da::DAMethod::PRIOR_GROUPS};
+const std::vector<da::DAMethod> da_methods = {da::DAMethod::AR1, da::DAMethod::BT, da::DAMethod::NN,
+                                              da::DAMethod::PRIOR_GROUPS};
 
 /** @brief Returns a default control of T-Rex+DA for a method, with neighbours as the prior groups. */
 da::CTRexDAControl da_control(da::DAMethod method, bool center, Eigen::Index p) {

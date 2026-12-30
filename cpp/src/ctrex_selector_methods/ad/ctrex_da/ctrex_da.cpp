@@ -12,11 +12,12 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
-#include <limits>
 #include <map>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
@@ -97,6 +98,26 @@ MergeHeightGrid merge_height_grid(const std::vector<double>& heights, std::size_
     return {subsample_even(rho_full, m), subsample_even(height_full, m)};
 }
 
+/** @brief Returns the vote counts m of the shares m / K. A share is the correctly rounded quotient (see
+ *  ExperimentResults), so K times the share lies next to its whole number. */
+template <class Shares>
+auto votes_of(const Shares& shares, double K) {
+    return (K * shares).array().round().matrix().eval();
+}
+
+/** @brief Returns 2 K - min |votes(j) - votes(k)| over the @p group of j, and 2 K for an empty group: the divisor
+ *  that turns a vote count into the deflated share, a whole number in [K, 2 K]. */
+double vote_divisor(const ct::VectorXd& votes, double K, Eigen::Index j, const std::vector<Eigen::Index>& group) {
+    double nearest = K;
+    bool has_mate = false;
+    for (const Eigen::Index k : group) {
+        if (k == j) { continue; }
+        nearest = std::min(nearest, std::abs(votes(j) - votes(k)));
+        has_mate = true;
+    }
+    return has_mate ? 2.0 * K - nearest : 2.0 * K;
+}
+
 /** @brief Warns when the ascending merge heights @p heights are tied as a whole. The tree then has one level,
  *  and a selection with its groups can be empty.
  *  @param method The dependency method, as the control spells it.
@@ -163,6 +184,17 @@ CTRexDASelector::CTRexDASelector(
 
 
 void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, Eigen::Index p_index) {
+    // Prior groups replace a valid method. A number that is no method is refused beside them as well.
+    switch (control.da_method) {
+        case DAMethod::AR1:
+        case DAMethod::BT:
+        case DAMethod::NN:
+        case DAMethod::PRIOR_GROUPS:
+            break;
+        default:
+            throw std::invalid_argument("CTRexDASelector: da_method must be AR1, BT, NN or PRIOR_GROUPS.");
+    }
+
     // A non-empty prior-group specification forces the PRIOR_GROUPS method.
     if (!control.prior_groups.empty()) { control.da_method = DAMethod::PRIOR_GROUPS; }
 
@@ -235,50 +267,22 @@ void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, E
 
 
 // ============================================================================
-// Correlation estimators
+// Correlation estimator
 // ============================================================================
 
 double CTRexDASelector::estimate_ar1_corr() const {
-    const Eigen::Index n = (*X_).rows();
-    const Eigen::Index p = (*X_).cols();
-    if (p < 2 || n < 1) { return 0.0; }
-
-    ct::Scalar sum_rho(0.0, 0.0);
-    Eigen::Index valid = 0;
-    for (Eigen::Index i = 0; i < n; ++i) {
-        // Row-wise complex Yule-Walker lag-1:
-        // rho_i = sum_t conj(x_{i,t}) x_{i,t+1} / sum_t |x_{i,t}|^2.
-        ct::Scalar num(0.0, 0.0);
-        double den = 0.0;
-        for (Eigen::Index t = 0; t + 1 < p; ++t) {
-            num += std::conj((*X_)(i, t)) * (*X_)(i, t + 1);
-            den += std::norm((*X_)(i, t));
-        }
-        den += std::norm((*X_)(i, p - 1));
-        if (den > 0.0) { sum_rho += num / den; ++valid; }
-    }
-    if (valid == 0) { return 0.0; }
-    return std::abs(sum_rho / static_cast<double>(valid));
-}
-
-
-double CTRexDASelector::estimate_equi_corr() const {
-    const Eigen::Index p = (*X_).cols();
+    const Eigen::Index p = X_->cols();
     if (p < 2) { return 0.0; }
 
-    // Unit-norm columns u_j; sum_all = ||sum_j u_j||^2 = sum_{j,k} u_j^H u_k
-    // (Hermitian, hence real). Subtracting the q diagonal ones and dividing by
-    // q(q-1) gives the mean off-diagonal (real-part) correlation.
-    ct::VectorXcd sum_u = ct::VectorXcd::Zero((*X_).rows());
-    Eigen::Index q = 0;
-    for (Eigen::Index j = 0; j < p; ++j) {
-        const double nrm = (*X_).col(j).norm();
-        if (nrm > 0.0) { sum_u += (*X_).col(j) / nrm; ++q; }
+    // The modulus is taken before the mean: a phase of a column cancels in the modulus, not in a mean
+    // of complex numbers. The working design holds no zero column.
+    const ct::VectorXd norms = X_->colwise().norm();
+    double sum = 0.0;
+    for (Eigen::Index j = 0; j + 1 < p; ++j) {
+        sum += std::abs(X_->col(j).dot(X_->col(j + 1))) / (norms(j) * norms(j + 1));
     }
-    if (q < 2) { return 0.0; }
-    const double sum_all = sum_u.squaredNorm();
-    return (sum_all - static_cast<double>(q)) /
-           (static_cast<double>(q) * static_cast<double>(q - 1));
+    // Rounding can lift the mean of proportional columns above 1
+    return std::min(1.0, sum / static_cast<double>(p - 1));
 }
 
 
@@ -300,7 +304,6 @@ void CTRexDASelector::on_select_begin() {
 void CTRexDASelector::setup_da() {
     switch (da_control_.da_method) {
         case DAMethod::AR1:          setup_da_ar1();         break;
-        case DAMethod::EQUI:         setup_da_equi();        break;
         case DAMethod::BT:           setup_da_bt();          break;
         case DAMethod::NN:           setup_da_nn();          break;
         case DAMethod::PRIOR_GROUPS: setup_da_prior_groups(); break;
@@ -332,12 +335,6 @@ void CTRexDASelector::setup_da_ar1() {
     // The coefficient keeps its sign as supplied; the window uses its magnitude.
     corr_coef_used_ = estimates_corr() ? estimate_ar1_corr() : da_control_.corr_coef;
     kap_ = ar1_half_width(corr_coef_used_, da_control_.rho_thresh_da, static_cast<std::size_t>(p_));
-}
-
-
-void CTRexDASelector::setup_da_equi() {
-    use_bt_style_ = false;
-    corr_coef_used_ = estimates_corr() ? estimate_equi_corr() : da_control_.corr_coef;
 }
 
 
@@ -533,40 +530,24 @@ std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
 
 void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
                                   ct::VectorXd& Phi) const {
-    const Eigen::Index p = p_;
+    const auto K = static_cast<double>(ctrex_control_.K);
+    const auto width = static_cast<Eigen::Index>(kap_);
+    const ct::VectorXd votes = votes_of(Phi, K);
+    const ct::MatrixXd vote_history = votes_of(phi_T_mat, K);
 
-    // EQUI applies the correction only for a materially correlated design.
-    if (da_control_.da_method == DAMethod::EQUI &&
-        std::abs(corr_coef_used_) <= da_control_.rho_thresh_da) {
-        return;
-    }
-
-    // One penalty per variable, from the occurrences of the last step (Phi),
-    // computed before any division. It divides every step of the history, so
-    // the deflated increments keep the sign of the undeflated ones; a penalty
-    // per step makes the history non-monotone and the FDP estimate too small.
-    ct::VectorXd delta(p);
-    for (Eigen::Index j = 0; j < p; ++j) {
-        Eigen::Index lo = 0;
-        Eigen::Index hi = p - 1;
-        if (da_control_.da_method == DAMethod::AR1) {
-            lo = std::max<Eigen::Index>(0, j - static_cast<Eigen::Index>(kap_));
-            hi = std::min<Eigen::Index>(p - 1, j + static_cast<Eigen::Index>(kap_));
-        }
-        double min_diff = std::numeric_limits<double>::max();
-        bool has = false;
-        for (Eigen::Index k = lo; k <= hi; ++k) {
-            if (k == j) { continue; }
-            const double d = std::abs(Phi(j) - Phi(k));
-            if (!has || d < min_diff) { min_diff = d; has = true; }
-        }
-        delta(j) = has ? (2.0 - min_diff) : 2.0;
-    }
-
-    // A penalty lies in [1, 2]
-    for (Eigen::Index j = 0; j < p; ++j) {
-        phi_T_mat.row(j) /= delta(j);
-        Phi(j) /= delta(j);
+    // One penalty per variable, from the votes of the last step. It divides
+    // every step of the history, so the deflated increments keep the sign of
+    // the undeflated ones. A penalty per step makes the history non-monotone
+    // and the FDP estimate too small.
+    std::vector<Eigen::Index> window;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        const Eigen::Index first = std::max<Eigen::Index>(0, j - width);
+        const Eigen::Index last = std::min<Eigen::Index>(p_ - 1, j + width);
+        window.resize(static_cast<std::size_t>(last - first + 1));
+        std::iota(window.begin(), window.end(), first);
+        const double divisor = vote_divisor(votes, K, j, window);
+        phi_T_mat.row(j) = vote_history.row(j) / divisor;
+        Phi(j) = votes(j) / divisor;
     }
 }
 
@@ -591,26 +572,20 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
 
     // ---- BT-style: build per-rho deflated arrays ---------------------------
     const Eigen::Index R = static_cast<Eigen::Index>(rho_grid_len_);
-    const ct::MatrixXd& phi_T = rand_exp.phi_T_mat;  // p x T_stop
-    const ct::VectorXd& Phi = rand_exp.Phi;         // p
+    const auto K = static_cast<double>(ctrex_control_.K);
+    const ct::VectorXd votes = votes_of(rand_exp.Phi, K);                // p
+    const ct::MatrixXd vote_history = votes_of(rand_exp.phi_T_mat, K);  // p x T_stop
 
     ct::MatrixXd Phi_bt(p_, R);
     std::vector<ct::MatrixXd> phi_T_arr(static_cast<std::size_t>(R));
     for (Eigen::Index r = 0; r < R; ++r) {
-        ct::MatrixXd deflated = phi_T;  // p x T_stop
+        ct::MatrixXd deflated = vote_history;  // p x T_stop
         for (Eigen::Index j = 0; j < p_; ++j) {
             const auto& group =
                 gr_j_list_[static_cast<std::size_t>(j)][static_cast<std::size_t>(r)];
-            double min_diff = std::numeric_limits<double>::max();
-            bool has = false;
-            for (const Eigen::Index k : group) {
-                const double d = std::abs(Phi(j) - Phi(k));
-                if (!has || d < min_diff) { min_diff = d; has = true; }
-            }
-            // The penalty lies in [1, 2]
-            const double delta = has ? (2.0 - min_diff) : 2.0;
-            Phi_bt(j, r) = Phi(j) / delta;
-            deflated.row(j) /= delta;
+            const double divisor = vote_divisor(votes, K, j, group);
+            Phi_bt(j, r) = votes(j) / divisor;
+            deflated.row(j) /= divisor;
         }
         phi_T_arr[static_cast<std::size_t>(r)] = std::move(deflated);
     }
@@ -776,7 +751,7 @@ void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result)
             da_result_.FDP_hat_array_bt[r] = fdp_acc_bt_[r].topRows(T_rows);
         }
     } else {
-        // AR1 and EQUI have no grid, so no cell of it is selected
+        // AR1 has no grid, so no cell of it is selected
         da_result_.rho_thresh = NO_RHO_THRESH;
         da_result_.Phi_array_bt.clear();
         da_result_.FDP_hat_array_bt.clear();

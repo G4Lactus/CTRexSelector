@@ -22,13 +22,20 @@
  *   Phi_j  <- Phi_j / delta_j.
  * Every method takes delta_j from the occurrences of the last step and divides
  * every step of the history by it, which keeps the deflated history monotone.
+ * The quotient is formed from the votes m_j = K Phi_j as the one division
+ * m_j / (2 K - min |m_j - m_k|), so a share that equals a voting level is the
+ * identical double and the strict Phi > v excludes it.
  *
  * The deflation, Phi_prime, FDP and selection math are ENTIRELY REAL (Phi are
  * occurrence frequencies). Complex arithmetic enters ONLY in the neighbor /
  * correlation estimation (Hermitian inner products + magnitude).
  *
  * Neighbor-definition methods:
- * - AR1, EQUI: deflate on the base 2-D (T_stop, V) calibration grid.
+ * - AR1: deflates on the base 2-D (T_stop, V) calibration grid. Its group is a
+ *   window of the column order. A supplied corr_coef sizes it, and by default
+ *   the mean coherence of neighboring columns, which does not depend on the
+ *   phases of the columns. Two active variables inside one window can remove
+ *   each other, because equal votes halve the shares of both.
  * - BT, NN, PRIOR_GROUPS ("BT-style"): add a 3rd calibration axis rho; Phi,
  *   Phi_prime and FDP become per-rho arrays. The selection takes the largest
  *   count among the feasible cells (T, v, rho) (estimated FDP <= tFDR); a tie
@@ -37,8 +44,10 @@
  * FDR limitation (BT, NN, PRIOR_GROUPS): at a very high correlation within the
  * groups (about 0.9 and above) and without independent ("white") predictors the
  * selector can exceed the target FDR; signal and shadows become exchangeable. A
- * greedy solver (CTOMP) lowers the excess slightly and does not remove it. The
- * evidence is real-valued (reference library); complex designs are untested.
+ * greedy solver (CTOMP) lowers the excess slightly and does not remove it. This
+ * evidence is real-valued (reference library). On a chain of columns with the
+ * correlation rho^|i - j|, for which AR1 is made, BT and NN can exceed a small
+ * target as well, in complex data at rho = 0.8 and a target of 0.1.
  *
  * Integration: extends CTRexSelector purely through hooks (no select()
  * override). on_select_begin builds the dependency structure; evaluate_experiment
@@ -105,7 +114,6 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p);
  */
 enum class DAMethod {
     AR1,           // Windowed deflation over ordered predictors (AR(1) model).
-    EQUI,          // Global equicorrelation (all-vs-all).
     BT,            // Binary-tree dendrogram cut over a rho grid.
     NN,            // Nearest-neighbor correlation threshold sweep.
     PRIOR_GROUPS   // Constrained sub-clustering within user-supplied groups.
@@ -118,19 +126,21 @@ enum class DAMethod {
  * dependency-aware ones.
  */
 struct CTRexDAControl : ctrex_core::CTRexControl {
-    /** @brief Neighbor-definition method (ignored if prior_groups is set); BT
-     *  needs at least 2 columns. BT and PRIOR_GROUPS warn when all merges of
-     *  their clustering have one height, as single linkage has on a uniform
-     *  grid: the selection can then be empty. */
+    /** @brief Neighbor-definition method. PRIOR_GROUPS replaces it if prior_groups is set, and a number that is
+     *  no method is refused then as well. BT needs at least 2 columns. BT and PRIOR_GROUPS warn when all merges
+     *  of their clustering have one height, as single linkage has on a uniform grid: the selection can then be
+     *  empty. */
     DAMethod da_method = DAMethod::BT;
 
-    /** @brief AR1/EQUI correlation coefficient in [-1, 1] (AR1 uses its
-     *  magnitude). AUTO_ESTIMATE_CORRELATION requests the estimate; any other
-     *  value outside [-1, 1] or NaN is replaced by the estimate with a warning. */
+    /** @brief AR1: correlation coefficient of neighboring columns in [-1, 1], of which the magnitude counts.
+     *  AUTO_ESTIMATE_CORRELATION requests the estimate, the mean modulus of the coherence of neighboring columns.
+     *  Any other value outside [-1, 1] or NaN is replaced by the estimate with a warning. The estimate reads the
+     *  working columns, so without CTRexControl::center the means of the columns count as correlation. */
     double corr_coef = AUTO_ESTIMATE_CORRELATION;
 
-    /** @brief Correlation threshold in [0, 1]: EQUI deflates only when
-     *  |corr_coef| exceeds it; AR1 sets its window with it and needs [0, 1). */
+    /** @brief Correlation threshold that sets the window of AR1 (see
+     *  ar1_half_width()), in [0, 1). The other methods do not read it and
+     *  refuse a value outside [0, 1]. */
     double rho_thresh_da = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
@@ -142,7 +152,7 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p];
-     *  0 -> min(20, p). AR1 and EQUI ignore it. One point is rho = 1 for BT and
+     *  0 -> min(20, p). AR1 ignores it. One point is rho = 1 for BT and
      *  PRIOR_GROUPS: a variable without a proportional column then has no
      *  neighbor, its votes are halved, and it is never selected. For NN it is
      *  rho = 0, where all variables are neighbors. */
@@ -167,20 +177,20 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
  *  R_mat to rho_thresh (to the 75% point when no cell meets the target). */
 struct CTRexDAResult : ctrex_core::CTRexResult {
     /** @brief Correlation threshold of the selected cell of the grid (BT, NN
-     *  and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1 and EQUI, when no cell
+     *  and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1, when no cell
      *  meets the target, and before a run. */
     double rho_thresh = NO_RHO_THRESH;
 
     /** @brief Grid of correlation thresholds of BT, NN and PRIOR_GROUPS,
-     *  ascending. Empty for AR1 and EQUI and before a run. */
+     *  ascending. Empty for AR1 and before a run. */
     ctrex::cutils::types::VectorXd rho_grid;
 
     /** @brief Dependency-aware method of the run. PRIOR_GROUPS when prior
      *  groups were supplied. */
     DAMethod da_method_used = DAMethod::BT;
 
-    /** @brief Correlation coefficient of AR1 and EQUI: as supplied, or the
-     *  estimate (AR1: a magnitude). 0 for the other methods and before a run. */
+    /** @brief Correlation coefficient of AR1: as supplied, or the estimate, a
+     *  magnitude. 0 for the other methods and before a run. */
     double corr_coef_used{};
 
     /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
@@ -233,10 +243,10 @@ public:
     /** @brief Returns the dependency-aware method of the run. */
     DAMethod get_da_method_used() const noexcept { return da_result_.da_method_used; }
 
-    /** @brief Returns the correlation coefficient of AR1 and EQUI (0 for the other methods). */
+    /** @brief Returns the correlation coefficient of AR1 (0 for the other methods). */
     double get_corr_coef_used() const noexcept { return da_result_.corr_coef_used; }
 
-    /** @brief Returns the grid of correlation thresholds (empty for AR1 and EQUI). */
+    /** @brief Returns the grid of correlation thresholds (empty for AR1). */
     const ctrex::cutils::types::VectorXd& get_rho_grid() const noexcept { return da_result_.rho_grid; }
 
     /** @brief Returns the correlation threshold of the selected cell, or NO_RHO_THRESH without one. */
@@ -282,14 +292,19 @@ protected:
     void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
     // ==========================================================================
-    // Correlation estimators (protected for probe-based testing)
+    // Correlation estimator (protected for probe-based testing)
     // ==========================================================================
 
-    /** @brief Row-wise complex Yule-Walker AR(1) coefficient (magnitude). */
+    /**
+     * @brief Returns the mean of |r_{j,j+1}| over the neighboring columns of the
+     * working design, r their coherence, and 0 for one column.
+     *
+     * @details A phase or a scale of a column, and with it the scaling mode,
+     * changes it by rounding only. Without CTRexControl::center the means of the
+     * columns count as correlation. For uncorrelated columns it is of the order
+     * 1 / sqrt(n) and not 0.
+     */
     double estimate_ar1_corr() const;
-
-    /** @brief Mean off-diagonal (real-part) equicorrelation. */
-    double estimate_equi_corr() const;
 
     // ==========================================================================
     // Setup (protected for probe-based testing)
@@ -298,7 +313,6 @@ protected:
     /** @brief Dispatch to the per-method dependency-structure builder. */
     void setup_da();
     void setup_da_ar1();
-    void setup_da_equi();
     void setup_da_bt();
     void setup_da_nn();
     void setup_da_prior_groups();
@@ -313,12 +327,12 @@ protected:
     // ==========================================================================
 
     /**
-     * @brief Deflate phi_T_mat and Phi in place for AR1/EQUI.
+     * @brief Deflate phi_T_mat and Phi in place for AR1.
      *
      * @details One penalty per variable from the last step, delta_j =
-     * 2 - min |Phi_j - Phi_k| over the window (AR1) or all other variables
-     * (EQUI), divides row j of every step and Phi_j. EQUI with |corr_coef| at
-     * or below rho_thresh_da leaves both unchanged.
+     * 2 - min |Phi_j - Phi_k| over the window of j, divides row j of every step
+     * and Phi_j. Both hold shares m / K of the K experiments, and the quotients
+     * are formed from the vote counts m.
      */
     void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,
                      ctrex::cutils::types::VectorXd& Phi) const;
@@ -350,7 +364,7 @@ private:
     static void resolve_and_validate_da_control(CTRexDAControl& control, Eigen::Index p_index);
 
     /**
-     * @brief Returns whether AR1/EQUI estimate the coefficient: true for the
+     * @brief Returns whether AR1 estimates the coefficient: true for the
      * sentinel, and, with one warning, for a value that is not a correlation
      * coefficient; false for a supplied value in [-1, 1].
      */
@@ -378,7 +392,7 @@ protected:
     /** @brief 0-based 75%-operating-point index into the rho grid. */
     std::size_t opt_point_bt_ = 0;
 
-    /** @brief Estimated/given correlation coefficient (AR1/EQUI). */
+    /** @brief Estimated/given correlation coefficient (AR1). */
     double corr_coef_used_ = 0.0;
 
     /** @brief AR1 window half-width. */

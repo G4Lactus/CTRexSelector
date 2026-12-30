@@ -78,14 +78,20 @@ cpp/
   a rule that ran, and `cv_seed` fixes the folds.
 - **`CTRexDASelector`** (`ctrex_da`) — dependency-aware selection. Deflates each
   variable's selection frequency by a penalty derived from its correlated
-  neighbors; neighbor methods `AR1`, `EQUI` (2-D calibration) and `BT`, `NN`,
-  `PRIOR_GROUPS` (3-D `(T, V, rho)` calibration; `PRIOR_GROUPS` is constrained
-  sub-clustering within the user's groups). `BT`, `NN` and `PRIOR_GROUPS`
-  select the largest count among the cells whose estimated FDP is at most the
-  target, a tie going to the highest voting level, then the highest `rho`, then
-  the latest `T`. At a correlation of about 0.9 within the groups and without
-  independent predictors these three methods can exceed the target FDR
-  (evidence from the real-valued reference).
+  neighbors. The neighbor methods are `AR1` with a 2-D calibration and `BT`, `NN`
+  and `PRIOR_GROUPS` with a 3-D `(T, V, rho)` calibration, where `PRIOR_GROUPS` is
+  constrained sub-clustering within the user's groups. `AR1` compares a variable
+  with a window of the column order. By default its width follows the mean
+  coherence of neighboring columns, which does not depend on the phases of the
+  columns, and a supplied `corr_coef` sets it instead. Two active variables inside
+  one window can remove each other.
+  `BT`, `NN` and `PRIOR_GROUPS` select the largest count among the cells whose
+  estimated FDP is at most the target, a tie going to the highest voting level,
+  then the highest `rho`, then the latest `T`. At a correlation of about 0.9
+  within the groups and without independent predictors these three methods can
+  exceed the target FDR (evidence from the real-valued reference). On a chain of
+  columns whose correlation decays with their distance, for which `AR1` is made,
+  `BT` and `NN` can exceed a small target as well.
   Deflation/FDP/selection math is real, only the correlation estimation is
   complex. Ward linkage is rejected here (its heights are not coherence
   distances).
