@@ -234,12 +234,6 @@ void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 [[nodiscard]] bool center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
                             bool center, const char* owner = "center_y");
 
-/**
- * @brief Reverses the centering: y = y_centered + y_mean.
- */
-void decenter_y(ctrex::cutils::types::VectorXcd& y,
-               const NormalizationParams& params);
-
 // ===================================================================================
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer */

@@ -88,9 +88,6 @@ void preprocess_mat_statistics(
             // Thread-local buffer to avoid critical section bottleneck
             std::vector<std::size_t> thread_dropped;
 
-            // NOTE: no `nowait` here — the implicit barrier guarantees that all
-            // reads of dropped_indices (dedupe check below) complete before any
-            // thread mutates it in the critical merge section.
             #pragma omp for schedule(static)
             for (Eigen::Index j = 0; j < pcols; ++j) {
                 double norm_j = X.col(j).norm();  // sqrt(sum |x|^2)
@@ -113,12 +110,7 @@ void preprocess_mat_statistics(
                 double used_norm;
                 if (norm_j < min_norm) {
                     used_norm = min_norm; // Prevent division by zero
-
-                    // Only add to dropped if it isn't already there
-                    // (useful if called multiple times or pre-populated)
-                    if (std::ranges::find(dropped_indices, j) == dropped_indices.end()) {
-                        thread_dropped.push_back(static_cast<std::size_t>(j));
-                    }
+                    thread_dropped.push_back(static_cast<std::size_t>(j));
                 } else {
                     used_norm = norm_j;
                 }
@@ -193,12 +185,6 @@ bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
         return false;
     }
     return true;
-}
-
-
-void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                     ctrex::cutils::types::Scalar y_mean) {
-    y.array() += y_mean;
 }
 
 

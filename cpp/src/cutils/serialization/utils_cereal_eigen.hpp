@@ -31,10 +31,8 @@
 #include <Eigen/Sparse>
 
 // CEREAL includes
-#include <cereal/archives/binary.hpp>
 #include <cereal/archives/portable_binary.hpp>
 #include <cereal/types/complex.hpp>
-#include <cereal/types/list.hpp>
 #include <cereal/types/string.hpp>
 #include <cereal/types/vector.hpp>
 

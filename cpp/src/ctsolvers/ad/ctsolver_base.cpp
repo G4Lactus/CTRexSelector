@@ -177,7 +177,7 @@ void CTSolverBase::preprocess() {
     // A non-finite entry of X or D would turn its whole column into NaN under the in-place standardization
     // below, and one of y leaves no finite correlation, so each is refused before any write.
     refuse_non_finite("X", *X_);
-    const bool with_dummies = D_.has_value() && num_dummies_ > 0;
+    const bool with_dummies = num_dummies_ > 0;
     if (with_dummies) { refuse_non_finite("D", *D_); }
     refuse_non_finite(y_);
 
@@ -296,7 +296,7 @@ void CTSolverBase::restore(Eigen::Map<Eigen::MatrixXcd>& X,
             concat_msg(message_tag(), ": restore(): X is not the matrix this solver was constructed on.")
         );
     }
-    if (num_dummies_ > 0 && (!D_.has_value() || D.data() != D_->data())) {
+    if (num_dummies_ > 0 && D.data() != D_->data()) {
         throw std::invalid_argument(
             concat_msg(message_tag(), ": restore(): D is not the matrix this solver was constructed on.")
         );
@@ -327,7 +327,7 @@ void CTSolverBase::write_back_owned_buffers() const noexcept {
                 X, intercept_, X_means_, normalize_, X_scales_,
                 threads_for(static_cast<double>(X.rows()) * static_cast<double>(X.cols())));
         }
-        if (D_.has_value() && num_dummies_ > 0) {
+        if (num_dummies_ > 0) {
             Eigen::Map<Eigen::MatrixXcd> D(const_cast<Scalar*>(D_->data()), D_->rows(), D_->cols());
             su_preproc::restore_mat_statistics(
                 D, intercept_, D_means_, normalize_, D_scales_,
@@ -672,26 +672,19 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
     // Solve R^H r = g; the new pivot is real: rpp^2 = |x_new|^2 - r^H r
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
-    double rpp{};
-    int new_rank = static_cast<int>(R_.rows());
 
     if (depends_on_the_actives(rpp_sq, xtx, eps)) {
-        rpp = eps;
-    } else {
-        rpp = std::sqrt(rpp_sq);
-        ++new_rank;
+        // The column is refused: the factor and its rank stay
+        last_update_R_rank_ = static_cast<int>(R_.rows());
+        return R_;
     }
 
     Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
-    if (R_.rows() > 0 && R_.cols() > 0) {
-        new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
-    }
-    if (r.size() > 0) {
-        new_R.block(0, R_.cols(), R_.rows(), 1) = r;
-    }
-    new_R(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
+    new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
+    new_R.block(0, R_.cols(), R_.rows(), 1) = r;
+    new_R(R_.rows(), R_.cols()) = Scalar(std::sqrt(rpp_sq), 0.0);
 
-    last_update_R_rank_ = new_rank;
+    last_update_R_rank_ = static_cast<int>(new_R.rows());
     return new_R;
 }
 
@@ -953,12 +946,6 @@ void CTSolverBase::validate_connected() const {
         );
     }
     if (!is_connected_ || !X_.has_value()) { refuse_without_data(); }
-
-    if (num_dummies_ > 0 && !D_.has_value()) {
-        throw std::logic_error(
-            concat_msg(message_tag(), ": the solver is not connected to a dummy matrix. Call reconnect().")
-        );
-    }
 
     // NOTE: the sparse path has no row-dimension invariant to check here
     // (the former dense check compared betaPath rows against p_total).

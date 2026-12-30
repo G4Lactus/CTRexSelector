@@ -27,7 +27,6 @@
 // ml_methods includes
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
-#include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 
 // tsolvers includes
@@ -51,7 +50,6 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs {
 // Namespace aliases
 namespace hc = ctrex::cml_methods::clustering::hierarchical;
 namespace ms = ctrex::cml_methods::model_selection;
-namespace scaler = ctrex::cml_methods::scaler_methods;
 namespace stats = ctrex::cml_methods::stats;
 namespace svd = ctrex::cml_methods::svd;
 namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;

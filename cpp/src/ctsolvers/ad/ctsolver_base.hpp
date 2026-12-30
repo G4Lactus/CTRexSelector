@@ -856,7 +856,8 @@ protected:
      * @param xnew  New column to incorporate (from get_column(j)).
      * @param eps   Numerical tolerance for collinearity detection (see depends_on_the_actives()).
      *
-     * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor.
+     * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor, or the present one for a column
+     *              that it refuses. last_update_R_rank_ tells the two apart.
      */
     virtual Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
 

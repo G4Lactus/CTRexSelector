@@ -36,12 +36,6 @@ void expect_class(double x, bool expect_nan, bool expect_inf) {
         EXPECT_EQ(fpc::isinf(z), expect_inf);
         EXPECT_EQ(fpc::isfinite(z), expect_finite);
     }
-    Eigen::VectorXd v = Eigen::VectorXd::Ones(3);
-    v(1) = x;
-    EXPECT_EQ(fpc::all_finite(v), expect_finite);
-    Eigen::VectorXcd w = Eigen::VectorXcd::Ones(3);
-    w(2) = std::complex<double>(0.5, x);
-    EXPECT_EQ(fpc::all_finite(w), expect_finite);
 }
 
 } // namespace
@@ -80,20 +74,6 @@ TEST(FpClassifyTest, ComplexClassificationIsComponentWise) {
     EXPECT_TRUE(fpc::isfinite(std::complex<double>(1.0, -1.0)));
     EXPECT_FALSE(fpc::isfinite(std::complex<double>(nan, 0.0)));
     EXPECT_FALSE(fpc::isfinite(std::complex<double>(0.0, inf)));
-}
-
-TEST(FpClassifyTest, AllFiniteVectors) {
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-
-    Eigen::VectorXd v = Eigen::VectorXd::Ones(5);
-    EXPECT_TRUE(fpc::all_finite(v));
-    v(3) = nan;
-    EXPECT_FALSE(fpc::all_finite(v));
-
-    Eigen::VectorXcd w = Eigen::VectorXcd::Ones(5);
-    EXPECT_TRUE(fpc::all_finite(w));
-    w(2) = std::complex<double>(0.0, nan);
-    EXPECT_FALSE(fpc::all_finite(w));
 }
 
 /** @brief NaN (quiet, negative, signaling, full payload), both infinities and edge finites from bit patterns. */
@@ -156,11 +136,6 @@ TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
     EXPECT_TRUE(fpc::isinf(neg_imag));
     EXPECT_FALSE(fpc::isnan(neg_imag));
     EXPECT_FALSE(fpc::isfinite(neg_imag));
-
-    Eigen::VectorXcd w = Eigen::VectorXcd::Constant(4, std::complex<double>(1.0, -2.0));
-    EXPECT_TRUE(fpc::all_finite(w));
-    w(3) = std::complex<double>(1.0, -2.0) / zero;
-    EXPECT_FALSE(fpc::all_finite(w));
 }
 
 } /* End of namespace ctrex::test::utils */

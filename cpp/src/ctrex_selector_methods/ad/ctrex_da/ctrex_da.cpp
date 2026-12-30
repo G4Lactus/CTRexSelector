@@ -617,20 +617,20 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
 
     // Per-rho Phi_prime and FDP_hat.
     Phi_bt_last_ = Phi_bt;
-    Phi_prime_bt_last_.resize(p_, R);
+    ct::MatrixXd Phi_prime_bt(p_, R);
     FDP_hat_bt_last_.resize(V.size(), R);
     for (Eigen::Index r = 0; r < R; ++r) {
         const ct::VectorXd pp = fdp::compute_Phi_prime(
             p_, T_stop, num_dummies,
             phi_T_arr[static_cast<std::size_t>(r)], Phi_bt.col(r));
-        Phi_prime_bt_last_.col(r) = pp;
+        Phi_prime_bt.col(r) = pp;
         FDP_hat_bt_last_.col(r) = fdp::compute_FDP_hat(V, Phi_bt.col(r), pp);
     }
 
     // Canonical channel = the 75% rho operating point.
     const Eigen::Index opt = static_cast<Eigen::Index>(opt_point_bt_);
     eval.Phi = Phi_bt.col(opt);
-    eval.Phi_prime = Phi_prime_bt_last_.col(opt);
+    eval.Phi_prime = Phi_prime_bt.col(opt);
     eval.FDP_hat = FDP_hat_bt_last_.col(opt);
     return eval;
 }

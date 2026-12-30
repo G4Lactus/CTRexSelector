@@ -44,7 +44,6 @@
 #include <complex>
 #include <cstdint>
 #include <cstring>
-#include <Eigen/Dense>
 
 // =================================================================================
 
@@ -122,26 +121,6 @@ namespace detail {
 /** @brief True if both components of @p z are finite. Safe under -ffast-math. */
 [[nodiscard]] inline bool isfinite(const std::complex<double>& z) noexcept {
     return isfinite(z.real()) && isfinite(z.imag());
-}
-
-// =================================================================================
-// Vector helpers
-// =================================================================================
-
-/** @brief True if every element of @p v is finite. Safe under -ffast-math. */
-[[nodiscard]] inline bool all_finite(const Eigen::VectorXd& v) noexcept {
-    for (Eigen::Index i = 0; i < v.size(); ++i) {
-        if (!isfinite(v(i))) return false;
-    }
-    return true;
-}
-
-/** @brief True if every element of @p v is finite (both components). */
-[[nodiscard]] inline bool all_finite(const Eigen::VectorXcd& v) noexcept {
-    for (Eigen::Index i = 0; i < v.size(); ++i) {
-        if (!isfinite(v(i))) return false;
-    }
-    return true;
 }
 
 // =================================================================================

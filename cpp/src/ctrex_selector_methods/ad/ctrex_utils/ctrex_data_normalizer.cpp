@@ -416,12 +416,6 @@ bool center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
         y, params.y_mean, std::numeric_limits<double>::epsilon());
 }
 
-
-void decenter_y(ctrex::cutils::types::VectorXcd& y,
-               const NormalizationParams& params) {
-    y.array() += params.y_mean;
-}
-
 // ===================================================================================
 
 } /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer */

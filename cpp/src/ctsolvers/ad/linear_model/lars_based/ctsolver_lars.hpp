@@ -275,7 +275,7 @@ protected:
      * @param gamma Step size taken along equiangular direction (real).
      * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from compute_step_size().
      */
-    virtual void update_correlations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
+    void update_correlations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
 
     /**
      * @brief Attempt to update the active set by adding new variables and performing Cholesky
@@ -337,7 +337,7 @@ protected:
      *
      * @return Combined predictor vector u = X_A w_A.
      */
-    virtual Eigen::VectorXcd equiangular_vector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+    Eigen::VectorXcd equiangular_vector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
 
     /**
      * @brief Compute maximal feasible step size along the equiangular direction.
@@ -356,7 +356,7 @@ protected:
      * @return Pair of {gamma, projection_vector} where projection[i] =
      *         X^H_{inactives[i]} u. Maximum safe increment (gamma).
      */
-    virtual std::pair<double, Eigen::VectorXcd> compute_step_size(
+    std::pair<double, Eigen::VectorXcd> compute_step_size(
         double Cmax,
         const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 

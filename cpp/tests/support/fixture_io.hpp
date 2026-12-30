@@ -30,11 +30,7 @@ namespace ctrex::test::support {
 
 /** @brief Absolute path of a fixture file. */
 inline std::string fixture_path(const std::string& name) {
-#ifdef CTREX_FIXTURE_DIR
     return std::string(CTREX_FIXTURE_DIR) + "/" + name;
-#else
-    return "tests/fixtures/data/" + name;
-#endif
 }
 
 /** @brief Read a real CSV matrix (no header). */

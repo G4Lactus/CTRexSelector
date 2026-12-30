@@ -12,8 +12,7 @@
  *
  * @details The whole CTRexSelector stack is hardcoded to complex double
  * precision (mirroring the real-valued TRexSelector reference project, which
- * is hardcoded to double). All modules should use these aliases instead of
- * spelling out Eigen types so the conventions stay in one place:
+ * is hardcoded to double). The aliases name its types:
  *
  * - Scalar:  std::complex<double> — the complex scalar type.
  * - Real:    double — the associated real (magnitude) type.
@@ -60,12 +59,6 @@ using VectorXd = Eigen::VectorXd;
 
 /** @brief Dense dynamic integer vector (selection indicators, indices). */
 using VectorXi = Eigen::VectorXi;
-
-/** @brief Non-owning map over a complex matrix (large X is never copied). */
-using MapMatrixXcd = Eigen::Map<MatrixXcd>;
-
-/** @brief Non-owning map over a complex vector. */
-using MapVectorXcd = Eigen::Map<VectorXcd>;
 
 /** @brief Machine epsilon of the Real type (default numerical tolerance). */
 inline constexpr Real epsilon = std::numeric_limits<Real>::epsilon();

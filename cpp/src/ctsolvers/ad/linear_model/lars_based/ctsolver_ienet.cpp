@@ -177,17 +177,6 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         actions_.emplace_back(update_active_set_ienet(new_vars));
 
-        if (actives_.empty() || R_.size() == 0) {
-            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
-            // Roll back the aborted step so actions_/lambda_ stay aligned
-            // with the diagnostics arrays and rebuild inactives_.
-            actions_.pop_back();
-            lambda_.pop_back();
-            current_step_--;
-            update_inactive_set();
-            break;
-        }
-
         // A refused column is no candidate of this step
         update_inactive_set();
 
@@ -241,15 +230,11 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
     any_dropped_ = false;
 
     for (auto j_new : new_vars) {
-        // update_R_ienet never mutates R_, so only the rank needs restoring on
-        // rejection (mirror of CTSolverLARS::update_active_set).
-        int rank_R_backup = last_update_R_rank_;
-        std::size_t active_size_backup = actives_.size();
-
+        // update_R_ienet never mutates R_. The rank stays where it was when it refuses the column
+        // (mirror of CTSolverLARS::update_active_set).
         Eigen::MatrixXcd new_R = update_R_ienet(j_new, eps_);
 
-        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
-            last_update_R_rank_ = rank_R_backup;
+        if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;
@@ -294,26 +279,19 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
 
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
-    double rpp{};
-    int new_rank = static_cast<int>(R_.rows());
 
     if (depends_on_the_actives(rpp_sq, xtx, eps)) {
-        rpp = eps;
-    } else {
-        rpp = std::sqrt(rpp_sq);
-        ++new_rank;
+        // The column is refused: the factor and its rank stay
+        last_update_R_rank_ = static_cast<int>(R_.rows());
+        return R_;
     }
 
     Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
-    if (R_.rows() > 0 && R_.cols() > 0) {
-        new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
-    }
-    if (r.size() > 0) {
-        new_R.block(0, R_.cols(), R_.rows(), 1) = r;
-    }
-    new_R(R_.rows(), R_.cols()) = Scalar(rpp, 0.0);
+    new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
+    new_R.block(0, R_.cols(), R_.rows(), 1) = r;
+    new_R(R_.rows(), R_.cols()) = Scalar(std::sqrt(rpp_sq), 0.0);
 
-    last_update_R_rank_ = new_rank;
+    last_update_R_rank_ = static_cast<int>(new_R.rows());
     return new_R;
 }
 

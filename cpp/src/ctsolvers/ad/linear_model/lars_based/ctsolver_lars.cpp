@@ -67,7 +67,6 @@ CTSolverLARS::CTSolverLARS(
 
     // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
     //    without the preset columns
-    dropped_indices_.clear();
     if (normalize_ || intercept_) {
         preprocess();
     } else {
@@ -173,18 +172,6 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 2: Active set update (Hermitian Cholesky rank-1)
         // ========================================================
         actions_.emplace_back(update_active_set(new_vars));
-        if (actives_.empty() || R_.size() == 0) {
-            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
-            // Roll back the aborted step so actions_/lambda_ stay aligned
-            // with the diagnostics arrays (rejections remain recorded in
-            // dropped_indices_) and rebuild inactives_ so dropped columns
-            // cannot be re-selected.
-            actions_.pop_back();
-            lambda_.pop_back();
-            current_step_--;
-            update_inactive_set();
-            break;
-        }
 
         // A refused column is no candidate of this step
         update_inactive_set();
@@ -259,14 +246,10 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
     any_dropped_ = false;
 
     for (auto j_new : new_vars) {
-        // update_R never mutates R_, so only the rank needs restoring on rejection
-        int rank_R_backup = last_update_R_rank_;
-        std::size_t active_size_backup = actives_.size();
-
+        // update_R never mutates R_. The rank stays where it was when it refuses the column
         Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
 
-        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
-            last_update_R_rank_ = rank_R_backup;
+        if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;

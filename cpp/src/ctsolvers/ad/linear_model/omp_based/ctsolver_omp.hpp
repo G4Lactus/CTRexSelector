@@ -28,11 +28,8 @@
  * conventions; a multi-add step admits tied dummies only up to the
  * remaining budget (prune_tied_dummies).
  *
- * Deliberate deviations from the real-valued TOMP reference (documented):
- * - The abort path rolls the aborted step back (actions_ popped,
- *   inactives_ rebuilt) so actions_/diagnostics stay aligned — the target
- *   repo's alignment invariant.
- * - No R_ backup in update_active_set (the base update_R never mutates R_).
+ * Deliberate deviation from the real-valued TOMP reference: no R_ backup in
+ * update_active_set (the base update_R never mutates R_).
  */
 // ===================================================================================
 
@@ -71,10 +68,6 @@ class CTSolverOMP : public CTSolverBase {
 protected:
     /** @brief Algorithm variant type. */
     SolverTypeOMPBased algo_type_{SolverTypeOMPBased::CTOMP};
-
-    /** @brief Protected constructor for inheritance by future family
-     *  members (CTGP, CTMP, ...). */
-    explicit CTSolverOMP(SolverTypeOMPBased type);
 
 public:
     // ============================================================================
@@ -167,7 +160,7 @@ public:
      * @brief Save the current CT-OMP solver/model state to file (binary
      * serialization).
      */
-    virtual void save(const std::string& filename) const;
+    void save(const std::string& filename) const;
 
     /**
      * @brief Load CT-OMP solver state from file (binary serialization).
@@ -183,16 +176,16 @@ protected:
 
     /**
      * @brief Refresh the inactive correlations from the exact residual
-     * (c_j = x_j^H r). Virtual for future greedy family members.
+     * (c_j = x_j^H r).
      */
-    virtual void update_correlations();
+    void update_correlations();
 
     /**
      * @brief Attempt to update the active set by adding new variables and
      * performing Hermitian Cholesky rank-1 updates; collinear candidates
      * are rejected (dropped_indices_).
      */
-    virtual std::vector<int> update_active_set(
+    std::vector<int> update_active_set(
         const std::vector<std::size_t>& new_vars);
 
     /**
@@ -200,13 +193,13 @@ protected:
      * (X_A^H X_A) beta = X_A^H y via R^H (R beta) = b, then store the
      * support wholesale (set_running_beta) and snapshot the step.
      */
-    virtual void update_beta_path();
+    void update_beta_path();
 
     /**
      * @brief Exact residual recomputation r = y - X_A beta_A (plain
      * product — the model is y_hat = X beta, no conjugation).
      */
-    virtual void update_residuals();
+    void update_residuals();
 };
 
 // ===================================================================================

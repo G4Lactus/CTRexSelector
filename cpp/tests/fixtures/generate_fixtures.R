@@ -47,7 +47,6 @@ D <- matrix(complex(real = rnorm(n * num_dummies),
 write_cplx(X, "base_X")
 write_cplx(as.matrix(y), "base_y")
 write_cplx(D, "base_D")
-write_real(matrix(sort(data$support)), "base_support")  # 1-based
 
 # =============================================================================
 # 2. ctlars solution path (t_stop = 3, early stop, standardize, no intercept)

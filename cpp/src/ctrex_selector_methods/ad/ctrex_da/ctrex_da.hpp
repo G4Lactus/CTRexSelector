@@ -397,9 +397,6 @@ private:
 
     /** @brief Estimated FDP per rho (V_len x rho_len). */
     ctrex::cutils::types::MatrixXd FDP_hat_bt_last_;
-
-    /** @brief Deflated Phi_prime per rho (p x rho_len). */
-    ctrex::cutils::types::MatrixXd Phi_prime_bt_last_;
 };
 
 // ===================================================================================

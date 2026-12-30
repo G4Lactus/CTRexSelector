@@ -77,7 +77,8 @@ enum class CTSolverScalingMode {
  * @param[out] X_means Populated with complex column means.
  * @param[out] X_scales Populated with the real divisor actually applied per
  *             column (L2-norm for ScalingMode::L2, sample SD for ZSCORE).
- * @param[in,out] dropped_indices Appended with the indices of the columns without variation, then sorted.
+ * @param[out] dropped_indices Receives the indices of the columns without variation, sorted. Empty when it is
+ *             handed over.
  * @param mode Column-scaling convention (default: ScalingMode::ZSCORE).
  * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */
@@ -121,15 +122,6 @@ void restore_mat_statistics(
 [[nodiscard]] bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
                                    ctrex::cutils::types::Scalar& y_mean, double eps);
 
-
-/**
- * @brief Restores a centered complex response vector y.
- *
- * @param y Complex response vector to restore (in-place).
- * @param y_mean Complex mean of the response vector to add back.
- */
-void restore_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                     ctrex::cutils::types::Scalar y_mean);
 
 // ============================================================================
 

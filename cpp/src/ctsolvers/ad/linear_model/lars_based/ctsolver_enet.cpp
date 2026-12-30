@@ -126,19 +126,6 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         lambda_.push_back(Cmax);
         actions_.emplace_back(update_active_set(new_vars));
 
-        if (actives_.empty() || R_.size() == 0) {
-            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
-            // Roll back the aborted step so actions_ and lambda_ stay aligned
-            // with the path statistics (rejections remain recorded in
-            // dropped_indices_) and rebuild inactives_ so dropped columns
-            // cannot be re-selected.
-            actions_.pop_back();
-            lambda_.pop_back();
-            current_step_--;
-            update_inactive_set();
-            break;
-        }
-
         // The current lambda1 starts at the first knot (R enet: penalty <- max(abs(Cvec)))
         if (!lambda_current_) { lambda_current_ = Cmax; }
 
@@ -265,15 +252,11 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     // Solve R^H r = g; the new pivot is real: rpp^2 = xtx - r^H r
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
-    double rpp{};
-    int new_rank = static_cast<int>(R_.rows());
 
     if (depends_on_the_actives(rpp_sq, xtx, eps)) {
-        // xnew is numerically in span(X_A): defensive eps, no rank increment
-        rpp = eps;
-    } else {
-        rpp = std::sqrt(rpp_sq);
-        ++new_rank;
+        // xnew is numerically in span(X_A): the factor and its rank stay
+        last_update_R_rank_ = static_cast<int>(R_.rows());
+        return R_;
     }
 
     Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(
@@ -283,9 +266,9 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     new_R.block(0, static_cast<Eigen::Index>(m),
                static_cast<Eigen::Index>(m), 1) = r;
     new_R(static_cast<Eigen::Index>(m), static_cast<Eigen::Index>(m)) =
-        Scalar(rpp, 0.0);
+        Scalar(std::sqrt(rpp_sq), 0.0);
 
-    last_update_R_rank_ = new_rank;
+    last_update_R_rank_ = static_cast<int>(new_R.rows());
     return new_R;
 }
 

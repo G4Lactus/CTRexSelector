@@ -38,7 +38,6 @@ CTSolverOMP::CTSolverOMP(
       algo_type_(algorithm_type) {
 
     // 1. A writer centers (intercept_) and scales (normalize_) X, D and y in place, a reader runs as given
-    dropped_indices_.clear();
     if (normalize_ || intercept_) { preprocess(); }
     initialize_inactives();
 
@@ -69,9 +68,6 @@ CTSolverOMP::CTSolverOMP(
     initialize_correlations();
 }
 
-// Delegator constructors
-CTSolverOMP::CTSolverOMP(SolverTypeOMPBased type)
-    : CTSolverBase(), algo_type_(type) {}
 CTSolverOMP::CTSolverOMP()
     : CTSolverBase(), algo_type_(SolverTypeOMPBased::CTOMP) {}
 
@@ -106,17 +102,6 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 2: Active set update
         // ========================================================
         actions_.emplace_back(update_active_set(new_vars));
-        if (actives_.empty() || R_.size() == 0) {
-            log_warning("the active set or its Cholesky factor is empty, so the path ends here.");
-            // Roll back the aborted step so actions_ stays aligned with
-            // the diagnostics arrays (rejections remain recorded in
-            // dropped_indices_) and rebuild inactives_ so dropped columns
-            // cannot be re-selected (target alignment invariant; the
-            // reference breaks without rollback).
-            actions_.pop_back();
-            update_inactive_set();
-            break;
-        }
 
         // ========================================================
         // STEP 3: Beta path and residuals
@@ -154,16 +139,11 @@ std::vector<int> CTSolverOMP::update_active_set(
     any_dropped_ = false;
 
     for (auto j_new : new_vars) {
-        // update_R never mutates R_, so only the rank needs restoring on
-        // rejection (CTLARS pattern; the reference TOMP's R_ backup is
-        // unnecessary here).
-        int rank_R_backup = last_update_R_rank_;
-        std::size_t active_size_backup = actives_.size();
-
+        // update_R never mutates R_. The rank stays where it was when it refuses the column
+        // (CTLARS pattern; the reference TOMP's R_ backup is unnecessary here).
         Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
 
-        if (last_update_R_rank_ == static_cast<int>(active_size_backup)) {
-            last_update_R_rank_ = rank_R_backup;
+        if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
             actions_this_step.push_back(action_drop(j_new));
             any_dropped_ = true;

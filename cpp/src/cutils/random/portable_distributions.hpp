@@ -302,9 +302,6 @@ public:
         return z1;
     }
 
-    /** @brief Drops a cached second value (next call draws a fresh pair). */
-    void reset() noexcept { has_cached_ = false; }
-
 private:
     double cached_ = 0.0;
     bool has_cached_ = false;
