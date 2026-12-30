@@ -65,8 +65,7 @@ add_library(ctrex::ctsolvers ALIAS ctrex_ctsolvers)
 # ==============================================================================
 target_include_directories(ctrex_ctsolvers PUBLIC
     # Build-tree (dev)
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>      # Public API headers
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>          # Internal headers
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree (user)
     $<INSTALL_INTERFACE:include>                        # Installed headers
@@ -88,15 +87,14 @@ target_link_libraries(ctrex_ctsolvers
         OpenMP::OpenMP_CXX              # Parallel computing
 )
 
-# BLAS/LAPACK imported targets exist only when CTREX_USE_BLAS_LAPACK is ON.
+# The BLAS imported target exists only when CTREX_USE_BLAS is ON.
 # Python builds and the Windows default turn it off, so link conditionally to
-# avoid referencing targets (BLAS::BLAS / LAPACK::LAPACK) that were never
-# created by find_package.
-if(CTREX_USE_BLAS_LAPACK)
+# avoid referencing a target (BLAS::BLAS) that was never created by
+# find_package.
+if(CTREX_USE_BLAS)
     target_link_libraries(ctrex_ctsolvers
         PRIVATE
             BLAS::BLAS                  # BLAS backend (imported target)
-            LAPACK::LAPACK              # LAPACK backend (imported target)
     )
 endif()
 # ==============================================================================
@@ -110,8 +108,8 @@ target_compile_features(ctrex_ctsolvers PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_ctsolvers PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
-    $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
+    # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
+    $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
 )
 
 ctrex_set_compile_options(ctrex_ctsolvers)

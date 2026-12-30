@@ -55,12 +55,12 @@ endif()
 # ============================================================================
 # User-configurable options
 # ============================================================================
-# On Windows there is no system BLAS/LAPACK to find (Accelerate/OpenBLAS), so
+# On Windows there is no system BLAS to find (Accelerate/OpenBLAS), so
 # default to Eigen's built-in backends there.
 if(WIN32)
-    option(CTREX_USE_BLAS_LAPACK "Use BLAS/LAPACK backends for Eigen" OFF)
+    option(CTREX_USE_BLAS "Use a BLAS backend for Eigen" OFF)
 else()
-    option(CTREX_USE_BLAS_LAPACK "Use BLAS/LAPACK backends for Eigen" ON)
+    option(CTREX_USE_BLAS "Use a BLAS backend for Eigen" ON)
 endif()
 option(CTREX_PORTABLE_BUILD "Build without -march=native (MSVC: /arch:AVX2). OFF tunes every target of the build \
 tree to this machine, and such a build cannot be installed." ON)
@@ -87,15 +87,20 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # ============================================================================
 
 # OpenMP (required)
-# Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`
+# Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`.
+# An entry that the caller sets (-DOpenMP_libomp_LIBRARY=...) stays.
 if(APPLE)
     if(NOT DEFINED HOMEBREW_LLVM_PREFIX)
         set(HOMEBREW_LLVM_PREFIX "/opt/homebrew/opt/llvm")
     endif()
-    set(OpenMP_CXX_FLAGS       "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
-    set(OpenMP_CXX_LIB_NAMES   "libomp")
+    if(NOT DEFINED OpenMP_CXX_FLAGS)
+        set(OpenMP_CXX_FLAGS   "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
+    endif()
+    if(NOT DEFINED OpenMP_CXX_LIB_NAMES)
+        set(OpenMP_CXX_LIB_NAMES "libomp")
+    endif()
     set(OpenMP_libomp_LIBRARY  "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib"
-        CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink" FORCE)
+        CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink")
 endif()
 if(MSVC)
     if(CMAKE_VERSION VERSION_LESS 3.30)
@@ -117,18 +122,19 @@ find_package(cereal REQUIRED)
 # required here: there is no memory mapping, and the dummies are drawn from
 # std::mt19937 with the portable transforms of cutils/random.
 
-if(CTREX_USE_BLAS_LAPACK)
-    # BLAS/LAPACK with priority order
-    # Priority: Accelerate > OpenBLAS > Reference BLAS
-    set(BLA_VENDOR Apple)  # Try Apple Accelerate first (fastest on macOS)
-    find_package(BLAS)
-    find_package(LAPACK)
-
-    if(NOT BLAS_FOUND)
-        # Fallback to OpenBLAS
-        set(BLA_VENDOR OpenBLAS)
+if(CTREX_USE_BLAS)
+    if(BLA_VENDOR OR DEFINED ENV{BLA_VENDOR})
+        # The caller names the vendor, and another one is no replacement for it
+        # Homebrew's OpenBLAS loads the libomp of Homebrew, so OpenMP_libomp_LIBRARY has to name that one too
         find_package(BLAS REQUIRED)
-        find_package(LAPACK REQUIRED)
+    else()
+        # Priority: Accelerate (fastest on macOS) > OpenBLAS
+        set(BLA_VENDOR Apple)
+        find_package(BLAS)
+        if(NOT BLAS_FOUND)
+            set(BLA_VENDOR OpenBLAS)
+            find_package(BLAS REQUIRED)
+        endif()
     endif()
 endif()
 
@@ -149,48 +155,30 @@ message(STATUS "  - Path: ${CMAKE_CXX_COMPILER}")
 message(STATUS "")
 message(STATUS "Libraries:")
 # Eigen version
-if(Eigen3_FOUND)
-    message(STATUS "  - Eigen3: ${Eigen3_VERSION}")
-else()
-    message(STATUS "  - Eigen3: NOT FOUND")
-endif()
+message(STATUS "  - Eigen3: ${Eigen3_VERSION}")
 #
 # Cereal version
-if(cereal_FOUND)
-    if(cereal_VERSION)
-        message(STATUS "  - Cereal: ${cereal_VERSION}")
-    else()
-        message(STATUS "  - Cereal: Found (version unknown)")
-    endif()
+if(cereal_VERSION)
+    message(STATUS "  - Cereal: ${cereal_VERSION}")
 else()
-    message(STATUS "  - Cereal: Manual path (/opt/homebrew/opt/cereal)")
+    message(STATUS "  - Cereal: Found (version unknown)")
 endif()
 #
 # OpenMP version
-if(OpenMP_FOUND)
-    if(OpenMP_CXX_VERSION)
-        message(STATUS "  - OpenMP: ${OpenMP_CXX_VERSION}")
-    else()
-        message(STATUS "  - OpenMP: Found (version unknown)")
-    endif()
-    message(STATUS "    * Flags: ${OpenMP_CXX_FLAGS}")
-    message(STATUS "    * Libraries: ${OpenMP_CXX_LIBRARIES}")
+if(OpenMP_CXX_VERSION)
+    message(STATUS "  - OpenMP: ${OpenMP_CXX_VERSION}")
 else()
-    message(STATUS "  - OpenMP: NOT FOUND")
+    message(STATUS "  - OpenMP: Found (version unknown)")
 endif()
+message(STATUS "    * Flags: ${OpenMP_CXX_FLAGS}")
+message(STATUS "    * Libraries: ${OpenMP_CXX_LIBRARIES}")
 #
-# BLAS/LAPACK
-if(BLAS_FOUND)
+# BLAS
+if(CTREX_USE_BLAS)
     message(STATUS "  - BLAS Vendor: ${BLA_VENDOR}")
     message(STATUS "    * Libraries: ${BLAS_LIBRARIES}")
 else()
-    message(STATUS "  - BLAS: NOT FOUND")
-endif()
-#
-if(LAPACK_FOUND)
-    message(STATUS "  - LAPACK: ${LAPACK_LIBRARIES}")
-else()
-    message(STATUS "  - LAPACK: NOT FOUND")
+    message(STATUS "  - BLAS: switched off, Eigen runs its own routines")
 endif()
 message(STATUS "")
 message(STATUS "Output Directories:")
@@ -203,21 +191,12 @@ message(STATUS "==============================================")
 # ============================================================================
 # Include directories for headers (.hpp files)
 # ============================================================================
-include_directories(
-    ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/src
-)
-
-# Add Cereal include if not found as package
-if(NOT cereal_FOUND)
-    include_directories(/opt/homebrew/opt/cereal/include)
-endif()
+include_directories(${PROJECT_SOURCE_DIR}/src)
 
 
 # ============================================================================
 # Add subdirectories with build targets (.cpp files)
 # ============================================================================
-include(CTest)
 enable_testing()
 option(CTREX_BUILD_TESTS "Build C++ test executables" ON)
 option(CTREX_BUILD_DEMOS "Build demo executables" ON)
@@ -263,43 +242,3 @@ install(EXPORT CTRexSelectorTargets
     NAMESPACE   CTRexSelector::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CTRexSelector
 )
-
-
-# ============================================================================
-# CPack (source + binary packaging)
-# ============================================================================
-if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-    set(CPACK_PACKAGE_NAME                 "CTRexSelector")
-    set(CPACK_PACKAGE_VENDOR               "Robust Data Science Group - TU Darmstadt")
-    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY  "C++ Complex-Valued T-Rex Selector for FDR-controlled variable selection in high-dimensional complex-valued regression")
-    set(CPACK_PACKAGE_VERSION              ${PROJECT_VERSION})
-    set(CPACK_PACKAGE_VERSION_MAJOR        ${PROJECT_VERSION_MAJOR})
-    set(CPACK_PACKAGE_VERSION_MINOR        ${PROJECT_VERSION_MINOR})
-    set(CPACK_PACKAGE_VERSION_PATCH        ${PROJECT_VERSION_PATCH})
-    set(CPACK_RESOURCE_FILE_LICENSE        "${PROJECT_SOURCE_DIR}/../LICENSE")
-    set(CPACK_RESOURCE_FILE_README         "${PROJECT_SOURCE_DIR}/../README.md")
-
-    # Binary package  (cmake --build <dir> --target package)
-    # Produces CTRexSelector-<version>-<system>.tar.gz and .zip
-    # Contains: compiled libs, headers, CMake package config files
-    set(CPACK_GENERATOR "TGZ;ZIP")
-
-    # Source package  (cmake --build <dir> --target package_source)
-    # Contains: src/, cmake/, CMakeLists.txt, CMakePresets.json, LICENSE, README.md
-    # Excludes: build artefacts, simulation outputs, R/Python tooling, notes
-    set(CPACK_SOURCE_GENERATOR          "TGZ;ZIP")
-    set(CPACK_SOURCE_PACKAGE_FILE_NAME  "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}-src")
-    set(CPACK_SOURCE_IGNORE_FILES
-        "/\\.git/"
-        "/build/"
-        "/install/"
-        "/simulations/"
-        "/R/"
-        "/Python/"
-        "/notes/"
-        "/tests/"
-        "\\.DS_Store"
-    )
-
-    include(CPack)
-endif()

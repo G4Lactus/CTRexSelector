@@ -27,7 +27,7 @@ jobs:
       # Eigen 3.4.0 and the library requires Eigen 5, so Eigen is installed from
       # its release, as in python-wheels.yml. Its optional BLAS/LAPACK builds are
       # off, or the install step looks for libraries that were never built.
-      # OpenBLAS/LAPACK back Eigen because CTREX_USE_BLAS_LAPACK defaults to ON
+      # OpenBLAS backs Eigen because CTREX_USE_BLAS defaults to ON
       # off-Windows. No Boost.
       # -----------------------------------------------------------------------
       - name: Install dependencies (Ubuntu)
@@ -38,8 +38,7 @@ jobs:
             libcereal-dev \
             libgtest-dev \
             libomp-dev \
-            libopenblas-dev \
-            liblapack-dev
+            libopenblas-dev
           curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz | tar xz -C /tmp
           cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
             -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
@@ -108,7 +107,7 @@ jobs:
           cmake -S cpp -B cpp/build/ci
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DCTREX_PORTABLE_BUILD=ON
-          -DCTREX_USE_BLAS_LAPACK=OFF
+          -DCTREX_USE_BLAS=OFF
 
       # -----------------------------------------------------------------------
       # Build + Test
@@ -140,3 +139,13 @@ jobs:
 
       - name: Test
         run: ctest --test-dir cpp/build/ci -C Release --output-on-failure
+
+      # Each public header alone in a source file of its own, so that a missing
+      # include shows. One leg is enough: GCC with libstdc++ is the pair that the
+      # development on macOS (Clang with libc++) does not cover.
+      - name: Compile every public header alone (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S cpp -B cpp/build/ci -DCMAKE_VERIFY_INTERFACE_HEADER_SETS=ON
+          cmake --build cpp/build/ci --target all_verify_interface_header_sets \
+            --parallel "$(getconf _NPROCESSORS_ONLN)"

@@ -14,7 +14,7 @@ project(ctrex_selector_python)
 find_package(pybind11 CONFIG REQUIRED)
 
 # Disable BLAS when wrapping in Python to avoid NumPy threading conflicts
-set(CTREX_USE_BLAS_LAPACK OFF CACHE BOOL "Disable BLAS for Python" FORCE)
+set(CTREX_USE_BLAS OFF CACHE BOOL "Disable BLAS for Python" FORCE)
 
 # Disable tests and demos to avoid linker errors with executable targets
 set(CTREX_BUILD_TESTS OFF CACHE BOOL "Disable tests for Python" FORCE)

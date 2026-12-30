@@ -33,8 +33,7 @@ add_library(ctrex::cml_methods ALIAS ctrex_cml_methods)
 # ==================================================================================
 target_include_directories(ctrex_cml_methods PUBLIC
     # Build-tree
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>    # Public API headers
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>        # Internal headers
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
     $<INSTALL_INTERFACE:include>                       # Installed headers
@@ -51,7 +50,6 @@ target_link_libraries(ctrex_cml_methods PUBLIC
 
     # External Dependencies
     Eigen3::Eigen
-    cereal::cereal
 )
 # ==================================================================================
 
@@ -63,8 +61,8 @@ target_compile_features(ctrex_cml_methods PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_cml_methods PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
-    $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
+    # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
+    $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
 )
 
 ctrex_set_compile_options(ctrex_cml_methods)

@@ -7,8 +7,7 @@
             "description": "Debug build with lowercase directory name",
             "binaryDir": "${sourceDir}/build/debug",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CMAKE_BUILD_TYPE": "Debug"
             }
         },
         {
@@ -18,7 +17,6 @@
             "binaryDir": "${sourceDir}/build/release",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CTREX_PORTABLE_BUILD": "ON"
             }
         },
@@ -29,19 +27,19 @@
             "binaryDir": "${sourceDir}/build/release-native",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CTREX_PORTABLE_BUILD": "OFF"
             }
         },
         {
             "name": "release-libs",
             "displayName": "Release (libraries only, no demos)",
-            "description": "Release build used for packaging and installation (portable, no -march=native)",
+            "description": "Release build used for installation (portable, no -march=native)",
             "binaryDir": "${sourceDir}/build/release-portable",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "CTREX_PORTABLE_BUILD": "ON"
+                "CTREX_PORTABLE_BUILD": "ON",
+                "CTREX_BUILD_TESTS": "OFF",
+                "CTREX_BUILD_DEMOS": "OFF"
             }
         },
         {
@@ -61,7 +59,7 @@
             "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CTREX_BUILD_DEMOS": "OFF"
             }
         },
         {

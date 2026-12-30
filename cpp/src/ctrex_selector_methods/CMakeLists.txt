@@ -32,7 +32,6 @@ add_library(ctrex::ctrex_selector_methods ALIAS ctrex_selector_methods)
 # ==================================================================================
 target_include_directories(ctrex_selector_methods PUBLIC
     # Build-tree
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
@@ -60,8 +59,8 @@ target_compile_features(ctrex_selector_methods PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_selector_methods PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
-    $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
+    # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
+    $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
 )
 
 ctrex_set_compile_options(ctrex_selector_methods)

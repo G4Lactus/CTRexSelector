@@ -33,7 +33,6 @@ add_library(ctrex::cutils ALIAS ctrex_cutils)
 # ==================================================================================
 target_include_directories(ctrex_cutils PUBLIC
     # Build-tree
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
@@ -55,13 +54,12 @@ target_link_libraries(ctrex_cutils PUBLIC
 )
 
 # EIGEN_USE_BLAS is a PUBLIC definition (below), so every consumer of Eigen
-# products needs the BLAS/LAPACK symbols at link time. PRIVATE linkage on a
+# products needs the BLAS symbols at link time. PRIVATE linkage on a
 # static library still propagates through the link interface ($<LINK_ONLY>).
-if(CTREX_USE_BLAS_LAPACK)
+if(CTREX_USE_BLAS)
     target_link_libraries(ctrex_cutils
         PRIVATE
             BLAS::BLAS
-            LAPACK::LAPACK
     )
 endif()
 # ==================================================================================
@@ -75,8 +73,8 @@ target_compile_features(ctrex_cutils PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_cutils PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python builds, Windows default) keeps Eigen self-contained.
-    $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
+    # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
+    $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
     # MSVC: expose M_PI from <cmath>; stop <windows.h> from defining min/max macros
     $<$<CXX_COMPILER_ID:MSVC>:_USE_MATH_DEFINES;NOMINMAX>
 )

@@ -5,11 +5,14 @@
  * @file ml_methods_compile_check.cpp
  *
  * @brief Translation unit anchoring the (otherwise header-only) ml_methods
- * static library and verifying that every public header compiles standalone.
+ * static library. It includes every public header of the module.
  */
 // ============================================================================
 
 #include <cml_methods/clustering/hierarchical/hclust.hpp>            // IWYU pragma: keep
+#include <cml_methods/model_selection/enet_cv_ccd.hpp>               // IWYU pragma: keep
+#include <cml_methods/model_selection/ienet_cv_ccd.hpp>              // IWYU pragma: keep
+#include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>    // IWYU pragma: keep
 #include <cml_methods/model_selection/ridge_cv.hpp>                  // IWYU pragma: keep
 #include <cml_methods/pca/pca.hpp>                                   // IWYU pragma: keep
 #include <cml_methods/ridge_regression/ridge.hpp>                    // IWYU pragma: keep

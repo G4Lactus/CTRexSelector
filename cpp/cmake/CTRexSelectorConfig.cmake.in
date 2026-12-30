@@ -9,19 +9,16 @@ find_dependency(Eigen3 5  REQUIRED NO_MODULE)
 find_dependency(OpenMP    REQUIRED)
 find_dependency(cereal    REQUIRED)
 
-# BLAS/LAPACK: mirror the Accelerate → OpenBLAS fallback logic
+# BLAS: mirror the Accelerate → OpenBLAS fallback logic
 if(APPLE)
     set(BLA_VENDOR Apple)
     find_dependency(BLAS)
-    find_dependency(LAPACK)
     if(NOT BLAS_FOUND)
         set(BLA_VENDOR OpenBLAS)
         find_dependency(BLAS  REQUIRED)
-        find_dependency(LAPACK REQUIRED)
     endif()
 else()
     find_dependency(BLAS  REQUIRED)
-    find_dependency(LAPACK REQUIRED)
 endif()
 
 # ── Pull in exported targets ────────────────────────────────────────────────
