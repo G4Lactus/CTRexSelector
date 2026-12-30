@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <complex>
 #include <random>
+#include <set>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -90,6 +91,35 @@ protected:
         ct::MatrixXcd Z(n_, p_ + num_dummies_);
         Z << X_, D_;
         return Z;
+    }
+
+    /** @brief Unit vectors as columns, but for a pair with the inner product 0.6 (up to a phase): the first one
+     *  has |x^H y| = 1, the second one 0.992, and every other column is orthogonal to y. The pair is the first
+     *  two predictors, or a predictor and the first dummy. The band is 0.229 * alpha wide. */
+    void build_tie(bool dummy_on_top, bool dummy_below) {
+        const ct::MatrixXcd unit = ct::MatrixXcd::Identity(n_, n_);
+        X_ = unit.leftCols(p_);
+        D_ = unit.middleCols(p_, num_dummies_);
+        const ct::VectorXcd top = unit.col(40);
+        const ct::VectorXcd below = std::polar(1.0, 0.7) * (0.6 * unit.col(40) + 0.8 * unit.col(41));
+        (dummy_on_top ? D_.col(0) : X_.col(0)) = top;
+        (dummy_below ? D_.col(0) : X_.col(dummy_on_top ? 0 : 1)) = below;
+        y_ = unit.col(40) + 0.49 * unit.col(41) + 2.0 * unit.col(42);
+    }
+
+    /** @brief The first picks of 32 runs with the tie seeds 1 to 32, as 1-based actions. */
+    std::set<int> first_picks(double alpha, double floor) {
+        std::set<int> picks;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        for (int seed = 1; seed <= 32; ++seed) {
+            omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.normalize = false, .intercept = false, .tie_seed = seed,
+                                                    .exch_tie_alpha = alpha, .exch_tie_floor = floor});
+            solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+            picks.insert(solver.get_actions()[0][0]);
+        }
+        return picks;
     }
 
     /**
@@ -247,57 +277,25 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
         << "alpha = 0 must be deterministic";
 }
 
-TEST_F(CTOMPTest, TieBreakRespectsFloorAndDummies) {
-    build_data(/*real_valued=*/false, /*seed=*/777u);
+/** @brief The runner-up lies 0.008 below the top pick, and the two correlate by 0.6. The tie band takes it where
+ *  that correlation reaches the floor and the band is wider than the gap. */
+TEST_F(CTOMPTest, TheTieBandTakesACandidateFromTheFloorOn) {
+    build_tie(/*dummy_on_top=*/false, /*dummy_below=*/false);
+    const std::set<int> top{1}, both{1, 2};
+    EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), both);
+    EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.59), both);
+    EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.61), top);
+    EXPECT_EQ(first_picks(/*alpha=*/0.02, /*floor=*/0.5), top) << "the gap is wider than this band";
+    EXPECT_EQ(first_picks(/*alpha=*/0.0, /*floor=*/0.5), top) << "without a band there is no tie";
+}
 
-    // Uncorrelated top pick: |corr| between distinct AR(0.5) columns and
-    // an independent replacement stays below the 0.9 floor.
-    {
-        std::mt19937_64 rng(4242u);
-        rnd::Normal gauss;
-        for (Eigen::Index i = 0; i < n_; ++i) {
-            X_(i, 0) = fx::draw_complex(gauss, rng) / std::sqrt(2.0);
-        }
-        y_ = X_.col(0);
-        scaler::scale_X_in_place(X_);
-        scaler::center_y_in_place(y_);
-
-        std::vector<int> picks;
-        for (uint32_t seed = 1; seed <= 8; ++seed) {
-            auto solver = make_solver();
-            solver.set_exchangeable_tie(/*alpha=*/0.25, /*floor=*/0.9);
-            solver.set_tie_seed(seed);
-            solver.execute_step(1, true);
-            picks.push_back(solver.get_actions()[0][0]);
-        }
-        for (int a : picks) {
-            EXPECT_EQ(a, picks[0])
-                << "below-floor neighbors must not be randomized";
-        }
-    }
-
-    // Dummy top pick: never randomized (deterministic dummy selection)
-    {
-        build_data(/*real_valued=*/false, /*seed=*/777u);
-        y_ = D_.col(3);  // align response with a dummy
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
-
-        std::vector<int> picks;
-        for (uint32_t seed = 1; seed <= 6; ++seed) {
-            auto solver = make_solver();
-            solver.set_exchangeable_tie(/*alpha=*/0.25);
-            solver.set_tie_seed(seed);
-            solver.execute_step(1, true);
-            picks.push_back(solver.get_actions()[0][0]);
-        }
-        for (int a : picks) {
-            EXPECT_EQ(a, picks[0]) << "dummy pick must stay deterministic";
-        }
-        EXPECT_GT(picks[0], static_cast<int>(p_))
-            << "the aligned dummy must be the pick";
-    }
+/** @brief A dummy takes no part in a tie of the band: on top it is picked, below the top it is not. */
+TEST_F(CTOMPTest, TheTieBandLeavesDummiesOut) {
+    const int first_dummy = static_cast<int>(p_) + 1;
+    build_tie(/*dummy_on_top=*/true, /*dummy_below=*/false);
+    EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), (std::set<int>{first_dummy}));
+    build_tie(/*dummy_on_top=*/false, /*dummy_below=*/true);
+    EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), (std::set<int>{1}));
 }
 
 TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {

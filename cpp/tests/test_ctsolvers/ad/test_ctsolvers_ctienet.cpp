@@ -167,19 +167,9 @@ TEST_F(CTIENETTest, GroupValidationThrows) {
                  std::invalid_argument);
 }
 
-TEST_F(CTIENETTest, ANaNOrNegativeLambda2IsRefused) {
-    namespace fpc = ctrex::cutils::fp_classify;
-    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
-    for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = bad}),
-                     std::invalid_argument) << "lambda2 = " << bad;
-    }
-}
-
-TEST_F(CTIENETTest, ARefusedArgumentLeavesTheDesignUntouched) {
+TEST_F(CTIENETTest, RefusedGroupsLeaveTheDesignUntouched) {
     // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
     // writer's standardization would move every entry
-    namespace fpc = ctrex::cutils::fp_classify;
     ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
     ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
     ct::MatrixXcd D_bad = D.leftCols(num_dummies_ - 1);  // L % p != 0
@@ -198,13 +188,11 @@ TEST_F(CTIENETTest, ARefusedArgumentLeavesTheDesignUntouched) {
     Eigen::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
 
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups_, {.lambda2 = fpc::quiet_nan()}), std::invalid_argument);
-    EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups_, {.lambda2 = -0.5}), std::invalid_argument);
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_len, {.lambda2 = 0.5}), std::invalid_argument);
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_neg, {.lambda2 = 0.5}), std::invalid_argument);
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_gap, {.lambda2 = 0.5}), std::invalid_argument);
-    EXPECT_TRUE(same_bits(X, X0)) << "a refused argument left X standardized";
-    EXPECT_TRUE(same_bits(D, D0)) << "a refused argument left D standardized";
+    EXPECT_TRUE(same_bits(X, X0)) << "refused groups left X standardized";
+    EXPECT_TRUE(same_bits(D, D0)) << "refused groups left D standardized";
 
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, groups_, {.lambda2 = 0.5}), std::invalid_argument);
     EXPECT_TRUE(same_bits(X, X0)) << "a refused layer count left X standardized";

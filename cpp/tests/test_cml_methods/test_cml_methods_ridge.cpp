@@ -103,6 +103,12 @@ TEST_F(ComplexRidgeTest, FoldAssignmentIsBalanced) {
     }
 }
 
+/** @brief The folds are a seeded permutation of 1, 2, 3, 1, 2, 3, ... with literal values, the same on every
+ *  platform. The values come from an implementation of their own. */
+TEST_F(ComplexRidgeTest, FoldAssignmentIsTheLiteralPermutationOfItsSeed) {
+    EXPECT_EQ(ms::make_fold_assignment(12, 3, 1), (std::vector<int>{3, 3, 2, 1, 3, 3, 2, 1, 2, 2, 1, 1}));
+}
+
 /** @brief lambda_grid refuses a design without columns (no largest correlation) and a NaN epsilon. */
 TEST_F(ComplexRidgeTest, LambdaGridRefusesADesignWithoutColumnsAndANaNEpsilon) {
     const ct::MatrixXcd no_columns(tall_.X.rows(), 0);

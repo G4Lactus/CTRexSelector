@@ -115,9 +115,13 @@ TEST(MLThreadBudget, TheBudgetIsTheOneOfTheLibraryByDefaultAndChecked) {
               "PCA: n_threads must be >= 1. Got: -2");
 }
 
-/** @brief A budget of two gives the results of a budget of one up to rounding, for every class. */
+/** @brief A budget of two gives the results of a budget of one up to rounding, for every class. At these sizes
+ *  Eigen splits the products of predict(), Ridge::solve() and the divide-and-conquer SVD over the two threads,
+ *  so the bits do differ. A product of 60 x 20 it does not split. */
 TEST(MLThreadBudget, ABudgetChangesNoResultBeyondRounding) {
-    const Design d(60, 20);
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const Design d(200, 200);
+    const Design tall(600, 400);
     const double rounding = 1e-10;
 
     ms::ElasticNet one(1), two(2);
@@ -133,11 +137,10 @@ TEST(MLThreadBudget, ABudgetChangesNoResultBeyondRounding) {
     EXPECT_LT(largest_difference(informed_one.predict(d.X), informed_two.predict(d.X)), rounding);
 
     EXPECT_LT(largest_difference(Ridge::solve(d.X, d.y, 0.7, 1), Ridge::solve(d.X, d.y, 0.7, 2)), rounding);
-    for (const auto method : {SVDMethod::JACOBI, SVDMethod::DIVIDE_AND_CONQUER}) {
-        EXPECT_LT(largest_difference(SVD::compute(d.X, method, 1).S, SVD::compute(d.X, method, 2).S), rounding);
-        EXPECT_LT(largest_difference(PCA::compute(d.X, -1, method, 1).explained_variance,
-                                     PCA::compute(d.X, -1, method, 2).explained_variance), rounding);
-    }
+    const auto method = SVDMethod::DIVIDE_AND_CONQUER;
+    EXPECT_LT(largest_difference(SVD::compute(tall.X, method, 1).U, SVD::compute(tall.X, method, 2).U), rounding);
+    EXPECT_LT(largest_difference(PCA::compute(tall.X, -1, method, 1).Z, PCA::compute(tall.X, -1, method, 2).Z),
+              rounding);
 }
 
 /** @brief A result holds the same bits whatever thread count Eigen holds for the process, under the default

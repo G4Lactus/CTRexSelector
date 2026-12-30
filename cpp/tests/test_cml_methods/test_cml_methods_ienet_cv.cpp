@@ -108,41 +108,18 @@ Eigen::SparseMatrix<ct::Scalar> group_mean_K(const Eigen::VectorXi& groups) {
     return K;
 }
 
-}  // namespace
-
-// ---------------------------------------------------------------------------
-// InformedElasticNet (CCD path solver)
-// ---------------------------------------------------------------------------
-
-TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
-    // The CD fixed point must satisfy the complex IEN KKT conditions with
-    // the modified correlation c_j = x_j^H r - lambda2 (W beta)_j on the
-    // solver scale: active coordinates phase-aligned at |c_j| = lambda1,
-    // inactive within the lambda1 ball.
-    const auto d = make_grouped_data(48, 4, 4, 91);
-    const double lambda2 = 0.7;
-
-    ct::MatrixXcd Xs;
-    ct::VectorXcd yc;
-    to_solver_scale(d.X, d.y, Xs, yc);
-
-    // Anchor the grid at the true c_max of the solver scale.
-    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
-    ct::VectorXd grid(3);
-    grid << 0.6 * c_max, 0.3 * c_max, 0.1 * c_max;
-
-    ms::InformedElasticNet en;
-    en.fit(d.X, d.y, lambda2, d.groups, grid, /*max_iter=*/200000,
-           /*tol=*/1e-10);
-    ASSERT_TRUE(en.get_converged());
-
+// The complex KKT conditions of the informed elastic net at every lambda1 of the path, on the solver scale:
+// c_j = x_j^H r - lambda2 (W beta)_j is lambda1 beta_j / |beta_j| on the active coordinates and at most
+// lambda1 in modulus on the others.
+void expect_kkt(const GroupedData& d, double lambda2, const ct::MatrixXcd& Xs, const ct::VectorXcd& yc,
+                const ms::InformedElasticNet& en) {
     const int M = d.groups.maxCoeff() + 1;
     Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
     for (Eigen::Index j = 0; j < d.groups.size(); ++j) {
         psz(d.groups(j)) += 1.0;
     }
 
-    for (Eigen::Index l = 0; l < grid.size(); ++l) {
+    for (Eigen::Index l = 0; l < en.get_lambda1s().size(); ++l) {
         const double l1 = en.get_lambda1s()(l);
         const ct::VectorXcd beta = en.get_coef_std().col(l);
         const ct::VectorXcd r = yc - Xs * beta;
@@ -172,10 +149,41 @@ TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     }
 }
 
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// InformedElasticNet (CCD path solver)
+// ---------------------------------------------------------------------------
+
+TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
+    // The CD fixed point must satisfy the complex IEN KKT conditions with
+    // the modified correlation c_j = x_j^H r - lambda2 (W beta)_j on the
+    // solver scale: active coordinates phase-aligned at |c_j| = lambda1,
+    // inactive within the lambda1 ball.
+    const auto d = make_grouped_data(48, 4, 4, 91);
+    const double lambda2 = 0.7;
+
+    ct::MatrixXcd Xs;
+    ct::VectorXcd yc;
+    to_solver_scale(d.X, d.y, Xs, yc);
+
+    // Anchor the grid at the true c_max of the solver scale.
+    const double c_max = (Xs.adjoint() * yc).cwiseAbs().maxCoeff();
+    ct::VectorXd grid(3);
+    grid << 0.6 * c_max, 0.3 * c_max, 0.1 * c_max;
+
+    ms::InformedElasticNet en;
+    en.fit(d.X, d.y, lambda2, d.groups, grid, /*max_iter=*/200000,
+           /*tol=*/1e-10);
+    ASSERT_TRUE(en.get_converged());
+
+    expect_kkt(d, lambda2, Xs, yc, en);
+}
+
 TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
     // Real-valued input (zero imaginary parts) must produce an essentially
-    // real coefficient path: the complex CCD degenerates to the reference's
-    // real algorithm.
+    // real coefficient path, and one that solves the real problem: the phase
+    // beta_j / |beta_j| of the KKT conditions is then the sign of beta_j.
     auto d = make_grouped_data(40, 3, 4, 17);
     d.X = d.X.real().cast<ct::Scalar>();
     d.y = d.y.real().cast<ct::Scalar>();
@@ -188,7 +196,10 @@ TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
     grid << 0.8 * c_max, 0.4 * c_max, 0.2 * c_max, 0.1 * c_max;
 
     ms::InformedElasticNet en;
-    en.fit(d.X, d.y, 0.5, d.groups, grid);
+    en.fit(d.X, d.y, 0.5, d.groups, grid, /*max_iter=*/200000,
+           /*tol=*/1e-10);
+    ASSERT_TRUE(en.get_converged());
+    expect_kkt(d, 0.5, Xs, yc, en);
     EXPECT_LT(en.get_coef_std().imag().cwiseAbs().maxCoeff(), 1e-12);
     EXPECT_GT(en.get_coef_std().real().cwiseAbs().maxCoeff(), 0.0)
         << "path must be nontrivial for the realness check to mean much";
@@ -240,6 +251,14 @@ TEST(InformedElasticNetTest, WarmStartLeavesFixedPointUnchanged) {
               1e-5);
     EXPECT_LE(warmed.get_num_sweeps(), cold.get_num_sweeps())
         << "warm start must not increase the sweep count";
+
+    // Started from its own solution the fit has nothing left to do
+    const ct::MatrixXcd solution = cold.get_coef_std();
+    ms::InformedElasticNet restarted;
+    restarted.set_warm_start(&solution);
+    restarted.fit(d.X, d.y, 0.9, d.groups, grid);
+    EXPECT_LE(2 * restarted.get_num_sweeps(), cold.get_num_sweeps())
+        << "a warm start from the solution must save sweeps";
 }
 
 TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
@@ -263,6 +282,31 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
             en.get_coef_std().col(l).isApprox(en.get_coef_std().col(nc - 1), 0.0))
             << "truncated column " << l << " must constant-extend";
     }
+
+    // The two deviance rules: the path ends at the first point behind the first one whose deviance ratio
+    // exceeds devmax, or gains less than fdev of itself. The full path says which point that is.
+    ms::InformedElasticNet full;
+    full.fit(d.X, d.y, 0.3, d.groups, grid);
+    ASSERT_EQ(full.get_num_computed(), grid.size());
+    const ct::VectorXd ratios = full.get_dev_ratios();
+    const double devmax = 0.8, fdev = 0.05;
+    Eigen::Index above_devmax = 1, small_gain = 1;
+    while (above_devmax < grid.size() - 1 && ratios(above_devmax) <= devmax) { ++above_devmax; }
+    while (small_gain < grid.size() - 1 &&
+           ratios(small_gain) - ratios(small_gain - 1) >= fdev * ratios(small_gain)) { ++small_gain; }
+    ASSERT_GT(above_devmax, 1);
+    ASSERT_LT(above_devmax, grid.size() - 1);
+    ASSERT_GT(small_gain, 1);
+    ASSERT_LT(small_gain, grid.size() - 1);
+    ASSERT_NE(above_devmax, small_gain);
+
+    ms::InformedElasticNet on_devmax, on_fdev;
+    on_devmax.fit(d.X, d.y, 0.3, d.groups, grid, 100000, 1e-7, /*fdev=*/0.0, devmax);
+    on_fdev.fit(d.X, d.y, 0.3, d.groups, grid, 100000, 1e-7, fdev, /*devmax=*/1.0);
+    EXPECT_EQ(on_devmax.get_num_computed(), above_devmax + 1);
+    EXPECT_EQ(on_fdev.get_num_computed(), small_gain + 1);
+    EXPECT_FALSE(on_devmax.is_stopped_on_dfmax());
+    EXPECT_FALSE(on_fdev.is_stopped_on_dfmax());
 
     // Validation throws.
     ms::InformedElasticNet bad;

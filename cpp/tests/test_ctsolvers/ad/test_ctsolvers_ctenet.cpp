@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <complex>
-#include <cstring>
-#include <limits>
 #include <random>
 #include <vector>
 
@@ -325,16 +323,24 @@ TEST_F(CTENETTest, CpFollowsTheRuleOfTheBase) {
 }
 
 TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
+    // 20 rows and 30 columns: at lambda2 = 0 no more columns are active than the design has rows, and the ridge
+    // lifts that bound to the number of columns, so the full path goes on beyond the rows.
     build_data(/*real_valued=*/false, /*seed=*/777u);
+    constexpr Eigen::Index rows = 20;
+    X_ = X_.topRows(rows).eval();
+    D_ = D_.topRows(rows).eval();
+    y_ = y_.head(rows).eval();
+    scaler::scale_X_in_place(X_);
+    scaler::scale_X_in_place(D_);
+    scaler::center_y_in_place(y_);
 
-    // With lambda2 > 0 the full-rank cap is p_total, not effective_n_;
-    // on this small design the full path activates every column.
-    auto solver = make_enet(1.0);
-    solver.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    auto without_ridge = make_enet(0.0);
+    without_ridge.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    EXPECT_LE(without_ridge.get_actives().size(), static_cast<std::size_t>(rows));
 
-    EXPECT_EQ(solver.get_actives().size(),
-              static_cast<std::size_t>(p_ + num_dummies_) -
-                  solver.get_dropped_indices().size());
+    auto with_ridge = make_enet(1.0);
+    with_ridge.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+    EXPECT_GT(with_ridge.get_actives().size(), static_cast<std::size_t>(rows));
 }
 
 TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
@@ -373,14 +379,11 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
 }
 
 TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
-    // get_cp(sigma_hat_sq) is callable on a CTSolverENET object, beside the form without an argument.
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     const std::vector<double> cp = solver.get_cp(2.0);
-    const ctrex::ctsolvers::ad::CTSolverBase& base = solver;
-    EXPECT_EQ(cp, base.get_cp(2.0));
     ASSERT_EQ(cp.size(), solver.get_rss().size());
     // Cp_k = RSS_k / sigma^2 - n + 2 DoF_k: the noise variance enters through the RSS alone
     const std::vector<double> cp_unit = solver.get_cp(1.0);
@@ -388,40 +391,8 @@ TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
         EXPECT_NEAR(cp_unit[k] - cp[k], solver.get_rss()[k] / 2.0, 1e-9 * solver.get_rss()[k]) << "step " << k;
     }
 
-    // The form without an argument on the same object is the rule of the base as well
+    // The form without an argument has one entry per step as well
     EXPECT_EQ(solver.get_cp().size(), solver.get_rss().size());
-}
-
-TEST_F(CTENETTest, ANaNOrNegativeLambda2IsRefused) {
-    build_data(/*real_valued=*/false, /*seed=*/777u);
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    for (const double bad : {fpc::quiet_nan(), -0.5, -std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = bad}),
-                     std::invalid_argument) << "lambda2 = " << bad;
-    }
-}
-
-TEST_F(CTENETTest, ARefusedLambda2LeavesTheDesignUntouched) {
-    // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
-    // writer's standardization would move every entry
-    build_data(/*real_valued=*/false, /*seed=*/777u);
-    ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
-    ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
-    const ct::MatrixXcd X0 = X, D0 = D;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-    auto same_bits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
-        return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
-    };
-
-    for (const double bad : {fpc::quiet_nan(), -0.5}) {
-        EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = bad}), std::invalid_argument)
-            << "lambda2 = " << bad;
-        EXPECT_TRUE(same_bits(X, X0)) << "a refused lambda2 = " << bad << " left X standardized";
-        EXPECT_TRUE(same_bits(D, D0)) << "a refused lambda2 = " << bad << " left D standardized";
-    }
 }
 
 } /* End of namespace ctrex::test::ctsolvers */

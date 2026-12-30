@@ -8,6 +8,10 @@
 
 #include <cutils/fp_classify/fp_classify.hpp>
 
+// This file is built twice, the second time with fast-math, where std::isnan folds to false. The helpers
+// have to classify a value there as well, so the tests that start from bit patterns run in both builds.
+// Arithmetic that makes a NaN is undefined under fast-math, so its test belongs to the first build alone.
+
 namespace fpc = ctrex::cutils::fp_classify;
 
 namespace ctrex::test::utils {
@@ -17,12 +21,6 @@ namespace {
 /** @brief Returns the double whose IEEE 754 bit pattern is @p bits. */
 double from_bits(std::uint64_t bits) {
     return std::bit_cast<double>(bits);
-}
-
-/** @brief Returns @p x read back through a volatile, so arithmetic on it runs at run time. */
-double opaque(double x) {
-    volatile double stored = x;
-    return stored;
 }
 
 /** @brief Checks the real and the complex overloads (either component) against the expected class. */
@@ -39,42 +37,6 @@ void expect_class(double x, bool expect_nan, bool expect_inf) {
 }
 
 } // namespace
-
-TEST(FpClassifyTest, RealClassification) {
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();
-
-    EXPECT_TRUE(fpc::isnan(nan));
-    EXPECT_FALSE(fpc::isnan(1.0));
-    EXPECT_FALSE(fpc::isnan(inf));
-
-    EXPECT_TRUE(fpc::isinf(inf));
-    EXPECT_TRUE(fpc::isinf(-inf));
-    EXPECT_FALSE(fpc::isinf(nan));
-    EXPECT_FALSE(fpc::isinf(0.0));
-
-    EXPECT_TRUE(fpc::isfinite(0.0));
-    EXPECT_TRUE(fpc::isfinite(-123.45));
-    EXPECT_FALSE(fpc::isfinite(nan));
-    EXPECT_FALSE(fpc::isfinite(inf));
-}
-
-TEST(FpClassifyTest, ComplexClassificationIsComponentWise) {
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();
-
-    EXPECT_TRUE(fpc::isnan(std::complex<double>(nan, 0.0)));
-    EXPECT_TRUE(fpc::isnan(std::complex<double>(0.0, nan)));
-    EXPECT_FALSE(fpc::isnan(std::complex<double>(1.0, 2.0)));
-
-    EXPECT_TRUE(fpc::isinf(std::complex<double>(inf, 0.0)));
-    EXPECT_TRUE(fpc::isinf(std::complex<double>(0.0, -inf)));
-    EXPECT_FALSE(fpc::isinf(std::complex<double>(1.0, 2.0)));
-
-    EXPECT_TRUE(fpc::isfinite(std::complex<double>(1.0, -1.0)));
-    EXPECT_FALSE(fpc::isfinite(std::complex<double>(nan, 0.0)));
-    EXPECT_FALSE(fpc::isfinite(std::complex<double>(0.0, inf)));
-}
 
 /** @brief NaN (quiet, negative, signaling, full payload), both infinities and edge finites from bit patterns. */
 TEST(FpClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
@@ -94,12 +56,32 @@ TEST(FpClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
         {0xFFEF'FFFF'FFFF'FFFFu, false, false},  // lowest finite
         {0x0000'0000'0000'0001u, false, false},  // smallest subnormal
         {0x8000'0000'0000'0000u, false, false},  // -0.0
+        {0x0000'0000'0000'0000u, false, false},  // 0.0
+        {0xC05E'DCCC'CCCC'CCCDu, false, false},  // -123.45
     };
     for (const BitCase& c : cases) {
         SCOPED_TRACE(testing::Message() << "bits 0x" << std::hex << c.bits);
         expect_class(from_bits(c.bits), c.nan, c.inf);
     }
 }
+
+/** @brief quiet_nan() holds the bit pattern of the quiet NaN, also where a NaN literal could be folded. */
+TEST(FpClassifyTest, TheQuietNanKeepsItsBits) {
+    EXPECT_TRUE(fpc::isnan(fpc::quiet_nan()));
+    EXPECT_EQ(fpc::detail::to_bits(fpc::quiet_nan()), 0x7FF8'0000'0000'0000u);
+}
+
+#ifndef CTREX_TEST_UNDER_FAST_MATH
+
+namespace {
+
+/** @brief Returns @p x read back through a volatile, so arithmetic on it runs at run time. */
+double opaque(double x) {
+    volatile double stored = x;
+    return stored;
+}
+
+} // namespace
 
 /** @brief NaN and both infinities produced by run-time arithmetic, real and complex. */
 TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
@@ -137,5 +119,7 @@ TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
     EXPECT_FALSE(fpc::isnan(neg_imag));
     EXPECT_FALSE(fpc::isfinite(neg_imag));
 }
+
+#endif  // CTREX_TEST_UNDER_FAST_MATH
 
 } /* End of namespace ctrex::test::utils */

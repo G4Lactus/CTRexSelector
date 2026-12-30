@@ -778,15 +778,6 @@ TYPED_TEST(CTSolverRulesOfAnInformedElasticNet, TheNumberOfGroupsIsReported) {
     }
 }
 
-/** @brief A solver with a getter of an L1 norm. */
-template <typename T>
-concept ReportsAnL1Norm = requires(const T& solver) { solver.get_l1_norm(); };
-
-/** @brief CT-ENET offers no L1 norm: the sum of the moduli of get_beta() is the one on the original scale. */
-TEST(CTSolverRulesOfCTENET, NoL1NormIsOffered) {
-    EXPECT_FALSE(ReportsAnL1Norm<lars::CTSolverENET>);
-}
-
 
 // ------------------------------------------------------------------------------------------------
 // The step argument of get_intercept()

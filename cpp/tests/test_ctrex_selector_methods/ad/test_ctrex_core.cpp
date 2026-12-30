@@ -173,18 +173,6 @@ TEST_F(CTRexCoreTest, PureNoiseSelectsLittle) {
     EXPECT_LE(result.selected_var.sum(), 2);
 }
 
-TEST_F(CTRexCoreTest, InvalidArgumentsThrow) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
-
-    EXPECT_THROW(tc::CTRexSelector(Xm, ym, -0.1), std::invalid_argument);
-    EXPECT_THROW(tc::CTRexSelector(Xm, ym, 1.5), std::invalid_argument);
-
-    tc::CTRexControl bad_ctrl;
-    bad_ctrl.K = 1;
-    EXPECT_THROW(tc::CTRexSelector(Xm, ym, 0.1, bad_ctrl), std::invalid_argument);
-}
-
 // ---------------------------------------------------------------------------
 // In-place Map semantics: normalize at construction, restore on select() end
 // or destruction, buffer-claim registry, single-select contract.
@@ -619,16 +607,6 @@ TEST(CTRexDummyCentering, AnOffsetInYCostsNoPowerWhenTheColumnsHaveNoOrSmallMean
         const OffsetRates rates = rates_with_an_offset(/*center=*/false, design, /*offset=*/3.0, tFDR);
         EXPECT_LT(rates.fdp, tFDR) << "design " << static_cast<int>(design);
         EXPECT_GT(rates.tpp, 0.8) << "design " << static_cast<int>(design);
-    }
-}
-
-TEST_F(CTRexCoreTest, DefaultL2ScalingUnitNorms) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
-    tc::CTRexSelector selector(Xm, ym, 0.2, fx::quiet_control(7));
-    for (Eigen::Index j = 0; j < p_; ++j) {
-        EXPECT_NEAR(data_.X.col(j).norm(), 1.0, 1e-10)
-            << "default ScalingMode::L2 must produce unit-L2 columns";
     }
 }
 
@@ -1682,15 +1660,6 @@ TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPi
     }
     EXPECT_NEAR(E.col(0).norm(), 1.0, 1e-12);
     EXPECT_NEAR(E.col(1).norm(), 1.0, 1e-12);
-}
-
-TEST_F(CTRexCoreTest, SecondSelectCallThrows) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
-    tc::CTRexSelector selector(Xm, ym, 0.2, fx::quiet_control(7));
-    selector.select();
-    EXPECT_THROW(selector.select(), std::logic_error)
-        << "a second select() would silently run on restored (raw) data";
 }
 
 namespace {

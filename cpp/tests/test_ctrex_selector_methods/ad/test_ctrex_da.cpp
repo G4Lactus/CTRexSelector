@@ -12,6 +12,7 @@
 
 #include <Eigen/Dense>
 
+#include <cmetrics/metrics.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/logging/logger.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
@@ -27,6 +28,7 @@ namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
 namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
 namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace metrics = ctrex::cmetrics;
 namespace ct = ctrex::cutils::types;
 namespace rnd = ctrex::cutils::random;
 namespace hac = ctrex::cml_methods::clustering::hierarchical;
@@ -49,13 +51,17 @@ protected:
     ct::VectorXcd y_;
     std::vector<std::size_t> active_;
 
-    void SetUp() override {
+    void SetUp() override { draw_design(/*seed=*/31, /*noise=*/0.1, /*active=*/{0, 10, 20}); }
+
+    /** @brief Draws X_ and y_ with the seeds seed to seed + 2. The noise level of a column is relative to the base
+     *  signal of its group, and active_ takes the active variables. */
+    void draw_design(unsigned seed, double noise_level, std::vector<std::size_t> active) {
         const Eigen::Index num_groups = p_ / grp_size_;
         ct::MatrixXcd base(n_, num_groups), noise(n_, p_);
-        dg::generate_dummies(base, n_, num_groups, 31);
-        dg::generate_dummies(noise, n_, p_, 32);
+        dg::generate_dummies(base, n_, num_groups, seed);
+        dg::generate_dummies(noise, n_, p_, seed + 1);
 
-        std::mt19937 gen(33);
+        std::mt19937 gen(seed + 2);
         rnd::UniformReal phase(0.0, 6.283185);
 
         X_.resize(n_, p_);
@@ -64,10 +70,10 @@ protected:
             const double theta = phase(gen);
             X_.col(j) = base.col(g) *
                             ct::Scalar(std::cos(theta), std::sin(theta)) +
-                        0.1 * noise.col(j);
+                        noise_level * noise.col(j);
         }
 
-        active_ = {0, 10, 20};
+        active_ = std::move(active);
         ct::VectorXcd y_true = ct::VectorXcd::Zero(n_);
         for (auto idx : active_) {
             y_true += ct::Scalar(1.0, 1.0) * X_.col(static_cast<Eigen::Index>(idx));
@@ -97,40 +103,6 @@ protected:
         return selector.get_result();
     }
 };
-
-TEST_F(CTRexDATest, AR1RunsAndStays2D) {
-    const auto res = run_da(da::DAMethod::AR1);
-    EXPECT_EQ(res.da_method_used, da::DAMethod::AR1);
-    EXPECT_EQ(res.rho_grid.size(), 0);  // AR1 is 2-D
-    EXPECT_EQ(res.selected_var.size(), p_);
-}
-
-TEST_F(CTRexDATest, EquiRunsAndStays2D) {
-    const auto res = run_da(da::DAMethod::EQUI);
-    EXPECT_EQ(res.da_method_used, da::DAMethod::EQUI);
-    EXPECT_EQ(res.rho_grid.size(), 0);
-}
-
-TEST_F(CTRexDATest, BTIs3DAndSelects) {
-    const auto res = run_da(da::DAMethod::BT);
-    EXPECT_EQ(res.da_method_used, da::DAMethod::BT);
-    ASSERT_GT(res.rho_grid.size(), 0);  // BT-style is 3-D
-    EXPECT_FALSE(res.Phi_array_bt.empty());
-    EXPECT_FALSE(res.R_array_bt.empty());
-    EXPECT_EQ(res.selected_var.size(), p_);
-    // The winning rho threshold is drawn from the rho grid.
-    const double lo = res.rho_grid(0);
-    const double hi = res.rho_grid(res.rho_grid.size() - 1);
-    EXPECT_GE(res.rho_thresh, std::min(lo, hi) - 1e-9);
-    EXPECT_LE(res.rho_thresh, std::max(lo, hi) + 1e-9);
-}
-
-TEST_F(CTRexDATest, NNIs3DAndSelects) {
-    const auto res = run_da(da::DAMethod::NN);
-    EXPECT_EQ(res.da_method_used, da::DAMethod::NN);
-    EXPECT_GT(res.rho_grid.size(), 0);
-    EXPECT_EQ(res.selected_var.size(), p_);
-}
 
 // ---------------------------------------------------------------------------
 // The result of T-Rex+DA before a run, and its getters, which read one field
@@ -210,8 +182,6 @@ TEST_F(CTRexDATest, TheGettersReadTheResult) {
     }
 }
 
-// FDR control: the realized FDP on this correlated design should respect the
-// target for a dependency-aware method (BT).
 // The selection of BT and NN is taken at the cell (T_star, v_thresh, rho_thresh): the selected
 // variables are those whose deflated occurrence at T_star under the winning rho exceeds v_thresh.
 TEST_F(CTRexDATest, TheSelectionOfTheRhoMethodsIsTakenAtTStar) {
@@ -262,23 +232,29 @@ TEST_F(CTRexDATest, TheSelectionOfThe2DMethodsIsTakenAtTStar) {
     }
 }
 
-TEST_F(CTRexDATest, BTControlsFDPEmpirically) {
-    const auto res = run_da(da::DAMethod::BT);
-    int selected = 0, false_pos = 0;
-    for (Eigen::Index j = 0; j < p_; ++j) {
-        if (res.selected_var(j) == 1) {
-            ++selected;
-            const bool is_active =
-                std::find(active_.begin(), active_.end(),
-                          static_cast<std::size_t>(j)) != active_.end();
-            if (!is_active) { ++false_pos; }
+// The mean FDP of BT and NN over data sets stays below the target. The columns of a group correlate by about 0.7, and
+// the first column of five of the eight groups is active. The bound on the mean TPP refuses a method that keeps the
+// target because it selects nothing.
+TEST_F(CTRexDATest, TheMeanFdpOfTheRhoMethodsStaysBelowTheTarget) {
+    constexpr int data_sets = 30;
+    constexpr double tFDR = 0.2;
+    for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+        double mean_fdp = 0.0, mean_tpp = 0.0;
+        for (int k = 0; k < data_sets; ++k) {
+            draw_design(static_cast<unsigned>(31 + 1000 * k), /*noise=*/0.7, {0, 5, 10, 15, 20});
+            auto ctrl = fx::quiet_control<da::CTRexDAControl>(11 + k);
+            ctrl.K = 10;
+            ctrl.max_dummy_multiplier = 5;
+            ctrl.da_method = method;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+            da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
+            const std::vector<std::size_t> selected = selector.select().selected_indices;
+            mean_fdp += metrics::fdp(selected, active_) / data_sets;
+            mean_tpp += metrics::tpp(selected, active_) / data_sets;
         }
-    }
-    if (selected > 0) {
-        const double fdp = static_cast<double>(false_pos) /
-                           static_cast<double>(selected);
-        // Loose bound: tFDR = 0.2 with finite-sample slack on a small design.
-        EXPECT_LE(fdp, 0.5);
+        EXPECT_LT(mean_fdp, tFDR) << "method " << static_cast<int>(method);
+        EXPECT_GT(mean_tpp, 0.3) << "method " << static_cast<int>(method);
     }
 }
 

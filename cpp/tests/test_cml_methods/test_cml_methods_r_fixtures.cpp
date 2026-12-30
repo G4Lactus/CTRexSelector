@@ -78,8 +78,11 @@ TEST_F(MlMethodsRFixtureTest, LambdaCVMatchesRWithSameFolds) {
         folds[static_cast<std::size_t>(i)] = static_cast<int>(folds_r(i));
     }
 
+    // The response of this fixture is 20 * y, so the minimum lies inside the grid and the two picks differ
+    ASSERT_GT(expected_sel(1), expected_sel(0));
+    const ct::VectorXcd y_cv = 20.0 * y_;
     const auto result =
-        ms::lambda_cv(X_, y_, folds, params(0), static_cast<int>(params(1)));
+        ms::lambda_cv(X_, y_cv, folds, params(0), static_cast<int>(params(1)));
 
     ASSERT_EQ(result.cv_errors.size(), expected_errors.size());
     EXPECT_LT((result.cv_errors - expected_errors).norm(),
@@ -92,6 +95,7 @@ TEST_F(MlMethodsRFixtureTest, LambdaCVMatchesRWithSameFolds) {
 
 TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
     const ct::MatrixXd dist = stats::corr_distance_matrix(X_);
+    const double cut_height = 0.775;  // between the merges of every linkage, as in generate_fixtures.R
 
     struct Case { const char* tag; hc::LinkageMethod method; };
     const Case cases[] = {
@@ -105,7 +109,7 @@ TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
         const Eigen::VectorXd expected_heights =
             fx::read_real_vector(std::string("hclust_") + c.tag + "_heights");
         const Eigen::VectorXd expected_labels =
-            fx::read_real_vector(std::string("hclust_") + c.tag + "_labels_h05");
+            fx::read_real_vector(std::string("hclust_") + c.tag + "_labels_h0775");
 
         const auto merges = hc::hclust(dist, c.method);
         ASSERT_EQ(merges.size(),
@@ -116,9 +120,10 @@ TEST_F(MlMethodsRFixtureTest, HclustMatchesRHeightsAndCutree) {
                 << c.tag << " height " << t;
         }
 
-        const auto labels = hc::cut_tree_by_height(merges, dist.rows(), 0.5);
+        const auto labels = hc::cut_tree_by_height(merges, dist.rows(), cut_height);
         ASSERT_EQ(labels.size(),
                   static_cast<std::size_t>(expected_labels.size())) << c.tag;
+        ASSERT_LT(expected_labels.maxCoeff(), static_cast<double>(dist.rows())) << c.tag << ": the cut merges";
         for (std::size_t i = 0; i < labels.size(); ++i) {
             EXPECT_EQ(labels[i],
                       static_cast<int>(expected_labels(

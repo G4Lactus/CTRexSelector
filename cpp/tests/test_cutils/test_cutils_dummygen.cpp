@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <array>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -27,10 +28,10 @@ protected:
     void SetUp() override { D_.resize(n_, p_); }
 };
 
-TEST_F(DummyGenTest, MixSeedIsDeterministicAndSpread) {
-    EXPECT_EQ(dg::mix_seed(1, 0), dg::mix_seed(1, 0));
-    EXPECT_NE(dg::mix_seed(1, 0), dg::mix_seed(1, 1));
-    EXPECT_NE(dg::mix_seed(1, 0), dg::mix_seed(2, 0));
+/** @brief The values of the two mixers for one pair, from an implementation of their own. */
+TEST_F(DummyGenTest, TheMixersReturnTheirLiteralValues) {
+    EXPECT_EQ(dg::mix_seed(42, 7), 0x1B1881E8u);
+    EXPECT_EQ(dg::mix_seed64(42, 7), 0x35CA405CFA2C2C2EULL);
 }
 
 TEST_F(DummyGenTest, ComplexGaussianMomentsMatchCN01) {
@@ -55,17 +56,30 @@ TEST_F(DummyGenTest, ComplexGaussianMomentsMatchCN01) {
     }
 }
 
-TEST_F(DummyGenTest, MixSeed64IsDeterministicSpreadAndInjective) {
-    EXPECT_EQ(dg::mix_seed64(1, 0), dg::mix_seed64(1, 0));
-    EXPECT_NE(dg::mix_seed64(1, 0), dg::mix_seed64(1, 1));
-    EXPECT_NE(dg::mix_seed64(1, 0), dg::mix_seed64(2, 0));
-
-    // Injective in the index for a fixed base (dense spot check)
-    std::set<std::uint64_t> seen;
-    for (std::uint64_t i = 0; i < 10000; ++i) {
-        seen.insert(dg::mix_seed64(42, i));
+/** @brief Blocks whose bases are neighbors, as the ones of the experiments of a selector, share no column. With a
+ *  linear seed (base plus index) column j + 1 of a block is column j of the next one. */
+TEST_F(DummyGenTest, NeighboringBlocksShareNoColumn) {
+    constexpr std::size_t n = 4, p = 50, blocks = 8;
+    std::set<std::array<double, 2>> first_entries;
+    for (std::uint64_t k = 0; k < blocks; ++k) {
+        ct::MatrixXcd D(n, p);
+        dg::generate_dummies(D, n, p, dg::mix_seed64(42, k));
+        for (Eigen::Index j = 0; j < D.cols(); ++j) { first_entries.insert({D(0, j).real(), D(0, j).imag()}); }
     }
-    EXPECT_EQ(seen.size(), 10000u);
+    EXPECT_EQ(first_entries.size(), blocks * p);
+}
+
+/** @brief The first entries of two columns are literal values, so a seeded dummy is the same on every platform. */
+TEST_F(DummyGenTest, ADummyColumnHoldsItsLiteralValues) {
+    ct::MatrixXcd D(3, 2);
+    dg::generate_dummies(D, 3, 2, 42);
+    const ct::Scalar first_column[] = {{0.8237771380203895, -1.351326691759818},
+                                       {-0.2440447374294536, -0.5672624893218056},
+                                       {0.09062725186855548, -1.782373437412848}};
+    for (Eigen::Index i = 0; i < 3; ++i) {
+        EXPECT_NEAR(std::abs(D(i, 0) - first_column[i]), 0.0, 1e-14) << "row " << i;
+    }
+    EXPECT_NEAR(std::abs(D(0, 1) - ct::Scalar(-2.0216730084036976, -0.6408552067700326)), 0.0, 1e-14);
 }
 
 TEST_F(DummyGenTest, SeedsBeyond32BitsDoNotAlias) {

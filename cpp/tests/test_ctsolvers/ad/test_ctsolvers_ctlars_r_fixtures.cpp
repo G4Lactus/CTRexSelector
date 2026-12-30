@@ -16,8 +16,10 @@ namespace ct = ctrex::cutils::types;
 namespace ctrex::test::ctsolvers {
 
 /**
- * @brief Compare the CT-LARS path against the ctlars R reference on the
- * exported fixture problem (n = 50, p = 15, 15 CN dummies, t_stop = 3).
+ * @brief Compares the CT-LARS path with the one of the R package ctlars on one
+ * exported problem (n = 50, p = 15, 15 CN dummies, t_stop = 3). A regression pin:
+ * it holds no tie, no copy of a column, no row bound and no T beyond 3. The
+ * definition of the path is tested without R in test_ctsolvers_ctlars.cpp.
  *
  * The R solver standardizes internally and reports the coefficient path in
  * STANDARDIZED coordinates. Here the data is pre-standardized externally

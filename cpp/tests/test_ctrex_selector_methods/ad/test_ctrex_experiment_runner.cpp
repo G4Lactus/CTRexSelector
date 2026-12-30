@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -15,6 +16,7 @@
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
 
 #include "../../support/quiet_control.hpp"
+#include "../../support/scripted_path.hpp"
 
 namespace er = ctrex::ctrex_selector_methods::ad::ctrex_utils;
 namespace dg = ctrex::cutils::datageneration::dummygen;
@@ -44,33 +46,22 @@ ct::MatrixXcd standardized_matrix(Eigen::Index n, Eigen::Index p,
 /** Runner probe whose solver factory throws for one chosen experiment. */
 class ThrowingRunner : public er::ExperimentRunner {
 public:
-    using er::ExperimentRunner::ExperimentRunner;
+    ThrowingRunner(int K, Eigen::Index p_original)
+        : er::ExperimentRunner(K, p_original), solvers_built(static_cast<std::size_t>(K), 0) {}
 
     int throw_at = 1;
+
+    /** The number of solvers built for each experiment, which only the thread of that experiment writes. */
+    std::vector<int> solvers_built;
 
 protected:
     std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int k) override {
         if (k == throw_at) {
             throw std::invalid_argument("probe: injected solver failure");
         }
+        ++solvers_built[static_cast<std::size_t>(k)];
         return er::ExperimentRunner::make_solver(k);
     }
-};
-
-/** Solver probe that replays a fixed sparse path and computes nothing. */
-class ScriptedSolver : public ctrex::ctsolvers::ad::CTSolverBase {
-public:
-    explicit ScriptedSolver(ctrex::ctsolvers::ad::SparseBetaPath path)
-        : path_(std::move(path)) {}
-
-    void execute_step(std::size_t /*T_stop*/, bool /*early_stop*/) override {}
-
-    std::string solver_type_to_string() const override { return "ScriptedSolver"; }
-
-    ctrex::ctsolvers::ad::SparseBetaPath get_beta_path() const override { return path_; }
-
-private:
-    ctrex::ctsolvers::ad::SparseBetaPath path_;
 };
 
 /** Runner probe with scripted votes: experiment k votes for variable j at
@@ -109,7 +100,7 @@ protected:
         }
         step.idx.push_back(p);  // the first dummy enters
         step.val.emplace_back(1.0, 0.0);
-        return std::make_unique<ScriptedSolver>(std::move(path));
+        return std::make_unique<fx::ScriptedSolver>(std::move(path));
     }
 
 private:
@@ -117,33 +108,6 @@ private:
     std::vector<int> votes_;
     ct::MatrixXcd design_;
     ct::VectorXcd response_;
-};
-
-/** Runner probe whose K experiments all replay one scripted sparse path. */
-class PathRunner : public er::ExperimentRunner {
-public:
-    PathRunner(int K, Eigen::Index p, ctrex::ctsolvers::ad::SparseBetaPath path)
-        : er::ExperimentRunner(K, p), path_(std::move(path)) {}
-
-protected:
-    std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver(int /*k*/) override {
-        return std::make_unique<ScriptedSolver>(path_);
-    }
-
-private:
-    ctrex::ctsolvers::ad::SparseBetaPath path_;
-};
-
-/** Selector probe whose experiments replay a scripted path; build_design still
- *  draws the dummy blocks, which the scripted solvers never read. */
-class ScriptedPathSelector : public tc::CTRexSelector {
-public:
-    using tc::CTRexSelector::CTRexSelector;
-
-    /** Replaces the runner by a PathRunner replaying path. */
-    void replay(ctrex::ctsolvers::ad::SparseBetaPath path) {
-        runner_ = std::make_unique<PathRunner>(static_cast<int>(ctrex_control_.K), p_, std::move(path));
-    }
 };
 
 /** Runner probe that hands out the solver of an experiment. */
@@ -322,18 +286,6 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
     }
 }
 
-TEST_F(ExperimentRunnerTest, RunsAndAggregates) {
-    // Baseline smoke for the make_solver seam: identical behavior through the
-    // virtual factory (the selector-level suites cover the statistics).
-    er::ExperimentRunner runner(K_, p_);
-    runner.set_thread_options(/*max_outer_threads=*/2, /*max_inner_threads=*/1);
-    set_design(runner);
-    const auto results = runner.run(1);
-    EXPECT_EQ(results.phi_T_mat.rows(), p_);
-    EXPECT_EQ(results.phi_T_mat.cols(), 1);
-    EXPECT_EQ(results.Phi.size(), p_);
-}
-
 TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesParallel) {
     // Regression: an exception thrown inside the OpenMP experiment loop used
     // to escape the structured block and std::terminate() the process. It
@@ -360,15 +312,26 @@ TEST_F(ExperimentRunnerTest, ThrowInLoopPropagatesSerial) {
 }
 
 TEST_F(ExperimentRunnerTest, UsableErrorFreeExperimentsAfterThrow) {
-    // After a propagated failure the error-free experiments remain warm;
-    // a probe that stops throwing can finish the remaining one.
+    // After a propagated failure the error-free experiments remain warm: a
+    // probe that stops throwing builds the solvers that are missing and no
+    // other one, and the votes are those of a run without a failure.
+    ThrowingRunner undisturbed(K_, p_);
+    undisturbed.throw_at = -1;
+    undisturbed.set_tie_seed_base(3);
+    set_design(undisturbed);
+    const auto expected = undisturbed.run(2);
+
     ThrowingRunner runner(K_, p_);
+    runner.set_tie_seed_base(3);
     runner.set_thread_options(/*max_outer_threads=*/2, /*max_inner_threads=*/1);
     set_design(runner);
     EXPECT_THROW(runner.run(1), std::invalid_argument);
+    EXPECT_EQ(runner.solvers_built[1], 0);
     runner.throw_at = -1;
-    const auto results = runner.run(1);
-    EXPECT_EQ(results.Phi.size(), p_);
+    runner.run(1);
+    const auto results = runner.run(2);
+    EXPECT_EQ(runner.solvers_built, std::vector<int>(static_cast<std::size_t>(K_), 1));
+    EXPECT_TRUE(results.phi_T_mat == expected.phi_T_mat);
 }
 
 TEST_F(ExperimentRunnerTest, VoteSharesAreTheCorrectlyRoundedMultiplesOfOneOverK) {
@@ -438,14 +401,7 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
     // K/K (as the running sum gave for K = 14, 24, 28) ran to the bound.
     const Eigen::Index n = 30;
     const Eigen::Index p = 10;
-    const auto unsigned_p = static_cast<std::size_t>(p);
-    ctrex::ctsolvers::ad::SparseBetaPath path;
-    path.p_total = 2 * unsigned_p;
-    path.steps.resize(3);
-    path.steps[1].idx = {unsigned_p};
-    path.steps[1].val = {ct::Scalar(1.0, 0.0)};
-    path.steps[2].idx = {0, unsigned_p, unsigned_p + 1};
-    path.steps[2].val = {ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0), ct::Scalar(1.0, 0.0)};
+    const auto path = fx::path_of(static_cast<std::size_t>(p), {{}, {0}});
 
     for (const int K : {14, 24, 28}) {
         ct::MatrixXcd X = standardized_matrix(n, p, 77);
@@ -455,8 +411,8 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
         ctrl.max_dummy_multiplier = 1;  // one L step: num_dummies = p
-        ScriptedPathSelector selector(Xm, ym, 0.2, ctrl);
-        selector.replay(path);
+        fx::ScriptedPathSelector selector(Xm, ym, 0.2, ctrl);
+        selector.replay({path});
         const tc::CTRexResult result = selector.select();
 
         const Eigen::Index top = result.voting_grid.size() - 1;
@@ -468,6 +424,53 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
         EXPECT_EQ(result.FDP_hat_mat(0, top), 0.0) << "K = " << K;
         EXPECT_EQ(result.FDP_hat_mat(1, top), 1.0) << "K = " << K;
         EXPECT_EQ(result.Phi_mat(1, 0), 1.0) << "K = " << K;
+    }
+}
+
+/** @brief Ten of 20 variables are active at every T, so the estimated FDP stays at 0.025 and the T-loop runs to
+ *  its bound: ceil(n / 2) = 10 steps under use_max_T_stop, and the 40 dummies without it. */
+TEST_F(ExperimentRunnerTest, UseMaxTStopSetsTheBoundOfTheTLoop) {
+    const Eigen::Index n = 20;
+    const Eigen::Index p = 20;
+    std::vector<std::size_t> ten(10);
+    std::iota(ten.begin(), ten.end(), std::size_t{0});
+    const auto path = fx::path_of(static_cast<std::size_t>(p), std::vector<std::vector<std::size_t>>(40, ten));
+    for (const bool use_max_T_stop : {true, false}) {
+        ct::MatrixXcd X = standardized_matrix(n, p, 77);
+        ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
+        ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
+        ctrl.max_dummy_multiplier = 2;
+        ctrl.tloop_stagnation_stop = false;
+        ctrl.use_max_T_stop = use_max_T_stop;
+        fx::ScriptedPathSelector selector(Xm, ym, 0.2, ctrl);
+        selector.replay({path});
+        EXPECT_EQ(selector.select().T_stop, use_max_T_stop ? 10u : 40u) << "use_max_T_stop = " << use_max_T_stop;
+    }
+}
+
+/** @brief The L-loop compares the target with the estimated FDP at the level opt_thresh. All of 20 experiments vote
+ *  for variable 0 and 11 of them for variable 1. With 10 L dummies the estimate is 0.545 / L at 0.75, where
+ *  variable 0 is alone, so three rounds meet 0.2. At 0.5 the second variable keeps it above 0.26. */
+TEST_F(ExperimentRunnerTest, TheLLoopReadsTheLevelOfOptThresh) {
+    const Eigen::Index n = 20;
+    const Eigen::Index p = 10;
+    std::vector<ctrex::ctsolvers::ad::SparseBetaPath> paths(20, fx::path_of(static_cast<std::size_t>(p), {{0}}));
+    std::fill_n(paths.begin(), 11, fx::path_of(static_cast<std::size_t>(p), {{0, 1}}));
+    for (const double opt_thresh : {0.75, 0.5}) {
+        ct::MatrixXcd X = standardized_matrix(n, p, 77);
+        ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 10;
+        ctrl.opt_thresh = opt_thresh;
+        fx::ScriptedPathSelector selector(Xm, ym, 0.2, ctrl);
+        selector.replay(paths);
+        EXPECT_EQ(selector.select().dummy_multiplier_L, opt_thresh == 0.75 ? 3u : 10u) << "opt_thresh = " << opt_thresh;
     }
 }
 

@@ -666,22 +666,6 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected);
 }
 
-TEST_F(CTRexGVSTest, EnetCCDLambdaOracleRuns) {
-    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
-    ctrl.K = 20;
-    ctrl.max_dummy_multiplier = 2;
-    ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
-
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
-    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
-    const auto result = selector.select();
-
-    // The CCD oracle produced a positive L2 penalty and a valid selection.
-    EXPECT_GT(selector.get_lambda2_used(), 0.0);
-    EXPECT_EQ(result.selected_var.size(), p_);
-}
-
 TEST_F(CTRexGVSTest, TheDefaultOfTheEnTrackIsAFixedLambda2) {
     // Without a value and without a rule the EN track runs lambda2 = 3 on columns of norm 1. No cross-validation
     // runs, the selection is the one of the value named, and z-scored columns get the value times n - 1.

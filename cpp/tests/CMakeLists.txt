@@ -6,10 +6,12 @@
 find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
-# Common helper function to add a target
+# Common helper function to add a target. TEST_SUFFIX goes behind the name of every test, for a file that
+# is built twice.
 function(add_ctrex_test TEST_NAME)
-    # Use ${ARGN} to accept the custom file paths passed to the function
-    add_executable(${TEST_NAME} ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "TEST_SUFFIX" "")
+    # The other arguments are the file paths passed to the function
+    add_executable(${TEST_NAME} ${arg_UNPARSED_ARGUMENTS})
     target_link_libraries(${TEST_NAME}
         PRIVATE
             GTest::gtest_main
@@ -28,7 +30,8 @@ function(add_ctrex_test TEST_NAME)
     # ctest time, so a saturated build machine cannot fail discovery at all.
     # NO_PRETTY_TYPES names a typed test by its suite name, not by the
     # compiler's spelling of the type, which differs between platforms.
-    gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST NO_PRETTY_TYPES)
+    gtest_discover_tests(${TEST_NAME} DISCOVERY_TIMEOUT 30 DISCOVERY_MODE PRE_TEST NO_PRETTY_TYPES
+        TEST_SUFFIX "${arg_TEST_SUFFIX}")
 endfunction()
 
 # 1. Add the Sanity Test Executable
@@ -38,15 +41,19 @@ add_ctrex_test(test_sanity test_sanity.cpp)
 add_ctrex_test(test_cutils_dummygen test_cutils/test_cutils_dummygen.cpp)
 add_ctrex_test(test_cutils_datagen test_cutils/test_cutils_datagen.cpp)
 add_ctrex_test(test_cutils_fp_classify test_cutils/test_cutils_fp_classify.cpp)
+# The same file under fast-math, as a consumer may compile the headers: the NaN helpers have to hold there
+add_ctrex_test(test_cutils_fp_classify_fast_math test_cutils/test_cutils_fp_classify.cpp TEST_SUFFIX .FastMath)
+target_compile_definitions(test_cutils_fp_classify_fast_math PRIVATE CTREX_TEST_UNDER_FAST_MATH)
+target_compile_options(test_cutils_fp_classify_fast_math PRIVATE
+    $<IF:$<CXX_COMPILER_ID:MSVC>,/fp:fast,-ffast-math>)
 add_ctrex_test(test_cutils_serialization test_cutils/test_cutils_serialization.cpp)
-add_ctrex_test(test_cutils_eval_metrics test_cutils/test_cutils_eval_metrics.cpp)
-add_ctrex_test(test_cutils_openmp test_cutils/test_cutils_openmp.cpp)
 add_ctrex_test(test_cutils_logging test_cutils/test_cutils_logging.cpp)
 add_ctrex_test(test_exception_classes test_cutils/test_exception_classes.cpp)
 add_ctrex_test(test_cutils_number_text test_cutils/test_cutils_number_text.cpp)
 add_ctrex_test(test_cutils_buffer_registry test_cutils/test_cutils_buffer_registry.cpp)
 add_ctrex_test(test_cutils_thread_budget test_cutils/test_cutils_thread_budget.cpp)
 add_ctrex_test(test_message_texts test_cutils/test_message_texts.cpp)
+add_ctrex_test(test_cmetrics test_cmetrics/test_cmetrics.cpp)
 
 # 3. Add tests for ML Methods
 add_ctrex_test(test_cml_methods_scaler test_cml_methods/test_cml_methods_scaler.cpp)

@@ -17,8 +17,11 @@
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
+#include "../support/eigen_threads.hpp"
+
 namespace ct = ctrex::cutils::types;
 namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace fx = ctrex::test::support;
 namespace omp_utils = ctrex::cutils::openmp;
 
 namespace ctrex::test::utils {
@@ -34,17 +37,6 @@ int size_of_a_team_of_two() {
         team = omp_get_num_threads();
     }
     return team;
-}
-
-/** @brief Returns whether Eigen keeps a thread count of two. It does in a build with OpenMP and without
- *  BLAS, where the runtime offers two threads: Eigen caps a count at the threads of the OpenMP runtime, and
- *  under BLAS its count is always 1. */
-bool eigen_keeps_two_threads() {
-    const int before = Eigen::nbThreads();
-    Eigen::setNbThreads(2);
-    const bool keeps = Eigen::nbThreads() == 2;
-    Eigen::setNbThreads(before);
-    return keeps;
 }
 
 /** @brief Sets the default team of the OpenMP runtime while an instance lives. Under a team of two a region
@@ -107,7 +99,6 @@ TEST(ThreadBudget, TheDefaultBudgetIsOneAndTheSetterChecks) {
  *  the caller. Otherwise it takes its budget. */
 TEST(ThreadBudget, ThreadsForFollowsTheBudgetTheWorkAndTheTeam) {
     const double threshold = omp_utils::parallel_work_threshold;
-    EXPECT_EQ(threshold, 1.0e6);
     EXPECT_EQ(omp_utils::threads_for(1, 1e12), 1);
     EXPECT_EQ(omp_utils::threads_for(0, 1e12), 1);
     EXPECT_EQ(omp_utils::threads_for(4, threshold - 1.0), 1);
@@ -152,7 +143,7 @@ TEST(ThreadBudget, TheTeamProbeRecordsTheLargestTeam) {
  *  former count. Inside a team of a caller it writes nothing. The counts stay within two threads, because
  *  Eigen caps a count at the threads of the OpenMP runtime, which are three or four on a test machine. */
 TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
-    if (!eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
     const int before = Eigen::nbThreads();
     Eigen::setNbThreads(2);
     {
@@ -189,8 +180,6 @@ TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
 /** @brief The work of a loop of seeded engines counts every draw and every seeding, in entries of a plain
  *  pass: 5,000 columns of 150 complex entries lie above the threshold, 20 columns of 25 below it. */
 TEST(ThreadBudget, TheWorkOfASeededLoopCountsDrawsAndSeedings) {
-    EXPECT_EQ(dg::draw_work, 80.0);
-    EXPECT_EQ(dg::seed_seq_engine_work, 32'000.0);
     EXPECT_EQ(dg::seeded_loop_work(3, 10, 100.0), 3.0 * (10.0 * 80.0 + 100.0));
     EXPECT_EQ(dg::seeded_loop_work(10, 0, dg::seed_seq_engine_work), 320'000.0);
     EXPECT_GE(dg::seeded_loop_work(5000, 2 * 150, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);

@@ -1,6 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <numeric>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -163,6 +168,94 @@ TEST(PortableDistributionsTest, UniformRealRefusesNonFiniteBounds) {
     EXPECT_THROW(rnd::UniformReal(0.0, inf), std::invalid_argument);
     EXPECT_THROW(rnd::UniformReal(1.0, 0.0), std::invalid_argument);
     EXPECT_NO_THROW(rnd::UniformReal(2.0, 2.0));
+}
+
+namespace {
+
+/** @brief The draws of one engine with the seed 42, one fresh engine per transform. */
+struct LiteralDraws {
+    std::array<std::uint64_t, 2> words;    ///< detail::draw64()
+    std::array<double, 3> uniforms;        ///< uniform01()
+    double uniform_in_range;               ///< uniform_real() on [-3, 5)
+    std::array<std::size_t, 8> indices;    ///< uniform_index() of 10
+    std::array<std::uint64_t, 6> large;    ///< uniform_index() of 3 * 2^62, which rejects a quarter of the words
+    std::array<int, 10> shuffled;          ///< shuffle() of 0..9
+    std::array<double, 4> normals;         ///< two calls of normal_pair()
+};
+
+/** @brief Compares the transforms on the engine @p Engine with the literal values of @p expected. */
+template <class Engine>
+void expect_literal_draws(const LiteralDraws& expected) {
+    const auto engine = [] { return Engine(42); };
+    {
+        Engine g = engine();
+        for (const std::uint64_t word : expected.words) { EXPECT_EQ(rnd::detail::draw64(g), word); }
+    }
+    {
+        Engine g = engine();
+        for (const double u : expected.uniforms) { EXPECT_EQ(rnd::uniform01(g), u); }
+    }
+    {
+        Engine g = engine();
+        EXPECT_NEAR(rnd::uniform_real(g, -3.0, 5.0), expected.uniform_in_range, 1e-15);
+    }
+    {
+        Engine g = engine();
+        for (const std::size_t index : expected.indices) { EXPECT_EQ(rnd::uniform_index(g, 10), index); }
+    }
+    {
+        Engine g = engine();
+        for (const std::uint64_t index : expected.large) {
+            EXPECT_EQ(rnd::uniform_index(g, std::size_t{3} << 62), index);
+        }
+    }
+    {
+        Engine g = engine();
+        std::array<int, 10> values{};
+        std::iota(values.begin(), values.end(), 0);
+        rnd::shuffle(values.begin(), values.end(), g);
+        EXPECT_EQ(values, expected.shuffled);
+    }
+    {
+        Engine g = engine();
+        const auto [z1, z2] = rnd::normal_pair(g);
+        const auto [z3, z4] = rnd::normal_pair(g);
+        EXPECT_NEAR(z1, expected.normals[0], 1e-14);
+        EXPECT_NEAR(z2, expected.normals[1], 1e-14);
+        EXPECT_NEAR(z3, expected.normals[2], 1e-14);
+        EXPECT_NEAR(z4, expected.normals[3], 1e-14);
+
+        // The functor serves the same pairs, first value first
+        Engine h = engine();
+        rnd::Normal normal;
+        for (const double z : {z1, z2, z3, z4}) { EXPECT_EQ(normal(h), z); }
+    }
+}
+
+}  // namespace
+
+/** @brief Every transform returns its literal values on both engines. The values come from an implementation of
+ *  their own, and the uniforms and the normals of std::mt19937 agree with those of numpy's RandomState(42). A
+ *  std:: distribution or std::shuffle draws other numbers, and other ones on every platform. */
+TEST(PortableDistributionsTest, TheTransformsReturnTheirLiteralValues) {
+    expect_literal_draws<std::mt19937>({
+        .words = {0x5FE1DC66CBEA3DB3ULL, 0xF362035C2EF5950EULL},
+        .uniforms = {0.37454011884736249, 0.95071430640991617, 0.73199394181140509},
+        .uniform_in_range = -0.0036790492211000725,
+        .indices = {9, 0, 1, 4, 3, 2, 4, 8},
+        .large = {6909045637428952499ULL, 3702525538111689998ULL, 13502904847239337031ULL,
+                  11043299886329703444ULL, 2143071682933157236ULL, 11088614774354930535ULL},
+        .shuffled = {0, 8, 1, 6, 2, 3, 4, 7, 5, 9},
+        .normals = {-0.13826430117118466, 0.4967141530112327, 1.5230298564080254, 0.6476885381006925}});
+    expect_literal_draws<std::mt19937_64>({
+        .words = {0xC151DF7D6EE5E2D6ULL, 0xA3978FB9B92502A8ULL},
+        .uniforms = {0.75515553295453897, 0.63903139385469743, 0.7521452007480266},
+        .uniform_in_range = 3.0412442636363117,
+        .indices = {6, 4, 0, 2, 1, 8, 6, 4},
+        .large = {95102796975956694ULL, 11788048577503494824ULL, 39571969185577738ULL,
+                  2827313398146275669ULL, 10598951352238613536ULL, 6878563960102566144ULL},
+        .shuffled = {1, 7, 9, 0, 3, 8, 4, 2, 5, 6},
+        .normals = {1.2938204232729367, 0.7049882664208599, 0.3979773961837887, -0.5740948067202614}});
 }
 
 } /* End of namespace ctrex::test::utils */

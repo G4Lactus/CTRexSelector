@@ -47,6 +47,10 @@ TEST_F(ComplexMomentsTest, CenteredCovarianceDiffersWithNonZeroMeans) {
     const ct::MatrixXcd C = stats::complex_covariance(X_);
     EXPECT_TRUE(C.isApprox(C.adjoint()));
     EXPECT_FALSE(M.isApprox(C, 1e-6));
+
+    // The definition: (X - mean)^H (X - mean) / (n - 1)
+    const ct::MatrixXcd centered = X_.rowwise() - X_.colwise().mean();
+    EXPECT_TRUE(C.isApprox((centered.adjoint() * centered) / double(n_ - 1), 1e-12));
 }
 
 TEST_F(ComplexMomentsTest, CorrelationHasUnitDiagonalAndBoundedModulus) {

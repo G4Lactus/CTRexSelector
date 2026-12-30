@@ -125,6 +125,43 @@ TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
     }
 }
 
+/** @brief Every field of the config reaches the options of the solver. No value is the default of its option. */
+TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
+    namespace ad = ctrex::ctsolvers::ad;
+    sd::CTSolverParams hp;
+    hp.lambda2 = 0.7;
+    hp.tol = 1e-9;
+    hp.exch_tie_alpha = 0.25;
+    hp.exch_tie_floor = 0.8;
+    sd::SolverConfig config = make_config(hp, /*tie_seed=*/99);
+    config.n_threads = 3;
+    const ad::CTSolverOptions options = sd::detail::options_of(config);
+    EXPECT_EQ(options.lambda2, 0.7);
+    EXPECT_EQ(options.tol, 1e-9);
+    EXPECT_EQ(options.exch_tie_alpha, 0.25);
+    EXPECT_EQ(options.exch_tie_floor, 0.8);
+    EXPECT_EQ(options.tie_seed, 99);
+    EXPECT_EQ(options.n_threads, 3);
+
+    for (const auto mode : {ad::CTSolverScalingMode::L2, ad::CTSolverScalingMode::ZSCORE}) {
+        config.scaling_mode = mode;
+        EXPECT_EQ(sd::detail::options_of(config).scaling_mode, mode);
+    }
+
+    // One flag at a time, so that no flag stands for another one
+    for (int on = 0; on < 4; ++on) {
+        config.normalize = on == 0;
+        config.intercept = on == 1;
+        config.precentered = on == 2;
+        config.verbose = on == 3;
+        const ad::CTSolverOptions flags = sd::detail::options_of(config);
+        EXPECT_EQ(flags.normalize, on == 0) << "flag " << on;
+        EXPECT_EQ(flags.intercept, on == 1) << "flag " << on;
+        EXPECT_EQ(flags.precentered, on == 2) << "flag " << on;
+        EXPECT_EQ(flags.verbose, on == 3) << "flag " << on;
+    }
+}
+
 TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
     // An internal branch: a selector that cannot run these solvers refuses them at construction
     EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET,
@@ -225,22 +262,8 @@ TEST_F(SelectorSolverTypeTest, SelectsWithCTOMP) {
     expect_support_recovered(res, "CTOMP");
 }
 
-TEST_F(SelectorSolverTypeTest, DefaultTypeMatchesLegacyCTLARS) {
-    // Default control (CTLARS) must select identically to an explicit
-    // CTLARS request — and both go through the dispatch layer now.
-    auto res_default = run_selector(sd::CTSolverType::CTLARS);
-
-    auto ctrl = fx::quiet_control<core::CTRexControl>(1234);  // untouched default
-    ctrl.K = 10;
-    ct::MatrixXcd X = X_;
-    ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    core::CTRexSelector selector(Xm, ym, 0.2, ctrl);
-    auto res_legacy = selector.select();
-
-    EXPECT_TRUE((res_default.selected_var.array() ==
-                 res_legacy.selected_var.array()).all());
+TEST_F(SelectorSolverTypeTest, TheDefaultSolverIsCTLARS) {
+    EXPECT_EQ(core::CTRexControl{}.solver_type, sd::CTSolverType::CTLARS);
 }
 
 } /* End of namespace ctrex::test::selector_methods */
