@@ -90,6 +90,24 @@ Design centered_design(std::uint64_t seed) {
     return d;
 }
 
+/** @brief Unit columns with more of them than an informed elastic net can hold: neighbouring variables
+ *  correlated at @p rho, three active variables and noise, all centered where @p centered says so. */
+Design design_above_the_bound(Eigen::Index n, Eigen::Index p, Eigen::Index L, double rho, bool centered,
+                              std::uint64_t seed) {
+    Design d{drawn(n, p, seed), drawn(n, L, seed + 100000), drawn(n, 1, seed + 200000).col(0)};
+    const double fresh = std::sqrt(1.0 - rho * rho);
+    for (Eigen::Index j = 1; j < p; ++j) { d.X.col(j) = rho * d.X.col(j - 1) + fresh * d.X.col(j); }
+    d.y = 2.0 * d.X.col(0) - 1.5 * d.X.col(1) + d.X.col(2) + 0.5 * d.y;
+    if (centered) {
+        d.X.rowwise() -= d.X.colwise().mean().eval();
+        d.D.rowwise() -= d.D.colwise().mean().eval();
+        d.y.array() -= d.y.mean();
+    }
+    d.X.colwise().normalize();
+    d.D.colwise().normalize();
+    return d;
+}
+
 /** @brief The solvers that take groups. */
 template <typename T>
 constexpr bool is_informed = std::is_same_v<T, lars::CTSolverIENET> || std::is_same_v<T, lars::CTSolverIENETAug>;
@@ -102,7 +120,7 @@ constexpr bool has_a_ridge = !std::is_same_v<T, lars::CTSolverLARS> && !std::is_
 CTSolverOptions reader_options() { return CTSolverOptions{.normalize = false, .intercept = false, .lambda2 = 0.0}; }
 
 /** @brief A solver of type T on a copy of the design, after its path to @p T_stop dummies (0: the whole path),
- *  without warnings on the console. */
+ *  without warnings on the console. An informed solver gets groups of @p group_size neighbouring columns. */
 template <typename T>
 struct Path {
     ct::MatrixXcd X, D;
@@ -111,13 +129,13 @@ struct Path {
     VecMap y_map;
     std::unique_ptr<T> solver;
 
-    Path(const Design& d, const CTSolverOptions& options, std::size_t T_stop = 0)
+    Path(const Design& d, const CTSolverOptions& options, std::size_t T_stop = 0, Eigen::Index group_size = 3)
         : X(d.X), D(d.D), y(d.y), X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols()),
           y_map(y.data(), y.size()) {
         const lg::ScopedWarningsOff quiet(true);
         if constexpr (is_informed<T>) {
             Eigen::VectorXi groups(X.cols());
-            for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 3); }
+            for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / group_size); }
             solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
         } else {
             solver = std::make_unique<T>(X_map, D_map, y_map, options);
@@ -344,6 +362,61 @@ TYPED_TEST(CTSolverPathEnd, ALoadedSolverEndsItsPathWhereOneRunDoes) {
     EXPECT_EQ(loaded.get_actions(), one.solver->get_actions());
     EXPECT_EQ(loaded.get_rss(), one.solver->get_rss());
     EXPECT_LE(loaded.get_actions().size(), 58u);
+}
+
+
+
+// ========================================================================================
+// The informed elastic nets above their bound of active columns
+// ========================================================================================
+
+/** @brief The tests of the two informed elastic nets on full paths with more columns than their bound. */
+template <typename T>
+class CTSolverInformedPathEnd : public ::testing::Test {};
+
+using InformedSolvers = ::testing::Types<lars::CTSolverIENET, lars::CTSolverIENETAug>;
+TYPED_TEST_SUITE(CTSolverInformedPathEnd, InformedSolvers, NameOfASolver);
+
+/** @brief With a ridge the columns of an informed elastic net have the rank n - ic + (groups that hold an active
+ *  column), with ic = 1 on centered data, a dummy being in the group of its variable. A full path never holds
+ *  more active columns than that, it ends at least squares, and no coefficient runs away: the true ones are at
+ *  most 2 and the largest of 36,000 such paths is 94. With one column above the rank a path ended above 1e6. */
+TYPED_TEST(CTSolverInformedPathEnd, AFullPathEndsAtTheRankOfItsColumns) {
+    struct Size { Eigen::Index n, p, L, group; };
+    for (const Size& z : {Size{20, 40, 40, 4}, Size{16, 10, 20, 1}}) {
+        for (const double rho : {0.0, 0.7}) {
+            for (const bool centered : {false, true}) {
+                for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+                    const Design d = design_above_the_bound(z.n, z.p, z.L, rho, centered, seed);
+                    for (const double lambda2 : {0.01, 0.5, 10.0}) {
+                        SCOPED_TRACE(::testing::Message() << "n " << z.n << ", rho " << rho << ", centered " << centered
+                                                          << ", seed " << seed << ", lambda2 " << lambda2);
+                        CTSolverOptions options = reader_options();
+                        options.lambda2 = lambda2;
+                        options.precentered = centered;
+                        const Path<TypeParam> path(d, options, /*T_stop=*/0, z.group);
+
+                        std::vector<char> held(static_cast<std::size_t>((z.p + z.group - 1) / z.group), 0);
+                        for (const std::size_t j : path.solver->get_actives()) {
+                            held[(j % static_cast<std::size_t>(z.p)) / static_cast<std::size_t>(z.group)] = 1;
+                        }
+                        const std::size_t rows = static_cast<std::size_t>(z.n) - (centered ? 1u : 0u);
+                        const auto groups_held = static_cast<std::size_t>(std::ranges::count(held, 1));
+                        EXPECT_LE(path.solver->get_num_actives(), rows + groups_held);
+                        const std::vector<double>& rss = path.solver->get_rss();
+                        EXPECT_LE(rss.back(), 1e-16 * rss.front());
+
+                        double largest = 0.0;
+                        for (std::size_t k = 0; k < path.solver->get_rss().size(); ++k) {
+                            const ct::VectorXcd beta = path.solver->get_beta(static_cast<int>(k));
+                            largest = std::max(largest, beta.cwiseAbs().maxCoeff());
+                        }
+                        EXPECT_LT(largest, 1e3);
+                    }
+                }
+            }
+        }
+    }
 }
 
 }  // namespace ctrex::test::ctsolvers
