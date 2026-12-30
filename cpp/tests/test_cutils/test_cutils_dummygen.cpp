@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -104,6 +108,31 @@ TEST_F(DummyGenTest, GenerationIsReproducibleAndColumnsIndependent) {
 
     // Distinct columns differ (per-column seeding)
     EXPECT_FALSE(D_.col(0).isApprox(D_.col(1)));
+}
+
+/** @brief Both generators refuse sizes that are not those of D, larger or smaller, before they write D. */
+TEST(DummyGenSizes, SizesOtherThanThoseOfDAreRefused) {
+    const ct::MatrixXcd before = ct::MatrixXcd::Constant(4, 2, ct::Scalar(7.0, -3.0));
+    const ct::VectorXcd quotients = ct::VectorXcd::Zero(2);
+    ct::MatrixXcd D = before;
+    const auto text_of = [](auto&& action) -> std::string {
+        try {
+            action();
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no std::invalid_argument)";
+    };
+    for (const auto& [n, p] : {std::pair<std::size_t, std::size_t>{400, 2}, {4, 3}, {3, 2}, {4, 1}, {2, 4}}) {
+        const std::string text = ": D must have n rows and p columns. Got: 4 x 2, n = " + std::to_string(n) +
+                                 ", p = " + std::to_string(p);
+        EXPECT_EQ(text_of([&] { dg::generate_dummies(D, n, p, 1); }), "generate_dummies" + text);
+        EXPECT_EQ(text_of([&] { dg::generate_matched_dummies(D, n, p, 1, quotients); }),
+                  "generate_matched_dummies" + text);
+    }
+    EXPECT_TRUE((D.array() == before.array()).all());
+    dg::generate_dummies(D, 4, 2, 1);
+    EXPECT_FALSE((D.array() == before.array()).any());
 }
 
 } /* End of namespace ctrex::test::utils */

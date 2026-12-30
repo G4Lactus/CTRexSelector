@@ -2,6 +2,9 @@
 
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cutils/datageneration/utils_noisegen.hpp>
@@ -12,6 +15,21 @@ namespace noisegen = ctrex::cutils::datageneration::noisegen;
 namespace rnd = ctrex::cutils::random;
 
 namespace ctrex::test::utils {
+
+namespace {
+
+/** @brief Returns the text of the std::invalid_argument that @p action throws, or a note that none came. */
+template <typename Action>
+std::string refusal_of(Action&& action) {
+    try {
+        action();
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "(no std::invalid_argument)";
+}
+
+} // namespace
 
 TEST(NoiseGenTest, SnrConversionsRoundTrip) {
     EXPECT_NEAR(noisegen::snr_db_to_linear(10.0), 10.0, 1e-12);
@@ -92,6 +110,47 @@ TEST(DataGenTest, RangeChecksRefuseNaN) {
     config.set_snr = false;
     config.noise_power = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW(datagen::generate_ccg_data(20, 10, 1, config), std::invalid_argument);
+}
+
+/** @brief The data generator refuses a standard deviation that is negative or not finite. A zero is taken: a
+ *  design with one component is real or imaginary. */
+TEST(DataGenTest, AStandardDeviationOutOfRangeIsRefused) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const auto& [value, number] : std::vector<std::pair<double, std::string>>{
+             {-1.0, "-1"}, {nan, "NaN"}, {inf, "Inf"}}) {
+        datagen::SyntheticCCGConfig config;
+        config.sd_xr = value;
+        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+                  "generate_ccg_data: sd_xr must be >= 0 and finite. Got: " + number);
+        config = datagen::SyntheticCCGConfig();
+        config.sd_xi = value;
+        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+                  "generate_ccg_data: sd_xi must be >= 0 and finite. Got: " + number);
+    }
+    datagen::SyntheticCCGConfig real_design;
+    real_design.sd_xi = 0.0;
+    EXPECT_EQ(datagen::generate_ccg_data(20, 10, 1, real_design).X.imag().cwiseAbs().maxCoeff(), 0.0);
+}
+
+/** @brief A model without a signal has no SNR: the data generator refuses the target SNR and takes the explicit
+ *  noise power, with which y is the noise. */
+TEST(DataGenTest, ATargetSnrWithoutASignalIsRefused) {
+    const std::string text = "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set set_snr = "
+                             "false and give noise_power. Got: beta_cardinality = ";
+    datagen::SyntheticCCGConfig config;
+    config.beta_cardinality = 0;
+    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+              text + "0, beta_value = (1, 1)");
+    config.set_snr = false;
+    const auto null_model = datagen::generate_ccg_data(20, 10, 1, config);
+    EXPECT_EQ(null_model.y_true.norm(), 0.0);
+    EXPECT_GT(null_model.y.norm(), 0.0);
+
+    config = datagen::SyntheticCCGConfig();
+    config.beta_value = {0.0, 0.0};
+    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+              text + "5, beta_value = (0, 0)");
 }
 
 /** @brief UniformReal refuses a NaN or infinite bound and a reversed range; a point range is valid. */

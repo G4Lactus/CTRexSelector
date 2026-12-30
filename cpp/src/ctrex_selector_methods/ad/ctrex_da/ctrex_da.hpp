@@ -142,7 +142,10 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p];
-     *  0 -> min(20, p). AR1 and EQUI ignore it. */
+     *  0 -> min(20, p). AR1 and EQUI ignore it. One point is rho = 1 for BT and
+     *  PRIOR_GROUPS: a variable without a proportional column then has no
+     *  neighbor, its votes are halved, and it is never selected. For NN it is
+     *  rho = 0, where all variables are neighbors. */
     std::size_t hc_grid_length = 0;
 
     /** @brief Prior group labels: L levels x p non-negative labels; non-empty

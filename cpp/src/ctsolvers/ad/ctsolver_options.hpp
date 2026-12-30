@@ -60,8 +60,9 @@ struct CTSolverOptions {
 
     /** @brief Thread budget of the solver's own OpenMP regions, the passes over the design. 1 (default):
      *  serial. At least 1, another value is refused when the solver is built. A region forms a team only
-     *  above the work threshold of cutils/openmp/utils_openmp.hpp and outside a team of the caller. Not
-     *  part of the archive: a loaded solver starts at 1. */
+     *  above the work threshold of cutils/openmp/utils_openmp.hpp and outside a team of the caller. The
+     *  search of CTENET for the length of a step, one of its two passes per step, has no region and runs on
+     *  one thread. Not part of the archive: a loaded solver starts at 1. */
     int n_threads = 1;
 
     /** @brief Numerical tolerance of the solver, positive and finite: the rank test of a new column (never
@@ -79,11 +80,12 @@ struct CTSolverOptions {
     long long tie_seed = 0;
 
     /** @brief Width of the exchangeable-tie band of the greedy solvers, in units of the pairwise
-     *  ranking-noise sd. 0 (default): off. The path solvers ignore it. */
+     *  ranking-noise sd. 0 (default): off. The path solvers ignore it. Every solver refuses a value that is
+     *  not finite. */
     double exch_tie_alpha = 0.0;
 
     /** @brief Minimum |correlation| of an exchangeable-tie candidate, in [0, 1). Read only when
-     *  exch_tie_alpha > 0. */
+     *  exch_tie_alpha > 0. Every solver refuses a value outside [0, 1). */
     double exch_tie_floor = 0.5;
 
     /** @brief L2 (ridge or group-ridge) penalty weight, finite and >= 0. Read by CTENET, CTENETAug, CTIENET

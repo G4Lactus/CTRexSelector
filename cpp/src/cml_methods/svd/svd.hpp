@@ -74,6 +74,7 @@ public:
      * @param X Complex matrix (n x p).
      * @param method Algorithm of the SVD (default: JACOBI).
      * @param n_threads Thread budget of the Eigen products of the SVD, at least 1 (default: the library's).
+     *                  DIVIDE_AND_CONQUER uses it, and JACOBI runs on one thread.
      *
      * @return SVDResult with thin U, S, V.
      */

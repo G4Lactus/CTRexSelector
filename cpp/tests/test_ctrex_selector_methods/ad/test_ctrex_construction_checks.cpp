@@ -399,6 +399,45 @@ TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItI
 }
 
 
+/** @brief The plain selector and T-Rex+DA refuse a tie band of the solver parameters whose width is not finite
+ *  or whose floor lies outside [0, 1), also for a solver that does not read the band. T-Rex+GVS refuses the
+ *  same values with its own text, because it does not read the two fields. */
+TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
+    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    const Data d;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::vector<std::pair<double, std::string>> bad_alphas{{nan, "NaN"}, {inf, "Inf"}, {-inf, "-Inf"}};
+    const std::vector<std::pair<double, std::string>> bad_floors{
+        {7.0, "7"}, {1.0, "1"}, {-0.1, "-0.1"}, {nan, "NaN"}, {inf, "Inf"}};
+    const auto check = [&]<class Kind>(const Kind&) {
+        for (const auto type : {sd::CTSolverType::CTLARS, sd::CTSolverType::CTOMP}) {
+            auto control = valid_control<Kind>();
+            control.solver_type = type;
+            for (const auto& [value, number] : bad_alphas) {
+                control.solver_params.exch_tie_alpha = value;
+                expect_refused<Kind>(d, control, "solver_params.exch_tie_alpha must be finite. Got: " + number);
+            }
+            control.solver_params.exch_tie_alpha = 0.25;
+            for (const auto& [value, number] : bad_floors) {
+                control.solver_params.exch_tie_floor = value;
+                expect_refused<Kind>(d, control, "solver_params.exch_tie_floor must be in [0, 1). Got: " + number);
+            }
+            control.solver_params.exch_tie_floor = 0.0;
+            Copy c(d);
+            EXPECT_NO_THROW((typename Kind::Selector(c.X_map, c.y_map, 0.1, control))) << Kind::selector;
+        }
+    };
+    check(Plain{});
+    check(DependencyAware{});
+
+    auto grouped = valid_control<Grouped>();
+    grouped.solver_params.exch_tie_floor = 7.0;
+    expect_refused<Grouped>(d, grouped, "solver_params.exch_tie_floor is not read by T-Rex+GVS, which runs no greedy "
+                            "solver. Got: 7.");
+}
+
+
 /** @brief The warning about a stagnation stop that is switched off for a greedy solver is a warning and no
  *  progress line: it comes without verbose. The default (not set) gives none, and the switch mutes it. */
 TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {

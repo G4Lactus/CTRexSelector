@@ -45,6 +45,7 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 // Eigen includes
 #include <Eigen/Dense>
@@ -258,6 +259,17 @@ struct DummyDistribution {
 // Core Functionalities
 // ============================================
 
+/** @brief Refuses a matrix D of other sizes than the n rows and p columns that @p caller was asked to fill.
+ *  @throws std::invalid_argument naming @p caller and both sizes. */
+template<typename MatrixType>
+void refuse_other_sizes(const MatrixType& D, std::size_t n, std::size_t p, const char* caller) {
+    if (static_cast<std::size_t>(D.rows()) == n && static_cast<std::size_t>(D.cols()) == p) { return; }
+    throw std::invalid_argument(
+        std::string(caller) + ": D must have n rows and p columns. Got: " + std::to_string(D.rows()) + " x " +
+        std::to_string(D.cols()) + ", n = " + std::to_string(n) + ", p = " + std::to_string(p));
+}
+
+
 /**
  * @brief Generate complex dummy variables using hashed 64-bit seeding for uniqueness.
  *
@@ -288,6 +300,8 @@ struct DummyDistribution {
  *                   base's seed domain (0 for standalone matrices).
  * @param n_threads Thread budget of the column loop (default: the budget of the library). The draws do
  *                  not depend on it.
+ *
+ * @throws std::invalid_argument before D is written if D is not n x p, or for a kind that it refuses.
  */
 template<typename MatrixType>
 inline void generate_dummies(
@@ -300,6 +314,8 @@ inline void generate_dummies(
     int n_threads = ctrex::cutils::openmp::get_num_threads()
 ) {
     using Scalar = ctrex::cutils::types::Scalar;
+
+    refuse_other_sizes(D, n, p, "generate_dummies");
 
     // OpenMP Safety:
     // Each column iteration uses a local PRNG.
@@ -391,7 +407,7 @@ struct MatchedWeights {
  *  q = quotients((col_offset + j) mod quotients.size()), of modulus at most 1. Minus its mean the column has norm
  *  1 and sum c^2 / sum |c|^2 = q, both up to rounding. Its mean is that of its draw. The draws are those of
  *  COMPLEX_GAUSSIAN for the same base_seed and col_offset, whatever n_threads, and for n < 3 so are the columns.
- *  Throws std::invalid_argument, before D is written, when quotients is empty. */
+ *  Throws std::invalid_argument, before D is written, when quotients is empty or D is not n x p. */
 template<typename MatrixType>
 void generate_matched_dummies(
     MatrixType& D,
@@ -410,6 +426,7 @@ void generate_matched_dummies(
         throw std::invalid_argument(
             "generate_matched_dummies: quotients is empty. It needs one circularity quotient per column of X.");
     }
+    refuse_other_sizes(D, n, p, "generate_matched_dummies");
 
     // Two orthonormal centered columns need three rows
     if (n < 3) {

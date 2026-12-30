@@ -144,8 +144,9 @@ struct CTRexControl {
     /** @brief L-loop strategy (default STANDARD, matching the R reference). */
     LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
 
-    /** @brief Run the K random experiments in parallel (default false: in sequence). Inside a parallel
-     *  K-loop every solver runs serially, so no nested team forms. */
+    /** @brief Run the K random experiments in parallel (default false: in sequence). It takes effect with
+     *  max_outer_threads above 1: at the default of 1 thread the experiments run in sequence as well. Inside
+     *  a parallel K-loop every solver runs serially, so no nested team forms. */
     bool parallel_rnd_experiments = false;
 
     /** @brief Threads of the parallel K-loop (default 1, at least 1), capped at K. Not read while

@@ -65,7 +65,7 @@ CTSolverBase::CTSolverBase(
     eps_ = valid_tolerance(options.tol, shared_check_owner);
     n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
     if (options.tie_seed >= 0) { rng_.seed(tie_engine_seed(options.tie_seed)); }
-    CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
+    take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
 
     // Row bound of the active set and n of Cp: centered data (fitted intercept or centered by the caller)
     // have rank at most n - 1
@@ -123,6 +123,20 @@ int CTSolverBase::resolve_thread_budget(int n_threads, const std::string& owner)
         throw std::invalid_argument(concat_msg(owner, ": n_threads must be >= 1. Got: ", n_threads));
     }
     return n_threads;
+}
+
+
+void CTSolverBase::take_tie_band(double alpha, double floor, const std::string& owner) {
+    if (!fpc::isfinite(alpha)) {
+        throw std::invalid_argument(
+            concat_msg(owner, ": exch_tie_alpha must be finite. Got: ", ctrex::cutils::text::number(alpha)));
+    }
+    if (fpc::isnan(floor) || floor < 0.0 || floor >= 1.0) {
+        throw std::invalid_argument(
+            concat_msg(owner, ": exch_tie_floor must be in [0, 1). Got: ", ctrex::cutils::text::number(floor)));
+    }
+    exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
+    exch_tie_floor_ = floor;
 }
 
 

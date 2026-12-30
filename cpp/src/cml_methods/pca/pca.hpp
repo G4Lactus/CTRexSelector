@@ -18,6 +18,7 @@
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 
@@ -62,11 +63,15 @@ public:
      * @brief Compute the complex PCA of X.
      *
      * @param X Complex data matrix (n x p), n >= 2.
-     * @param n_components Number of components to keep (-1 = all).
+     * @param n_components Number of components to keep, in [1, min(n, p)] (-1 = all).
      * @param method Algorithm of the SVD (default: JACOBI).
-     * @param n_threads Thread budget of the Eigen products of the PCA, at least 1 (default: the library's).
+     * @param n_threads Thread budget of the SVD, at least 1 (default: the library's). Only
+     *                  DIVIDE_AND_CONQUER uses it (see SVD::compute()).
      *
      * @return PCAResult with scores, loadings, and explained variances.
+     *
+     * @throws std::invalid_argument if n_threads < 1, n < 2, or n_components is neither -1 nor in
+     *         [1, min(n, p)].
      */
     static PCAResult compute(
         const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
@@ -89,6 +94,16 @@ public:
                 std::to_string(n));
         }
 
+        if (n_components < 1 && n_components != -1) {
+            throw std::invalid_argument(
+                "PCA: n_components must be >= 1, or -1 for all components. Got: " + std::to_string(n_components));
+        }
+        if (n_components > std::min(n, X.cols())) {
+            throw std::invalid_argument(
+                "PCA: n_components must be <= min(n, p). Got: n_components = " + std::to_string(n_components) +
+                ", n = " + std::to_string(n) + ", p = " + std::to_string(X.cols()));
+        }
+
         // Complex mean-centering per column
         MatrixXcd Xc = X;
         for (Eigen::Index j = 0; j < Xc.cols(); ++j) {
@@ -97,10 +112,7 @@ public:
 
         auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc, method, n_threads);
 
-        Eigen::Index r = svd_result.S.size();
-        if (n_components > 0 && n_components < r) {
-            r = n_components;
-        }
+        const Eigen::Index r = n_components == -1 ? svd_result.S.size() : n_components;
 
         PCAResult result;
         result.Z = svd_result.U.leftCols(r) *

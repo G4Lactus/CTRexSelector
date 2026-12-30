@@ -307,4 +307,28 @@ TYPED_TEST(CTSolverThreadBudgetOfEverySolver, ThePathDoesNotDependOnTheBudget) {
     EXPECT_TRUE(same_bits(one.beta, four.beta));
 }
 
+/** @brief The steps of every solver run on a team of two under a budget of 2 and on one thread by default. The
+ *  constructor and the first steps come before the count, so their regions cannot stand in for those of a step. */
+TYPED_TEST(CTSolverThreadBudgetOfEverySolver, TheStepsRunOnTheBudget) {
+    if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
+    const lg::ScopedWarningsOff quiet(true);
+    const Design& large = large_design();
+    ct::MatrixXcd X = large.X, D = large.D;
+    ct::VectorXcd y = large.y;
+    MatMap Xm(X.data(), X.rows(), X.cols());
+    MatMap Dm(D.data(), D.rows(), D.cols());
+    VecMap ym(y.data(), y.size());
+    const auto team_of_the_steps = [&](int n_threads) {
+        const CTSolverOptions options{.normalize = false, .intercept = false, .n_threads = n_threads, .lambda2 = 0.5};
+        auto solver = make_solver<TypeParam>(Xm, Dm, ym, options);
+        solver->execute_step(1, true);
+        const std::size_t steps = solver->get_num_steps();
+        const int team = largest_team_during([&] { solver->execute_step(3, true); });
+        EXPECT_GT(solver->get_num_steps(), steps) << "no step was counted";
+        return team;
+    };
+    EXPECT_EQ(team_of_the_steps(1), 1);
+    EXPECT_EQ(team_of_the_steps(2), 2);
+}
+
 } /* End of namespace ctrex::test::ctsolvers */

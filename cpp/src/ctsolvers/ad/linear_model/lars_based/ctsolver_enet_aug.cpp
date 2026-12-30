@@ -61,6 +61,7 @@ CTSolverENETAug::CTSolverENETAug(
     validate_design(X, D, y, options.intercept, shared_check_owner);
     eps_ = valid_tolerance(options.tol, shared_check_owner);
     n_threads_ = resolve_thread_budget(options.n_threads, shared_check_owner);
+    take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
     if (options.writes_design()) {
         refuse_non_finite("X", X, /*on_a_copy=*/true);
         refuse_non_finite("D", D, /*on_a_copy=*/true);
@@ -79,7 +80,6 @@ CTSolverENETAug::CTSolverENETAug(
     scaling_mode_ = options.scaling_mode;
     verbose_ = options.verbose;
     effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
-    CTSolverBase::set_exchangeable_tie(options.exch_tie_alpha, options.exch_tie_floor);
 
     // 3. Own copies with room for the ridge rows. Their data rows are standardized as CT-ENET does in place.
     const Eigen::Index n = X.rows();

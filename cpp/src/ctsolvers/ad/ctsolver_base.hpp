@@ -407,14 +407,15 @@ public:
      * wrappers forward it to their inner solver (the LARS family never
      * reads the band).
      *
-     * @param alpha Band width in units of the pairwise noise sd (<= 0: off).
-     * @param floor Minimum |correlation| for exchangeability candidates,
-     *              clamped to [0, 1) (default 0.5).
+     * @param alpha Band width in units of the pairwise noise sd, finite (<= 0: off).
+     * @param floor Minimum |correlation| for exchangeability candidates, in
+     *              [0, 1) (default 0.5).
+     *
+     * @throws std::invalid_argument if @p alpha is not finite or @p floor lies
+     *         outside [0, 1), NaN included (the band stays unchanged).
      */
     virtual void set_exchangeable_tie(double alpha, double floor = 0.5) {
-        exch_tie_alpha_ = (alpha > 0.0) ? alpha : 0.0;
-        exch_tie_floor_ = std::min(std::max(floor, 0.0),
-                                   1.0 - std::numeric_limits<double>::epsilon());
+        take_tie_band(alpha, floor, message_tag());
     }
 
     // ==========================================================================
@@ -663,6 +664,14 @@ protected:
      * @throws std::invalid_argument naming @p owner otherwise.
      */
     int resolve_thread_budget(int n_threads, const std::string& owner) const;
+
+    /**
+     * @brief Checks the band of set_exchangeable_tie() and takes it. A constructor calls it with the band of
+     * its options, before the solver knows its tag.
+     *
+     * @throws std::invalid_argument naming @p owner if @p alpha is not finite or @p floor lies outside [0, 1).
+     */
+    void take_tie_band(double alpha, double floor, const std::string& owner);
 
     /** @brief Returns the team size of a region with @p work matrix entries under the budget of the solver:
      *  1 for a budget of 1, below the work threshold and inside a team of the caller, else the budget. */

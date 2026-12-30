@@ -20,6 +20,7 @@
 #include <string>
 #include <type_traits>
 #include <typeinfo>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -855,6 +856,64 @@ TYPED_TEST(CTSolverRulesOfEverySolver, TheInterceptBelongsToTheCoefficientsOfIts
             }
         }
     }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The tie band
+// ------------------------------------------------------------------------------------------------
+
+/** @brief Reads the tie band of a solver, two protected fields of the base. */
+struct TieBand : ctrex::ctsolvers::ad::CTSolverBase {
+    static double alpha(const CTSolverBase& solver) { return solver.*(&TieBand::exch_tie_alpha_); }
+    static double floor(const CTSolverBase& solver) { return solver.*(&TieBand::exch_tie_floor_); }
+};
+
+/** @brief A tie band whose width is not finite or whose floor lies outside [0, 1) is refused: by a constructor
+ *  before X or D is written, and by the setter, which leaves the band as it was. */
+TYPED_TEST(CTSolverRulesOfEverySolver, ATieBandOutOfRangeIsRefused) {
+    const std::string alpha_text = ": exch_tie_alpha must be finite. Got: ";
+    const std::string floor_text = ": exch_tie_floor must be in [0, 1). Got: ";
+    const std::vector<std::pair<double, std::string>> bad_alphas{
+        {nan_value, "NaN"}, {inf_value, "Inf"}, {-inf_value, "-Inf"}};
+    const std::vector<std::pair<double, std::string>> bad_floors{
+        {7.0, "7"}, {1.0, "1"}, {-0.1, "-0.1"}, {nan_value, "NaN"}, {inf_value, "Inf"}};
+
+    const Design design = raw_design();
+    for (const Flags& flags : {Flags{false, false}, Flags{true, true}}) {
+        for (const auto& [alpha, number] : bad_alphas) {
+            CTSolverOptions options = options_of(flags, 0.5);
+            options.exch_tie_alpha = alpha;
+            expect_refused_construction<TypeParam>(design, options, "CT-solver" + alpha_text + number);
+        }
+        for (const auto& [floor, number] : bad_floors) {
+            // The floor is checked also while the band is off
+            for (const double alpha : {0.0, 0.25}) {
+                CTSolverOptions options = options_of(flags, 0.5);
+                options.exch_tie_alpha = alpha;
+                options.exch_tie_floor = floor;
+                expect_refused_construction<TypeParam>(design, options, "CT-solver" + floor_text + number);
+            }
+        }
+    }
+
+    Problem c(design);
+    CTSolverOptions options = options_of({false, false}, 0.5);
+    options.exch_tie_alpha = 0.25;
+    options.exch_tie_floor = 0.0;
+    const auto solver = make_solver<TypeParam>(c, options);
+    for (const auto& [alpha, number] : bad_alphas) {
+        expect_refusal<std::invalid_argument>([&] { solver->set_exchangeable_tie(alpha, 0.75); },
+                                              tag_of<TypeParam>() + alpha_text + number);
+    }
+    for (const auto& [floor, number] : bad_floors) {
+        expect_refusal<std::invalid_argument>([&] { solver->set_exchangeable_tie(0.5, floor); },
+                                              tag_of<TypeParam>() + floor_text + number);
+    }
+    EXPECT_EQ(TieBand::alpha(*solver), 0.25);
+    EXPECT_EQ(TieBand::floor(*solver), 0.0);
+    solver->set_exchangeable_tie(0.5, 0.999);
+    EXPECT_EQ(TieBand::alpha(*solver), 0.5);
+    EXPECT_EQ(TieBand::floor(*solver), 0.999);
 }
 
 }  // namespace ctrex::test::ctsolvers

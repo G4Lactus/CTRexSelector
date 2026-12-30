@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -118,6 +119,32 @@ TEST_F(ComplexSVDTest, PCADecorrelatesAndExplainsVariance) {
     EXPECT_EQ(reduced.V.cols(), 3);
     EXPECT_TRUE(reduced.explained_variance.isApprox(
         result.explained_variance.head(3), 1e-9));
+}
+
+/** @brief The PCA takes -1 or a number of components in [1, min(n, p)] and refuses every other one, for a tall
+ *  and for a wide matrix. */
+TEST_F(ComplexSVDTest, PCARefusesANumberOfComponentsThatXDoesNotHave) {
+    const auto text_of = [](const ct::MatrixXcd& X, Eigen::Index n_components) -> std::string {
+        try {
+            (void)pca::PCA::compute(X, n_components);
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no std::invalid_argument)";
+    };
+    const ct::MatrixXcd wide = X_.topRows(5);
+    for (const Eigen::Index n_components : {0, -2, -7}) {
+        EXPECT_EQ(text_of(X_, n_components),
+                  "PCA: n_components must be >= 1, or -1 for all components. Got: " + std::to_string(n_components));
+    }
+    EXPECT_EQ(text_of(X_, 13), "PCA: n_components must be <= min(n, p). Got: n_components = 13, n = 40, p = 12");
+    EXPECT_EQ(text_of(wide, 6), "PCA: n_components must be <= min(n, p). Got: n_components = 6, n = 5, p = 12");
+
+    // The bounds themselves
+    EXPECT_EQ(pca::PCA::compute(X_, 1).V.cols(), 1);
+    EXPECT_EQ(pca::PCA::compute(X_, 12).V.cols(), 12);
+    EXPECT_EQ(pca::PCA::compute(wide, 5).V.cols(), 5);
+    EXPECT_EQ(pca::PCA::compute(wide, -1).V.cols(), 5);
 }
 
 } /* End of namespace ctrex::test::ml_methods */

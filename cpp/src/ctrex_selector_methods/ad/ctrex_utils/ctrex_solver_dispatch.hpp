@@ -88,12 +88,13 @@ struct CTSolverParams {
     double tol = std::numeric_limits<double>::epsilon();
 
     /** @brief Width of the exchangeable-tie band of CTOMP, ignored by the other solvers. 0 (default): off.
-     *  The plain selector and T-Rex+DA read it (recommended for T-Rex+DA: 0.25). T-Rex+GVS runs no greedy
-     *  solver and refuses any value but the default. */
+     *  The plain selector and T-Rex+DA read it (recommended for T-Rex+DA: 0.25) and refuse a value that is
+     *  not finite. T-Rex+GVS runs no greedy solver and refuses any value but the default. */
     double exch_tie_alpha = 0.0;
 
     /** @brief Minimum |correlation| of an exchangeable-tie candidate (default 0.5), read by the same two
-     *  selectors and only when exch_tie_alpha > 0. T-Rex+GVS refuses any value but the default. */
+     *  selectors and only when exch_tie_alpha > 0. They refuse a value outside [0, 1). T-Rex+GVS refuses any
+     *  value but the default. */
     double exch_tie_floor = 0.5;
 };
 

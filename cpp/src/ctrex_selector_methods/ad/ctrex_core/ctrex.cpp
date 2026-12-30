@@ -274,6 +274,21 @@ CTRexSelector::CTRexSelector(
     // solver that does not run, so it never decides the stagnation stop below.
     if (derived_check) { derived_check(ctrex_control_, n_, p_); }
 
+    // The tie band of the solver parameters. This check stands behind the ones of T-Rex+GVS, which does not
+    // read the two fields and refuses every value but the default with a text of its own.
+    const double tie_alpha = ctrex_control_.solver_params.exch_tie_alpha;
+    if (!fpc::isfinite(tie_alpha)) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.exch_tie_alpha must be finite. Got: " +
+            ctrex::cutils::text::number(tie_alpha));
+    }
+    const double tie_floor = ctrex_control_.solver_params.exch_tie_floor;
+    if (fpc::isnan(tie_floor) || tie_floor < 0.0 || tie_floor >= 1.0) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.exch_tie_floor must be in [0, 1). Got: " +
+            ctrex::cutils::text::number(tie_floor));
+    }
+
     // Resolve the AUTO stagnation default by solver family: greedy solvers
     // need the noise-trap guard; equiangular LARS-path solvers terminate
     // properly on their own.

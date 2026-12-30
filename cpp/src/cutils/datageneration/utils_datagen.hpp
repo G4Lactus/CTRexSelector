@@ -25,6 +25,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Eigen includes
@@ -32,6 +33,8 @@
 
 // utils includes
 #include <cutils/datageneration/utils_noisegen.hpp>
+#include <cutils/fp_classify/fp_classify.hpp>
+#include <cutils/number_text.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -77,10 +80,10 @@ struct SyntheticCCGData {
  * and a linear target SNR of 2.
  */
 struct SyntheticCCGConfig {
-    /** @brief Standard deviation of the real predictor component. */
+    /** @brief Standard deviation of the real predictor component, finite and >= 0. */
     double sd_xr = 1.0;
 
-    /** @brief Standard deviation of the imaginary predictor component. */
+    /** @brief Standard deviation of the imaginary predictor component, finite and >= 0. */
     double sd_xi = 1.0;
 
     /** @brief Number of active (non-zero) coefficients. */
@@ -89,7 +92,8 @@ struct SyntheticCCGConfig {
     /** @brief Value assigned to active coefficients. */
     ctrex::cutils::types::Scalar beta_value{1.0, 1.0};
 
-    /** @brief If true, derive noise power from the target SNR. */
+    /** @brief If true, derive noise power from the target SNR. A model without a signal has no SNR and
+     *  needs false. */
     bool set_snr = true;
 
     /** @brief Target linear SNR (used when set_snr is true). */
@@ -117,7 +121,8 @@ struct SyntheticCCGConfig {
  *
  * @return SyntheticCCGData with X, y, y_true, beta, support and noise stats.
  *
- * @throws std::invalid_argument on invalid dimensions or cardinality.
+ * @throws std::invalid_argument on invalid dimensions or cardinality, for a standard deviation that is
+ *         negative or not finite, and for a target SNR where X * beta is zero.
  */
 inline SyntheticCCGData generate_ccg_data(
     Eigen::Index n,
@@ -137,6 +142,13 @@ inline SyntheticCCGData generate_ccg_data(
     if (config.beta_cardinality > static_cast<std::size_t>(p)) {
         throw std::invalid_argument("generate_ccg_data: beta_cardinality must be <= p. Got: beta_cardinality = " +
                                     std::to_string(config.beta_cardinality) + ", p = " + std::to_string(p));
+    }
+
+    for (const auto& [sd, name] : {std::pair{config.sd_xr, "sd_xr"}, std::pair{config.sd_xi, "sd_xi"}}) {
+        if (!ctrex::cutils::fp_classify::isfinite(sd) || sd < 0.0) {
+            throw std::invalid_argument(std::string("generate_ccg_data: ") + name +
+                                        " must be >= 0 and finite. Got: " + ctrex::cutils::text::number(sd));
+        }
     }
 
     std::mt19937 gen(seed);
@@ -172,6 +184,12 @@ inline SyntheticCCGData generate_ccg_data(
     data.y_true = data.X * data.beta;
 
     if (config.set_snr) {
+        if (noisegen::signal_power(data.y_true) == 0.0) {
+            throw std::invalid_argument(
+                "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set set_snr = false and "
+                "give noise_power. Got: beta_cardinality = " + std::to_string(config.beta_cardinality) +
+                ", beta_value = " + ctrex::cutils::text::number(config.beta_value));
+        }
         data.snr_linear = config.snr_linear;
         data.noise_power = noisegen::noise_power_for_snr(data.y_true,
                                                          config.snr_linear);

@@ -135,14 +135,14 @@ public:
     using VectorXd = ctrex::cutils::types::VectorXd;
     using SparseK = Eigen::SparseMatrix<Scalar>;
 
-    /** @brief Constructs the model with a thread budget for the Eigen products of fit() and predict()
-     *  (default: the budget of the library).
+    /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
+     *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
      *  @throws std::invalid_argument if @p n_threads is below 1. */
     explicit InformedElasticNet(int n_threads = ctrex::cutils::openmp::get_num_threads()) {
         set_num_threads(n_threads);
     }
 
-    /** @brief Sets the thread budget of the Eigen products of fit() and predict().
+    /** @brief Sets the thread budget of the Eigen product of predict().
      *  @throws std::invalid_argument if @p n_threads is below 1 (the budget stays). */
     void set_num_threads(int n_threads) {
         if (n_threads < 1) {
@@ -152,7 +152,7 @@ public:
         n_threads_ = n_threads;
     }
 
-    /** @brief Returns the thread budget of the Eigen products of fit() and predict(). */
+    /** @brief Returns the thread budget of the Eigen product of predict(). */
     [[nodiscard]] int get_num_threads() const noexcept { return n_threads_; }
 
     /**
