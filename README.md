@@ -399,11 +399,14 @@ from the R reference packages (`cpp/tests/fixtures/generate_fixtures.R`):
   to 1e-12 on the exported input.
 
 The selectors deviate from the CTrex R code on purpose, as the real-valued
-reference does. They cap Phi' at 1 and keep the FDP estimate in [0, 1]. They take
-the largest count among the cells whose estimated FDP is at most the target, a
-tie going to the highest voting level and then to the latest `T`, and report
-`v_thresh` exactly 1 when no cell meets the target. Their voting grid is the one
-of the T-Rex paper, point i being the one division (K + 2i) / (2K) while below 1.
+reference does. They cap Phi' at 1 and keep the FDP estimate in [0, 1]. They
+count a step in Phi' only where the votes of the variables above 0.5 grow by more
+than the rounding error of their two sums, while the R code tests that growth
+against the machine epsilon. They take the largest count among the cells whose
+estimated FDP is at most the target, a tie going to the highest voting level and
+then to the latest `T`, and report `v_thresh` exactly 1 when no cell meets the
+target. Their voting grid is the one of the T-Rex paper, point i being the one
+division (K + 2i) / (2K) while below 1.
 It lacks the closing level 1 - eps (eps the machine epsilon) that the R grid
 `seq(0.5, 1 - eps, by = 1 / K)` carries for an even K.
 

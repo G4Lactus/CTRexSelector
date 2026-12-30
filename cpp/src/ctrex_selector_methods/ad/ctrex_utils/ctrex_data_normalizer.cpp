@@ -9,12 +9,14 @@
 // ===================================================================================
 
 // std includes
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
@@ -340,8 +342,6 @@ void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 
 void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
                      bool center,
-                     double eps,
-                     bool verbose,
                      ScalingMode mode,
                      int n_threads) {
     const Eigen::Index p = M.cols();
@@ -351,6 +351,9 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
     // Team of the column pass: the budget, or 1 below the work threshold
     [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
         n_threads, static_cast<double>(n) * static_cast<double>(p));
+
+    // One flag per column, so the count does not depend on the team
+    std::vector<char> without_scale(static_cast<std::size_t>(p), 0);
 
     #pragma omp parallel for num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p; ++j) {
@@ -362,17 +365,18 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
         double scale_j = (mode == ScalingMode::NONE)
             ? 1.0
             : std::sqrt(M.col(j).squaredNorm() / (sd_factor * sd_factor));
-        if (scale_j < eps) {
-            if (verbose) {
-                #pragma omp critical
-                {
-                    CTREX_WARN("normalize_matrix: column " << j << " (0-based) has a scale near zero and "
-                               "is not normalized.");
-                }
-            }
+        if (scale_j == 0.0) {
+            without_scale[static_cast<std::size_t>(j)] = 1;
             scale_j = 1.0;
         }
         M.col(j) /= scale_j;
+    }
+
+    const auto num_without = std::count(without_scale.begin(), without_scale.end(), char{1});
+    if (num_without > 0) {
+        const auto first = std::find(without_scale.begin(), without_scale.end(), char{1}) - without_scale.begin();
+        CTREX_WARN("normalize_matrix: " << num_without << " of " << p << " columns have the norm zero and are "
+                   "not scaled. The first is column " << first << " (0-based).");
     }
 }
 

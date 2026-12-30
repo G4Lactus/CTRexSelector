@@ -275,7 +275,7 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
     EXPECT_TRUE(same_bits(team, serial));
     ct::MatrixXcd team_block = raw;
     EXPECT_EQ(largest_team_during([&] {
-                  dn::normalize_matrix(team_block, /*center=*/true, ct::epsilon, /*verbose=*/false, mode, 2);
+                  dn::normalize_matrix(team_block, /*center=*/true, mode, 2);
               }), 2);
     EXPECT_TRUE(same_bits(team_block, serial_block));
     ct::VectorXcd team_means;

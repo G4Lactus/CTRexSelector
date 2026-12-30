@@ -306,12 +306,6 @@ void expect_the_base_control_is_checked(const Data& d) {
     control.solver_params.tol = inf;
     expect_refused<Kind>(d, control, "solver_params.tol must be positive and finite. Got: Inf");
 
-    control = valid_control<Kind>();
-    control.eps = -1e-9;
-    expect_refused<Kind>(d, control, "eps must be positive and finite. Got: -1e-09");
-    control.eps = nan;
-    expect_refused<Kind>(d, control, "eps must be positive and finite. Got: NaN");
-
     // The bounds themselves build
     control = valid_control<Kind>();
     control.opt_thresh = 0.0;

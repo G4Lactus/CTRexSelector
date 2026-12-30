@@ -863,6 +863,223 @@ TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
     EXPECT_LE(fdp_hat.maxCoeff(), 1.0);
 }
 
+// Shares of a table of vote counts as the experiment runner writes them: count / K, one division each
+ct::MatrixXd shares_of(const Eigen::MatrixXi& votes, int K) {
+    return votes.cast<double>() / static_cast<double>(K);
+}
+
+TEST(CTRexFdpTest, AVoteThatMovesBetweenTwoVariablesIsNoIncrement) {
+    // K = 20. From T = 1 to T = 2 variable 0 gains a vote and variable 2 loses one, so the mass above
+    // Phi = 0.5 keeps its 36 votes. Its two floating-point sums differ by two units of machine epsilon.
+    Eigen::MatrixXi votes(6, 2);
+    votes << 10, 11,
+             13, 13,
+             13, 12,
+              2,  2,
+              1,  3,
+              0,  1;
+    const ct::MatrixXd phi_T = shares_of(votes, 20);
+    const ct::VectorXd Phi = phi_T.col(1);
+
+    double before = 0.0;
+    double after = 0.0;
+    for (Eigen::Index j = 0; j < 3; ++j) {
+        before += phi_T(j, 0);
+        after += phi_T(j, 1);
+    }
+    ASSERT_GT(after - before, ct::epsilon) << "the table has no residue above machine epsilon";
+
+    const ct::VectorXd phi_prime =
+        fdp::compute_Phi_prime(/*p=*/6, /*T_stop=*/2, /*num_dummies=*/6, phi_T, Phi);
+
+    // The step T = 2 has the scale zero, so Phi' is the share at T = 1 times the scale of T = 1
+    const double scale1 = 1.0 - ((6.0 - 39.0 / 20.0) / 6.0) / (36.0 / 20.0);
+    for (Eigen::Index j = 0; j < 6; ++j) {
+        EXPECT_NEAR(phi_prime(j), phi_T(j, 0) * scale1, 1e-12) << "variable " << j;
+    }
+}
+
+TEST(CTRexFdpTest, AVoteThatMovesIsNoIncrementOfDeflatedShares) {
+    // The shares of T-Rex+DA: every row divided by its penalty, here 1.75 for the three variables above 0.5.
+    // Variable 0 gains a vote and variable 1 loses one, and the two sums differ by a rounding residue.
+    Eigen::MatrixXi votes(5, 2);
+    votes << 17, 18,
+             19, 18,
+             18, 18,
+              2,  4,
+              1,  1;
+    ct::MatrixXd phi_T = shares_of(votes, 20);
+    phi_T.topRows(3) /= 1.75;
+    phi_T.bottomRows(2) /= 2.0;
+    const ct::VectorXd Phi = phi_T.col(1);
+    ASSERT_GT(Phi(0), 0.5);
+
+    double before = 0.0;
+    double after = 0.0;
+    for (Eigen::Index j = 0; j < 3; ++j) {
+        before += phi_T(j, 0);
+        after += phi_T(j, 1);
+    }
+    ASSERT_GT(after - before, ct::epsilon) << "the table has no residue above machine epsilon";
+
+    const ct::VectorXd phi_prime =
+        fdp::compute_Phi_prime(/*p=*/5, /*T_stop=*/2, /*num_dummies=*/8, phi_T, Phi);
+
+    const double scale1 = 1.0 - ((5.0 - phi_T.col(0).sum()) / 8.0) / before;
+    for (Eigen::Index j = 0; j < 5; ++j) {
+        EXPECT_NEAR(phi_prime(j), phi_T(j, 0) * scale1, 1e-12) << "variable " << j;
+    }
+}
+
+TEST(CTRexFdpTest, ASmallIncrementAboveTheRoundingBoundCounts) {
+    // Deflated shares whose penalties differ in the tenth digit: a vote moves from variable 1 to variable 0,
+    // and the mass above 0.5 grows by about 3e-11. That is a true increment, far above the rounding bound of
+    // about 1e-15, so the step T = 2 has a scale.
+    Eigen::MatrixXi votes(5, 2);
+    votes << 17, 18,
+             19, 18,
+             18, 18,
+              2,  4,
+              1,  1;
+    ct::MatrixXd phi_T = shares_of(votes, 20);
+    phi_T.row(0) /= 1.75;
+    phi_T.row(1) /= 1.75 * (1.0 + 1e-9);
+    phi_T.row(2) /= 1.75;
+    phi_T.bottomRows(2) /= 2.0;
+    const ct::VectorXd Phi = phi_T.col(1);
+
+    double before = 0.0;
+    double after = 0.0;
+    for (Eigen::Index j = 0; j < 3; ++j) {
+        before += phi_T(j, 0);
+        after += phi_T(j, 1);
+    }
+    const double increment = after - before;
+    ASSERT_GT(increment, 1e-11);
+    ASSERT_LT(increment, 1e-10);
+
+    const ct::VectorXd phi_prime =
+        fdp::compute_Phi_prime(/*p=*/5, /*T_stop=*/2, /*num_dummies=*/8, phi_T, Phi);
+
+    const double scale1 = 1.0 - ((5.0 - phi_T.col(0).sum()) / 8.0) / before;
+    const double scale2 = 1.0 - ((5.0 - phi_T.col(1).sum()) / 7.0) / increment;
+    ASSERT_LT(scale2, -1e9);
+    for (Eigen::Index j = 0; j < 5; ++j) {
+        const double expected = std::min(1.0, phi_T(j, 0) * scale1 + (phi_T(j, 1) - phi_T(j, 0)) * scale2);
+        EXPECT_NEAR(phi_prime(j), expected, 1e-9 * (1.0 + std::abs(expected))) << "variable " << j;
+    }
+    EXPECT_LT(phi_prime(3), -1e8) << "the step T = 2 has a scale";
+}
+
+TEST(CTRexFdpTest, TheRoundingBoundCountsTheTermsOfItsSums) {
+    // Hundreds of variables above 0.5, between which votes move without a change of their count. The residue
+    // of the two sums grows with the number of terms, above machine epsilon times the sums in part of the
+    // tables, and the step still has no scale.
+    std::mt19937_64 engine(20261231);
+    int above_the_plain_bound = 0;   // residues above epsilon times the two sums
+    for (int table = 0; table < 400; ++table) {
+        const int K = table % 2 == 0 ? 20 : 50;
+        const auto p = static_cast<Eigen::Index>(200 + rnd::uniform_index(engine, 401));
+        Eigen::MatrixXi votes(p, 2);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            votes(j, 0) = K / 2 + 2 + static_cast<int>(rnd::uniform_index(engine, static_cast<std::size_t>(K / 2 - 2)));
+        }
+        votes.col(1) = votes.col(0);
+        const std::size_t moves = 1 + rnd::uniform_index(engine, 40);
+        for (std::size_t m = 0; m < moves; ++m) {
+            const auto gains = static_cast<Eigen::Index>(rnd::uniform_index(engine, static_cast<std::size_t>(p)));
+            const auto loses = static_cast<Eigen::Index>(rnd::uniform_index(engine, static_cast<std::size_t>(p)));
+            if (gains != loses && votes(gains, 1) < K && votes(loses, 1) > K / 2 + 1) {
+                ++votes(gains, 1);
+                --votes(loses, 1);
+            }
+        }
+        ASSERT_EQ(votes.col(0).sum(), votes.col(1).sum());
+        const ct::MatrixXd phi_T = shares_of(votes, K);
+        const ct::VectorXd Phi = phi_T.col(1);
+
+        double before = 0.0;
+        double after = 0.0;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            before += phi_T(j, 0);
+            after += phi_T(j, 1);
+        }
+        above_the_plain_bound += after - before > ct::epsilon * (after + before) ? 1 : 0;
+
+        const ct::VectorXd phi_prime = fdp::compute_Phi_prime(p, /*T_stop=*/2, /*num_dummies=*/p, phi_T, Phi);
+        const double scale1 = 1.0 - ((static_cast<double>(p) - before) / static_cast<double>(p)) / before;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            ASSERT_NEAR(phi_prime(j), phi_T(j, 0) * scale1, 1e-9) << "table " << table << ", variable " << j;
+        }
+    }
+    // 31 of the 400 tables have such a residue
+    EXPECT_GE(above_the_plain_bound, 15);
+}
+
+TEST(CTRexFdpTest, PhiPrimeAgreesWithTheEstimateFromTheVoteCounts) {
+    // Random tables of vote counts in which votes come and go. The estimate is formed a second time from the
+    // counts, where an increment is an integer and its zero test is exact.
+    std::mt19937_64 engine(20261230);
+    const std::array<int, 3> experiments = {10, 20, 50};
+    const std::array<int, 5> moves = {-1, 0, 0, 1, 2};
+    int moved_without_increment = 0;   // steps where votes moved and the mass above 0.5 kept its count
+    int with_residue = 0;              // of these, the steps whose two sums differ by more than epsilon
+    for (int table = 0; table < 2000; ++table) {
+        const int K = experiments[rnd::uniform_index(engine, 3)];
+        const auto p = static_cast<Eigen::Index>(5 + rnd::uniform_index(engine, 26));
+        const auto T = static_cast<Eigen::Index>(1 + rnd::uniform_index(engine, 8));
+        const auto num_dummies = T + static_cast<Eigen::Index>(rnd::uniform_index(engine, 20));
+        Eigen::MatrixXi votes(p, T);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            votes(j, 0) = static_cast<int>(rnd::uniform_index(engine, static_cast<std::size_t>(K) + 1));
+            for (Eigen::Index t = 1; t < T; ++t) {
+                votes(j, t) = std::clamp(votes(j, t - 1) + moves[rnd::uniform_index(engine, 5)], 0, K);
+            }
+        }
+        const ct::MatrixXd phi_T = shares_of(votes, K);
+        const ct::VectorXd Phi = phi_T.col(T - 1);
+        const ct::VectorXd phi_prime = fdp::compute_Phi_prime(p, T, num_dummies, phi_T, Phi);
+
+        ct::VectorXd expected = ct::VectorXd::Zero(p);
+        for (Eigen::Index t = 0; t < T; ++t) {
+            long increment = 0;
+            bool moved = false;
+            double before = 0.0;
+            double after = 0.0;
+            for (Eigen::Index j = 0; j < p; ++j) {
+                if (2 * votes(j, T - 1) <= K) { continue; }
+                const int last = t > 0 ? votes(j, t - 1) : 0;
+                increment += votes(j, t) - last;
+                moved = moved || votes(j, t) != last;
+                before += t > 0 ? phi_T(j, t - 1) : 0.0;
+                after += phi_T(j, t);
+            }
+            if (increment == 0 && moved) {
+                ++moved_without_increment;
+                with_residue += after - before > ct::epsilon ? 1 : 0;
+            }
+            double scale = 0.0;
+            if (increment > 0) {
+                const double all = static_cast<double>(votes.col(t).sum()) / K;
+                scale = 1.0 - ((static_cast<double>(p) - all) / static_cast<double>(num_dummies - t)) /
+                                  (static_cast<double>(increment) / K);
+            }
+            for (Eigen::Index j = 0; j < p; ++j) {
+                const int last = t > 0 ? votes(j, t - 1) : 0;
+                expected(j) += static_cast<double>(votes(j, t) - last) / K * scale;
+            }
+        }
+        expected = expected.cwiseMin(1.0).eval();
+        for (Eigen::Index j = 0; j < p; ++j) {
+            ASSERT_NEAR(phi_prime(j), expected(j), 1e-9 * (1.0 + std::abs(expected(j))))
+                << "table " << table << ", variable " << j << ", K = " << K;
+        }
+    }
+    // The tables hold the case of the rule: 467 such steps, 88 of them with a residue
+    EXPECT_GE(moved_without_increment, 200);
+    EXPECT_GE(with_residue, 40);
+}
+
 TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {
     // compute_FDP_hat() is public: a Phi' that a caller supplies above 1 (or far below
     // 0) yields an estimate in [0, 1].
@@ -1440,12 +1657,31 @@ TEST(CTRexNormalizerTest, NormalizeXRefusesBeforeWritingAndTheDummyHelperStillPi
     EXPECT_THROW(tc::dn::normalize_X(X, params, /*center=*/false), std::invalid_argument);
     EXPECT_TRUE(same_bits(X, X_before));
 
-    // The dummy helper keeps warn-and-pin: an all-zero column stays zero.
-    ct::MatrixXcd D = ct::MatrixXcd::Zero(6, 2);
-    D.col(0) = X_before.col(1);
-    EXPECT_NO_THROW(tc::dn::normalize_matrix(D, /*center=*/true));
-    EXPECT_TRUE(D.col(1).isZero(0.0));
-    EXPECT_NEAR(D.col(0).norm(), 1.0, 1e-12);
+    // The dummy helper keeps warn-and-pin: an all-zero column stays zero, and one warning counts such columns
+    ct::MatrixXcd D = ct::MatrixXcd::Zero(6, 3);
+    D.col(1) = X_before.col(1);
+    std::vector<std::string> said;
+    {
+        lg::ScopedWarningCollector collector;
+        EXPECT_NO_THROW(tc::dn::normalize_matrix(D, /*center=*/true));
+        said = collector.take();
+    }
+    EXPECT_EQ(said, (std::vector<std::string>{"normalize_matrix: 2 of 3 columns have the norm zero and are not "
+                                              "scaled. The first is column 0 (0-based)."}));
+    EXPECT_TRUE(D.col(0).isZero(0.0));
+    EXPECT_TRUE(D.col(2).isZero(0.0));
+    EXPECT_NEAR(D.col(1).norm(), 1.0, 1e-12);
+
+    // A block whose columns all have a norm says nothing, and a norm far below machine epsilon is a norm
+    ct::MatrixXcd E = X_before.leftCols(2);
+    E.col(1) *= 1e-20;
+    {
+        lg::ScopedWarningCollector collector;
+        tc::dn::normalize_matrix(E, /*center=*/false);
+        EXPECT_TRUE(collector.take().empty());
+    }
+    EXPECT_NEAR(E.col(0).norm(), 1.0, 1e-12);
+    EXPECT_NEAR(E.col(1).norm(), 1.0, 1e-12);
 }
 
 TEST_F(CTRexCoreTest, SecondSelectCallThrows) {

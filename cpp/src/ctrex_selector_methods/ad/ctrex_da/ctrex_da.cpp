@@ -534,7 +534,6 @@ std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
 void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
                                   ct::VectorXd& Phi) const {
     const Eigen::Index p = p_;
-    const double eps = ctrex_control_.eps;
 
     // EQUI applies the correction only for a materially correlated design.
     if (da_control_.da_method == DAMethod::EQUI &&
@@ -564,11 +563,10 @@ void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
         delta(j) = has ? (2.0 - min_diff) : 2.0;
     }
 
+    // A penalty lies in [1, 2]
     for (Eigen::Index j = 0; j < p; ++j) {
-        if (delta(j) > eps) {
-            phi_T_mat.row(j) /= delta(j);
-            Phi(j) /= delta(j);
-        }
+        phi_T_mat.row(j) /= delta(j);
+        Phi(j) /= delta(j);
     }
 }
 
@@ -579,7 +577,6 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
     Eigen::Index num_dummies,
     const ct::VectorXd& V) {
 
-    const double eps = ctrex_control_.eps;
     ctrex_core::StepEvaluation eval;
 
     if (!use_bt_style_) {
@@ -587,7 +584,7 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
         ct::VectorXd Phi = rand_exp.Phi;
         da_correct_2d(phi, Phi);
         eval.Phi = Phi;
-        eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, phi, Phi, eps);
+        eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, phi, Phi);
         eval.FDP_hat = fdp::compute_FDP_hat(V, Phi, eval.Phi_prime);
         return eval;
     }
@@ -610,13 +607,10 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
                 const double d = std::abs(Phi(j) - Phi(k));
                 if (!has || d < min_diff) { min_diff = d; has = true; }
             }
+            // The penalty lies in [1, 2]
             const double delta = has ? (2.0 - min_diff) : 2.0;
-            if (delta > eps) {
-                Phi_bt(j, r) = Phi(j) / delta;
-                deflated.row(j) /= delta;
-            } else {
-                Phi_bt(j, r) = Phi(j);
-            }
+            Phi_bt(j, r) = Phi(j) / delta;
+            deflated.row(j) /= delta;
         }
         phi_T_arr[static_cast<std::size_t>(r)] = std::move(deflated);
     }
@@ -628,7 +622,7 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
     for (Eigen::Index r = 0; r < R; ++r) {
         const ct::VectorXd pp = fdp::compute_Phi_prime(
             p_, T_stop, num_dummies,
-            phi_T_arr[static_cast<std::size_t>(r)], Phi_bt.col(r), eps);
+            phi_T_arr[static_cast<std::size_t>(r)], Phi_bt.col(r));
         Phi_prime_bt_last_.col(r) = pp;
         FDP_hat_bt_last_.col(r) = fdp::compute_FDP_hat(V, Phi_bt.col(r), pp);
     }

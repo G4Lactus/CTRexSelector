@@ -269,11 +269,6 @@ CTRexSelector::CTRexSelector(
             selector_name_ + ": solver_params.tol must be positive and finite. Got: " +
             ctrex::cutils::text::number(solver_tol));
     }
-    if (!fpc::isfinite(ctrex_control_.eps) || ctrex_control_.eps <= 0.0) {
-        throw std::invalid_argument(
-            selector_name_ + ": eps must be positive and finite. Got: " +
-            ctrex::cutils::text::number(ctrex_control_.eps));
-    }
 
     // The checks of a derived selector, behind those of the base and before X is touched. They refuse a
     // solver that does not run, so it never decides the stagnation stop below.
@@ -498,8 +493,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
                                  ctrex_control_.max_inner_threads);
         }
         dn::shrink_column_means(block, dummy_mean_share_, ctrex_control_.max_inner_threads);
-        dn::normalize_matrix(block, /*center=*/false, ctrex_control_.eps, verbose_,
-                            dummy_mode, ctrex_control_.max_inner_threads);
+        dn::normalize_matrix(block, /*center=*/false, dummy_mode, ctrex_control_.max_inner_threads);
         return block;
     };
 
@@ -561,8 +555,7 @@ StepEvaluation CTRexSelector::evaluate_experiment(
 
     StepEvaluation eval;
     eval.Phi = rand_exp.Phi;
-    eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies,
-                                   rand_exp.phi_T_mat, rand_exp.Phi, ctrex_control_.eps);
+    eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, rand_exp.phi_T_mat, rand_exp.Phi);
     eval.FDP_hat = fdp::compute_FDP_hat(V, rand_exp.Phi, eval.Phi_prime);
     return eval;
 }
@@ -677,10 +670,7 @@ CTRexResult CTRexSelector::select() {
             if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
         }
         const double v_star = V(v_star_idx);
-        if (v_star > ctrex_control_.eps) {
-            prev_num_selected =
-                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
-        }
+        prev_num_selected = static_cast<std::size_t>((eval.Phi.array() > v_star).count());
     }
 
     // Without a vote at T_stop no experiment votes at a later one, so the loop ends there
@@ -700,11 +690,7 @@ CTRexResult CTRexSelector::select() {
             if (eval.FDP_hat(i) <= tFDR_) { v_star_idx = i; }
         }
         const double v_star = V(v_star_idx);
-        std::size_t num_selected = 0;
-        if (v_star > ctrex_control_.eps) {
-            num_selected =
-                static_cast<std::size_t>((eval.Phi.array() > v_star).count());
-        }
+        const std::size_t num_selected = static_cast<std::size_t>((eval.Phi.array() > v_star).count());
 
         // Accumulate the row BEFORE the stagnation check so Phi_mat rows
         // stay aligned with T_stop even when the early stop fires.

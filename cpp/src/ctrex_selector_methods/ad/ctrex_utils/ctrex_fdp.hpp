@@ -43,14 +43,16 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * per-T-step expected null inclusion:
  *   phi_scale[t] = 1 - ((p - av_sel[t]) / (num_dummies - t + 1)) / delta_sel[t]
  * where av_sel is the cumulative expected number of selections and delta_sel
- * the per-step increment of the high-occurrence (Phi > 0.5) mass.
+ * the per-step increment of the high-occurrence (Phi > 0.5) mass. A step has
+ * a scale where its increment is above the rounding bound of its two sums,
+ * and the scale zero elsewhere (deviation from Phi_prime_fun.R, which tests
+ * the increment against machine epsilon).
  *
  * @param p Number of original variables.
  * @param T_stop Current number of allowed dummies (columns of phi_T_mat).
  * @param num_dummies Number of dummy variables.
  * @param phi_T_mat Cumulative relative occurrence matrix (p x T_stop).
  * @param Phi Relative occurrences at T_stop (p).
- * @param eps Numerical zero threshold.
  *
  * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above
  * (deviation from Phi_prime_fun.R); negative values are kept.
@@ -60,8 +62,7 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
     const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& phi_T_mat,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi,
-    double eps = ctrex::cutils::types::epsilon
+    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi
 ) {
     using ctrex::cutils::types::MatrixXd;
     using ctrex::cutils::types::VectorXd;
@@ -79,10 +80,20 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
 
     // High-occurrence (Phi > 0.5) mass per T
     VectorXd delta_av_num_var_sel = VectorXd::Zero(T_stop);
+    Eigen::Index num_high = 0;
     for (Eigen::Index j = 0; j < p; ++j) {
         if (Phi(j) > 0.5) {
             delta_av_num_var_sel += phi_T_mat.row(j).transpose();
+            ++num_high;
         }
+    }
+
+    // Rounding bound of an increment, from its two sums of num_high terms. A vote that moves from one
+    // variable to another leaves a residue below it, where the true increment is zero.
+    VectorXd increment_bound(T_stop);
+    for (Eigen::Index t = 0; t < T_stop; ++t) {
+        const double sums = delta_av_num_var_sel(t) + (t > 0 ? delta_av_num_var_sel(t - 1) : 0.0);
+        increment_bound(t) = static_cast<double>(num_high) * ctrex::cutils::types::epsilon * sums;
     }
 
     // Difference across T (incremental per-step occurrences)
@@ -97,7 +108,7 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     // Per-step deflation scale
     VectorXd phi_scale(T_stop);
     for (Eigen::Index t = 0; t < T_stop; ++t) {
-        if (delta_av_num_var_sel(t) > eps) {
+        if (delta_av_num_var_sel(t) > increment_bound(t)) {
             phi_scale(t) = 1.0 -
                 ((static_cast<double>(p) - av_num_var_sel(t)) /
                  static_cast<double>(num_dummies - t)) /   // R: num_dummies - t + 1 with 1-based t

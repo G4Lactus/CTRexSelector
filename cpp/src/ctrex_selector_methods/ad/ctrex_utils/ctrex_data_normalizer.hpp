@@ -29,9 +29,6 @@
  */
 // ===================================================================================
 
-// std includes
-#include <limits>
-
 // Eigen includes
 #include <Eigen/Dense>
 
@@ -205,21 +202,17 @@ void normalize_X(
  * place (e.g. a dummy block or an augmented design) without storing
  * parameters.
  *
- * @details No validation: a column with near-zero scale keeps divisor 1
- * (with a warning when verbose).
+ * @details No validation: a column with the norm zero keeps the divisor 1,
+ * and one warning names how many such columns there are.
  *
  * @param M Complex matrix to normalize (modified in place).
  * @param center Subtract the complex column means.
- * @param eps Tolerance for zero-scale detection.
- * @param verbose Warn about near-zero-scale columns.
  * @param mode Column scaling convention (default L2).
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void normalize_matrix(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
     bool center,
-    double eps = std::numeric_limits<double>::epsilon(),
-    bool verbose = false,
     ScalingMode mode = ScalingMode::L2,
     int n_threads = ctrex::cutils::openmp::get_num_threads());
 

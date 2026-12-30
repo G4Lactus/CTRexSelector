@@ -182,13 +182,6 @@ struct CTRexControl {
      *  unit-L2 standard). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
-    /** @brief Numerical zero of the selector, positive and finite: the threshold of the
-     *  high-occurrence increment in the FDP estimate (compute_Phi_prime) and the
-     *  near-zero scale of the dummy normalization. The random experiments do not
-     *  read it: they count the active columns of a solver. The dead-column test of
-     *  X does not read it either: that test is relative (see dn::validate_X). */
-    double eps = ctrex::cutils::types::epsilon;
-
     /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain
      *  selector and T-Rex+DA refuse CTIENET and CTIENET_AUG, which need groups. T-Rex+GVS takes CTENET or
      *  CTENET_AUG with gvs_type = EN and CTIENET or CTIENET_AUG with gvs_type = IEN, where the default
