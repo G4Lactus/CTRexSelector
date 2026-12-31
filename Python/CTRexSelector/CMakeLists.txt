@@ -27,17 +27,15 @@ set(CTREX_BUILD_DEMOS OFF CACHE BOOL "Disable demos for Python" FORCE)
 # default, so this only bites the manylinux wheel build.)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Add the cpp/ directory containing the core CTRexSelector C++ library
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../cpp ${CMAKE_CURRENT_BINARY_DIR}/ctrex_core)
+# Add the cpp/ directory containing the core CTRexSelector C++ library.
+# EXCLUDE_FROM_ALL skips its install rules: a wheel holds the extension alone.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../cpp ${CMAKE_CURRENT_BINARY_DIR}/ctrex_core EXCLUDE_FROM_ALL)
 
 # Create the Python extension module mapped to _core
 pybind11_add_module(_core src/ctrex_selector/bindings.cpp)
 
-# Link against the underlying C++ libraries
-target_link_libraries(_core PRIVATE
-    ctrex::ctrex_selector_methods
-    ctrex::cutils
-)
+# Link against the underlying C++ libraries: the selector methods bring the others
+target_link_libraries(_core PRIVATE ctrex::ctrex_selector_methods)
 
 # Optimization flags for the _core binding itself (mirrors library flags)
 ctrex_set_compile_options(_core)

@@ -35,7 +35,7 @@ target_include_directories(ctrex_selector_methods PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
 )
 # ==================================================================================
 
@@ -74,7 +74,7 @@ target_sources(ctrex_selector_methods PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_core/ctrex.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctrex_gvs/ctrex_gvs.hpp
@@ -96,6 +96,6 @@ install(TARGETS ctrex_selector_methods
     ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}
-    FILE_SET HEADERS DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILE_SET HEADERS DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}
 )
 # ==================================================================================

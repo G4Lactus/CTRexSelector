@@ -36,7 +36,7 @@ target_include_directories(ctrex_cml_methods PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
-    $<INSTALL_INTERFACE:include>                       # Installed headers
+    $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
 )
 # ==================================================================================
 
@@ -76,7 +76,7 @@ target_sources(ctrex_cml_methods PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/clustering/hierarchical/hclust.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/enet_cv_ccd.hpp
@@ -99,6 +99,6 @@ install(TARGETS ctrex_cml_methods
     ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}
-    FILE_SET HEADERS DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILE_SET HEADERS DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}
 )
 # ==================================================================================

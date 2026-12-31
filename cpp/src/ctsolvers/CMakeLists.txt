@@ -68,7 +68,7 @@ target_include_directories(ctrex_ctsolvers PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree (user)
-    $<INSTALL_INTERFACE:include>                        # Installed headers
+    $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
 )
 # ==============================================================================
 
@@ -78,25 +78,8 @@ target_include_directories(ctrex_ctsolvers PUBLIC
 # ==============================================================================
 target_link_libraries(ctrex_ctsolvers
     PUBLIC
-        # Unified Utils Library (provides datagen, serialization, etc.)
-        ctrex::cutils
-
-        # Explicit Redundancy
-        Eigen3::Eigen                   # Core linear algebra
-        cereal::cereal                  # Serialization
-        OpenMP::OpenMP_CXX              # Parallel computing
+        ctrex::cutils                   # Brings Eigen, cereal, OpenMP and the BLAS
 )
-
-# The BLAS imported target exists only when CTREX_USE_BLAS is ON.
-# Python builds and the Windows default turn it off, so link conditionally to
-# avoid referencing a target (BLAS::BLAS) that was never created by
-# find_package.
-if(CTREX_USE_BLAS)
-    target_link_libraries(ctrex_ctsolvers
-        PRIVATE
-            BLAS::BLAS                  # BLAS backend (imported target)
-    )
-endif()
 # ==============================================================================
 
 
@@ -123,7 +106,7 @@ target_sources(ctrex_ctsolvers PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ctsolvers.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_base.hpp
@@ -153,7 +136,7 @@ install(TARGETS ctrex_ctsolvers
     LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # shared .so (future)
     RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}          # executables
     FILE_SET HEADERS                                      # installs all FILE_SET headers
-             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}      # preserves subfolder structure
+             DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}    # preserves subfolder structure
 )
 
 # ==============================================================================

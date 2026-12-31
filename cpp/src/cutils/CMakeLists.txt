@@ -36,7 +36,7 @@ target_include_directories(ctrex_cutils PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
 )
 # ==================================================================================
 
@@ -50,8 +50,10 @@ target_include_directories(ctrex_cutils PUBLIC
 target_link_libraries(ctrex_cutils PUBLIC
     Eigen3::Eigen
     cereal::cereal
-    OpenMP::OpenMP_CXX
 )
+if(CTREX_WITH_OPENMP)
+    target_link_libraries(ctrex_cutils PUBLIC OpenMP::OpenMP_CXX)
+endif()
 
 # EIGEN_USE_BLAS is a PUBLIC definition (below), so every consumer of Eigen
 # products needs the BLAS symbols at link time. PRIVATE linkage on a
@@ -75,14 +77,17 @@ target_compile_definitions(ctrex_cutils PUBLIC
     # Only route Eigen through an external BLAS when it is available;
     # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
-    # MSVC: expose M_PI from <cmath>; stop <windows.h> from defining min/max macros
-    $<$<CXX_COMPILER_ID:MSVC>:_USE_MATH_DEFINES;NOMINMAX>
+    # MSVC: stop <windows.h> from defining min/max macros
+    $<$<CXX_COMPILER_ID:MSVC>:NOMINMAX>
 )
 
 target_compile_options(ctrex_cutils PUBLIC
     # Eigen/GTest-heavy TUs exceed MSVC's default COFF section limit
     $<$<CXX_COMPILER_ID:MSVC>:/bigobj>
 )
+
+# version() returns the number of project(VERSION), its one place
+set_source_files_properties(version.cpp PROPERTIES COMPILE_DEFINITIONS CTREX_VERSION="${PROJECT_VERSION}")
 
 ctrex_set_compile_options(ctrex_cutils)
 # ==================================================================================
@@ -95,7 +100,7 @@ target_sources(ctrex_cutils PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/version.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/number_text.hpp
@@ -124,6 +129,6 @@ install(TARGETS ctrex_cutils
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     FILE_SET HEADERS
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}
 )
 # ==================================================================================

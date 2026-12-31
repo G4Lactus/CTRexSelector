@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <numbers>
 #include <random>
 #include <vector>
 
@@ -78,7 +79,7 @@ protected:
             beta(k) = real_valued
                 ? ct::Scalar(amps[k], 0.0)
                 : ct::Scalar(amps[k], 0.0) *
-                      std::exp(ct::Scalar(0.0, M_PI * k / 3.0));
+                      std::exp(ct::Scalar(0.0, std::numbers::pi * k / 3.0));
         }
         y_.resize(n_);
         ct::VectorXcd noise(n_);

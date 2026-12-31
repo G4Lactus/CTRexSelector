@@ -64,6 +64,7 @@ else()
 endif()
 option(CTREX_PORTABLE_BUILD "Build without -march=native (MSVC: /arch:AVX2). OFF tunes every target of the build \
 tree to this machine, and such a build cannot be installed." ON)
+option(CTREX_WITH_OPENMP "Build with OpenMP. OFF gives the single-threaded library." ON)
 if(NOT CTREX_PORTABLE_BUILD)
     # A consumer that is compiled without the flag frees the matrices of such a library at a wrong address
     install(CODE "message(FATAL_ERROR \"CTRexSelector: this build is tuned to this machine \
@@ -86,31 +87,46 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Find packages with priority order
 # ============================================================================
 
-# OpenMP (required)
-# Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`.
-# An entry that the caller sets (-DOpenMP_libomp_LIBRARY=...) stays.
-if(APPLE)
-    if(NOT DEFINED HOMEBREW_LLVM_PREFIX)
-        set(HOMEBREW_LLVM_PREFIX "/opt/homebrew/opt/llvm")
+# OpenMP (required, unless CTREX_WITH_OPENMP=OFF asks for the single-threaded library)
+if(CTREX_WITH_OPENMP)
+    # Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`.
+    # An entry that the caller sets (-DOpenMP_libomp_LIBRARY=...) stays.
+    # Only for the Clang of Homebrew: Apple's Clang refuses the flag -fopenmp=libomp.
+    if(APPLE)
+        if(NOT DEFINED HOMEBREW_LLVM_PREFIX)
+            set(HOMEBREW_LLVM_PREFIX "/opt/homebrew/opt/llvm")
+        endif()
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND EXISTS "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib")
+            if(NOT DEFINED OpenMP_CXX_FLAGS)
+                set(OpenMP_CXX_FLAGS   "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
+            endif()
+            if(NOT DEFINED OpenMP_CXX_LIB_NAMES)
+                set(OpenMP_CXX_LIB_NAMES "libomp")
+            endif()
+            set(OpenMP_libomp_LIBRARY  "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib"
+                CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink")
+        endif()
     endif()
-    if(NOT DEFINED OpenMP_CXX_FLAGS)
-        set(OpenMP_CXX_FLAGS   "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
+    if(MSVC)
+        if(CMAKE_VERSION VERSION_LESS 3.30)
+            message(FATAL_ERROR "MSVC builds need CMake >= 3.30 (OpenMP_RUNTIME_MSVC support)")
+        endif()
+        # MSVC's default OpenMP 2.0 rejects the unsigned loop indices used in the
+        # solvers (error C3016); the LLVM runtime (-openmp:llvm) supports them.
+        set(OpenMP_RUNTIME_MSVC "llvm")
     endif()
-    if(NOT DEFINED OpenMP_CXX_LIB_NAMES)
-        set(OpenMP_CXX_LIB_NAMES "libomp")
+    find_package(OpenMP COMPONENTS CXX)
+    if(NOT OpenMP_CXX_FOUND)
+        message(FATAL_ERROR "CTRexSelector: no OpenMP runtime for ${CMAKE_CXX_COMPILER}. Install one (macOS: "
+                            "brew install llvm libomp), or configure with -DCTREX_WITH_OPENMP=OFF for the "
+                            "single-threaded library.")
     endif()
-    set(OpenMP_libomp_LIBRARY  "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib"
-        CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink")
+elseif(MSVC)
+    # Without OpenMP every `#pragma omp` is an unknown pragma and would warn once
+    add_compile_options(/wd4068)
+else()
+    add_compile_options(-Wno-unknown-pragmas)
 endif()
-if(MSVC)
-    if(CMAKE_VERSION VERSION_LESS 3.30)
-        message(FATAL_ERROR "MSVC builds need CMake >= 3.30 (OpenMP_RUNTIME_MSVC support)")
-    endif()
-    # MSVC's default OpenMP 2.0 rejects the unsigned loop indices used in the
-    # solvers (error C3016); the LLVM runtime (-openmp:llvm) supports them.
-    set(OpenMP_RUNTIME_MSVC "llvm")
-endif()
-find_package(OpenMP REQUIRED)
 
 # Eigen 5 (required). One version component accepts every 5.x release.
 find_package(Eigen3 5 REQUIRED NO_MODULE)
@@ -165,13 +181,13 @@ else()
 endif()
 #
 # OpenMP version
-if(OpenMP_CXX_VERSION)
+if(CTREX_WITH_OPENMP)
     message(STATUS "  - OpenMP: ${OpenMP_CXX_VERSION}")
+    message(STATUS "    * Flags: ${OpenMP_CXX_FLAGS}")
+    message(STATUS "    * Libraries: ${OpenMP_CXX_LIBRARIES}")
 else()
-    message(STATUS "  - OpenMP: Found (version unknown)")
+    message(STATUS "  - OpenMP: switched off, the library is single-threaded")
 endif()
-message(STATUS "    * Flags: ${OpenMP_CXX_FLAGS}")
-message(STATUS "    * Libraries: ${OpenMP_CXX_LIBRARIES}")
 #
 # BLAS
 if(CTREX_USE_BLAS)
@@ -195,6 +211,33 @@ include_directories(${PROJECT_SOURCE_DIR}/src)
 
 
 # ============================================================================
+# Install layout
+# ============================================================================
+# The headers go into a folder of their own, include/CTRexSelector, and the
+# exported targets hand it to a consumer. An install only copies files, so a
+# header that was renamed since the last install would stay. The folder is
+# therefore emptied first, when the stamp shows that this project wrote it.
+include(GNUInstallDirs)   # gives portable CMAKE_INSTALL_LIBDIR / INCLUDEDIR
+set(CTREX_INSTALL_INCLUDE_ROOT "${CMAKE_INSTALL_INCLUDEDIR}/CTRexSelector")
+set(install_stamp "${CMAKE_CURRENT_BINARY_DIR}/CTRexSelector.install-stamp")
+file(WRITE "${install_stamp}" "Headers of CTRexSelector ${PROJECT_VERSION}. Every install empties this folder.\n")
+install(CODE "set(header_folder \"${CTREX_INSTALL_INCLUDE_ROOT}\")")
+install(CODE [[
+    cmake_path(ABSOLUTE_PATH header_folder BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+    string(PREPEND header_folder "$ENV{DESTDIR}")
+    if(EXISTS "${header_folder}")
+        if(NOT EXISTS "${header_folder}/CTRexSelector.install-stamp")
+            message(FATAL_ERROR "CTRexSelector: ${header_folder} holds no CTRexSelector.install-stamp, so this "
+                                "project did not write it. Remove or rename the folder by hand.")
+        endif()
+        file(REMOVE_RECURSE "${header_folder}")
+    endif()
+]])
+install(FILES "${install_stamp}" DESTINATION "${CTREX_INSTALL_INCLUDE_ROOT}")
+install(FILES ../LICENSE ../README.md DESTINATION "${CMAKE_INSTALL_DOCDIR}")
+
+
+# ============================================================================
 # Add subdirectories with build targets (.cpp files)
 # ============================================================================
 enable_testing()
@@ -213,7 +256,6 @@ endif()
 # Package Configuration  (enables find_package(CTRexSelector))
 # ============================================================================
 include(CMakePackageConfigHelpers)
-include(GNUInstallDirs)   # gives portable CMAKE_INSTALL_LIBDIR / INCLUDEDIR
 
 # 1. Generate CTRexSelectorConfig.cmake from the .in template
 configure_package_config_file(
@@ -242,3 +284,12 @@ install(EXPORT CTRexSelectorTargets
     NAMESPACE   CTRexSelector::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CTRexSelector
 )
+
+# 5. An installed header keeps the time of its source, which can be older than the
+#    objects of a consumer. With the time of the install the consumer compiles anew.
+install(CODE [[
+    file(GLOB_RECURSE installed_headers "${header_folder}/*.hpp")
+    foreach(header IN LISTS installed_headers)
+        file(TOUCH_NOCREATE "${header}")
+    endforeach()
+]])

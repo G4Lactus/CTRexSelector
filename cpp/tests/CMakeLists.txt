@@ -36,6 +36,7 @@ endfunction()
 
 # 1. Add the Sanity Test Executable
 add_ctrex_test(test_sanity test_sanity.cpp)
+target_compile_definitions(test_sanity PRIVATE CTREX_TEST_PROJECT_VERSION="${PROJECT_VERSION}")
 
 # 2. Add tests for utils
 add_ctrex_test(test_cutils_dummygen test_cutils/test_cutils_dummygen.cpp)

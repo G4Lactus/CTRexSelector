@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <numbers>
 #include <random>
 #include <set>
 #include <vector>
@@ -71,7 +72,7 @@ protected:
         const double amps[4] = {2.0, -1.5, 1.0, -0.8};
         for (int k = 0; k < 4; ++k) {
             beta(k) = ct::Scalar(amps[k], 0.0) *
-                      std::exp(ct::Scalar(0.0, M_PI * k / 3.0));
+                      std::exp(ct::Scalar(0.0, std::numbers::pi * k / 3.0));
         }
         y_.resize(n_);
         ct::VectorXcd noise(n_);

@@ -5,9 +5,9 @@
 
 namespace ct = ctrex::cutils::types;
 
-// Library links and reports a version
+// The library reports the version of the CMake project
 TEST(SanityCheck, Version) {
-    EXPECT_FALSE(ctrex::cutils::version().empty());
+    EXPECT_EQ(ctrex::cutils::version(), CTREX_TEST_PROJECT_VERSION);
 }
 
 // Complex type aliases and signum behave as expected

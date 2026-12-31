@@ -89,42 +89,50 @@
         {
             "name": "debug-build",
             "displayName": "Debug Build",
-            "configurePreset": "debug"
+            "configurePreset": "debug",
+            "configuration": "Debug"
         },
         {
             "name": "release-build",
             "displayName": "Release Build",
-            "configurePreset": "release"
+            "configurePreset": "release",
+            "configuration": "Release"
         },
         {
             "name": "release-native-build",
             "displayName": "Release Build (tuned to this machine)",
-            "configurePreset": "release-native"
+            "configurePreset": "release-native",
+            "configuration": "Release"
         },
         {
             "name": "release-build-libs",
             "displayName": "Release Build (libraries only, no demos)",
-            "configurePreset": "release-libs"
+            "configurePreset": "release-libs",
+            "configuration": "Release"
         },
         {
             "name": "local-install-build",
             "displayName": "Release Build (local install)",
-            "configurePreset": "local-install"
+            "configurePreset": "local-install",
+            "configuration": "Release"
         },
         {
             "name": "vcpkg-release-build",
             "displayName": "Release Build (vcpkg)",
-            "configurePreset": "vcpkg-release"
+            "configurePreset": "vcpkg-release",
+            "configuration": "Release"
         },
         {
             "name": "asan-ubsan-build",
             "displayName": "ASan/UBSan Build",
-            "configurePreset": "asan-ubsan"
+            "configurePreset": "asan-ubsan",
+            "configuration": "Debug"
         },
         {
             "name": "tidy-build",
             "displayName": "Clang-Tidy Build",
-            "configurePreset": "tidy"
+            "configurePreset": "tidy",
+            "configuration": "Debug"
         }
     ],
     "workflowPresets": [

@@ -42,7 +42,7 @@ cpp/
 │   └── ctrex_selector_methods/ # CTRex core + GVS + dependency-aware (DA) selectors,
 │                               # data normalizer, solver dispatch, experiment runner
 ├── demos/                      # demo_ctrex, demo_ctrex_da
-└── tests/                      # GoogleTest suite + R-exported fixtures
+└── tests/                      # GoogleTest suite + R-exported fixtures, install smoke test
 ```
 
 ## Selectors
@@ -354,6 +354,9 @@ brew install llvm libomp eigen cereal googletest
 Eigen 3.4 is refused at configure time. Where a system packages only Eigen 3.4, as Ubuntu 24.04 does, Eigen 5 is
 installed from its release. The workflow `.github/workflows/cpp-tests.yml` holds the commands.
 
+OpenMP is required as well, and the configure step stops with an error when the compiler has no OpenMP runtime. With
+`-DCTREX_WITH_OPENMP=OFF` the library is built without OpenMP and runs on one thread.
+
 Then:
 
 ```sh
@@ -363,9 +366,18 @@ cmake --build build/release -j
 ctest --test-dir build/release
 ```
 
-Windows builds take their dependencies from the vcpkg manifest
-(`cpp/vcpkg.json`, preset `vcpkg-release`). Continuous integration builds and
-tests the library on Ubuntu, macOS and Windows
+Windows builds take their dependencies from the vcpkg manifest `cpp/vcpkg.json`, and the environment variable
+`VCPKG_ROOT` names the folder of vcpkg. Visual Studio keeps several configurations in one build folder, so the build
+preset and the test command name theirs:
+
+```sh
+cmake --preset vcpkg-release
+cmake --build --preset vcpkg-release-build
+ctest --test-dir build/vcpkg-release -C Release
+```
+
+The test programs need the OpenMP runtime of Visual Studio (`libomp140.x86_64.dll`) on the `PATH`. Continuous
+integration builds and tests the library on Ubuntu, macOS and Windows
 ([cpp-tests.yml](.github/workflows/cpp-tests.yml)).
 
 Demo (reproduces `Demo_ctrex.R`: n=1000, p=1500, 10 actives, SNR 2, tFDR 0.1):
@@ -392,8 +404,23 @@ Install + consume from another CMake project:
 ```sh
 cmake --preset local-install && cmake --build build/release-portable -j
 cmake --install build/release-portable   # -> cpp/install
-# consumer: find_package(CTRexSelector) + CTRexSelector::ctrex_selector_methods
 ```
+
+The headers go into the folder `include/CTRexSelector` of the install prefix. Every install empties this folder first,
+so a header that has left the library does not stay behind. A folder of that name that this project did not write is
+refused and kept. The script `cpp/tests/install_smoke/run_install_smoke.sh` checks the install of a build folder.
+
+The `CMakeLists.txt` of the consumer holds these lines, and `-DCMAKE_PREFIX_PATH=<prefix>` names the install prefix:
+
+```cmake
+find_package(CTRexSelector REQUIRED)
+target_link_libraries(my_app PRIVATE CTRexSelector::ctrex_selector_methods)
+```
+
+The target brings the header folder, so an include reads `#include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>`.
+The package looks for Eigen and cereal, and it asks for OpenMP and for a library of the Basic Linear Algebra
+Subprograms (BLAS) only when CTRexSelector was built with them. It takes the BLAS vendor of that build, unless the
+consumer sets `BLA_VENDOR`.
 
 ## Validation
 
