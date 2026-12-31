@@ -12,8 +12,7 @@
  * @details Complex-valued port of the real-valued TRexSelector TRexDASelector
  * (Machkour et al., "The Terminating-Random Experiments Selector: Fast
  * High-Dimensional Variable Selection with False Discovery Rate Control",
- * dependency-aware extension). There is NO complex R reference — the algorithm
- * is ported from the real-valued C++/R reference and complexified.
+ * dependency-aware extension).
  *
  * DA deflates each variable's relative selection frequency Phi by a penalty
  * derived from how indistinguishable its occurrence profile is from that of its
@@ -56,6 +55,9 @@
  * coherence 0.9, one active variable in each of 5 groups, target 0.1, 200 data
  * sets, mean FDP / TPP: with n = 100, p = 300 it is 0.190 / 0.722 without the band
  * and 0.063 / 0.525 with it, with n = 300, p = 100 the target holds either way.
+ *
+ * The evidence on the band ends there: NN, PRIOR_GROUPS and AR1, other widths, and
+ * real-valued or improper X were not measured.
  *
  * Integration: extends CTRexSelector purely through hooks (no select()
  * override). on_select_begin builds the dependency structure; evaluate_experiment
@@ -121,10 +123,10 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p);
  * @brief Neighbor-definition method for the dependency-aware deflation.
  */
 enum class DAMethod {
-    AR1,           // Windowed deflation over ordered predictors (AR(1) model).
-    BT,            // Binary-tree dendrogram cut over a rho grid.
-    NN,            // Nearest-neighbor correlation threshold sweep.
-    PRIOR_GROUPS   // Constrained sub-clustering within user-supplied groups.
+    AR1,           ///< Window of the column order. Made for a correlation that decays along the columns.
+    BT,            ///< Cuts of a binary merge tree over a rho grid. Made for disjoint groups.
+    NN,            ///< Sweep of a correlation threshold per variable. Made for overlapping groups.
+    PRIOR_GROUPS   ///< Constrained sub-clustering within supplied groups. Made for groups that are known.
 };
 
 
@@ -330,9 +332,18 @@ protected:
 
     /** @brief Dispatch to the per-method dependency-structure builder. */
     void setup_da();
+
+    /** @brief AR1: the coefficient, supplied or estimated, and the half-width of the window. */
     void setup_da_ar1();
+
+    /** @brief BT: the clustering of all columns, the rho grid of its merges and the neighbors per rho. */
     void setup_da_bt();
+
+    /** @brief NN: an even rho grid and, per rho, the columns whose coherence with a column reaches it. */
     void setup_da_nn();
+
+    /** @brief PRIOR_GROUPS: the clustering inside each supplied group, the rho grid of all merges and the
+     *  neighbors per rho. */
     void setup_da_prior_groups();
 
     /** @brief HAC (correlation distance, configured linkage) on a column

@@ -457,7 +457,7 @@ void CTRexGVSSelector::on_select_begin() {
 
     // 2. One factor per cluster for the draws of its dummies, from the working columns as they are (not
     //    centered here): the real factor of the stacked parts for MATCHED, the complex Cholesky factor of the
-    //    Hermitian moment matrix (R complex_cov semantics) for COMPLEX_GAUSSIAN
+    //    Hermitian moment matrix for COMPLEX_GAUSSIAN
     const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
     cluster_chol_.clear();
     matched_cluster_factors_.clear();
@@ -516,15 +516,10 @@ void CTRexGVSSelector::on_select_begin() {
         // The fixed default of both tracks
         gvs_result_.lambda2_used = default_lambda2;
     } else if (ien_method) {
-        // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
-        // out; well-posed in any p/n regime. The tuner standardizes
-        // internally to centered columns of norm 1, so its pick is stated
-        // for them as it is. The lambda2 grid size is
-        // cv_n_lambda2 (NOT cv_n_lambda — the scan is a 2D surface); the nuisance
-        // lambda_1 path length is cv_n_lambda1. Warm-started across
-        // lambda2 with the glmnet fdev/devmax/dfmax truncation of a
-        // full-data reference scan (cv.glmnet grid-once semantics), whose
-        // support cap follows cv_dfmax_ratio.
+        // Cross-validation of the informed elastic-net criterion over a grid of lambda2, with the best lambda_1
+        // for each value. It standardizes to centered columns of norm 1 itself, so its pick is stated for them.
+        // The lengths of the two grids are cv_n_lambda2 and cv_n_lambda1, and the support cap follows
+        // cv_dfmax_ratio.
         const Eigen::VectorXi& groups0 = gvs_result_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
@@ -548,8 +543,8 @@ void CTRexGVSSelector::on_select_begin() {
                 "Give lambda2 a value, or leave lambda2_method at its default.");
         }
 
-        // Ridge cross-validation of the response over its scale. Its lambda.1se is the lambda2 of the same
-        // fit on centered columns of norm 1, and no unit of y reaches a limit of the class.
+        // Ridge cross-validation of the centered response over its root mean square, so the units of y change
+        // nothing. Its one-standard-error value is the lambda2 of that fit on centered columns of norm 1.
         const ct::VectorXcd unit_response = deviations / response_scale;
         ms::ElasticNetCV cv;
         cv.fit(*X_, unit_response, /*alpha=*/0.0, gvs_control_.cv_n_folds,

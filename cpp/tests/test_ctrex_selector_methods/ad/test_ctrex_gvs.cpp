@@ -65,7 +65,7 @@ public:
 };
 
 /**
- * @brief Grouped complex design in the spirit of Demo_ctrex_gvs.R:
+ * @brief Grouped complex design:
  * groups of phase-rotated copies of a base signal plus noise; one active
  * variable per active group.
  */
@@ -246,7 +246,7 @@ TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
 
             // Not too many null groups selected (statistical bound: on this
             // small, highly coherent design a few null groups may pass at
-            // tFDR = 0.2 — mirrors the R reference behavior)
+            // tFDR = 0.2)
             int null_hits = 0;
             for (Eigen::Index g = 0; g < n_groups_; ++g) {
                 const bool is_active =
@@ -570,8 +570,8 @@ TEST(CTRexGVSScalingModeParity, TheInformedTrackWithMoreColumnsThanRows) {
 }
 
 TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
-    // ScalingMode::NONE contract (unit-L2-commensurate design): NONE on a
-    // pre-unit-L2-normalized copy must select identically to L2 on the raw
+    // ScalingMode::NONE on a copy whose columns the caller scaled to the
+    // norm 1 must select identically to L2 on the raw
     // design, with the same lambda2 for the default and for the rule
     // CV_1SE_CCD: under NONE the selector converts nothing.
     ct::MatrixXcd X_unit = X_;

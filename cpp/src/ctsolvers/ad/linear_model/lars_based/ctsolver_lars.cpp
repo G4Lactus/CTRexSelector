@@ -156,10 +156,8 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
 
-        // Match the ctlars R reference: exactly ONE variable joins per step
-        // (R deliberately disabled tie-adds "to avoid ambiguity"). A tied
-        // candidate that stays behind gives the step the length 0 and joins
-        // in the next one.
+        // One column is admitted or refused per step. When another column is tied with the one that joins,
+        // this step has the length 0, and the tied column joins in the next step at the same knot.
         if (new_vars.size() > 1) { new_vars.resize(1); }
 
         // Increment step counter and record lambdas

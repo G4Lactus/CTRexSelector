@@ -11,23 +11,25 @@
  * the ridge-augmented system, with L2-modified Hermitian Cholesky updates
  * and dummy variables.
  *
- * @details CT-ENET is a T-solver that works as a heuristic in the style of
- * the elastic net. It is no solver of the elastic-net criterion.
+ * @details CT-ENET is a heuristic in the style of the elastic net, realized
+ * as a ridge-modified CT-LARS path. Variables only enter.
  *
- * It is a modification of the original CT-ENET. That solver was derived
- * from its real-valued counterpart, LARS-EN with the LASSO modification,
- * without the knowledge that the solution path loses its piecewise
- * linearity in the complex domain. There the exact path is curved between
- * two knots. A drop of a variable has no exact basis on it, so the drop
- * was removed.
+ * The lambda2 penalty pulls strongly correlated variables, whether
+ * they are active or null. So a group of strongly correlated
+ * variables that mixes actives and nulls cannot work.
  *
- * The solver follows the complex LARS path of the ridge-augmented system,
- * on which variables only enter. From the second active variable on, its
- * points are in general not minimizers of that criterion.
+ * It is no solver of the elastic-net criterion. In the complex
+ * domain the path of the minimizers of that criterion is curved
+ * between two knots, and a straight LARS segment does not bring a
+ * complex coefficient to zero there, so no variable leaves.
  *
- * In the real case the exact path is piecewise linear, and LARS-EN with
+ * In the real case the path is piecewise linear, and LARS-EN with
  * the LASSO modification follows it exactly, as the real-valued
  * TRexSelector does.
+ *
+ * The path is the complex LARS path of the ridge-augmented system. From the
+ * second active variable on, its points are in general not minimizers of
+ * that criterion.
  *
  * Native Gram modification after the real-valued TSolverENET reference
  * (Zou & Hastie 2005 LARS-EN), without its LASSO modification:
@@ -35,7 +37,7 @@
  *    early stopping when T_stop dummies enter the active set
  *  - L2 penalty (ridge): Hermitian Gram modification
  *    G_A -> (X_A^H X_A + lambda2 I) / (1 + lambda2)
- *  - When lambda2 = 0, the path is the one of CT-LARS below the row bound
+ *  - When lambda2 = 0, the path is the one of CT-LARS
  *
  * The algorithm is CT-LARS on the implicitly augmented
  * columns x~_j = [d2 * x_j ; d1 * d2 * e_j] with d1 = sqrt(lambda2),
@@ -58,7 +60,7 @@
  *
  * @note get_lambda() holds one knot per step, the level at its start, as
  * CT-LARS and CT-IENET do. The level is the modulus that the correlations
- * x_j^H (y - Z b) - lambda2 b_j of the active columns share, with the naive
+ * x_j^H (y - X b) - lambda2 b_j of the active columns share, with the naive
  * coefficients b. Its unit is that of the columns x_j as the solver runs on
  * them, not of columns divided by sqrt(1 + lambda2). Under ZSCORE a knot is
  * sqrt(n - 1) times the one under L2, while get_lambda2() is stated for
@@ -153,7 +155,7 @@ public:
     // ============================================================================
 
     /**
-     * @brief Execute the CT-ENET solution path.
+     * @brief Runs the path of CT-ENET.
      *
      * @param T_stop     Number of dummies for early stopping threshold
      *                   (0 = full path).
@@ -185,10 +187,10 @@ public:
     /** @brief Get the sparse EN-corrected coefficient path, whose columns are those of get_beta(). */
     SparseBetaPath get_beta_path() const override;
 
-    /** @brief Get the elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), with the current level
-     *  as lambda1. Both stand on columns of norm 1, the unit of get_lambda2(), so L2 and ZSCORE return the same
-     *  value.
-     *  @return Mixing parameter in [0, 1], or 1.0 before the first step and without regularization. */
+    /** @brief Returns level / (level + lambda2) with the current level. Both stand on columns of norm 1, the unit
+     *  of get_lambda2(), so L2 and ZSCORE return the same value. The level is the lambda1 of the elastic-net
+     *  criterion only while one variable is active.
+     *  @return A value in [0, 1], or 1.0 before the first step and without regularization. */
     double get_alpha() const;
 
     /** @brief Get the ridge parameter as it was given, for columns of norm 1. */

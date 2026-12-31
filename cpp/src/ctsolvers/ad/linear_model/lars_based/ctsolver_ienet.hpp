@@ -10,26 +10,33 @@
  * @brief Complex Terminating Informed Elastic Net (CT-IENET) solver:
  * complex LARS on the group-augmented system, in its native pathwise form.
  *
- * @details CT-IENET is a T-solver that works as a heuristic in the style
- * of the informed elastic net. It is no solver of the informed
- * elastic-net criterion
+ * @details CT-IENET is a heuristic in the style of the informed elastic net,
+ * realized as a CT-LARS path with the group penalty. Variables only enter.
+ *
+ * The group penalty acts on the mean of the coefficients of a group. It is
+ * the group-mean part of the ridge penalty of the elastic net, without the
+ * part that pulls the members of a group together. Where the coefficients
+ * of a group are alike, it penalizes the direction that carries the signal,
+ * so the informed elastic net loses power on such groups. In the complex
+ * domain the mean depends on the phases of the columns.
+ *
+ * It is kept as the published method, to document it and to reproduce its
+ * results.
+ *
+ * It is no solver of the informed elastic-net criterion
  *   1/2 ||y - X beta||^2 + lambda1 ||beta||_1
  *     + (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m.
+ * In the complex domain the path of the minimizers of that criterion is
+ * curved between two knots, and a straight LARS segment does not bring a
+ * complex coefficient to zero there, so no variable leaves.
  *
- * It is a modification of the original CT-IENET. That solver was derived
- * from its real-valued counterpart, the informed elastic net with the
- * LASSO modification, without the knowledge that the solution path loses
- * its piecewise linearity in the complex domain. There the exact path is
- * curved between two knots. A drop of a variable has no exact basis on
- * it, so the drop was removed.
+ * In the real case the path is piecewise linear, and the informed elastic
+ * net with the LASSO modification follows it exactly, as the real-valued
+ * TRexSelector does.
  *
- * The solver follows the complex LARS path of the group-augmented system,
- * on which variables only enter. From the second active variable on, its
- * points are in general not minimizers of that criterion.
- *
- * In the real case the exact path is piecewise linear, and the informed
- * elastic net with the LASSO modification follows it exactly, as the
- * real-valued TRexSelector does.
+ * The path is the complex LARS path of the group-augmented system. From the
+ * second active variable on, its points are in general not minimizers of
+ * that criterion.
  *
  * No row augmentation is built. The group penalty is absorbed into the
  * path machinery via the Wirtinger gradient of the group term
@@ -39,9 +46,8 @@
  *   - correlations: c_j = x_j^H r - (lambda2/p_m) sigma_{m(j)}
  *   - joining rates: a_j = x_j^H u + (lambda2/p_m) tau_{m(j)} with the
  *     COMPLEX group direction sums tau_m = sum of w_A over group m
- * Exactly equivalent to the CTSolverIENETAug row-augmented path (the
- * same equivalence the real-valued reference proves for TIENET vs
- * TIENETAug).
+ * The path is the one of CTSolverIENETAug up to rounding. The pair tests
+ * check it.
  *
  * Group sizes p_m are the REAL group sizes — dummy copies do not enlarge
  * p_m; dummy layer li*p + j inherits variable j's group (contract
@@ -133,7 +139,7 @@ public:
     // ============================================================================
 
     /**
-     * @brief Execute the CT-IENET solution path.
+     * @brief Runs the path of CT-IENET.
      *
      * @details A path ends at the latest with the step that fills the active system: n active columns, or n - 1
      * with an intercept, and one more per group that holds an active column (lambda2 > 0). They fit the response
@@ -222,8 +228,9 @@ protected:
     [[nodiscard]] bool active_system_is_full() const override;
 
     /**
-     * @brief Active-set update via the IEN Cholesky (group coupling);
-     * mirror of CTLARS::update_active_set with update_R_ienet.
+     * @brief Admits the candidate of the step by the Cholesky update with the
+     * group coupling, update_R_ienet(), or refuses it as collinear. Returns the
+     * action as CTSolverLARS::update_active_set() does.
      */
     std::vector<int> update_active_set_ienet(const std::vector<std::size_t>& new_vars);
 

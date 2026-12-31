@@ -48,16 +48,13 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer {
 enum class ScalingMode {
     /** @brief Divide each column by its L2 norm (||x_j||_2 = 1). Default. */
     L2,
-    /** @brief Divide each column by its sample standard deviation
-     *  sqrt(sum |x|^2 / (n-1)), i.e. z-scoring to unit variance. A unit-SD
-     *  column equals sqrt(n-1) times the corresponding unit-L2 column. */
+    /** @brief Divide each column by its norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample
+     *  standard deviation of a centered column. The column is sqrt(n - 1) times the one under L2. */
     ZSCORE,
-    /** @brief Leave the design columns untouched (user-managed scaling).
-     *  CONTRACT: the design should be unit-L2-commensurate — the selector's
-     *  dummy blocks follow the unit-L2 standard under NONE, so a unit-L2
-     *  design behaves identically to ScalingMode::L2. normalize_X warns once
-     *  when column norms stray far from 1 (z-scored data should use
-     *  ScalingMode::ZSCORE instead). */
+    /** @brief Leave the scale of the columns to the caller. With centering they are still centered. The plain
+     *  selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well.
+     *  The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it
+     *  fits columns of norm 1. normalize_X() warns once when a norm lies outside [0.25, 4]. */
     NONE
 };
 

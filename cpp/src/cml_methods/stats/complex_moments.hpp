@@ -8,14 +8,13 @@
  * @file complex_moments.hpp
  *
  * @brief Hermitian second moments, complex correlation, and the coherence-based
- * distance matrix (ports of CTrex complex_cov.R / complex_corr_dist.R).
+ * distance matrix.
  *
  * @details All second-moment matrices use the Hermitian product X^H X and
  * Bessel's correction (n - 1). Two variants exist:
  *
  * - hermitian_second_moment: UNCENTERED X^H X / (n - 1) of the matrix as
- *   given (complex_cov.R computes a centered copy but multiplies the
- *   uncentered X). The selectors hand in their working design, which they
+ *   given. The selectors hand in their working design, which they
  *   center themselves under CTRexControl::center, for the clustering of
  *   T-Rex+GVS and T-Rex+DA and for the covariances of the
  *   COMPLEX_GAUSSIAN cluster dummies of T-Rex+GVS.
@@ -48,8 +47,7 @@ namespace ctrex::cml_methods::stats {
 /**
  * @brief Uncentered Hermitian second moment matrix X^H X / (n - 1).
  *
- * @details R-faithful port of complex_cov.R / complex_corr_dist.R: the input
- * is NOT mean-centered before forming the product.
+ * @details The input is NOT mean-centered before forming the product.
  *
  * @param X Complex predictor matrix (n x p), n >= 2.
  *
@@ -190,9 +188,9 @@ inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
 
 
 /**
- * @brief Coherence distance matrix d_ij = 1 - |rho_ij| (complex_corr_dist.R).
+ * @brief Coherence distance matrix d_ij = 1 - |rho_ij|.
  *
- * @details Uses the UNCENTERED Hermitian second moment (R-faithful). The
+ * @details Uses the UNCENTERED Hermitian second moment. The
  * result is a symmetric real (p x p) matrix with zero diagonal, suitable for
  * hierarchical clustering.
  *

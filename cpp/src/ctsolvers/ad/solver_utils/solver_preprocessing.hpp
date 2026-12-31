@@ -12,9 +12,9 @@
  * data standardization across all solvers.
  *
  * @details Complex conventions: column means are complex; the column divisor
- * is real — either the L2 norm sqrt(sum |x|^2) (CTSolverScalingMode::L2) or the
- * magnitude-based sample standard deviation sqrt(sum |x|^2 / (n - 1))
- * (CTSolverScalingMode::ZSCORE, matching the ctlars R reference's scale_x).
+ * is real — either the L2 norm sqrt(sum |x|^2) (CTSolverScalingMode::L2) or
+ * sqrt(sum |x|^2 / (n - 1)) (CTSolverScalingMode::ZSCORE), which is the sample
+ * standard deviation of a centered column.
  *
  * This layer is the solvers' OWN on-demand standardization: intercept
  * centers, normalize scales. The CT-Rex selector methods never route
@@ -49,14 +49,14 @@ namespace ctrex::ctsolvers::ad::solver_utils::preprocessing {
  *  - `L2`     : each column is divided by its L2-norm  ->  unit-L2.
  *  - `ZSCORE` : each column is divided by its L2-norm / sqrt(n - 1), which
  *               is the magnitude-based sample standard deviation when the
- *               column is centered (ctlars R reference convention).
+ *               column is centered.
  *
  *  Because the divisor stored in `X_scales` is the value actually used, the
  *  restore and beta de-normalization paths are identical for both modes.
  */
 enum class CTSolverScalingMode {
-    L2,      /* Divide the columns by their L2-norm (unit-L2). */
-    ZSCORE   /* Divide the columns by their L2-norm / sqrt(n - 1), the sample SD of a centered column. */
+    L2,      ///< Divide the columns by their L2-norm (unit-L2).
+    ZSCORE   ///< Divide the columns by their L2-norm / sqrt(n - 1), the sample SD of a centered column.
 };
 
 // =============================================================================

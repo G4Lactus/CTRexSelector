@@ -9,8 +9,7 @@
  *
  * @brief Circularly-symmetric complex Gaussian noise generation with SNR helpers.
  *
- * @details Follows the conventions of the ctlars R reference
- * (generate_ccg_data.R): noise z ~ CN(0, noise_power) is drawn with
+ * @details Noise z ~ CN(0, noise_power) is drawn with
  * independent real and imaginary components, each N(0, noise_power / 2),
  * so that E[|z|^2] = noise_power. The SNR helpers convert between linear
  * and dB scales and derive the noise power from a signal and a target SNR.
@@ -110,8 +109,7 @@ inline double noise_power_for_snr(
  * @brief Generate circularly-symmetric complex Gaussian noise CN(0, noise_power).
  *
  * @details Real and imaginary components are independent
- * N(0, noise_power / 2), so E[|z|^2] = noise_power (the theory-consistent
- * convention of generate_ccg_data.R, lines 80-81).
+ * N(0, noise_power / 2), so E[|z|^2] = noise_power.
  *
  * @param n Number of noise samples.
  * @param noise_power Total complex noise variance (must be >= 0).

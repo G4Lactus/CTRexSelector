@@ -10,8 +10,7 @@
  * @brief The Complex T-Rex selector (CTRex): FDR-controlled variable
  * selection for high-dimensional complex-valued linear regression.
  *
- * @details C++ port of the CTrex R reference (ctrex.R) on the architecture of
- * the real-valued TRexSelector:
+ * @details The selector has the architecture of the real-valued TRexSelector:
  *
  * 1. L-loop: calibrate the number of dummies (num_dummies = L * p) at
  *    T_stop = 1 until the estimated FDP at the optimization voting level
@@ -23,7 +22,7 @@
  *    (T, V) cells (estimated FDP <= tFDR).
  *
  * L-loop strategies (subset of the reference):
- * - STANDARD: fresh dummies at each L iteration (CTrex R reference behavior).
+ * - STANDARD: fresh dummies at each L iteration (default).
  * - HCONCAT:  horizontally expand the dummy matrices, reusing earlier draws.
  * - SKIPL:    skip the calibration; fixed num_dummies = max_dummy_multiplier * p.
  *
@@ -79,12 +78,10 @@ namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
 /**
  * @brief Classify a solver type as greedy (winner-take-all per step).
  *
- * @details Greedy solvers (the OMP family) run into a noise trap in the
- * T-loop: they keep admitting variables until the maximum number of
- * dummies is selected instead of terminating, so they need the
- * stagnation-stop guard (AUTO default) and, under CT-Rex DA, the
- * exchangeable tie-break. Equiangular LARS-path solvers terminate
- * properly on their own.
+ * @details With CT-OMP the T-loop can run on to its bound, because the solver
+ * goes on to admit noise variables while the estimated FDP stays below the
+ * target. The stagnation stop ends it and is on for CT-OMP by default
+ * (CTRexControl::tloop_stagnation_stop).
  */
 inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
     switch (st) {
@@ -111,9 +108,9 @@ void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector);
  *  mean FDP is 0.115 at a multiplier of 10, 0.044 with tloop_stagnation_stop = true and 0.033 under STANDARD. With
  *  n = 150, p = 300 it is 0.055, 0.048 and 0.036. */
 enum class LLoopStrategy {
-    SKIPL,     // Skip L-loop: fixed dummies = max_dummy_multiplier * p.
-    STANDARD,  // Fresh dummies at each L-loop iteration (R reference).
-    HCONCAT    // Horizontally expand dummy matrices (reuses earlier draws).
+    SKIPL,     ///< Skip L-loop: fixed dummies = max_dummy_multiplier * p.
+    STANDARD,  ///< Fresh dummies at each L-loop iteration.
+    HCONCAT    ///< Horizontally expand dummy matrices (reuses earlier draws).
 };
 
 
@@ -143,7 +140,7 @@ struct CTRexControl {
      *  the far end being a real-valued X with real-valued noise. */
     ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
-    /** @brief L-loop strategy (default STANDARD, matching the R reference). */
+    /** @brief L-loop strategy (default STANDARD). */
     LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
 
     /** @brief Run the K random experiments in parallel (default false: in sequence). It takes effect with
@@ -172,15 +169,16 @@ struct CTRexControl {
      *  A dummy keeps the share min(1, largest relative column mean of X) of its mean
      *  (dn::relative_column_means()): a centered dummy cannot follow a constant offset in y, which a column
      *  with a mean can. Without center the constructor warns about column means that speak for an intercept.
-     *  Under center the solvers count the intercept: at most n - 1 active variables, the rank of the centered
-     *  design. An X and y that the caller centered need center = true for that count too. */
+     *  Under center the solvers count the intercept (CTSolverOptions::precentered). CT-LARS and CT-OMP then hold
+     *  at most n - 1 active variables, the rank of the centered design. An X and y that the caller centered need
+     *  center = true for that count too. */
     bool center = false;
 
-    /** @brief Column scaling convention applied to X (in place) and to the dummy blocks. Default L2. ZSCORE
-     *  divides by the sample SD instead of the norm, and every solver selects the same under both, up to ties
-     *  that rounding decides. A lambda2 is stated for columns of norm 1, and the selector converts it to the
-     *  columns that it scaled. NONE leaves the DESIGN columns untouched (user-managed scaling; dummies then
-     *  follow the unit-L2 standard) and converts nothing. */
+    /** @brief Scaling of the columns of X (in place) and of the dummies, default L2. L2 divides a column by its norm
+     *  and ZSCORE by its norm over sqrt(n - 1), the sample SD of a centered column. Every solver selects the same
+     *  under both, up to ties that rounding decides. A lambda2 is stated for columns of norm 1, and the selector
+     *  converts it to the columns that it scaled. NONE leaves the scale of the columns to the caller and
+     *  converts nothing (dn::ScalingMode says what the dummies follow). */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain
@@ -194,16 +192,10 @@ struct CTRexControl {
      *  the default in the others. */
     sd::CTSolverParams solver_params{};
 
-    /**
-     * @brief T-loop stagnation stop. AUTO (nullopt, default): resolved by
-     * solver family in the constructor — ON for greedy solvers
-     * (is_greedy_solver), OFF for LARS-path solvers. Greedy solvers run
-     * into a noise trap in the T-loop (they keep admitting variables
-     * until the maximum number of dummies is selected instead of
-     * terminating); the stagnation guard breaks the loop after
-     * tloop_max_stagnant_steps non-increasing conservative selection
-     * counts.
-     */
+    /** @brief Stagnation stop: ends the T-loop after tloop_max_stagnant_steps steps whose count of selected variables
+     *  does not grow. AUTO (nullopt, default) is on for CT-OMP, with which the T-loop can run on to its bound,
+     *  because the solver goes on to admit noise variables while the estimated FDP stays below the target. For a
+     *  path solver it is off, and SKIPL with a multiplier of 10 or more needs it there. */
     std::optional<bool> tloop_stagnation_stop = std::nullopt;
 
     /** @brief Consecutive non-increasing T-loop iterations before the
@@ -650,7 +642,7 @@ protected:
      *  on its two columns alone, so a subset is clustered on its own distance matrix. */
     ctrex::cutils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
 
-    /** @brief Two coherence distances that differ by at most 2^-32 are tied (under WARD_D2 their squares), in
+    /** @brief Two coherence distances that differ by at most 2^-32 are tied, in
      *  the clustering, the cuts and the neighbor thresholds of the derived selectors. Equal coherences differ
      *  in their last bits with the scaling and the BLAS. The value lies about four orders above that rounding
      *  and far below the sampling error of a coherence, about 1 / sqrt(n). */

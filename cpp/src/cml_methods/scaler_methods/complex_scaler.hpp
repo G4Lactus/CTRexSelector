@@ -7,15 +7,14 @@
 /**
  * @file complex_scaler.hpp
  *
- * @brief Complex matrix centering and scaling (port of CTrex scale_x.R).
+ * @brief Complex matrix centering and scaling.
  *
  * @details Performs:
  * 1. Column-wise complex mean centering.
  * 2. Scaling by magnitude-based standard deviations
  *    `col_std = sqrt(sum(|x_c|^2) / (n - 1))` (denominator n for n < 2).
  * 3. Protection against near-constant columns: if `col_std / sqrt(n) < eps`
- *    the column is set to the constant `eps * sqrt(n)` (replicating the R
- *    reference behavior exactly).
+ *    the column is set to the constant `eps * sqrt(n)`.
  *
  * After scaling, well-conditioned columns have zero mean and squared norm
  * approximately n - 1 (i.e. unit magnitude-based standard deviation).
@@ -69,7 +68,7 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
 } // namespace detail
 
 /**
- * @brief Center and scale a complex matrix in place (scale_x semantics).
+ * @brief Center and scale a complex matrix in place.
  *
  * @tparam Derived Dense complex Eigen matrix expression (mutable).
  *
@@ -110,7 +109,7 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
         const double col_std = std::sqrt(x.col(j).squaredNorm() / denum);
         col_stds(j) = col_std;
 
-        // 3. Normalize with near-constant protection (R: x[, col] <- tol * sqrt_n)
+        // 3. Normalize with near-constant protection
         if (col_std / sqrt_n < eps) {
             x.col(j).setConstant(Scalar(eps * sqrt_n, 0.0));
         } else {

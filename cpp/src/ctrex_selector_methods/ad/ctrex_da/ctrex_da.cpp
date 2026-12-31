@@ -248,8 +248,7 @@ void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, E
         }
     }
     // BT and PRIOR_GROUPS both run hierarchical clustering with this linkage.
-    // WARD_D2 is deliberately excluded here (unlike GVS, where it is
-    // R-faithful for the fixed-height cut): Ward-D2 merge heights are not
+    // WARD_D2 is deliberately excluded, as in T-Rex+GVS: Ward-D2 merge heights are not
     // correlation distances in [0, 1], so the DA rho grid rho = 1 - height
     // would leave the correlation scale (negative rho levels).
     switch (control.hc_linkage) {

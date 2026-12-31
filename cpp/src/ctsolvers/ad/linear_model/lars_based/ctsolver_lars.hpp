@@ -17,8 +17,7 @@
  * Architecture: mirrors the real-valued TSolverLARS of the TRexSelector
  * reference project — incremental Hermitian Cholesky rank-1 updates,
  * Kahan-compensated correlation updates, and backsolve-based equiangular
- * directions (O(k^2) per step instead of the O(k^3) full Gram inversion of
- * the ctlars R reference).
+ * directions (O(k^2) per step instead of the O(k^3) of a full Gram inversion).
  *
  * Complex math: follows Graff et al., "Reduced-order modeling using dynamic
  * mode decomposition and least angle regression" (LARS4DMD), Section III,
@@ -34,11 +33,11 @@
  *   the first joining time of an inactive column, 0 at a tie, and at most the
  *   full least-squares step.
  *
- * Behavioral parity with the ctlars R reference:
- * - Exactly one variable joins the active set per step.
- * - Dummy-count termination: stop when num_active_dummies_ >= T_stop.
- * - No drop step (pure additive LARS), no lambda
- *   path storage beyond the per-step C_max sequence.
+ * A run, step by step:
+ * - One column is admitted or refused per step. When another column is tied with the one that joins,
+ *   this step has the length 0, and the tied column joins in the next step at the same knot.
+ * - The run stops when T_stop dummies are active.
+ * - Variables only enter. The level C_max of each step is stored beside the coefficients.
  *
  * No LASSO modification: on complex data the exact LASSO path is curved
  * between two knots, and a straight LARS segment does not bring a complex
@@ -297,18 +296,16 @@ protected:
     void update_correlations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
 
     /**
-     * @brief Attempt to update the active set by adding new variables and performing Cholesky
-     * updates.
+     * @brief Admits the candidate of the step by a Hermitian Cholesky rank-1
+     * update, or refuses it as collinear.
      *
-     * @details For each candidate, tries a Hermitian Cholesky rank-1 update and
-     *          accepts on rank increase, or flags the column as dropped
-     *          (collinear) otherwise. Updates actives, inactives, dropped
-     *          indices, and the active-dummy counter.
+     * @details Updates actives, inactives, dropped indices, and the
+     *          active-dummy counter.
      *
-     * @param new_vars Candidate indices for addition.
+     * @param new_vars The candidate of the step, as a list of one index.
      *
-     * @return Vector of actions for this step: positive index = accepted,
-     *         negative = dropped.
+     * @return The action of the step, as get_actions() holds it: positive for
+     *         an entry, negative for a refusal.
      */
     std::vector<int> update_active_set(const std::vector<std::size_t>& new_vars);
 

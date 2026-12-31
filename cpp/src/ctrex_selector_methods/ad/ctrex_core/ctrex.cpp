@@ -295,9 +295,8 @@ CTRexSelector::CTRexSelector(
             ctrex::cutils::text::number(tie_floor));
     }
 
-    // Resolve the AUTO stagnation default by solver family: greedy solvers
-    // need the noise-trap guard; equiangular LARS-path solvers terminate
-    // properly on their own.
+    // The default of the stagnation stop is on for CT-OMP, which goes on to admit noise variables, and off for the
+    // path solvers
     if (!ctrex_control_.tloop_stagnation_stop.has_value()) {
         ctrex_control_.tloop_stagnation_stop = is_greedy_solver(ctrex_control_.solver_type);
     } else if (!ctrex_control_.tloop_stagnation_stop.value() &&

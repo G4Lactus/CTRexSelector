@@ -24,7 +24,7 @@ namespace ctrex::test::ctsolvers {
 
 /**
  * @brief Fixture: standardized complex regression problem with appended
- * CN(0,1) dummies. Data is pre-standardized (scale_x + centered y) and the
+ * CN(0,1) dummies. Data is pre-standardized (z-scored columns, centered y) and the
  * solver runs as a reader, so the beta path lives in the SAME
  * coordinates as X/D/y — making path invariants directly checkable.
  */
@@ -51,7 +51,7 @@ protected:
         D_.resize(n_, num_dummies_);
         dg::generate_dummies(D_, n_, num_dummies_, 4711);
 
-        // Pre-standardize: complex scale_x on X and D, center y
+        // Pre-standardize: center and scale X and D, center y
         scaler::scale_X_in_place(X_);
         scaler::scale_X_in_place(D_);
         scaler::center_y_in_place(y_);

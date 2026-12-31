@@ -162,8 +162,8 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
 
-        // Match the ctlars R reference: exactly ONE variable joins per step
-        // (deliberate deviation from the real-valued TIENET tie-add).
+        // One column is admitted or refused per step, while the real-valued TIENET adds tied ones together.
+        // A tied column joins in the next step at the same knot, and this step has the length 0.
         if (new_vars.size() > 1) { new_vars.resize(1); }
 
         // ========================================================

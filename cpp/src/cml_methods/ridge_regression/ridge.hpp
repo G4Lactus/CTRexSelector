@@ -9,9 +9,8 @@
  *
  * @brief Complex-valued (Hermitian) ridge regression solver.
  *
- * @details Solves beta = (X^H X + lambda I)^-1 X^H y (port of CTrex
- * complex_ridge.R). Dispatches on the problem shape like the real-valued
- * reference Ridge:
+ * @details Solves beta = (X^H X + lambda I)^-1 X^H y. Dispatches on the
+ * problem shape like the real-valued reference Ridge:
  *
  * - Primal (n >= p): factorize the (p x p) Hermitian system X^H X + lambda I.
  * - Dual (n < p): use the kernel identity

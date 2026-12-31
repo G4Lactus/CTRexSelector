@@ -11,24 +11,32 @@
  * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LARS on the
  * Theorem-1 augmented system.
  *
- * @details CT-IENET-AUG is a T-solver that works as a heuristic in the
- * style of the informed elastic net. It is no solver of the informed
- * elastic-net criterion.
+ * @details CT-IENET-AUG is a heuristic in the style of the informed elastic
+ * net, realized as a CT-LARS path with the group penalty. Variables only
+ * enter.
  *
- * It is a modification of the original CT-IENET-AUG. That solver was
- * derived from its real-valued counterpart, the LASSO path on the
- * group-augmented system, without the knowledge that the solution path
- * loses its piecewise linearity in the complex domain. There the exact
- * path is curved between two knots. A drop of a variable has no exact
- * basis on it, so the drop was removed.
+ * The group penalty acts on the mean of the coefficients of a group. It is
+ * the group-mean part of the ridge penalty of the elastic net, without the
+ * part that pulls the members of a group together. Where the coefficients
+ * of a group are alike, it penalizes the direction that carries the signal,
+ * so the informed elastic net loses power on such groups. In the complex
+ * domain the mean depends on the phases of the columns.
  *
- * The solver follows the complex LARS path of the group-augmented system,
- * on which variables only enter. From the second active variable on, its
- * points are in general not minimizers of that criterion.
+ * It is kept as the published method, to document it and to reproduce its
+ * results.
  *
- * In the real case the exact path is piecewise linear, and the LASSO path
- * on the augmented system follows it exactly, as the real-valued
+ * It is no solver of the informed elastic-net criterion. In the complex
+ * domain the path of the minimizers of that criterion is curved
+ * between two knots, and a straight LARS segment does not bring a
+ * complex coefficient to zero there, so no variable leaves.
+ *
+ * In the real case the path is piecewise linear, and the LASSO path on
+ * the augmented system follows it exactly, as the real-valued
  * TRexSelector does.
+ *
+ * The path is the complex LARS path of the group-augmented system. From the
+ * second active variable on, its points are in general not minimizers of
+ * that criterion.
  *
  * The Informed Elastic Net (Machkour et al., CAMSAP 2023)
  * penalizes within-group coefficient sums:
@@ -41,10 +49,9 @@
  * The solver standardizes own copies of X, D and y as CTSolverIENET does
  * in place (normalize, intercept, scaling_mode, columns without variation
  * dropped) and appends the B rows afterwards. They are REAL constants
- * embedded in the complex system and are never centered or normalized
- * (deliberate deviation from R lm_dummy.R, which rescales the augmented
- * system and thereby solves a perturbed problem). An inner CTSolverLARS
- * runs on the system as a reader. It leaves out the dropped columns and
+ * embedded in the complex system and are never centered or normalized,
+ * because centering or scaling them would change the penalty. An inner
+ * CTSolverLARS runs on the system as a reader. It leaves out the dropped columns and
  * counts the intercept of centered data (precentered).
  *
  * CTSolverOptions::lambda2 is stated for columns of norm 1. In the formulas

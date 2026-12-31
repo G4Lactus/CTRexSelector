@@ -4,8 +4,7 @@
 /**
  * @file demo_ctrex.cpp
  *
- * @brief End-to-end demo of the Complex T-Rex selector, reproducing the
- * setting of the CTrex R reference Demo_ctrex.R: n = 1000 samples, p = 1500
+ * @brief End-to-end demo of the Complex T-Rex selector: n = 1000 samples, p = 1500
  * complex predictors, 10 active coefficients (1 + 1i), linear SNR 2,
  * tFDR = 0.1, K = 20 random experiments.
  *
@@ -68,7 +67,7 @@ int main(int argc, char** argv) {
                   << ", actives = " << n_actives << ", SNR = " << snr
                   << ", tFDR = " << tFDR << ", seed = " << seed << "\n";
 
-        // 1. Synthetic WCCCG regression problem (ctlars::generate_ccg_data port)
+        // 1. Synthetic regression problem, X white and circularly-symmetric complex Gaussian
         datagen::SyntheticCCGConfig config;
         config.beta_cardinality = static_cast<std::size_t>(n_actives);
         config.snr_linear = snr;

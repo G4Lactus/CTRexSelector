@@ -8,8 +8,7 @@
  * @file ctrex_fdp.hpp
  *
  * @brief FDP estimation and final variable selection math of the Complex
- * T-Rex selector (ports of CTrex Phi_prime_fun.R / fdp_hat.R /
- * select_var_fun.R; each function states where it deviates from R).
+ * T-Rex selector. A function that deviates from the T-Rex paper says so.
  */
 // ===================================================================================
 
@@ -36,7 +35,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
 // ===================================================================================
 
 /**
- * @brief Deflated relative occurrences Phi_prime (port of Phi_prime_fun.R).
+ * @brief Deflated relative occurrences Phi_prime.
  *
  * @details Estimates for each variable the probability mass of being a
  * genuine (non-null) selection by deflating the relative occurrences with the
@@ -45,8 +44,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * where av_sel is the cumulative expected number of selections and delta_sel
  * the per-step increment of the high-occurrence (Phi > 0.5) mass. A step has
  * a scale where its increment is above the rounding bound of its two sums,
- * and the scale zero elsewhere (deviation from Phi_prime_fun.R, which tests
- * the increment against machine epsilon).
+ * and the scale zero elsewhere.
  * A path that ended has no vote, so a variable can lose votes from one step to
  * the next. The term of a lost vote never raises Phi_prime: under a negative
  * scale it counts as zero.
@@ -57,8 +55,8 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * @param phi_T_mat Cumulative relative occurrence matrix (p x T_stop).
  * @param Phi Relative occurrences at T_stop (p).
  *
- * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above
- * (deviation from Phi_prime_fun.R); negative values are kept.
+ * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above.
+ * Negative values are kept.
  */
 inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     Eigen::Index p,
@@ -114,7 +112,7 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
         if (delta_av_num_var_sel(t) > increment_bound(t)) {
             phi_scale(t) = 1.0 -
                 ((static_cast<double>(p) - av_num_var_sel(t)) /
-                 static_cast<double>(num_dummies - t)) /   // R: num_dummies - t + 1 with 1-based t
+                 static_cast<double>(num_dummies - t)) /   // num_dummies - t + 1 for a 1-based t
                 delta_av_num_var_sel(t);
         } else {
             phi_scale(t) = 0.0;
@@ -127,18 +125,17 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
         if (phi_scale(t) < 0.0) { phi_diff.col(t) = phi_diff.col(t).cwiseMax(0.0); }
     }
 
-    // Upper clamp only (Phi' > 1 -> 1), a deviation from R and the T-Rex
-    // paper: a share that falls and rises again can be counted twice, and
-    // 1 - Phi' < 0 would book negative false-discovery mass. The clamp can only
-    // raise FDP_hat (conservative). Phi' < 0 stays, as in the paper and R.
+    // Upper clamp only (Phi' > 1 -> 1), a deviation from the T-Rex paper: a share that falls and rises again can
+    // be counted twice, and 1 - Phi' < 0 would book negative false-discovery mass. The clamp can only raise
+    // FDP_hat. Phi' < 0 stays, as in the paper.
     return (phi_diff * phi_scale).cwiseMin(1.0);
 }
 
 
 /**
- * @brief Estimated FDP over the voting grid (port of fdp_hat.R).
+ * @brief Estimated FDP over the voting grid.
  *
- * @details The estimate is clamped to [0, 1]. R clamps only from above; the
+ * @details The estimate is clamped to [0, 1]. The
  * lower bound guards a caller whose Phi_prime exceeds 1 (compute_Phi_prime() caps it,
  * so there the lower bound is inert).
  *
@@ -204,13 +201,13 @@ struct SelectVarResult {
 
 
 /**
- * @brief Final FDP-controlled variable selection (port of select_var_fun.R).
+ * @brief Final FDP-controlled variable selection.
  *
  * @details Drops the last T row (when T_stop > 1); among the feasible cells
  * (FDP_hat <= tFDR) takes the largest count (Algorithm 2 of the T-Rex paper),
  * a tie to the last such cell in column-major order (highest level, then
  * latest T); selects Phi > v_thresh at that T, which is T_star. No feasible
- * cell: empty, v_thresh = 1 and T_star = 0. Unlike R, an infeasible cell with
+ * cell: empty, v_thresh = 1 and T_star = 0. An infeasible cell with
  * the same count never wins.
  *
  * @param p Number of original variables.

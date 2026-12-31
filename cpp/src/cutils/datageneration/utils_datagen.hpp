@@ -9,12 +9,11 @@
  *
  * @brief Synthetic complex-valued regression data generation.
  *
- * @details C++ port of the ctlars R reference generator
- * (generate_ccg_data.R): white circularly-symmetric complex Gaussian (WCCCG)
+ * @details The model has white circularly-symmetric complex Gaussian (WCCCG)
  * predictors, a sparse complex coefficient vector (entries 1 + 1i on a random
  * support), and circular complex Gaussian noise scaled to a target SNR.
  *
- * Used by tests and demos as the behavioral reference data model.
+ * The tests and the demos draw their data from it.
  */
 // ===================================================================================
 
@@ -75,7 +74,7 @@ struct SyntheticCCGData {
 /**
  * @brief Configuration for the synthetic data generator.
  *
- * @details Defaults follow generate_ccg_data.R: unit-variance components for
+ * @details By default the data have unit-variance components for
  * real and imaginary predictor parts, 5 active coefficients of value 1 + 1i,
  * and a linear target SNR of 2.
  */
@@ -107,7 +106,7 @@ struct SyntheticCCGConfig {
 /**
  * @brief Generate a synthetic complex-valued sparse regression problem.
  *
- * @details Port of ctlars::generate_ccg_data:
+ * @details The data are drawn in three steps:
  * 1. X entries have independent real/imaginary parts N(0, sd^2) each.
  * 2. beta has `beta_cardinality` entries equal to `beta_value` on a random
  *    support, the rest are zero.

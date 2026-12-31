@@ -65,7 +65,7 @@ struct Lambda2CVDiagnostics {
     /** @brief Number of lambda2 values whose profiled lambda_1 optimum
      *  landed on a truncation edge. Zero is the healthy case: the path
      *  truncation never touched the answer. Nonzero means boundary
-     *  solutions — raise `dfmax_ratio` or lower `lambda1_min_ratio`. */
+     *  solutions, which a larger CTRexGVSControl::cv_dfmax_ratio moves. */
     Eigen::Index num_profile_at_edge = 0;
 
     /** @brief The profiled lambda_1 optimum of the returned lambda2 is the last fitted point of its lambda_1

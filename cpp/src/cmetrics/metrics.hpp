@@ -79,7 +79,7 @@ inline std::size_t false_positives(
         return 0;
     }
 
-    // Convert true support to set for O(log n) lookup
+    // Convert true support to set for O(1) lookup
     std::unordered_set<std::size_t> true_support_set(
         true_support.begin(), true_support.end()
     );
@@ -112,7 +112,7 @@ inline std::size_t false_negatives(
         return 0;
     }
 
-    // Convert selected to set for O(log n) lookup
+    // Convert selected to set for O(1) lookup
     std::unordered_set<std::size_t> selected_set(
         selected_indices.begin(),
         selected_indices.end()
@@ -205,7 +205,7 @@ inline double tpp(
  * FDP = (# false positives) / max(# selected variables, 1)
  *
  * @param beta_hat Estimated regression coefficient vector (Map-compatible)
- * @param beta True regeression coefficient vector (Map-compatible)
+ * @param beta True regression coefficient vector (Map-compatible)
  * @param eps Absolute threshold: a coefficient with a modulus of at most eps counts as zero.
  *
  * @return False discovery proportion (FDP)
@@ -239,7 +239,7 @@ inline double fdp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
 
 
 /**
- * @brief True Positive Proporiton (TPP)
+ * @brief True Positive Proportion (TPP)
  *
  * @details
  * Computes the TPP (sensitivity/recall) based on estimated and true regression coefficients
@@ -247,7 +247,7 @@ inline double fdp_dense(const Eigen::MatrixBase<Derived1>& beta_hat,
  * TPP = (# true positives) / max(# active variables, 1)
  *
  * @param beta_hat Estimated regression coefficient vector (Map-compatible).
- * @param beta True regeression coefficient vector (Map-compatible).
+ * @param beta True regression coefficient vector (Map-compatible).
  * @param eps Absolute threshold: a coefficient with a modulus of at most eps counts as zero.
  *
  * @return True positive proportion (TPP)

@@ -21,8 +21,7 @@
  *
  * @note Preprocessing as in the real-valued C++ reference: `intercept` centers X, D and y and counts the
  * intercept (effective_n = n - 1, one degree of freedom), `normalize` scales the columns of X and D, and
- * `precentered` counts the intercept on data that the caller centered. The standardize flag of the ctlars R
- * code is `normalize` and `intercept` together.
+ * `precentered` counts the intercept on data that the caller centered.
  */
 // ===================================================================================
 
@@ -213,7 +212,7 @@ protected:
 
     /** @brief Column-scaling convention applied when normalize_ is true.
      *  Default L2 (the column L2-norm); ZSCORE divides by the
-     *  magnitude-based sample SD instead (ctlars R convention). */
+     *  norm over sqrt(n - 1) instead. */
     CTSolverScalingMode scaling_mode_{CTSolverScalingMode::L2};
 
     /** @brief Center X and D in place and the own copy y_, and fit an intercept (CTSolverOptions::intercept). The
@@ -388,14 +387,10 @@ public:
      * Hermitian-dot MODULUS |x_j^H x_k| — the phase-blind generalization
      * of the reference's sign-blind |dot| (the |c| ranking is phase-blind).
      *
-     * Purpose: greedy solvers are winner-take-all — within a CT-Rex random
-     * experiment the in-sample winner of a highly correlated cluster is a
-     * deterministic function of (X, y), so occurrence mass concentrates on
-     * one cluster member and the dependency-aware (DA) deflation
-     * delta = 2 - min|Phi_j - Phi_k| degenerates to the identity.
-     * Randomizing statistically indistinguishable picks restores the
-     * within-trial occurrence spread the DA FDR control relies on
-     * (LARS-type solvers produce this spread via their path geometry).
+     * Purpose: CT-OMP picks the same member of a correlated group in most
+     * experiments, and the penalty of T-Rex+DA then has no spread of votes to
+     * read. The band draws one of the members that the data cannot tell apart.
+     * The evidence stands in ctrex_da.hpp.
      * A CTRexDAControl sets alpha = 0.25, which CT-OMP reads. The default solver of T-Rex+DA is CT-LARS.
      * Default of a solver: 0 = off (a step keeps its picks). Virtual: the augmented
      * wrappers forward it to their inner solver (the LARS family never
@@ -505,9 +500,8 @@ public:
     /**
      * @brief Return the actions taken at each step.
      *
-     * @details Entries follow the R `lars` convention: 1-based signed indices,
-     * i.e. +(j+1) records the entry of 0-based variable j and -(j+1) its
-     * refusal as collinear. This keeps the sign meaningful for variable 0. The
+     * @details Entries are signed and 1-based: +(j + 1) records the entry of
+     * the 0-based variable j, and -(j + 1) its refusal as collinear. The
      * 0-based index of an entry a is |a| - 1.
      */
     const std::vector<std::vector<int>>& get_actions() const noexcept { return actions_; }
@@ -527,9 +521,10 @@ public:
      *  machine epsilon decides by the last bit. */
     static constexpr double rank_tolerance_floor = 1e-12;
 
-    /** @brief The tie tolerance of the path solvers: an inactive column whose correlation modulus lies within
-     *  2^-32 of the level of the active ones, relative to that level, is tied with them and joins at once. So
-     *  the order in which tied columns join does not change the path. No option of a solver. */
+    /** @brief The tie tolerance of the path solvers, no option: an inactive column whose correlation modulus lies
+     *  within 2^-32 of the level, relative to it, is tied. The step then has the length 0, and the column joins
+     *  in the next step. So the order in which tied columns join does not change the path. CT-OMP does not read
+     *  it: it admits the columns within tol of the largest correlation in one step. */
     static constexpr double correlation_tie_tolerance = 0x1p-32;
 
     /** @brief Return the number of active variables at the current step. */
@@ -569,13 +564,13 @@ protected:
     // ==========================================================================
 
     /** @brief Encode the addition of 0-based variable @p j for actions_
-     *  (1-based signed, R lars convention; see get_actions()). */
+     *  (signed and 1-based, see get_actions()). */
     static constexpr int action_add(std::size_t j) noexcept {
         return static_cast<int>(j) + 1;
     }
 
     /** @brief Encode the refusal of the collinear 0-based variable @p j for actions_
-     *  (1-based signed, R lars convention; see get_actions()). */
+     *  (signed and 1-based, see get_actions()). */
     static constexpr int action_drop(std::size_t j) noexcept {
         return -(static_cast<int>(j) + 1);
     }
@@ -905,7 +900,7 @@ protected:
      *  a column that is tied within correlation_tie_tolerance. It is 1, the full step, for a column whose
      *  correlation falls with the level (kappa = alpha): that column never joins. */
     static double joining_fraction(Scalar alpha, Scalar kappa) noexcept {
-        // A tied column joins at once, whichever way its correlation moves
+        // A tied column gives the step the length 0, whichever way its correlation moves
         constexpr double tied_from = (1.0 - correlation_tie_tolerance) * (1.0 - correlation_tie_tolerance);
         if (std::norm(kappa) >= tied_from) { return 0.0; }
 
@@ -919,8 +914,8 @@ protected:
         const double t = (qb > 0.0) ? -2.0 * qc / (qb + root) : (-qb + root) / (2.0 * qa);
         if (t <= 0.5) { return t; }
 
-        // In the second half of the step the root above cancels, most at the full step. There |alpha| < 3
-        // and the rest of the step is exact
+        // In the second half of the step the root above cancels, most at the full step. There |alpha| < 3,
+        // and the rest of the step is computed without cancellation
         return 1.0 - rest_of_full_step(alpha, kappa);
     }
 

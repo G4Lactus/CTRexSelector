@@ -14,7 +14,7 @@
  *
  * 1. Grouping: EITHER hierarchical clustering of the columns of the working
  *    design (centered under CTRexControl::center) on the coherence distance 1 - |rho| with a
- *    fixed-height cut at 1 - corr_max (Route 2, default; the R reference's dynamic
+ *    fixed-height cut at 1 - corr_max (Route 2, default; a dynamic
  *    tree cut is intentionally not supported), OR a user-supplied flat
  *    prior cluster assignment (Route 1, prior_groups — oracle groupings
  *    for benchmarks).
@@ -33,9 +33,8 @@
  *      the moment matrix sigma = X_c^H X_c / (n - 1), so that D_c^H D_c is
  *      X_c^H X_c on average. It is proper: D_c^T D_c is 0 on average.
  *    Dummy column j of a block is drawn for the cluster of variable j, the
- *    group the IEN solvers give it (R update_cmplx_gvs_dummies writes the
- *    clusters one after the other; the two layouts agree only for
- *    index-contiguous clusters in index order).
+ *    group the IEN solvers give it, also where the variables of a cluster do
+ *    not stand side by side.
  * 3. Solver-encapsulated penalties: GVS hands the runner the PLAIN
  *    working X, dummy blocks whose realized column norms are KEPT (the
  *    chi fluctuation is part of the dummy null, reference convention),
@@ -48,20 +47,17 @@
  *    - IEN: the native pathwise CTIENET (the default CTENET stands for it)
  *            or CTIENET_AUG (Theorem-1 group-augmented wrapper).
  *    The wrapper is the cross-check of its native twin and gets the same
- *    inputs. Their coefficient paths agree up to rounding errors before
- *    the row bound, without ties and at the default tolerance.
+ *    inputs. Their coefficient paths agree up to rounding at the default
+ *    tolerance.
  * 4. lambda2, unless given explicitly, by lambda2_method: by default (AUTO)
  *    the fixed value default_lambda2 on both tracks. The rules are options.
  *    CV_1SE_CCD is made for the EN track, and CV_1SE_IEN_CCD and
  *    CV_MIN_IEN_CCD run on the IEN track alone.
  *
- * @note Deviations from R (documented): lambda2 is computed ONCE at
- * select() start with seed-deterministic folds (R re-runs the CV with
- * fresh random folds at every L iteration — a fold-noise artifact); the
- * dynamic tree cut is not ported; the R reference's re-standardization of
- * the AUGMENTED system is gone with the augmentation itself (the solvers
- * follow the LARS path of the system augmented by the EN/IEN penalty as
- * defined, instead of R's per-column-reweighted variant).
+ * @note lambda2 is computed ONCE at select() start with seed-deterministic
+ * folds, so every L iteration has the same value. The solvers follow the LARS
+ * path of the system augmented by the EN/IEN penalty as defined, and no
+ * column of the augmented system is scaled again.
  *
  * @note The runner constructs all solvers with normalize=false and
  * intercept=false, so GVS treats the means of the dummy blocks itself, by
@@ -99,8 +95,8 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs {
  * @brief GVS penalty flavor. CTRexControl::solver_type names the solver of the track.
  */
 enum class GVSType {
-    EN,   // Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG
-    IEN   // Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG
+    EN,   ///< Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG
+    IEN   ///< Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG
 };
 
 
@@ -111,28 +107,30 @@ enum class GVSType {
  * variables by their correlation with the response, so the members of a
  * group enter together. The selector is made for groups whose members are
  * all active, beside single active variables, and for groups that are not
- * correlated with each other. There the gain is reached at a lambda2 of
- * about 3 on columns of norm 1. A group that holds null variables is outside
- * that scenario: the penalty draws them into the active set.
+ * correlated with each other. There the default of 3 on columns of norm 1
+ * brings the gain of grouping (see the table in the README). A group that
+ * holds null variables is outside that scenario: the penalty draws them into
+ * the active set.
  *
  * On the IEN track the power falls with lambda2. The default is the same
  * fixed value on both tracks, CTRexGVSSelector::default_lambda2.
  *
- * CV_1SE_CCD cross-validates a ridge regression of the response over its
- * scale on X. Its lambda.1se is the lambda2 of the same ridge fit on
- * centered columns of norm 1. It reads X and y alone and does not follow
- * the units of y. It is made for the EN track.
+ * CV_1SE_CCD cross-validates a ridge regression of the response on X. The
+ * response is centered and divided by its root mean square first, so the
+ * rule does not depend on the units of y. Its one-standard-error value is
+ * the lambda2 of that fit on centered columns of norm 1. It is made for the
+ * EN track.
  *
- * The CV_*_IEN_CCD rules run the 2D (lambda2 x lambda_1) CV in the exact
- * IEN solver objective with lambda_1 profiled out and return lambda2 for
- * centered columns of norm 1. They read the group structure and need
- * gvs_type = IEN.
+ * The CV_*_IEN_CCD rules cross-validate the informed elastic-net criterion
+ * by coordinate descent, over a grid of lambda2 and with the best lambda1
+ * for each value. They return lambda2 for centered columns of norm 1, which
+ * is the unit of CT-IENET. They read the groups and need gvs_type = IEN.
  */
 enum class GVSLambda2Method {
-    CV_1SE_CCD,      // Ridge CV lambda.1se over the scale of the response (made for the EN track).
-    CV_1SE_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.1se (IEN only).
-    CV_MIN_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.min (IEN only).
-    AUTO             // No rule: the fixed CTRexGVSSelector::default_lambda2 on both tracks.
+    CV_1SE_CCD,      ///< One-standard-error value of a ridge regression (made for the EN track).
+    CV_1SE_IEN_CCD,  ///< One-standard-error value of the informed elastic net (IEN only).
+    CV_MIN_IEN_CCD,  ///< Value of the smallest error of the informed elastic net (IEN only).
+    AUTO             ///< No rule: the fixed CTRexGVSSelector::default_lambda2 on both tracks.
 };
 
 
@@ -145,7 +143,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  selector reads the default solver as CTIENET. */
     CTRexGVSControl() { solver_type = ctrex_core::sd::CTSolverType::CTENET; }
 
-    /** @brief Penalty flavor (default EN, matching the R default). */
+    /** @brief Penalty flavor (default EN). */
     GVSType gvs_type = GVSType::EN;
 
     /** @brief Optional prior cluster assignment (length p, ids from 0 to
@@ -168,7 +166,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
-     *  1 - corr_max (R hc_tree_cut_height, default 0.5). Distances within 2^-32
+     *  1 - corr_max (default 0.5). Distances within 2^-32
      *  of each other are tied, in the tree and at the cut. */
     double corr_max = 0.5;
 
@@ -184,23 +182,21 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  is refused at construction (they consume the group structure). */
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
-    /** @brief Grid ratio of CV_1SE_CCD in (0, 1): its smallest lambda over its largest one (R call site: 1e-3). */
+    /** @brief Grid ratio of CV_1SE_CCD in (0, 1): its smallest lambda over its largest one (default 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Grid size of CV_1SE_CCD (R call site: 100). */
+    /** @brief Grid size of CV_1SE_CCD (default 100). */
     Eigen::Index cv_n_lambda = 100;
 
-    /** @brief Folds of every lambda2 rule, in [2, n] (R call site: 10). */
+    /** @brief Folds of every lambda2 rule, in [2, n] (default 10). */
     int cv_n_folds = 10;
 
-    /** @brief CV_*_IEN_CCD only: lambda2 grid size of the 2D scan (NOT cv_n_lambda —
-     *  the scan is a 2D surface; warm-started across lambda2, so cost grows
-     *  sublinearly; reference default 100). */
+    /** @brief CV_*_IEN_CCD only: number of lambda2 values on the grid (cv_n_lambda belongs to CV_1SE_CCD). Default
+     *  100, as in the real-valued reference. */
     Eigen::Index cv_n_lambda2 = 100;
 
-    /** @brief CV_*_IEN_CCD only: nuisance lambda_1 path length (profiled out;
-     *  the reference measured 40 as the smallest value reproducing the
-     *  100-point picks — cost is U-shaped in this parameter). */
+    /** @brief CV_*_IEN_CCD only: number of lambda_1 values for each lambda2, of which the best one counts. Default
+     *  40, as in the real-valued reference. */
     Eigen::Index cv_n_lambda1 = 40;
 
     /** @brief CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest
@@ -262,8 +258,9 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
  */
 class CTRexGVSSelector : public ctrex_core::CTRexSelector {
 public:
-    /** @brief lambda2 where the control gives no value and no rule, on both tracks and for columns of
-     *  norm 1. On the EN track the gain of grouping is reached there, and groups of 20 keep the FDR. */
+    /** @brief lambda2 where the control gives no value and no rule, on both tracks and for columns of norm 1. For
+     *  groups whose variables are all active the EN track holds the target FDR there, with groups of 20 columns
+     *  up to the error of the measurement (mean FDP 0.204 at a target of 0.2 over 400 data sets). */
     static constexpr double default_lambda2 = 3.0;
 
     /**

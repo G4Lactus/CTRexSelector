@@ -11,8 +11,7 @@
  *
  * @details Owns the per-experiment dummy blocks and warm-startable solvers
  * (of any CTSolverType), runs the K experiments (in sequence by default, in parallel on a
- * team of its own when asked), and aggregates the relative-occurrence statistics of
- * CTrex complex_random_experiments.R:
+ * team of its own when asked), and aggregates the relative-occurrence statistics:
  *
  * - phi_T_mat (p x T_stop): for each experiment and each t = 1..T_stop, the
  *   FIRST path point with >= t active dummies votes for the active variables
@@ -22,22 +21,17 @@
  *   (streaming aggregation — no dense path is ever materialized).
  * - Phi (p): the last column of phi_T_mat.
  *
- * Two deliberate deviations from the R reference (harmonized with the
- * real-valued TRexSelector): dummy counts match with >= t instead of == t
- * (robust when several dummies join in one step), and a path that terminates
- * before reaching t dummies contributes NOTHING for that t (R falls back to
- * the last path column, inflating Phi with whatever was active at
- * termination; skipping is the conservative choice).
+ * Two rules, as in the real-valued TRexSelector: dummy counts match with >= t,
+ * because CT-OMP admits tied dummies in one step, and a path that terminates
+ * before reaching t dummies contributes NOTHING for that t. Its last column
+ * would inflate Phi with whatever was active at termination. So a variable can
+ * lose a vote from one t to the next, which compute_Phi_prime() counts as no
+ * evidence for it.
  *
- * Design-matrix convention: set_design() receives the ALREADY STANDARDIZED
- * shared X block, the working (possibly row-extended) response, and the
- * per-experiment ALREADY STANDARDIZED dummy blocks; solvers run as readers
- * (normalize = false, intercept = false). Standardizing once outside is numerically equivalent to
- * the R reference (which lets each ctlars learner re-standardize its own
- * cbind(X, dummies) copy — a no-op on already standardized columns) and lets
- * all experiments share one X block. In-memory warm starts across the T-loop
- * come from retaining the solvers (and their dummy buffers) between run()
- * calls, exactly like R's ctlars_learner_lst.
+ * Design-matrix convention: set_design() receives the shared X block and the response on the working scale of
+ * the selector, and the dummy blocks scaled as X or, from T-Rex+GVS, with the norms of their draw. The solvers
+ * run as readers (normalize = false, intercept = false), so all experiments share one X block. The solvers and
+ * their dummy buffers stay between the calls of run(), which gives the T-loop its warm starts in memory.
  */
 // ===================================================================================
 
@@ -82,7 +76,7 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils {
 struct ExperimentSummary {
     /** @brief selected[t-1] = original-variable indices (< p) active at the
      *  first step with >= t dummies; empty when the path terminated before
-     *  reaching t dummies (zero contribution — the conservative choice). */
+     *  reaching t dummies, which has no vote at t. */
     std::vector<std::vector<std::size_t>> selected;
 
     /** @brief The number of dummies in the path. A path with fewer than t has no vote at t. */
@@ -206,14 +200,14 @@ public:
     /**
      * @brief (Re)set the experiment design; discards all existing solvers.
      *
-     * @param X_block Standardized shared design block (n_aug x p_block),
+     * @param X_block Shared design block on the working scale (n x p),
      * viewed ZERO-COPY: the caller's buffer must stay alive AND unchanged
      * until the next set_design() call or the runner's destruction (solvers
      * keep non-owning maps into it; they never write through the view).
-     * @param y Working (and possibly row-extended) response (n_aug),
+     * @param y Working response (n),
      * likewise viewed zero-copy.
-     * @param D_blocks K standardized per-experiment dummy blocks
-     * (n_aug x num_dummies each); moved in and owned.
+     * @param D_blocks K dummy blocks, one per experiment
+     * (n x num_dummies each); moved in and owned.
      */
     void set_design(Eigen::Map<const Eigen::MatrixXcd> X_block,
                    Eigen::Map<const Eigen::VectorXcd> y,
@@ -324,7 +318,7 @@ protected:
      * only; warm-started solvers are reused by run() directly).
      *
      * @details Connects to the shared X block and this experiment's dummy
-     * block (both standardized already). The solver API takes mutable maps,
+     * block, as set_design() took them. The solver API takes mutable maps,
      * but a reader (normalize = false, intercept = false) never writes through X/y (const_cast is
      * safe; the dummy block is owned and mutable anyway). Virtual as an
      * injection seam (tests, future solver variants); called inside the
@@ -377,8 +371,7 @@ private:
      * sparse path lists the active columns of the solver: after a step of
      * length 0 a column that has just joined is active with the coefficient
      * 0. When no step reaches t dummies (solver terminated early), the
-     * experiment contributes nothing for that t — see the file doc for the
-     * deliberate deviations from the R reference.
+     * experiment contributes nothing for that t (see the file doc).
      *
      * @param bp Sparse beta path from the solver (consumed by value).
      * @param T_stop Number of dummies terminating each solution path.

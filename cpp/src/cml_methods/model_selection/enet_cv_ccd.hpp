@@ -415,7 +415,7 @@ private:
  * lambda.1se.
  *
  * @note The 1-SE spread is computed ACROSS FOLDS (glmnet-correct SEM), not
- * along the lambda grid as in lambda_cv.R of CTrex.
+ * along the lambda grid.
  * For ridge (alpha = 0), lambda.1se over the root mean square of the centered
  * response is the lambda2 of the same fit on centered columns of norm 1.
  */
@@ -593,14 +593,26 @@ public:
     }
 
     // --- accessors ----------------------------------------------------------
+    /** @brief Lambda grid of the cross-validation (descending). Empty before a fit. */
     const VectorXd& get_lambdas() const noexcept { return lambdas_; }
+
+    /** @brief Mean over the folds of the squared modulus of the residual, per lambda. Empty before a fit. */
     const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
+
+    /** @brief Standard error of that mean over the folds, per lambda. Empty before a fit. */
     const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
+    /** @brief The lambda with the smallest mean error (`lambda.min`). Throws std::logic_error before a fit. */
     double get_cv_min() const { check_fitted("get_cv_min"); return lambdas_(index_min_); }
+
+    /** @brief The largest lambda whose mean error lies within one standard error of the smallest one
+     *  (`lambda.1se`). Throws std::logic_error before a fit. */
     double get_cv_1se() const { check_fitted("get_cv_1se"); return lambdas_(index_1se_); }
 
+    /** @brief Index of get_cv_min() on the grid. 0 before a fit. */
     Eigen::Index get_index_min() const noexcept { return index_min_; }
+
+    /** @brief Index of get_cv_1se() on the grid. 0 before a fit. */
     Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
 private:

@@ -11,23 +11,25 @@
  * (CT-ENET-AUG): thin wrapper around an inner CT-LARS solver on the
  * row-augmented system encoding the ridge penalty.
  *
- * @details CT-ENET-AUG is a T-solver that works as a heuristic in the
- * style of the elastic net. It is no solver of the elastic-net criterion.
+ * @details CT-ENET-AUG is a heuristic in the style of the elastic net,
+ * realized as a ridge-modified CT-LARS path. Variables only enter.
  *
- * It is a modification of the original CT-ENET-AUG. That solver was
- * derived from its real-valued counterpart, the LASSO path on the
- * ridge-augmented system, without the knowledge that the solution path
- * loses its piecewise linearity in the complex domain. There the exact
- * path is curved between two knots. A drop of a variable has no exact
- * basis on it, so the drop was removed.
+ * The lambda2 penalty pulls strongly correlated variables, whether
+ * they are active or null. So a group of strongly correlated
+ * variables that mixes actives and nulls cannot work.
  *
- * The solver follows the complex LARS path of the ridge-augmented system,
- * on which variables only enter. From the second active variable on, its
- * points are in general not minimizers of that criterion.
+ * It is no solver of the elastic-net criterion. In the complex
+ * domain the path of the minimizers of that criterion is curved
+ * between two knots, and a straight LARS segment does not bring a
+ * complex coefficient to zero there, so no variable leaves.
  *
- * In the real case the exact path is piecewise linear, and the LASSO path
- * on the augmented system follows it exactly, as the real-valued
+ * In the real case the path is piecewise linear, and the LASSO path on
+ * the augmented system follows it exactly, as the real-valued
  * TRexSelector does.
+ *
+ * The path is the complex LARS path of the ridge-augmented system. From the
+ * second active variable on, its points are in general not minimizers of
+ * that criterion.
  *
  * The solver standardizes own copies of X, D and y as CTSolverENET does in
  * place (normalize, intercept, scaling_mode, columns without variation
@@ -48,10 +50,9 @@
  * At lambda2 = 0 no row is appended: the system is the standardized copy,
  * and p + L rows of zeros would lift the row bound of the inner solver.
  *
- * Before the row bound and without ties every getter returns what the one
- * of CTSolverENET returns, up to rounding: coefficients and intercept on
- * the original scale, RSS, R2, Cp and residuals of the n data rows. A late
- * step can differ on data almost without noise.
+ * At the default tolerance every getter returns what the one of
+ * CTSolverENET returns, up to rounding: coefficients and intercept on
+ * the original scale, RSS, R2, Cp and residuals of the n data rows.
  *
  * Public interface: pass X, D, y, lambda2 and call execute_step() /
  * get_beta_path(). In-memory warm-starting is supported via the inner
@@ -207,11 +208,11 @@ public:
      *  step. */
     const std::vector<double>& get_lambda() const noexcept { return knots_; }
 
-    /** @brief Get elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), 1.0 before the first step
-     *  and without regularization. lambda1 is the largest correlation modulus of the active columns of the inner
-     *  solver (of the inactive ones when none is active) with its residual, over d2 and over the norm of the
-     *  columns, so that both parts stand on columns of norm 1. CTSolverENET::get_alpha()
-     *  takes it from the step lengths and returns the same value up to rounding at the default tolerance. */
+    /** @brief Returns level / (level + lambda2), 1.0 before the first step and without regularization. The level
+     *  is the largest correlation modulus of the active columns of the inner solver (of the inactive ones when
+     *  none is active) with its residual, over d2 and over the norm of the columns, so that both parts stand on
+     *  columns of norm 1. CTSolverENET::get_alpha() takes it from the step lengths and returns the same value
+     *  up to rounding at the default tolerance. */
     double get_alpha() const;
 
     /** @brief Returns the engine of the inner solver, which breaks the ties. */

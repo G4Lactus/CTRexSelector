@@ -1166,7 +1166,7 @@ std::vector<Eigen::Index> support_of(const ct::VectorXi& selected_var) {
 
 TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
     // Rows T = 1 and T = 2 both count 2 at v = 0.5, but only T = 1 meets the
-    // target. R's whole-grid match took the later, infeasible row ({0, 2});
+    // target. A match over the whole grid takes the later, infeasible row ({0, 2});
     // the rule takes the feasible one ({0, 1}). Row T = 3 is dropped.
     ct::VectorXd grid(1);
     grid << 0.5;

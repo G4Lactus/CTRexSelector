@@ -43,8 +43,8 @@
  * @note The agglomerative subsystem of the real-valued TRexSelector reference
  * computes distances from raw data via policies and couples Ward to
  * squared-Euclidean metrics. T-Rex+GVS and T-Rex+DA instead cluster on the
- * precomputed coherence distance 1 - |rho| like the R reference
- * (stats::hclust on complex_corr_dist), which this compact engine mirrors.
+ * precomputed coherence distance 1 - |rho|, for which this compact engine is
+ * made.
  */
 // ===================================================================================
 
@@ -76,11 +76,11 @@ namespace ctrex::cml_methods::clustering::hierarchical {
  * @brief Available linkage methods (R hclust method names in parentheses).
  */
 enum class LinkageMethod {
-    SINGLE,    // "single"
-    COMPLETE,  // "complete"
-    AVERAGE,   // "average"
-    WPGMA,     // "mcquitty"
-    WARD_D2     // "ward.D2"
+    SINGLE,    ///< Smallest distance between two clusters ("single").
+    COMPLETE,  ///< Largest distance between two clusters ("complete").
+    AVERAGE,   ///< Mean distance between two clusters ("average").
+    WPGMA,     ///< Mean of the distances of the two merged clusters, whatever their sizes ("mcquitty").
+    WARD_D2    ///< Growth of the squared deviations in a cluster ("ward.D2"). No selector takes it.
 };
 
 

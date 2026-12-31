@@ -18,7 +18,7 @@
  *   (generate_matched_dummies()).
  * - COMPLEX_GAUSSIAN: proper complex normal CN(0, 1), generated as
  *   (N(0,1) + i N(0,1)) / sqrt(2), so that E[|z|^2] = 1 and E[z^2] = 0. It is
- *   the dummy of the CTrex R reference (complex_random_experiments.R) and
+ *   the dummy of the published selector and
  *   matches proper columns only (generate_dummies()).
  *
  * In every selector a dummy keeps the share of its mean that the columns of X
@@ -234,8 +234,7 @@ struct DummyDistribution {
      *
      * @details Real and imaginary parts are independent N(0, 1/2), so the
      * total complex variance E[|z|^2] = 1 and E[z^2] = 0 (circular symmetry).
-     * Matches the "Complex Gaussian" dummy type of the CTrex R reference,
-     * which draws (rnorm + 1i * rnorm) / sqrt(2).
+     * It is the dummy of the published selector.
      *
      * @see https://en.wikipedia.org/wiki/Complex_normal_distribution
      *

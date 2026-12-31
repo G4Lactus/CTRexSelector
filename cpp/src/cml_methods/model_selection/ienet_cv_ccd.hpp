@@ -7,22 +7,21 @@
 /**
  * @file ienet_cv_ccd.hpp
  *
- * @brief Complex cyclic coordinate-descent Informed Elastic Net solver in the
- * CT-solver objective scaling, plus a K-fold cross-validation wrapper that
- * selects lambda2 over a DIRECT grid by profiling the lambda1 path. Complex
- * port of the real-valued reference's `ienet_cv_ccd` (sped-up variant) —
- * companion of `enet_cv_ccd` for the IEN geometry: the selected lambda2 is
- * consumable AS-IS by `CTSolverIENET` / `CTSolverIENETAug`.
+ * @brief Complex informed elastic net by cyclic coordinate descent, and its
+ * K-fold cross-validation, which selects lambda2 over a DIRECT grid by
+ * profiling the lambda1 path. Complex port of the real-valued reference's
+ * `ienet_cv_ccd` (sped-up variant) — companion of `enet_cv_ccd`. The selected
+ * lambda2 is stated for centered columns of norm 1, the unit of
+ * `CTSolverIENET` / `CTSolverIENETAug`.
  *
  * @details
- *   **Objective (solver scale).** `InformedElasticNet` computes exact
- *   minimizers of
+ *   **Criterion.** `InformedElasticNet` minimizes, up to its tolerance,
  *
  *       F(beta) = 1/2 ||y_c - X_s beta||^2 + lambda1 ||beta||_1
  *                 + (lambda2/2) beta^H W beta
  *
- *   on the standardized (centered, column-L2-normalized) scale used by the
- *   complex LARS T-solvers — NOT glmnet's 1/(2n) parameterization. The L1
+ *   on centered columns of norm 1, NOT in glmnet's 1/(2n) parameterization.
+ *   CT-IENET shares its lambda2 and minimizes no criterion. The L1
  *   norm is the complex modulus sum. W = sum_m 1_m 1_m^T / p_m is the IEN
  *   group-mean penalty of `CTSolverIENET`, maintained through the O(M)
  *   complex group-sum bookkeeping sigma_m = sum_{i in G_m} beta_i (O(1) per
@@ -35,14 +34,11 @@
  *                    lambda1 ) / (d_j + lambda2 W_jj) ,
  *
  *   with S(z, g) = (z/|z|) max(|z| - g, 0), whose fixed points satisfy
- *   exactly the complex IEN KKT conditions with the modified correlation
- *   c_j = x_j^H r - lambda2 (W beta)_j of the CTIENET / LARS-IEN solvers.
+ *   the complex KKT conditions of F with the modified correlation
+ *   c_j = x_j^H r - lambda2 (W beta)_j.
  *
- *   **Well-posedness.** Every point of the lambda1 path has lambda1 > 0, so
- *   the estimator is well-defined in any p/n regime — this is the
- *   recommended lambda2 prediction-CV tuner for the CT-Rex p > n setting
- *   (the pure lambda1 = 0 Tikhonov backbone is singular for
- *   p > n_train + M and its CV curve goes structurally flat there).
+ *   **The path in lambda1.** Every point of it has lambda1 > 0. At
+ *   lambda1 = 0 the system is singular for p > n_train + M.
  *
  *   **CV wrapper.** `InformedElasticNetCV` transplants the speed mechanisms of
  *   `enet_cv_ccd` / cv.glmnet onto the 2D (lambda2 x lambda1) scan:
@@ -58,11 +54,9 @@
  *      held-out MSE surface is constant-extended there (duplicating the last
  *      computed value, which cannot create a spurious minimum).
  *   4. SUPPORT CAP (glmnet `dfmax`): the path additionally stops once the
- *      support exceeds `dfmax_ratio * n_train` — the decisive mechanism for
- *      the IEN geometry (reference measurement: 98% of the CD sweeps of a
- *      cold path at lambda2 = c_max fall past the cap frontier, in the flat
- *      within-group contrast space that is rank-deficient once
- *      nnz > n_train). `get_diagnostics()` counts the lambda2 whose
+ *      support exceeds `dfmax_ratio * n_train`. The contrasts within the
+ *      groups are rank-deficient once nnz > n_train.
+ *      `get_diagnostics()` counts the lambda2 whose
  *      profiled optimum landed on a truncation edge, and says whether the
  *      returned one did.
  *
@@ -78,11 +72,10 @@
  *   lambda2 — cv.glmnet semantics); the lambda2 grid is anchored at the same
  *   c_max so both parameters live on the solver correlation scale.
  *
- *   **Caveat.** Prediction-CV — even in the correct penalty geometry — is
- *   biased toward smaller lambda2 than the selection-optimal value for
- *   terminating selectors: it validates shrinkage, not support recovery.
- *   Empirically `get_cv_min()` can pin to the LOWER grid edge; prefer the 1SE
- *   rule (`get_cv_1se()`), which counteracts the bias.
+ *   **Use.** The rules are options of the IEN track. Its default is the fixed
+ *   lambda2 of the selector. The power of the IEN track falls with lambda2, so
+ *   the one-standard-error value, the larger of the two, is no gain for the
+ *   selection.
  */
 // ===================================================================================
 
@@ -118,9 +111,9 @@ namespace ctrex::cml_methods::model_selection {
 // ===================================================================================
 
 /**
- * @brief Exact pathwise complex CCD solver for the Informed Elastic Net in
- * the CT-solver objective scaling (fixed lambda2, descending lambda1 grid,
- * warm starts), with the group-mean penalty.
+ * @brief Complex informed elastic net by coordinate descent on centered
+ * columns of norm 1 (fixed lambda2, descending lambda1 grid, warm starts),
+ * with the group-mean penalty.
  */
 class InformedElasticNet {
 public:
@@ -202,7 +195,7 @@ public:
      * @brief Provide a warm-start path for the NEXT fit() call. That fit
      * clears it, also when it throws.
      *
-     * @details `warm` must be on the STANDARDIZED/solver scale (a previous
+     * @details `warm` must be on the STANDARDIZED scale (a previous
      * fit's `get_coef_std()` on the same data, e.g. at a neighboring lambda2)
      * with p rows; path point l is initialized from column min(l, cols-1),
      * so a shorter (truncated) warm path extends with its last column.
@@ -213,13 +206,13 @@ public:
 
     // --- accessors ----------------------------------------------------------
 
-    /** @brief lambda1 grid actually used (descending, solver scale). */
+    /** @brief lambda1 grid actually used (descending, for columns of norm 1). */
     const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Coefficient path in ORIGINAL predictor scale (p x n_lambda1). */
     const MatrixXcd& get_coef() const noexcept { return beta_; }
 
-    /** @brief Coefficient path on the STANDARDIZED (solver) scale
+    /** @brief Coefficient path on the STANDARDIZED scale
      *  (p x n_lambda1) — the scale on which the penalty acts. */
     const MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
 
@@ -300,13 +293,13 @@ private:
         }
     }
 
-    // ---- preprocessing: center + column-L2-normalize (CT-solver scale) -----
+    // ---- preprocessing: center + column-L2-normalize ------------------------
     //
     // The response is additionally scaled to unit population SD INTERNALLY:
     // with beta~ = beta_s / y_scale and lambda1~ = lambda1 / y_scale the
     // problem is an exact reparameterization with the SAME lambda2 (the
     // quadratic terms scale together), so the reported lambda2 remains on the
-    // unscaled-y solver scale while the CD tolerance acts in unit-SD units.
+    // scale of the unscaled y while the CD tolerance acts in unit-SD units.
     void preprocess(Eigen::Ref<const MatrixXcd> X,
                     Eigen::Ref<const VectorXcd> y) {
         n_ = X.rows();
@@ -554,7 +547,7 @@ private:
 
     VectorXd lambda1s_;
     MatrixXcd beta_;      ///< original scale (p x K1)
-    MatrixXcd beta_std_;  ///< standardized/solver scale (p x K1)
+    MatrixXcd beta_std_;  ///< standardized scale (p x K1)
     VectorXcd a0_;
     Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
     long num_sweeps_ = 0;
@@ -595,22 +588,16 @@ public:
      * @param y                 Complex response vector (n).
      * @param groups            0-based contiguous group ids, length p.
      * @param n_folds           Number of folds (default 10).
-     * @param n_lambda2         lambda2 grid size (default 100 — resolution
-     *                          parity with glmnet's nlambda; the scan is
-     *                          warm-started across lambda2, so cost grows
-     *                          sublinearly).
+     * @param n_lambda2         lambda2 grid size (default 100, as in the
+     *                          real-valued reference). The scan is
+     *                          warm-started across lambda2.
      * @param lambda2_ratio     Grid spans `[l2_max / ratio, l2_max]` with
      *                          l2_max = c_max = max_j |x_{s,j}^H y_c|
      *                          (default 1e4).
-     * @param n_lambda1         lambda1 path length (default 40). lambda1 is
-     *                          a NUISANCE parameter — profiled out, it only
-     *                          has to keep the contrast space well-posed;
-     *                          the reference's measurements found 40 the
-     *                          smallest value reproducing the picks of a
-     *                          100-point grid (cost is U-shaped in this
-     *                          parameter: coarser grids degrade the pathwise
-     *                          warm starts faster than the point count
-     *                          falls).
+     * @param n_lambda1         lambda1 path length (default 40, as in the
+     *                          real-valued reference). lambda1 is a NUISANCE
+     *                          parameter: the best one counts for each
+     *                          lambda2.
      * @param lambda1_min_ratio lambda1_min / lambda1_max. Negative (default)
      *                          selects 1e-2 in BOTH dimensional regimes —
      *                          deliberately not glmnet's n-vs-p rule, since
@@ -624,8 +611,7 @@ public:
      *                          fold training size: the reference scan stops
      *                          each lambda1 path at the first point with
      *                          nnz > dfmax_ratio * n_train (default 0.8;
-     *                          <= 0 disables the cap). The dominant speed
-     *                          mechanism of the tuner.
+     *                          <= 0 disables the cap).
      *
      * @details Every fit drops the earlier fit first. A fit that throws, wherever it
      * does, leaves the object as before a first fit (get_cv_min() and the profiled
@@ -656,7 +642,7 @@ public:
 
     // --- accessors ----------------------------------------------------------
 
-    /** @brief lambda2 grid that was searched (ascending, solver scale). */
+    /** @brief lambda2 grid that was searched (ascending, for columns of norm 1). */
     const VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Profiled mean CV-MSE per lambda2 (min over the lambda1 path). */
@@ -678,7 +664,7 @@ public:
     /** @brief Index of the largest lambda2 within one SE of the minimum. */
     Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
-    /** @brief Shared lambda1 path (descending, solver scale). */
+    /** @brief Shared lambda1 path (descending, for columns of norm 1). */
     const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Profiled lambda1 (argmin of the path CV-MSE) per lambda2. */
@@ -686,11 +672,13 @@ public:
         return lambda1_profile_;
     }
 
-    /** @brief Profiled lambda1 at `lambda.min` / `lambda.1se`. */
+    /** @brief Profiled lambda1 that belongs to get_cv_min(). Throws std::logic_error before a fit. */
     double get_lambda1_at_min() const {
         check_fitted("get_lambda1_at_min");
         return lambda1_profile_(index_min_);
     }
+
+    /** @brief Profiled lambda1 that belongs to get_cv_1se(). Throws std::logic_error before a fit. */
     double get_lambda1_at_1se() const {
         check_fitted("get_lambda1_at_1se");
         return lambda1_profile_(index_1se_);
@@ -784,7 +772,7 @@ private:
                 std::to_string(n_train_min) + ".");
         }
 
-        // ---- full-data anchor c_max = max |x_s^H y_c| (solver scale) -------
+        // ---- full-data anchor c_max = max |x_s^H y_c| -----------------------
         // Centered Hermitian correlation without materializing the centered
         // matrix: (x_j - m_j 1)^H (y - y_bar 1) = x_j^H y - n conj(m_j) y_bar.
         double c_max = 0.0;

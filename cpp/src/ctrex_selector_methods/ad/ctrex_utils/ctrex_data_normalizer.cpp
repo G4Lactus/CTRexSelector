@@ -325,9 +325,8 @@ void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
         X.col(j) /= scale_j;
     }
 
-    // ScalingMode::NONE contract tripwire (user-managed scaling): the dummy
-    // blocks follow the unit-L2 standard, so the design columns should be
-    // unit-L2-commensurate.
+    // Under NONE the plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should
+    // have about that norm as well
     if (stray_columns > 0) {
         CTREX_WARN(owner << ": scaling_mode = NONE: " << stray_columns << " of " << p
                    << " columns of X have an L2 norm outside [0.25, 4]. The dummy blocks follow the unit-L2 "

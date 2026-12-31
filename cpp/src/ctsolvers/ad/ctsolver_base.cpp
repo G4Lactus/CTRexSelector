@@ -280,7 +280,7 @@ void CTSolverBase::standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref
         }
     }
 
-    // 3. Center Response (mean-centered only, never scaled — R reference)
+    // 3. Center Response (mean-centered only, never scaled)
     if (intercept_ && !su_preproc::center_response(y, y_mean_, eps_)) {
         log_warning("the response has no variation, so it counts as zero and the path has no step.");
     }

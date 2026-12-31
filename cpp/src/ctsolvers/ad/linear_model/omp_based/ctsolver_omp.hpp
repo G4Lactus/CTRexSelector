@@ -9,10 +9,11 @@
  *
  * @brief Complex Terminating Orthogonal Matching Pursuit (CT-OMP) solver.
  *
- * @details Greedy forward selection on the complex field:
- * 1. Select the inactive variable with the maximal correlation modulus
- *    |x_j^H r| (all eps-tied candidates are admitted in one step, unlike
- *    the LARS family's one-join rule — OMP is winner-take-all per step).
+ * @details A step-wise solver on the complex field. It has no continuous path, because every step
+ * orthogonalizes: the coefficients are refit by least squares, and the residual is orthogonal to the
+ * active columns. It can be stopped after any step, and the dummy count T_stop does so.
+ * 1. The inactive column with the largest correlation modulus |x_j^H r| joins. Columns tied with it
+ *    within the tolerance join in the same step.
  * 2. Optionally randomize statistically exchangeable near-ties
  *    (apply_exchangeable_tie_break; off by default in a solver, and on by
  *    default in T-Rex+DA, where greedy winner-take-all otherwise concentrates
@@ -99,11 +100,11 @@ public:
     // ============================================================================
 
     /**
-     * @brief Compute the CT-OMP selection path with early stopping based
-     * on the dummy threshold.
+     * @brief Runs the steps of CT-OMP until T_stop dummies are active.
      *
-     * @param T_stop Number of dummies for early stopping threshold
-     *        (0 = full path, default).
+     * @param T_stop Number of dummies that stops the run. With 0 (default) it
+     *        goes on until the active set is full, no column is left or the
+     *        largest correlation is zero.
      * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      *
      * @note Warm starts are supported: correlations are refreshed at the

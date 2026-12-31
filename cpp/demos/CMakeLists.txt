@@ -1,5 +1,5 @@
 # =============================================================================
-# Demo executables (not installed, skipped in portable/library-only builds)
+# Demo executables (not installed, off with CTREX_BUILD_DEMOS=OFF)
 # =============================================================================
 
 add_executable(demo_ctrex demo_ctrex.cpp)

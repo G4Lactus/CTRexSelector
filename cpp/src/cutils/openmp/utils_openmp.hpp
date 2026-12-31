@@ -25,7 +25,7 @@
  *
  * Compiler flags:
  * - GCC/Clang: -fopenmp
- * - MSVC: /openmp
+ * - MSVC: -openmp:llvm (/openmp refuses the unsigned loop indices of the library)
  */
 // ===================================================================================
 
