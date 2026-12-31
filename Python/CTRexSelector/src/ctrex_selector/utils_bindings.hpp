@@ -4,31 +4,57 @@
 /**
  * @file utils_bindings.hpp
  *
- * @brief pybind11 bindings for the ctrex_utils layer: synthetic data
- * generation, dummy generation, evaluation metrics, and OpenMP control.
+ * @brief pybind11 bindings for the cutils layer: synthetic data generation,
+ * dummy generation, and the thread budget.
  */
 // ============================================================================
 #ifndef CTREX_PYTHON_UTILS_BINDINGS_HPP
 #define CTREX_PYTHON_UTILS_BINDINGS_HPP
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
 
-#include <ctrex_utils/datageneration/utils_datagen.hpp>
-#include <ctrex_utils/datageneration/utils_dummygen.hpp>
-#include <ctrex_utils/eval_metrics/utils_eval_rates.hpp>
-#include <ctrex_utils/openmp/utils_openmp.hpp>
-#include <ctrex_utils/types/ctrex_types.hpp>
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
+#include <cutils/datageneration/utils_datagen.hpp>
+#include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+#include "binding_helpers.hpp"
 
 namespace py = pybind11;
 
+namespace ctrex_py {
+
+/** @brief Refuses a negative size and a product n * p beyond the index type. Eigen checks both in a build with
+ *  assertions alone, and a wrapped product would give a matrix that is smaller than the loops over it.
+ *  @throws pybind11::value_error that names the function @p name. */
+inline void check_sizes(Eigen::Index n, Eigen::Index p, const char* name) {
+    const std::string got = " Got: n = " + std::to_string(n) + ", p = " + std::to_string(p) + ".";
+    if (n < 0 || p < 0) {
+        throw py::value_error(std::string(name) + ": n and p must be >= 0." + got);
+    }
+    if (p > 0 && n > std::numeric_limits<Eigen::Index>::max() / p) {
+        throw py::value_error(std::string(name) + ": n * p must fit into the index type of a matrix." + got);
+    }
+}
+
+}  // namespace ctrex_py
+
 inline void bind_utils_module(py::module& m) {
-    namespace datagen = ctrex::ctrex_utils::datageneration::datagen;
-    namespace dg = ctrex::ctrex_utils::datageneration::dummygen;
-    namespace rates = ctrex::ctrex_utils::eval::rates;
-    namespace ct = ctrex::ctrex_utils::types;
+    namespace datagen = ctrex::cutils::datageneration::datagen;
+    namespace dg = ctrex::cutils::datageneration::dummygen;
+    namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
+    namespace ct = ctrex::cutils::types;
+    namespace openmp = ctrex::cutils::openmp;
 
     // ------------------------------------------------------------------
     // Synthetic complex regression data (WCCCG, generate_ccg_data.R port)
@@ -37,16 +63,18 @@ inline void bind_utils_module(py::module& m) {
             "Configuration of the synthetic WCCCG regression generator.")
         .def(py::init<>())
         .def_readwrite("sd_xr", &datagen::SyntheticCCGConfig::sd_xr,
-                       "SD of the real predictor component.")
+                       "SD of the real predictor component, finite and >= 0.")
         .def_readwrite("sd_xi", &datagen::SyntheticCCGConfig::sd_xi,
-                       "SD of the imaginary predictor component.")
+                       "SD of the imaginary predictor component, finite and "
+                       ">= 0.")
         .def_readwrite("beta_cardinality",
                        &datagen::SyntheticCCGConfig::beta_cardinality,
                        "Number of active (non-zero) coefficients.")
         .def_readwrite("beta_value", &datagen::SyntheticCCGConfig::beta_value,
                        "Complex value assigned to active coefficients.")
         .def_readwrite("set_snr", &datagen::SyntheticCCGConfig::set_snr,
-                       "Derive noise power from the target SNR.")
+                       "Derive noise power from the target SNR. A model "
+                       "without a signal has no SNR and needs False.")
         .def_readwrite("snr_linear", &datagen::SyntheticCCGConfig::snr_linear,
                        "Target linear SNR (used when set_snr is True).")
         .def_readwrite("noise_power", &datagen::SyntheticCCGConfig::noise_power,
@@ -79,21 +107,60 @@ inline void bind_utils_module(py::module& m) {
     // Complex dummy generation
     // ------------------------------------------------------------------
     m.def("generate_dummies",
-          [](Eigen::Index n, Eigen::Index p, std::uint64_t seed,
-             const dg::Distribution& dist, std::size_t col_offset) {
+          [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
+             const dg::DummyDistribution& dist, std::size_t col_offset,
+             std::optional<int> n_threads) {
+              ctrex_py::check_sizes(n, p, "generate_dummies");
               ct::MatrixXcd D(n, p);
               dg::generate_dummies(D, static_cast<std::size_t>(n),
-                                   static_cast<std::size_t>(p), seed, dist,
-                                   col_offset);
+                                   static_cast<std::size_t>(p), base_seed,
+                                   dist, col_offset,
+                                   n_threads.value_or(openmp::get_num_threads()));
               return D;
           },
-          py::arg("n"), py::arg("p"), py::arg("seed"),
-          py::arg("distribution") = dg::Distribution(),
-          py::arg("col_offset") = 0,
+          py::arg("n"), py::arg("p"), py::arg("base_seed"),
+          py::arg("dist") = dg::DummyDistribution::complex_gaussian(),
+          py::arg("col_offset") = 0, py::arg("n_threads") = py::none(),
           "Generate an (n x p) complex dummy matrix with per-column hashed "
-          "64-bit seeding (CN(0,1) or circular-uniform). col_offset places "
-          "the block at a global column index within the seed's domain "
-          "(prefix-stable incremental growth).");
+          "64-bit seeding. dist is COMPLEX_GAUSSIAN (the default here). "
+          "MATCHED is refused, because it needs the quotients "
+          "(generate_matched_dummies()). col_offset places the block at a "
+          "global column index within the seed's domain (prefix-stable "
+          "incremental growth). n_threads: None = the budget of the library. "
+          "The draws do not depend on it.");
+
+    m.def("circularity_quotients",
+          [](const ctrex_py::ComplexArray& X, std::optional<int> n_threads) {
+              return dn::circularity_quotients(ctrex_py::matrix_map(X, "X"),
+                                               n_threads.value_or(openmp::get_num_threads()));
+          },
+          py::arg("X"), py::arg("n_threads") = py::none(),
+          "Circularity quotient of each column of X, sum c^2 / sum |c|^2 with "
+          "c the column minus its mean: 1 for a real column, -1 for a purely "
+          "imaginary one, near 0 for a proper one, of modulus at most 1. 0 "
+          "for a zero column and for a constant one. "
+          "generate_matched_dummies() takes them. n_threads: None = the "
+          "budget of the library.");
+
+    m.def("generate_matched_dummies",
+          [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
+             const ctrex_py::ComplexArray& quotients, std::size_t col_offset,
+             std::optional<int> n_threads) {
+              ctrex_py::check_sizes(n, p, "generate_matched_dummies");
+              ct::MatrixXcd D(n, p);
+              dg::generate_matched_dummies(D, static_cast<std::size_t>(n),
+                                           static_cast<std::size_t>(p),
+                                           base_seed, ctrex_py::vector_map(quotients, "quotients"), col_offset,
+                                           n_threads.value_or(openmp::get_num_threads()));
+              return D;
+          },
+          py::arg("n"), py::arg("p"), py::arg("base_seed"),
+          py::arg("quotients"), py::arg("col_offset") = 0,
+          py::arg("n_threads") = py::none(),
+          "Generate an (n x p) matrix of dummies that hold given circularity "
+          "quotients: column j takes quotients[(col_offset + j) % "
+          "len(quotients)], of modulus at most 1. Minus its mean the column "
+          "has norm 1 and sum c^2 / sum |c|^2 is the quotient.");
 
     m.def("mix_seed", &dg::mix_seed, py::arg("base"), py::arg("index"),
           "Deterministic per-index seed derivation (MurmurHash3 finalizer, "
@@ -104,46 +171,17 @@ inline void bind_utils_module(py::module& m) {
           "64-bit; injective in the index for a fixed base).");
 
     // ------------------------------------------------------------------
-    // Evaluation metrics
+    // Thread budget
     // ------------------------------------------------------------------
-    m.def("compute_fdp",
-          static_cast<double (*)(const std::vector<std::size_t>&,
-                                 const std::vector<std::size_t>&)>(
-              &rates::compute_fdp),
-          py::arg("selected_indices"), py::arg("true_support"),
-          "False discovery proportion from index sets.");
-
-    m.def("compute_tpp",
-          static_cast<double (*)(const std::vector<std::size_t>&,
-                                 const std::vector<std::size_t>&)>(
-              &rates::compute_tpp),
-          py::arg("selected_indices"), py::arg("true_support"),
-          "True positive proportion from index sets.");
-
-    m.def("compute_fdp_dense",
-          [](const ct::VectorXcd& beta_hat, const ct::VectorXcd& beta_true,
-             double eps) {
-              return rates::compute_fdp(beta_hat, beta_true, eps);
-          },
-          py::arg("beta_hat"), py::arg("beta_true"), py::arg("eps") = 1e-15,
-          "FDP from dense complex coefficient vectors (|beta| > eps).");
-
-    m.def("compute_tpp_dense",
-          [](const ct::VectorXcd& beta_hat, const ct::VectorXcd& beta_true,
-             double eps) {
-              return rates::compute_tpp(beta_hat, beta_true, eps);
-          },
-          py::arg("beta_hat"), py::arg("beta_true"), py::arg("eps") = 1e-15,
-          "TPP from dense complex coefficient vectors (|beta| > eps).");
-
-    // ------------------------------------------------------------------
-    // OpenMP control
-    // ------------------------------------------------------------------
-    m.def("get_max_threads", &ctrex::ctrex_utils::openmp::get_max_threads,
-          "Maximum number of OpenMP threads (1 without OpenMP).");
-    m.def("set_num_threads", &ctrex::ctrex_utils::openmp::set_num_threads,
-          py::arg("num_threads"),
-          "Set the number of OpenMP threads (no-op without OpenMP).");
+    m.def("get_num_threads", &openmp::get_num_threads,
+          "Default thread budget of the library, 1 at the start.");
+    m.def("set_num_threads", &openmp::set_num_threads, py::arg("n_threads"),
+          "Set the default thread budget of the library, at least 1, and "
+          "return the former one. The thread count of the process stays as it "
+          "is.");
+    m.def("get_max_threads", &openmp::get_max_threads,
+          "Number of threads that the OpenMP runtime can run here (1 without "
+          "OpenMP). An upper bound for a budget, not the budget.");
 }
 
 #endif /* CTREX_PYTHON_UTILS_BINDINGS_HPP */

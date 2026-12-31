@@ -36,7 +36,7 @@ pybind11_add_module(_core src/ctrex_selector/bindings.cpp)
 # Link against the underlying C++ libraries
 target_link_libraries(_core PRIVATE
     ctrex::ctrex_selector_methods
-    ctrex::ctrex_utils
+    ctrex::cutils
 )
 
 # Optimization flags for the _core binding itself (mirrors library flags)

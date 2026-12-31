@@ -2,12 +2,11 @@
 Utility classes and functions
 """
 from __future__ import annotations
-import collections.abc
 import ctrex_selector._core.ctrex_selector_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['SyntheticCCGConfig', 'SyntheticCCGData', 'compute_fdp', 'compute_fdp_dense', 'compute_tpp', 'compute_tpp_dense', 'generate_ccg_data', 'generate_dummies', 'get_max_threads', 'mix_seed', 'mix_seed64', 'set_num_threads']
+__all__: list[str] = ['SyntheticCCGConfig', 'SyntheticCCGData', 'circularity_quotients', 'generate_ccg_data', 'generate_dummies', 'generate_matched_dummies', 'get_max_threads', 'get_num_threads', 'mix_seed', 'mix_seed64', 'set_num_threads']
 class SyntheticCCGConfig:
     """
     Configuration of the synthetic WCCCG regression generator.
@@ -28,7 +27,7 @@ class SyntheticCCGConfig:
         Complex value assigned to active coefficients.
         """
     @beta_value.setter
-    def beta_value(self, arg0: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def beta_value(self, arg0: complex | typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
     def noise_power(self) -> float:
@@ -41,7 +40,7 @@ class SyntheticCCGConfig:
     @property
     def sd_xi(self) -> float:
         """
-        SD of the imaginary predictor component.
+        SD of the imaginary predictor component, finite and >= 0.
         """
     @sd_xi.setter
     def sd_xi(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -49,7 +48,7 @@ class SyntheticCCGConfig:
     @property
     def sd_xr(self) -> float:
         """
-        SD of the real predictor component.
+        SD of the real predictor component, finite and >= 0.
         """
     @sd_xr.setter
     def sd_xr(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -57,7 +56,7 @@ class SyntheticCCGConfig:
     @property
     def set_snr(self) -> bool:
         """
-        Derive noise power from the target SNR.
+        Derive noise power from the target SNR. A model without a signal has no SNR and needs False.
         """
     @set_snr.setter
     def set_snr(self, arg0: bool) -> None:
@@ -109,33 +108,29 @@ class SyntheticCCGData:
         """
         Noise-free response X @ beta (n).
         """
-def compute_fdp(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def circularity_quotients(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
     """
-    False discovery proportion from index sets.
-    """
-def compute_fdp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], beta_true: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], eps: typing.SupportsFloat | typing.SupportsIndex = 1e-15) -> float:
-    """
-    FDP from dense complex coefficient vectors (|beta| > eps).
-    """
-def compute_tpp(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
-    """
-    True positive proportion from index sets.
-    """
-def compute_tpp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], beta_true: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], eps: typing.SupportsFloat | typing.SupportsIndex = 1e-15) -> float:
-    """
-    TPP from dense complex coefficient vectors (|beta| > eps).
+    Circularity quotient of each column of X, sum c^2 / sum |c|^2 with c the column minus its mean: 1 for a real column, -1 for a purely imaginary one, near 0 for a proper one, of modulus at most 1. 0 for a zero column and for a constant one. generate_matched_dummies() takes them. n_threads: None = the budget of the library.
     """
 def generate_ccg_data(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, config: SyntheticCCGConfig = ...) -> SyntheticCCGData:
     """
     Generate a synthetic complex-valued sparse regression problem (port of ctlars::generate_ccg_data).
     """
-def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, distribution: ctrex_selector._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, dist: ctrex_selector._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
-    Generate an (n x p) complex dummy matrix with per-column hashed 64-bit seeding (CN(0,1) or circular-uniform). col_offset places the block at a global column index within the seed's domain (prefix-stable incremental growth).
+    Generate an (n x p) complex dummy matrix with per-column hashed 64-bit seeding. dist is COMPLEX_GAUSSIAN (the default here). MATCHED is refused, because it needs the quotients (generate_matched_dummies()). col_offset places the block at a global column index within the seed's domain (prefix-stable incremental growth). n_threads: None = the budget of the library. The draws do not depend on it.
+    """
+def generate_matched_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, quotients: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+    """
+    Generate an (n x p) matrix of dummies that hold given circularity quotients: column j takes quotients[(col_offset + j) % len(quotients)], of modulus at most 1. Minus its mean the column has norm 1 and sum c^2 / sum |c|^2 is the quotient.
     """
 def get_max_threads() -> int:
     """
-    Maximum number of OpenMP threads (1 without OpenMP).
+    Number of threads that the OpenMP runtime can run here (1 without OpenMP). An upper bound for a budget, not the budget.
+    """
+def get_num_threads() -> int:
+    """
+    Default thread budget of the library, 1 at the start.
     """
 def mix_seed(base: typing.SupportsInt | typing.SupportsIndex, index: typing.SupportsInt | typing.SupportsIndex) -> int:
     """
@@ -145,7 +140,7 @@ def mix_seed64(base: typing.SupportsInt | typing.SupportsIndex, index: typing.Su
     """
     Deterministic per-index seed derivation (splitmix64 finalizer, 64-bit; injective in the index for a fixed base).
     """
-def set_num_threads(num_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+def set_num_threads(n_threads: typing.SupportsInt | typing.SupportsIndex) -> int:
     """
-    Set the number of OpenMP threads (no-op without OpenMP).
+    Set the default thread budget of the library, at least 1, and return the former one. The thread count of the process stays as it is.
     """

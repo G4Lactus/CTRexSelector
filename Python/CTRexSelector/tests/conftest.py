@@ -53,10 +53,28 @@ def grouped_data(rng):
     return X, y, n, p, support
 
 
+def _fast(control):
+    """Settings for test speed (few dummies), a fixed seed, and no output."""
+    control.K = 20
+    control.max_dummy_multiplier = 2
+    control.seed = 11
+    control.verbose = False
+    return control
+
+
 @pytest.fixture()
-def fast_control() -> cx.CTRexControlParameter:
-    """Control tuned for test speed (few dummies)."""
-    ctrl = cx.CTRexControlParameter()
-    ctrl.K = 20
-    ctrl.max_dummy_multiplier = 2
-    return ctrl
+def fast_control() -> cx.CTRexControl:
+    """Control of the plain selector tuned for test speed."""
+    return _fast(cx.CTRexControl())
+
+
+@pytest.fixture()
+def fast_gvs_control() -> cx.CTRexGVSControl:
+    """Control of T-Rex+GVS tuned for test speed."""
+    return _fast(cx.CTRexGVSControl())
+
+
+@pytest.fixture()
+def fast_da_control() -> cx.CTRexDAControl:
+    """Control of T-Rex+DA tuned for test speed."""
+    return _fast(cx.CTRexDAControl())

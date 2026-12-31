@@ -1,57 +1,134 @@
 # CTRexSelector (Python)
 
-Python API for the **CTRexSelector** C++ library — the complex-valued T-Rex
-selector: FDR-controlled variable selection for high-dimensional
-complex-valued linear regression (array signal processing, DOA estimation,
-spectral models). Python ≥ 3.10; wheels for manylinux x86_64, macOS arm64 and
+Python interface of the **CTRexSelector** C++ library, the complex-valued T-Rex
+selector. It selects variables in high-dimensional complex-valued linear
+regression under control of the false discovery rate (FDR), for example in array
+signal processing, direction-of-arrival estimation and spectral models. It needs
+Python ≥ 3.10, and wheels are built for manylinux x86_64, macOS arm64 and
 Windows x64.
 
-The package wraps the C++ core (`cpp/`) with pybind11 and exposes:
+The package wraps the C++ core (`cpp/`) with pybind11 and carries the names, the
+defaults and the behaviour of the C++ library. It exposes:
 
-- `ctrex_selector` (top level) and `ctrex_selector.ctrex_selector_methods` —
-  `CTRexSelector` (core), `CTRexGVSSelector` (grouped variable selection,
-  cEN/cIEN), and `CTRexDASelector` (dependency-aware) with their
-  control-parameter, diagnostics and result types (`SolverTypeForCTRex`,
-  `LLoopStrategy`, `ScalingMode`, `LambdaSelectionMethod`, `DAMethod`, ...).
-- `ctrex_selector.ctsolvers.lars_based` — `CTLARS_Solver`, `CTLASSO_Solver`,
-  `CTENET_Solver`, `CTENETAug_Solver`, `CTIENET_Solver`, `CTIENETAug_Solver`;
-  `ctrex_selector.ctsolvers.omp_based` — `CTOMP_Solver`.
-- `ctrex_selector.ml_methods` — complex scalers, Hermitian moments and
-  coherence distance, hierarchical clustering (`hclust`, `cutree_by_height`),
-  ridge (+CV), the complex elastic-net CCD (+CV), SVD and PCA.
-- `ctrex_selector.utils` — synthetic complex data generation (WCCCG), 64-bit
-  seeded dummy generation (`generate_dummies`, `mix_seed`), FDP/TPP metrics,
-  and the OpenMP thread controls.
+* `ctrex_selector` (top level, the same names in
+  `ctrex_selector.ctrex_selector_methods`) with `CTRexSelector` (the plain
+  selector), `CTRexGVSSelector` (grouped variable selection, GVS) and
+  `CTRexDASelector` (dependency-aware, DA). Each has one
+  control (`CTRexControl`, `CTRexGVSControl`, `CTRexDAControl`) and one result
+  (`CTRexResult`, `CTRexGVSResult`, `CTRexDAResult`). The enumerations of the
+  controls stand beside them (`CTSolverType`, `LLoopStrategy`, `ScalingMode`,
+  `GVSType`, `GVSLambda2Method`, `DAMethod`).
+* `ctrex_selector.ctsolvers` with `CTSolverOptions`, the solvers `CTSolverLARS`,
+  `CTSolverENET`, `CTSolverENETAug`, `CTSolverIENET` and `CTSolverIENETAug` in
+  `lars_based`, and `CTSolverOMP` in `omp_based`.
+* `ctrex_selector.ml_methods` with complex scalers, Hermitian moments and the
+  coherence distance, hierarchical clustering (`hclust`, `cut_tree_by_height`),
+  ridge regression, the complex elastic net by coordinate descent with its
+  cross-validation, the singular value decomposition (SVD) and the principal
+  component analysis (PCA).
+* `ctrex_selector.metrics` with the metrics of a selection against the true
+  support, among them the false discovery proportion (`fdp`) and the true positive
+  proportion (`tpp`).
+* `ctrex_selector.utils` with synthetic complex data, seeded dummies
+  (`generate_dummies`, `generate_matched_dummies` with `circularity_quotients`) and
+  the thread budget of the library.
 
-All matrices are NumPy `complex128` arrays (`X`: n x p, `y`: length n).
+## Data
 
-Data semantics (mirroring the C++ library): the selectors access `X`
-**zero-copy** through an `Eigen::Map` — the columns are scaled in place
-(`ScalingMode.L2` by default, `ZSCORE`, or `NONE` for pre-scaled input) and
-restored to the original values when `select()` returns (or the selector is
-garbage-collected). Centering is opt-in (`CTRexControlParameter.center`,
-default `False`) and applies to `X` and `y` together. At most one live
-selector may hold a given array; constructing a second raises. The Python
-facade coerces inputs to writable F-contiguous `complex128` first, so arrays
-needing conversion are copied and the caller's original stays untouched.
+Every selector, solver and function takes complex-valued and real-valued arrays in
+any memory order. The computations run on `complex128` arrays in Fortran order, and
+an array of another type or memory order is converted into a copy, so the original
+stays untouched. Real-valued data become complex numbers with zero imaginary
+parts, and they give the result of this complex copy.
+
+`X` is an n x p array and `y` has length n. A selector and a solver hold their `X`
+as an attribute (a solver its dummies `D` as well). A writable `complex128` array in
+Fortran order is held **without a copy**. Its columns are scaled in place at
+construction and get their original values back, up to rounding, when `select()`
+returns, by `restore()`, or when the object is garbage-collected. A converted copy
+is scaled in the same way, and the array of the caller is never written then. At
+most one live selector or solver may scale a given array, and a second one raises
+`RuntimeError`.
+
+The selectors scale by the column norms (`ScalingMode.L2`) or by the standard
+deviations (`ZSCORE`), or leave a design that the caller scaled as it is (`NONE`).
+Centering is off by default (`CTRexControl.center`) and applies to `X` and to the
+selector's copy of `y` together.
+
+By default each dummy of a selector follows a column of `X`
+(`DummyDistribution.matched()`), so a real-valued `X` gets real-valued dummies. The
+proper complex dummies of `DummyDistribution.complex_gaussian()` are made for proper
+complex columns, and with a real-valued `X` they can exceed the target FDR.
 
 ## Quick start
 
 ```python
-import numpy as np
+from ctrex_selector import CTRexControl, CTRexSelector
 from ctrex_selector.utils import generate_ccg_data
-from ctrex_selector import CTRexSelector
 
-data = generate_ccg_data(n=300, p=500, seed=42, beta_cardinality=5, snr=2.0)
-selector = CTRexSelector(data.X, data.y, tFDR=0.1, seed=42, verbose=False)
+data = generate_ccg_data(n=300, p=500, seed=42)
+control = CTRexControl(seed=42, verbose=False)
+selector = CTRexSelector(data.X, data.y, 0.1, control)  # target FDR level 0.1
 result = selector.select()
-print(np.flatnonzero(result.selected_var))  # selected variable indices
+print(result.selected_indices)  # 0-based indices of the selected variables
+print(data.support)             # the true support
 ```
+
+The target FDR level is the third argument and has no default. The control holds
+every other setting. A keyword sets the field of its name, every other field keeps
+its default, and the fields can also be set one by one afterwards
+(`control.K = 50`). A control that is left out stands for the defaults. The other
+two selectors work in the same way with a control of their own:
+
+```python
+from ctrex_selector import CTRexGVSControl, CTRexGVSSelector
+
+groups = [j // 5 for j in range(500)]  # 100 groups of 5 variables
+control = CTRexGVSControl(seed=42, verbose=False, prior_groups=groups)
+result = CTRexGVSSelector(data.X, data.y, 0.1, control).select()
+print(result.num_groups, result.lambda2_used)
+```
+
+A solver can also run without a selector. It takes the dummies from the caller and
+its settings as `CTSolverOptions`, which work as a control does. In contrast to a
+selector it fits an intercept by default:
+
+```python
+from ctrex_selector.ctsolvers import CTSolverOptions
+from ctrex_selector.ctsolvers.lars_based import CTSolverENET
+from ctrex_selector.utils import circularity_quotients, generate_matched_dummies
+
+D = generate_matched_dummies(n=300, p=500, base_seed=7, quotients=circularity_quotients(data.X))
+solver = CTSolverENET(data.X, D, data.y, CTSolverOptions(lambda2=0.5))
+solver.execute_step(T_stop=3)  # stop after 3 dummies
+print(solver.get_active_predictor_indices())
+```
+
+The circularity quotient of a column says how far it is from a proper complex one. A
+dummy with the quotient of a column of `X` enters on equal terms with it, and for a
+real-valued `X` these dummies are real-valued.
+
+## Threads
+
+Every thread setting starts at 1, so a default run is serial. With
+`parallel_rnd_experiments` the random experiments of a selector run on
+`max_outer_threads` threads, and `max_inner_threads` is the budget of the solvers.
+The selection does not depend on them.
+
+The threads come from Open Multi-Processing (OpenMP), and the package loads an
+OpenMP runtime for them. A NumPy that brings an OpenMP runtime of its own, as in
+some conda environments, puts a second one into the process. The LLVM runtime stops
+a process with two copies unless the environment variable `KMP_DUPLICATE_LIB_OK`
+allows them, so the package sets the variable to `TRUE` when it has no value yet.
+Serial runs then work, but a parallel run can crash. With such a NumPy the runs
+stay serial, or the NumPy wheel of the Python Package Index (PyPI) takes its place,
+which brings no OpenMP runtime on macOS. When the variable is set to `FALSE` before
+the import, the process stops with a message of the runtime instead.
 
 ## Building from source
 
 Requirements: CMake >= 3.26, a C++20 compiler (macOS: Homebrew LLVM for
-OpenMP), Eigen3, cereal. On macOS:
+OpenMP), Eigen 5, cereal. On macOS:
 
 ```sh
 brew install llvm libomp eigen cereal
@@ -64,10 +141,19 @@ pip install .            # or: pip install -e . for development
 pytest tests             # requires: pip install .[dev]
 ```
 
+The type stubs under `src/ctrex_selector/_core` are generated and never edited by
+hand. After a change of the bindings one command regenerates them with
+pybind11-stubgen and trims the trailing blanks that the generator leaves in empty
+docstring lines:
+
+```sh
+python tools/regenerate_stubs.py   # requires: pip install pybind11-stubgen
+```
+
 Wheels for Linux (manylinux_2_28 x86_64), macOS (arm64), and Windows (x64)
-are built by `.github/workflows/python-wheels.yml` (cibuildwheel; every wheel
-runs the full test suite before it is accepted). A local wheel for the host
-platform:
+are built by `.github/workflows/python-wheels.yml` with cibuildwheel, and every
+wheel runs the full test suite before it is accepted. A local wheel for the host
+platform is built with:
 
 ```sh
 pip wheel . -w dist --no-deps

@@ -4,78 +4,99 @@
 /**
  * @file ml_bindings.hpp
  *
- * @brief pybind11 bindings for the ctrex_ml_methods layer: complex scalers,
- * Hermitian moments and coherence distance, hierarchical clustering, ridge
- * (+CV), the complex elastic-net CCD (+CV), SVD and PCA.
+ * @brief pybind11 bindings for the cml_methods layer: complex scalers,
+ * Hermitian moments and coherence distance, hierarchical clustering, ridge,
+ * the complex elastic-net CCD (+CV), SVD and PCA.
  *
- * @details Scalers are exposed with copy semantics (return the transformed
- * array) — simpler and safer for NumPy callers than in-place mutation.
+ * @details Every function takes complex and real arrays in any memory order and
+ * writes into none of them. A complex128 array in column order is read without a
+ * copy, any other one is converted. The scalers return the transformed array.
+ * An n_threads of None is the thread budget of the library at the call, the
+ * default of the C++ functions.
  */
 // ============================================================================
 #ifndef CTREX_PYTHON_ML_BINDINGS_HPP
 #define CTREX_PYTHON_ML_BINDINGS_HPP
+
+#include <optional>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
 
-#include <ctrex_ml_methods/scaler_methods/complex_scaler.hpp>
-#include <ctrex_ml_methods/stats/complex_moments.hpp>
-#include <ctrex_ml_methods/clustering/hierarchical/hclust.hpp>
-#include <ctrex_ml_methods/ridge_regression/ridge.hpp>
-#include <ctrex_ml_methods/model_selection/ridge_cv.hpp>
-#include <ctrex_ml_methods/model_selection/enet_cv_ccd.hpp>
-#include <ctrex_ml_methods/svd/svd.hpp>
-#include <ctrex_ml_methods/pca/pca.hpp>
-#include <ctrex_utils/types/ctrex_types.hpp>
+#include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/stats/complex_moments.hpp>
+#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/ridge_regression/ridge.hpp>
+#include <cml_methods/model_selection/enet_cv_ccd.hpp>
+#include <cml_methods/svd/svd.hpp>
+#include <cml_methods/pca/pca.hpp>
+#include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+#include "binding_helpers.hpp"
 
 namespace py = pybind11;
 
 inline void bind_ml_methods(py::module& m) {
-    namespace scaler = ctrex::ctrex_ml_methods::scaler_methods;
-    namespace stats = ctrex::ctrex_ml_methods::stats;
-    namespace hac = ctrex::ctrex_ml_methods::clustering::hierarchical;
-    namespace ridge = ctrex::ctrex_ml_methods::ridge_regression;
-    namespace ms = ctrex::ctrex_ml_methods::model_selection;
-    namespace svd = ctrex::ctrex_ml_methods::svd;
-    namespace pca = ctrex::ctrex_ml_methods::pca;
-    namespace ct = ctrex::ctrex_utils::types;
+    namespace scaler = ctrex::cml_methods::scaler_methods;
+    namespace stats = ctrex::cml_methods::stats;
+    namespace hac = ctrex::cml_methods::clustering::hierarchical;
+    namespace ridge = ctrex::cml_methods::ridge_regression;
+    namespace ms = ctrex::cml_methods::model_selection;
+    namespace svd = ctrex::cml_methods::svd;
+    namespace pca = ctrex::cml_methods::pca;
+    namespace ct = ctrex::cutils::types;
+    using ctrex::cutils::openmp::get_num_threads;
+    using ctrex_py::ComplexArray;
+    using ctrex_py::matrix_map;
+    using ctrex_py::vector_map;
 
     // ------------------------------------------------------------------
-    // Complex scalers (scale_x / center-y, copy semantics)
+    // Complex scalers (scale_X_in_place / center_y_in_place on a copy)
     // ------------------------------------------------------------------
     m.def("scale_x",
-          [](const ct::MatrixXcd& X, double eps) {
-              ct::MatrixXcd X_scaled = X;
-              const ct::VectorXd stds = scaler::scaleXInPlace(X_scaled, eps);
+          [](const ComplexArray& X, double eps) {
+              ct::MatrixXcd X_scaled = matrix_map(X, "X");
+              const ct::VectorXd stds = scaler::scale_X_in_place(X_scaled, eps);
               return py::make_tuple(X_scaled, stds);
           },
-          py::arg("X"), py::arg("eps") = ct::kEps,
-          "Standardize columns (R scale_x semantics: center, divide by "
-          "sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds).");
+          py::arg("X"), py::arg("eps") = ct::epsilon,
+          "Standardize the columns of a copy (R scale_x semantics: center, "
+          "divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, "
+          "column_stds). X_scaled is a complex128 array, also for a real X, "
+          "and X itself is never written.");
 
     m.def("center_y",
-          [](const ct::VectorXcd& y) {
-              ct::VectorXcd y_centered = y;
-              const ct::Scalar mean = scaler::centerYInPlace(y_centered);
+          [](const ComplexArray& y) {
+              ct::VectorXcd y_centered = vector_map(y, "y");
+              const ct::Scalar mean = scaler::center_y_in_place(y_centered);
               return py::make_tuple(y_centered, mean);
           },
           py::arg("y"),
-          "Center a complex response vector. Returns (y_centered, mean).");
+          "Center a copy of a response vector. Returns (y_centered, mean). "
+          "y_centered is a complex128 array, also for a real y, and y itself "
+          "is never written.");
 
     // ------------------------------------------------------------------
     // Hermitian moments and coherence distance
     // ------------------------------------------------------------------
-    m.def("hermitian_second_moment", &stats::hermitianSecondMoment,
+    m.def("hermitian_second_moment",
+          [](const ComplexArray& X) { return stats::hermitian_second_moment(matrix_map(X, "X")); },
           py::arg("X"),
           "UNCENTERED Hermitian second moment X^H X / (n-1) (R complex_cov "
           "quirk, deliberate).");
-    m.def("complex_covariance", &stats::complexCovariance, py::arg("X"),
+    m.def("complex_covariance",
+          [](const ComplexArray& X) { return stats::complex_covariance(matrix_map(X, "X")); },
+          py::arg("X"),
           "Centered complex covariance matrix.");
-    m.def("complex_correlation", &stats::complexCorrelation, py::arg("cov"),
+    m.def("complex_corr",
+          [](const ComplexArray& cov) { return stats::complex_corr(matrix_map(cov, "cov")); },
+          py::arg("cov"),
           "Complex correlation from a (Hermitian) covariance/moment matrix.");
-    m.def("correlation_distance_matrix", &stats::correlationDistanceMatrix,
+    m.def("corr_distance_matrix",
+          [](const ComplexArray& X) { return stats::corr_distance_matrix(matrix_map(X, "X")); },
           py::arg("X"),
           "Coherence distance 1 - |rho| from the uncentered Hermitian moment "
           "(R complex_corr_dist).");
@@ -85,10 +106,10 @@ inline void bind_ml_methods(py::module& m) {
     // ------------------------------------------------------------------
     py::enum_<hac::LinkageMethod>(m, "LinkageMethod",
             "Agglomeration linkage (R hclust method names).")
-        .value("Single", hac::LinkageMethod::Single)
-        .value("Complete", hac::LinkageMethod::Complete)
-        .value("Average", hac::LinkageMethod::Average)
-        .value("WardD2", hac::LinkageMethod::WardD2)
+        .value("SINGLE", hac::LinkageMethod::SINGLE, "R 'single'.")
+        .value("COMPLETE", hac::LinkageMethod::COMPLETE, "R 'complete'.")
+        .value("AVERAGE", hac::LinkageMethod::AVERAGE, "R 'average'.")
+        .value("WARD_D2", hac::LinkageMethod::WARD_D2, "R 'ward.D2'.")
         .export_values();
 
     py::class_<hac::MergeStep>(m, "MergeStep",
@@ -99,106 +120,118 @@ inline void bind_ml_methods(py::module& m) {
         .def_readonly("new_cluster_size", &hac::MergeStep::new_cluster_size);
 
     m.def("hclust", &hac::hclust, py::arg("dist"), py::arg("method"),
+          py::arg("tie_tolerance") = 0.0,
           "Agglomerative clustering on a precomputed distance matrix; "
-          "returns height-sorted merges (matches R stats::hclust).");
-    m.def("cutree_by_height", &hac::cutreeByHeight,
+          "returns height-sorted merges (matches R stats::hclust). Two "
+          "distances that differ by at most tie_tolerance are tied (0: exact "
+          "comparison).");
+    m.def("cut_tree_by_height", &hac::cut_tree_by_height,
           py::arg("merges"), py::arg("p"), py::arg("h"),
+          py::arg("tie_tolerance") = 0.0,
           "Cut the dendrogram at height h (R cutree(h=...) semantics); "
-          "returns 1-based labels by first appearance.");
-    m.def("clusters_from_labels", &hac::clustersFromLabels, py::arg("labels"),
+          "returns 1-based labels by first appearance. tie_tolerance is the "
+          "one of the clustering.");
+    m.def("clusters_from_labels", &hac::clusters_from_labels,
+          py::arg("labels"),
           "Group 0-based observation indices by cluster label.");
 
     // ------------------------------------------------------------------
-    // Complex ridge regression (+ CV, R lambda_grid / lambda_cv ports)
+    // Complex ridge regression
     // ------------------------------------------------------------------
-    m.def("ridge_solve", &ridge::RidgeSolver::solve,
-          py::arg("X"), py::arg("y"), py::arg("lambda_"),
-          "Solve the complex ridge problem (X^H X + lambda I) beta = X^H y "
-          "(primal/dual dispatch on the problem shape).");
-
-    m.def("lambda_grid", &ms::lambdaGrid,
-          py::arg("X"), py::arg("y"), py::arg("epsilon"), py::arg("L"),
-          "Log-spaced ridge lambda grid anchored at max_j |x_j^H y| / n.");
-
-    py::class_<ms::RidgeCVResult>(m, "RidgeCVResult",
-            "Result of the complex ridge cross-validation.")
-        .def_readonly("best_lambda", &ms::RidgeCVResult::best_lambda)
-        .def_readonly("lambda_1se", &ms::RidgeCVResult::lambda_1se)
-        .def_readonly("cv_errors", &ms::RidgeCVResult::cv_errors)
-        .def_readonly("lambdas", &ms::RidgeCVResult::lambdas);
-
-    m.def("lambda_cv",
-          [](const ct::MatrixXcd& X, const ct::VectorXcd& y, double epsilon,
-             int L, int nfolds, unsigned int seed) {
-              return ms::lambdaCV(X, y, epsilon, L, nfolds, seed);
-          },
-          py::arg("X"), py::arg("y"), py::arg("epsilon") = 1e-3,
-          py::arg("L") = 100, py::arg("nfolds") = 10, py::arg("seed") = 0,
-          "K-fold CV for the complex ridge lambda (R lambda_cv port, "
-          "including its across-grid 1-SE quirk).");
+    py::class_<ridge::Ridge>(m, "Ridge",
+            "Static solver for complex ridge regression.")
+        .def_static("solve",
+                    [](const ComplexArray& X, const ComplexArray& y, double lambda,
+                       std::optional<int> n_threads) {
+                        return ridge::Ridge::solve(matrix_map(X, "X"), vector_map(y, "y"), lambda,
+                                                   n_threads.value_or(get_num_threads()));
+                    },
+                    py::arg("X"), py::arg("y"), py::arg("lambda_"),
+                    py::arg("n_threads") = py::none(),
+                    "Solve the complex ridge problem (X^H X + lambda I) beta "
+                    "= X^H y (primal/dual dispatch on the problem shape).");
 
     // ------------------------------------------------------------------
     // Complex elastic net via coordinate descent (glmnet-style)
     // ------------------------------------------------------------------
-    py::class_<ms::ComplexEnetGaussian>(m, "ComplexEnetGaussian",
+    // The overload with the grid comes first: under NumPy below 2.4 a grid of one value also converts to a float,
+    // and the other overload would take it as alpha.
+    py::class_<ms::ElasticNet>(m, "ElasticNet",
             "Complex pathwise coordinate-descent elastic net (glmnet-style; "
             "phase-preserving magnitude soft-threshold).")
-        .def(py::init<>())
+        .def(py::init([](std::optional<int> n_threads) {
+                 return ms::ElasticNet(n_threads.value_or(get_num_threads()));
+             }),
+             py::arg("n_threads") = py::none())
+        .def("set_num_threads", &ms::ElasticNet::set_num_threads,
+             py::arg("n_threads"),
+             "Set the thread budget of predict(), at least 1. fit() takes one "
+             "thread.")
+        .def("get_num_threads", &ms::ElasticNet::get_num_threads,
+             "Thread budget of predict().")
         .def("fit",
-             [](ms::ComplexEnetGaussian& self, const ct::MatrixXcd& X,
-                const ct::VectorXcd& y, double alpha, Eigen::Index n_lambda,
+             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                const Eigen::Ref<const ct::VectorXd>& lambda_grid,
+                double alpha, bool standardize, bool intercept,
+                int max_iter, double tol) {
+                 self.fit(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize, intercept,
+                          max_iter, tol);
+             },
+             py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
+             py::arg("alpha") = 1.0, py::arg("standardize") = true,
+             py::arg("intercept") = true, py::arg("max_iter") = 100000,
+             py::arg("tol") = 1e-7,
+             py::call_guard<py::gil_scoped_release>(),
+             "Fit the path at a caller-supplied lambda grid. max_iter is at "
+             "least 1.")
+        .def("fit",
+             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                double alpha, Eigen::Index n_lambda,
                 double lambda_min_ratio, bool standardize, bool intercept,
-                bool use_strong_rule, int max_iter, double tol) {
-                 self.fit(X, y, alpha, n_lambda, lambda_min_ratio, standardize,
-                          intercept, use_strong_rule, max_iter, tol);
+                int max_iter, double tol) {
+                 self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_lambda, lambda_min_ratio, standardize,
+                          intercept, max_iter, tol);
              },
              py::arg("X"), py::arg("y"), py::arg("alpha") = 1.0,
              py::arg("n_lambda") = 100, py::arg("lambda_min_ratio") = -1.0,
              py::arg("standardize") = true, py::arg("intercept") = true,
-             py::arg("use_strong_rule") = false, py::arg("max_iter") = 100000,
-             py::arg("tol") = 1e-7,
-             py::call_guard<py::gil_scoped_release>(),
-             "Fit the path over an auto-generated glmnet-style lambda grid.")
-        .def("fit_at",
-             [](ms::ComplexEnetGaussian& self, const ct::MatrixXcd& X,
-                const ct::VectorXcd& y, const ct::VectorXd& lambda_grid,
-                double alpha, bool standardize, bool intercept,
-                bool use_strong_rule, int max_iter, double tol) {
-                 self.fit(X, y, lambda_grid, alpha, standardize, intercept,
-                          use_strong_rule, max_iter, tol);
-             },
-             py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
-             py::arg("alpha") = 1.0, py::arg("standardize") = true,
-             py::arg("intercept") = true, py::arg("use_strong_rule") = false,
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
              py::call_guard<py::gil_scoped_release>(),
-             "Fit the path at a caller-supplied lambda grid.")
-        .def("lambdas", &ms::ComplexEnetGaussian::lambdas,
+             "Fit the path over an auto-generated glmnet-style lambda grid. "
+             "max_iter is at least 1.")
+        .def("get_lambdas", &ms::ElasticNet::get_lambdas,
              py::return_value_policy::copy, "Lambda grid used (descending).")
-        .def("coef", &ms::ComplexEnetGaussian::coef,
+        .def("get_coef", &ms::ElasticNet::get_coef,
              py::return_value_policy::copy,
              "Complex coefficient path (p x n_lambda), original scale.")
-        .def("intercepts", &ms::ComplexEnetGaussian::intercepts,
+        .def("get_intercepts", &ms::ElasticNet::get_intercepts,
              py::return_value_policy::copy, "Complex intercepts per lambda.")
-        .def("dev_ratio", &ms::ComplexEnetGaussian::dev_ratio,
+        .def("get_dev_ratio", &ms::ElasticNet::get_dev_ratio,
              py::return_value_policy::copy,
              "Fraction of null deviance explained per lambda.")
-        .def("converged", &ms::ComplexEnetGaussian::converged)
-        .def("n_nonconverged", &ms::ComplexEnetGaussian::n_nonconverged)
-        .def("predict", &ms::ComplexEnetGaussian::predict, py::arg("X_new"),
-             "Predictions for new data (n_new x n_lambda).");
+        .def("get_converged", &ms::ElasticNet::get_converged,
+             "Whether every lambda reached the convergence tolerance.")
+        .def("get_num_nonconverged", &ms::ElasticNet::get_num_nonconverged,
+             "Number of lambda points that hit max_iter.")
+        .def("predict",
+             [](const ms::ElasticNet& self, const ComplexArray& X_new) {
+                 return self.predict(matrix_map(X_new, "X_new"));
+             },
+             py::arg("X_new"),
+             "Predictions for new data (n_new x n_lambda). Raises ValueError when X_new has another number of "
+             "columns than the fit, also before a fit.");
 
-    py::class_<ms::ComplexEnetCV>(m, "ComplexEnetCV",
+    py::class_<ms::ElasticNetCV>(m, "ElasticNetCV",
             "K-fold cross-validated complex elastic net (cv.glmnet analogue; "
             "SE across folds).")
         .def(py::init<>())
         .def("fit",
-             [](ms::ComplexEnetCV& self, const ct::MatrixXcd& X,
-                const ct::VectorXcd& y, double alpha, int n_folds,
+             [](ms::ElasticNetCV& self, const ComplexArray& X, const ComplexArray& y,
+                double alpha, int n_folds,
                 Eigen::Index n_lambda, double lambda_min_ratio,
                 unsigned int seed, bool standardize, bool intercept,
                 int max_iter, double tol) {
-                 self.fit(X, y, alpha, n_folds, n_lambda, lambda_min_ratio,
+                 self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_folds, n_lambda, lambda_min_ratio,
                           seed, standardize, intercept, max_iter, tol);
              },
              py::arg("X"), py::arg("y"), py::arg("alpha") = 0.0,
@@ -208,29 +241,46 @@ inline void bind_ml_methods(py::module& m) {
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
              py::call_guard<py::gil_scoped_release>(),
              "Fit K-fold CV over a shared full-data lambda grid.")
-        .def("lambdas", &ms::ComplexEnetCV::lambdas,
-             py::return_value_policy::copy)
-        .def("cv_mse", &ms::ComplexEnetCV::cv_mse,
-             py::return_value_policy::copy)
-        .def("cv_sem", &ms::ComplexEnetCV::cv_sem,
-             py::return_value_policy::copy)
-        .def("cv_min", &ms::ComplexEnetCV::cv_min, "lambda.min")
-        .def("cv_1se", &ms::ComplexEnetCV::cv_1se, "lambda.1se")
-        .def("index_min", &ms::ComplexEnetCV::index_min)
-        .def("index_1se", &ms::ComplexEnetCV::index_1se);
+        .def("get_lambdas", &ms::ElasticNetCV::get_lambdas,
+             py::return_value_policy::copy, "Lambda grid used (descending).")
+        .def("get_cv_mse", &ms::ElasticNetCV::get_cv_mse,
+             py::return_value_policy::copy, "Mean CV MSE per lambda.")
+        .def("get_cv_sem", &ms::ElasticNetCV::get_cv_sem,
+             py::return_value_policy::copy,
+             "Standard error of the CV MSE per lambda.")
+        .def("get_cv_min", &ms::ElasticNetCV::get_cv_min, "lambda.min")
+        .def("get_cv_1se", &ms::ElasticNetCV::get_cv_1se, "lambda.1se")
+        .def("get_index_min", &ms::ElasticNetCV::get_index_min,
+             "0-based index of lambda.min.")
+        .def("get_index_1se", &ms::ElasticNetCV::get_index_1se,
+             "0-based index of lambda.1se.");
 
     // ------------------------------------------------------------------
     // Complex SVD and PCA
     // ------------------------------------------------------------------
+    py::enum_<svd::SVDMethod>(m, "SVDMethod", "Algorithm of the SVD.")
+        .value("JACOBI", svd::SVDMethod::JACOBI,
+               "Jacobi SVD (default), slow on large matrices.")
+        .value("DIVIDE_AND_CONQUER", svd::SVDMethod::DIVIDE_AND_CONQUER,
+               "Eigen's BDCSVD, about 30 times faster on large matrices.")
+        .export_values();
+
     py::class_<svd::SVDResult>(m, "SVDResult",
             "Thin complex SVD factors: X = U diag(S) V^H.")
         .def_readonly("U", &svd::SVDResult::U)
         .def_readonly("S", &svd::SVDResult::S)
         .def_readonly("V", &svd::SVDResult::V);
 
-    m.def("svd_compute", &svd::SVDSolver::compute,
-          py::arg("X"), py::arg("jacobi_threshold") = 16,
-          "Thin complex SVD (Jacobi for small problems, BDC above).");
+    py::class_<svd::SVD>(m, "SVD", "Complex SVD solver.")
+        .def_static("compute",
+                    [](const ComplexArray& X, svd::SVDMethod method,
+                       std::optional<int> n_threads) {
+                        return svd::SVD::compute(matrix_map(X, "X"), method, n_threads.value_or(get_num_threads()));
+                    },
+                    py::arg("X"), py::arg("method") = svd::SVDMethod::JACOBI,
+                    py::arg("n_threads") = py::none(),
+                    "Thin SVD of a complex matrix. Only DIVIDE_AND_CONQUER uses "
+                    "the threads.");
 
     py::class_<pca::PCAResult>(m, "PCAResult",
             "Complex PCA result: scores Z, loadings V, explained variance.")
@@ -238,9 +288,20 @@ inline void bind_ml_methods(py::module& m) {
         .def_readonly("V", &pca::PCAResult::V)
         .def_readonly("explained_variance", &pca::PCAResult::explained_variance);
 
-    m.def("pca_compute", &pca::PCA::compute,
-          py::arg("X"), py::arg("num_components") = -1,
-          "Complex PCA over the SVD of the centered data matrix.");
+    py::class_<pca::PCA>(m, "PCA",
+            "Complex PCA over the SVD of the centered data matrix.")
+        .def_static("compute",
+                    [](const ComplexArray& X, Eigen::Index n_components,
+                       svd::SVDMethod method, std::optional<int> n_threads) {
+                        return pca::PCA::compute(matrix_map(X, "X"), n_components, method,
+                                                 n_threads.value_or(get_num_threads()));
+                    },
+                    py::arg("X"), py::arg("n_components") = -1,
+                    py::arg("method") = svd::SVDMethod::JACOBI,
+                    py::arg("n_threads") = py::none(),
+                    "Complex PCA of X. n_components lies in [1, min(n, p)], and "
+                    "-1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the "
+                    "threads.");
 }
 
 #endif /* CTREX_PYTHON_ML_BINDINGS_HPP */

@@ -37,37 +37,43 @@ def test_center_y(y):
 def test_moments_hermitian(X):
     M = ml.hermitian_second_moment(X)
     assert np.allclose(M, M.conj().T, atol=1e-12)  # Hermitian
-    D = ml.correlation_distance_matrix(X)
+    D = ml.corr_distance_matrix(X)
     assert np.allclose(np.diag(D), 0.0, atol=1e-12)
     assert np.all(D >= -1e-12) and np.all(D <= 1.0 + 1e-12)
 
 
 def test_hclust_and_cutree(X):
-    D = ml.correlation_distance_matrix(X)
-    merges = ml.hclust(D, ml.LinkageMethod.Single)
+    D = ml.corr_distance_matrix(X)
+    merges = ml.hclust(D, ml.LinkageMethod.SINGLE)
     assert len(merges) == X.shape[1] - 1
     heights = [m.distance for m in merges]
     assert heights == sorted(heights)  # sorted by height
 
-    labels = ml.cutree_by_height(merges, X.shape[1], 0.5)
+    labels = ml.cut_tree_by_height(merges, X.shape[1], 0.5)
     assert len(labels) == X.shape[1]
     clusters = ml.clusters_from_labels(labels)
     assert sum(len(c) for c in clusters) == X.shape[1]
 
 
-def test_ridge_solves_normal_equations(X, y):
+def test_hclust_tie_tolerance():
+    # Two pairs whose distances differ by 1e-12: a level of its own each, one level under the tolerance
+    D = np.array([[0.0, 0.3, 0.9, 0.9],
+                  [0.3, 0.0, 0.9, 0.9],
+                  [0.9, 0.9, 0.0, 0.3 + 1e-12],
+                  [0.9, 0.9, 0.3 + 1e-12, 0.0]])
+    exact = [m.distance for m in ml.hclust(D, ml.LinkageMethod.SINGLE)]
+    tied = [m.distance for m in ml.hclust(D, ml.LinkageMethod.SINGLE, tie_tolerance=1e-9)]
+    assert exact[0] < exact[1]
+    assert tied[0] == tied[1] == 0.3
+
+
+@pytest.mark.parametrize("n_threads", [None, 1, 2])
+def test_ridge_solves_normal_equations(X, y, n_threads):
     lam = 0.5
-    beta = ml.ridge_solve(X, y, lam)
+    beta = ml.Ridge.solve(X, y, lam, n_threads=n_threads)
     lhs = (X.conj().T @ X + lam * np.eye(X.shape[1])) @ beta
     rhs = X.conj().T @ y
     assert np.allclose(lhs, rhs, atol=1e-8)
-
-
-def test_lambda_cv_selects_from_grid(X, y):
-    result = ml.lambda_cv(X, y, epsilon=1e-3, L=20, nfolds=5, seed=0)
-    assert result.lambdas.shape == (21,)
-    assert result.best_lambda in result.lambdas
-    assert result.lambda_1se >= result.best_lambda - 1e-12
 
 
 def test_enet_ridge_matches_closed_form(rng):
@@ -81,34 +87,83 @@ def test_enet_ridge_matches_closed_form(rng):
     y = y / np.sqrt(np.sum(np.abs(y) ** 2) / n)
 
     lam = 0.7
-    en = ml.ComplexEnetGaussian()
-    en.fit_at(X, y, np.array([lam]), alpha=0.0, standardize=False,
-              intercept=False)
+    en = ml.ElasticNet()
+    en.fit(X, y, np.array([lam]), alpha=0.0, standardize=False,
+           intercept=False)
 
     A = X.conj().T @ X / n + lam * np.eye(p)
     expected = np.linalg.solve(A, X.conj().T @ y / n)
-    assert np.allclose(en.coef()[:, 0], expected, atol=1e-6)
+    assert np.array_equal(en.get_lambdas(), [lam])
+    assert np.allclose(en.get_coef()[:, 0], expected, atol=1e-6)
+
+
+def test_enet_fit_takes_a_grid_or_builds_one(X, y):
+    built = ml.ElasticNet()
+    built.fit(X, y, 0.5, n_lambda=20)  # the third argument is alpha
+    assert built.get_converged() and built.get_num_nonconverged() == 0
+    lambdas = built.get_lambdas()
+    assert np.all(np.diff(lambdas) < 0)
+
+    supplied = ml.ElasticNet(n_threads=2)
+    assert supplied.get_num_threads() == 2
+    supplied.fit(X, y, lambdas[::-1].copy(), alpha=0.5)  # the third argument is the grid
+    assert np.array_equal(supplied.get_lambdas(), lambdas)
+    assert np.allclose(supplied.get_coef(), built.get_coef(), atol=1e-8)
+    assert supplied.predict(X).shape == (X.shape[0], lambdas.size)
+
+    # A grid of one value is a grid and no alpha, also when the other arguments need a conversion
+    supplied.fit(X.real, y, np.array([0.7]))
+    assert np.array_equal(supplied.get_lambdas(), [0.7])
 
 
 def test_enet_cv_deterministic(X, y):
-    cv_a, cv_b = ml.ComplexEnetCV(), ml.ComplexEnetCV()
+    cv_a, cv_b = ml.ElasticNetCV(), ml.ElasticNetCV()
     cv_a.fit(X, y, alpha=0.0, n_folds=5, n_lambda=25, seed=7)
     cv_b.fit(X, y, alpha=0.0, n_folds=5, n_lambda=25, seed=7)
-    assert np.allclose(cv_a.cv_mse(), cv_b.cv_mse())
-    assert cv_a.index_1se() <= cv_a.index_min()  # descending grid
-    assert cv_a.cv_1se() >= cv_a.cv_min() - 1e-12
+    assert np.allclose(cv_a.get_cv_mse(), cv_b.get_cv_mse())
+    assert cv_a.get_index_1se() <= cv_a.get_index_min()  # descending grid
+    assert cv_a.get_cv_1se() >= cv_a.get_cv_min() - 1e-12
 
 
-def test_svd_reconstruction(X):
-    result = ml.svd_compute(X)
+@pytest.mark.parametrize("method", [ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER])
+def test_svd_reconstruction(X, method):
+    result = ml.SVD.compute(X, method)
     X_rec = result.U @ np.diag(result.S) @ result.V.conj().T
     assert np.allclose(X_rec, X, atol=1e-10)
     assert np.all(np.diff(result.S) <= 1e-12)  # descending
 
 
 def test_pca_shapes_and_variance(X):
-    result = ml.pca_compute(X, num_components=3)
+    result = ml.PCA.compute(X, n_components=3)
     assert result.Z.shape == (X.shape[0], 3)
     assert result.V.shape == (X.shape[1], 3)
     assert np.all(result.explained_variance >= 0)
     assert np.all(np.diff(result.explained_variance) <= 1e-12)
+
+
+@pytest.mark.parametrize("n_components", [0, -2, 9])
+def test_pca_refuses_other_component_counts(X, n_components):
+    # X is 40 x 8, so at most 8 components exist, and -1 stands for all
+    with pytest.raises(ValueError, match="n_components"):
+        ml.PCA.compute(X, n_components=n_components)
+    assert ml.PCA.compute(X).Z.shape == (40, 8)
+
+
+def test_enet_predict_refuses_another_number_of_columns(X, y):
+    en = ml.ElasticNet()
+    with pytest.raises(ValueError, match="one column per coefficient of the fit. Got: .* and 0 coefficients"):
+        en.predict(X)  # no fit yet
+    en.fit(X, y, 0.5)
+    assert en.predict(X[:7]).shape == (7, en.get_coef().shape[1])
+    for other in (X[:, :-1], np.hstack([X, X[:, :1]])):
+        with pytest.raises(ValueError, match=f"Got: {other.shape[1]} columns and {X.shape[1]} coefficients"):
+            en.predict(other)
+
+
+def test_enet_refuses_a_fit_without_a_sweep(X, y):
+    with pytest.raises(ValueError, match="max_iter"):
+        ml.ElasticNet().fit(X, y, 0.5, max_iter=0)
+    with pytest.raises(ValueError, match="max_iter"):
+        ml.ElasticNet().fit(X, y, np.array([0.5]), max_iter=0)
+    with pytest.raises(ValueError, match="max_iter"):
+        ml.ElasticNetCV().fit(X, y, max_iter=0)

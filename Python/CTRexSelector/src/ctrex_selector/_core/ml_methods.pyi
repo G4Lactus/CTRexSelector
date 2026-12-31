@@ -6,114 +6,72 @@ import collections.abc
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['Average', 'Complete', 'ComplexEnetCV', 'ComplexEnetGaussian', 'LinkageMethod', 'MergeStep', 'PCAResult', 'RidgeCVResult', 'SVDResult', 'Single', 'WardD2', 'center_y', 'clusters_from_labels', 'complex_correlation', 'complex_covariance', 'correlation_distance_matrix', 'cutree_by_height', 'hclust', 'hermitian_second_moment', 'lambda_cv', 'lambda_grid', 'pca_compute', 'ridge_solve', 'scale_x', 'svd_compute']
-class ComplexEnetCV:
-    """
-    K-fold cross-validated complex elastic net (cv.glmnet analogue; SE across folds).
-    """
-    def __init__(self) -> None:
-        ...
-    def cv_1se(self) -> float:
-        """
-        lambda.1se
-        """
-    def cv_min(self) -> float:
-        """
-        lambda.min
-        """
-    def cv_mse(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        ...
-    def cv_sem(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        ...
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, n]"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 0.0, n_folds: typing.SupportsInt | typing.SupportsIndex = 10, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, seed: typing.SupportsInt | typing.SupportsIndex = 0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
-        """
-        Fit K-fold CV over a shared full-data lambda grid.
-        """
-    def index_1se(self) -> int:
-        ...
-    def index_min(self) -> int:
-        ...
-    def lambdas(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        ...
-class ComplexEnetGaussian:
-    """
-    Complex pathwise coordinate-descent elastic net (glmnet-style; phase-preserving magnitude soft-threshold).
-    """
-    def __init__(self) -> None:
-        ...
-    def coef(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
-        """
-        Complex coefficient path (p x n_lambda), original scale.
-        """
-    def converged(self) -> bool:
-        ...
-    def dev_ratio(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        """
-        Fraction of null deviance explained per lambda.
-        """
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, n]"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, standardize: bool = True, intercept: bool = True, use_strong_rule: bool = False, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
-        """
-        Fit the path over an auto-generated glmnet-style lambda grid.
-        """
-    def fit_at(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, n]"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], lambda_grid: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, use_strong_rule: bool = False, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
-        """
-        Fit the path at a caller-supplied lambda grid.
-        """
-    def intercepts(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
-        """
-        Complex intercepts per lambda.
-        """
-    def lambdas(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        """
-        Lambda grid used (descending).
-        """
-    def n_nonconverged(self) -> int:
-        ...
-    def predict(self, X_new: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
-        """
-        Predictions for new data (n_new x n_lambda).
-        """
+__all__: list[str] = ['AVERAGE', 'COMPLETE', 'DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'LinkageMethod', 'MergeStep', 'PCA', 'PCAResult', 'Ridge', 'SINGLE', 'SVD', 'SVDMethod', 'SVDResult', 'WARD_D2', 'center_y', 'clusters_from_labels', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'cut_tree_by_height', 'hclust', 'hermitian_second_moment', 'scale_x']
 class LinkageMethod:
     """
     Agglomeration linkage (R hclust method names).
-    
+
     Members:
-    
-      Single
-    
-      Complete
-    
-      Average
-    
-      WardD2
+
+      SINGLE : R 'single'.
+
+      COMPLETE : R 'complete'.
+
+      AVERAGE : R 'average'.
+
+      WARD_D2 : R 'ward.D2'.
     """
-    Average: typing.ClassVar[LinkageMethod]  # value = <LinkageMethod.Average: 2>
-    Complete: typing.ClassVar[LinkageMethod]  # value = <LinkageMethod.Complete: 1>
-    Single: typing.ClassVar[LinkageMethod]  # value = <LinkageMethod.Single: 0>
-    WardD2: typing.ClassVar[LinkageMethod]  # value = <LinkageMethod.WardD2: 3>
-    __members__: typing.ClassVar[dict[str, LinkageMethod]]  # value = {'Single': <LinkageMethod.Single: 0>, 'Complete': <LinkageMethod.Complete: 1>, 'Average': <LinkageMethod.Average: 2>, 'WardD2': <LinkageMethod.WardD2: 3>}
-    def __eq__(self, other: typing.Any) -> bool:
+    AVERAGE: typing.ClassVar[LinkageMethod]
+    """
+    R 'average'.
+    """
+
+    COMPLETE: typing.ClassVar[LinkageMethod]
+    """
+    R 'complete'.
+    """
+
+    SINGLE: typing.ClassVar[LinkageMethod]
+    """
+    R 'single'.
+    """
+
+    WARD_D2: typing.ClassVar[LinkageMethod]
+    """
+    R 'ward.D2'.
+    """
+
+    __members__: typing.ClassVar[dict[str, LinkageMethod]]
+    @typing.overload
+    def __eq__(self, other: LinkageMethod, /) -> bool:
         ...
-    def __getstate__(self) -> int:
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
         ...
-    def __hash__(self) -> int:
+    def __getstate__(self, /) -> int:
         ...
-    def __index__(self) -> int:
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
         ...
     def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
-    def __int__(self) -> int:
+    def __int__(self, /) -> int:
         ...
-    def __ne__(self, other: typing.Any) -> bool:
+    @typing.overload
+    def __ne__(self, other: LinkageMethod, /) -> bool:
         ...
-    def __repr__(self) -> str:
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
         ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def __repr__(self, /) -> str:
         ...
-    def __str__(self) -> str:
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def name(self) -> str:
+    def name(self, /) -> str:
         ...
     @property
     def value(self) -> int:
@@ -134,34 +92,159 @@ class MergeStep:
     @property
     def new_cluster_size(self) -> int:
         ...
-class PCAResult:
+class Ridge:
     """
-    Complex PCA result: scores Z, loadings V, explained variance.
+    Static solver for complex ridge regression.
     """
-    @property
-    def V(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
-        ...
-    @property
-    def Z(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
-        ...
-    @property
-    def explained_variance(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        ...
-class RidgeCVResult:
+    @staticmethod
+    def solve(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_: typing.SupportsFloat | typing.SupportsIndex, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Solve the complex ridge problem (X^H X + lambda I) beta = X^H y (primal/dual dispatch on the problem shape).
+        """
+class ElasticNet:
     """
-    Result of the complex ridge cross-validation.
+    Complex pathwise coordinate-descent elastic net (glmnet-style; phase-preserving magnitude soft-threshold).
     """
-    @property
-    def best_lambda(self) -> float:
+    def __init__(self, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+        ...
+    @typing.overload
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
+        """
+        Fit the path at a caller-supplied lambda grid. max_iter is at least 1.
+        """
+    @typing.overload
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
+        """
+        Fit the path over an auto-generated glmnet-style lambda grid. max_iter is at least 1.
+        """
+    def get_coef(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Complex coefficient path (p x n_lambda), original scale.
+        """
+    def get_converged(self) -> bool:
+        """
+        Whether every lambda reached the convergence tolerance.
+        """
+    def get_dev_ratio(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Fraction of null deviance explained per lambda.
+        """
+    def get_intercepts(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Complex intercepts per lambda.
+        """
+    def get_lambdas(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Lambda grid used (descending).
+        """
+    def get_num_nonconverged(self) -> int:
+        """
+        Number of lambda points that hit max_iter.
+        """
+    def get_num_threads(self) -> int:
+        """
+        Thread budget of predict().
+        """
+    def predict(self, X_new: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Predictions for new data (n_new x n_lambda). Raises ValueError when X_new has another number of columns than the fit, also before a fit.
+        """
+    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set the thread budget of predict(), at least 1. fit() takes one thread.
+        """
+class ElasticNetCV:
+    """
+    K-fold cross-validated complex elastic net (cv.glmnet analogue; SE across folds).
+    """
+    def __init__(self) -> None:
+        ...
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: typing.SupportsFloat | typing.SupportsIndex = 0.0, n_folds: typing.SupportsInt | typing.SupportsIndex = 10, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, seed: typing.SupportsInt | typing.SupportsIndex = 0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
+        """
+        Fit K-fold CV over a shared full-data lambda grid.
+        """
+    def get_cv_1se(self) -> float:
+        """
+        lambda.1se
+        """
+    def get_cv_min(self) -> float:
+        """
+        lambda.min
+        """
+    def get_cv_mse(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Mean CV MSE per lambda.
+        """
+    def get_cv_sem(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Standard error of the CV MSE per lambda.
+        """
+    def get_index_1se(self) -> int:
+        """
+        0-based index of lambda.1se.
+        """
+    def get_index_min(self) -> int:
+        """
+        0-based index of lambda.min.
+        """
+    def get_lambdas(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Lambda grid used (descending).
+        """
+class SVDMethod:
+    """
+    Algorithm of the SVD.
+
+    Members:
+
+      JACOBI : Jacobi SVD (default), slow on large matrices.
+
+      DIVIDE_AND_CONQUER : Eigen's BDCSVD, about 30 times faster on large matrices.
+    """
+    DIVIDE_AND_CONQUER: typing.ClassVar[SVDMethod]
+    """
+    Eigen's BDCSVD, about 30 times faster on large matrices.
+    """
+
+    JACOBI: typing.ClassVar[SVDMethod]
+    """
+    Jacobi SVD (default), slow on large matrices.
+    """
+
+    __members__: typing.ClassVar[dict[str, SVDMethod]]
+    @typing.overload
+    def __eq__(self, other: SVDMethod, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: SVDMethod, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def cv_errors(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+    def name(self, /) -> str:
         ...
     @property
-    def lambda_1se(self) -> float:
-        ...
-    @property
-    def lambdas(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+    def value(self) -> int:
         ...
 class SVDResult:
     """
@@ -176,63 +259,100 @@ class SVDResult:
     @property
     def V(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
         ...
-def center_y(y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"]) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], complex]:
+class SVD:
     """
-    Center a complex response vector. Returns (y_centered, mean).
+    Complex SVD solver.
+    """
+    @staticmethod
+    def compute(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> SVDResult:
+        """
+        Thin SVD of a complex matrix. Only DIVIDE_AND_CONQUER uses the threads.
+        """
+class PCAResult:
+    """
+    Complex PCA result: scores Z, loadings V, explained variance.
+    """
+    @property
+    def V(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        ...
+    @property
+    def Z(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        ...
+    @property
+    def explained_variance(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        ...
+class PCA:
+    """
+    Complex PCA over the SVD of the centered data matrix.
+    """
+    @staticmethod
+    def compute(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1, method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> PCAResult:
+        """
+        Complex PCA of X. n_components lies in [1, min(n, p)], and -1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the threads.
+        """
+def center_y(y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], complex]:
+    """
+    Center a copy of a response vector. Returns (y_centered, mean). y_centered is a complex128 array, also for a real y, and y itself is never written.
     """
 def clusters_from_labels(labels: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> list[list[int]]:
     """
     Group 0-based observation indices by cluster label.
     """
-def complex_correlation(cov: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def complex_corr(cov: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Complex correlation from a (Hermitian) covariance/moment matrix.
     """
-def complex_covariance(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def complex_covariance(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Centered complex covariance matrix.
     """
-def correlation_distance_matrix(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"]) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+def corr_distance_matrix(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
     """
     Coherence distance 1 - |rho| from the uncentered Hermitian moment (R complex_corr_dist).
     """
-def cutree_by_height(merges: collections.abc.Sequence[MergeStep], p: typing.SupportsInt | typing.SupportsIndex, h: typing.SupportsFloat | typing.SupportsIndex) -> list[int]:
+def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], p: typing.SupportsInt | typing.SupportsIndex, h: typing.SupportsFloat | typing.SupportsIndex, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[int]:
     """
-    Cut the dendrogram at height h (R cutree(h=...) semantics); returns 1-based labels by first appearance.
+    Cut the dendrogram at height h (R cutree(h=...) semantics); returns 1-based labels by first appearance. tie_tolerance is the one of the clustering.
     """
-def hclust(dist: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]", "flags.f_contiguous"], method: LinkageMethod) -> list[MergeStep]:
+def hclust(dist: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]", "flags.f_contiguous"], method: LinkageMethod, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[MergeStep]:
     """
-    Agglomerative clustering on a precomputed distance matrix; returns height-sorted merges (matches R stats::hclust).
+    Agglomerative clustering on a precomputed distance matrix; returns height-sorted merges (matches R stats::hclust). Two distances that differ by at most tie_tolerance are tied (0: exact comparison).
     """
-def hermitian_second_moment(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def hermitian_second_moment(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     UNCENTERED Hermitian second moment X^H X / (n-1) (R complex_cov quirk, deliberate).
     """
-def lambda_cv(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, n]"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, 1]"], epsilon: typing.SupportsFloat | typing.SupportsIndex = 0.001, L: typing.SupportsInt | typing.SupportsIndex = 100, nfolds: typing.SupportsInt | typing.SupportsIndex = 10, seed: typing.SupportsInt | typing.SupportsIndex = 0) -> RidgeCVResult:
+def scale_x(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
     """
-    K-fold CV for the complex ridge lambda (R lambda_cv port, including its across-grid 1-SE quirk).
+    Standardize the columns of a copy (R scale_x semantics: center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). X_scaled is a complex128 array, also for a real X, and X itself is never written.
     """
-def lambda_grid(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], epsilon: typing.SupportsFloat | typing.SupportsIndex, L: typing.SupportsInt | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-    """
-    Log-spaced ridge lambda grid anchored at max_j |x_j^H y| / n.
-    """
-def pca_compute(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"], num_components: typing.SupportsInt | typing.SupportsIndex = -1) -> PCAResult:
-    """
-    Complex PCA over the SVD of the centered data matrix.
-    """
-def ridge_solve(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], lambda_: typing.SupportsFloat | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
-    """
-    Solve the complex ridge problem (X^H X + lambda I) beta = X^H y (primal/dual dispatch on the problem shape).
-    """
-def scale_x(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128, "[m, n]"], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
-    """
-    Standardize columns (R scale_x semantics: center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds).
-    """
-def svd_compute(X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.f_contiguous"], jacobi_threshold: typing.SupportsInt | typing.SupportsIndex = 16) -> SVDResult:
-    """
-    Thin complex SVD (Jacobi for small problems, BDC above).
-    """
-Average: LinkageMethod  # value = <LinkageMethod.Average: 2>
-Complete: LinkageMethod  # value = <LinkageMethod.Complete: 1>
-Single: LinkageMethod  # value = <LinkageMethod.Single: 0>
-WardD2: LinkageMethod  # value = <LinkageMethod.WardD2: 3>
+AVERAGE: LinkageMethod
+"""
+R 'average'.
+"""
+
+COMPLETE: LinkageMethod
+"""
+R 'complete'.
+"""
+
+DIVIDE_AND_CONQUER: SVDMethod
+"""
+Eigen's BDCSVD, about 30 times faster on large matrices.
+"""
+
+JACOBI: SVDMethod
+"""
+Jacobi SVD (default), slow on large matrices.
+"""
+
+SINGLE: LinkageMethod
+"""
+R 'single'.
+"""
+
+WARD_D2: LinkageMethod
+"""
+R 'ward.D2'.
+"""
+
