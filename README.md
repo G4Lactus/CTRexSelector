@@ -43,6 +43,8 @@ cpp/
 │                               # data normalizer, solver dispatch, experiment runner
 ├── demos/                      # demo_ctrex, demo_ctrex_da
 └── tests/                      # GoogleTest suite + R-exported fixtures, install smoke test
+tools/
+└── check_line_length.py        # the ruler of 120 characters, a step of the CI
 ```
 
 ## Selectors
@@ -74,8 +76,9 @@ cpp/
   one-standard-error value of a cross-validated ridge regression over the scale
   of the response instead, and it reads `X` and `y` alone. The default of the IEN
   track is a two-dimensional cross-validation by cyclic coordinate descent (CCD)
-  in the IEN geometry (`CV_1SE_IEN_CCD`, beside it `CV_MIN_IEN_CCD`). `get_lambda2_cv_diagnostics()` exposes the health record of
-  a rule that ran, and `cv_seed` fixes the folds.
+  in the IEN geometry (`CV_1SE_IEN_CCD`, beside it `CV_MIN_IEN_CCD`).
+  `get_lambda2_cv_diagnostics()` exposes the health record of a rule that ran, and
+  `cv_seed` fixes the folds.
 - **`CTRexDASelector`** (`ctrex_da`) — dependency-aware selection. Deflates each
   variable's selection frequency by a penalty derived from its correlated
   neighbors. The neighbor methods are `AR1` with a 2-D calibration and `BT`, `NN`

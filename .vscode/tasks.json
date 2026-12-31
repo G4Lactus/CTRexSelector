@@ -142,17 +142,17 @@
             "options": {"cwd": "${workspaceFolder}/Python/CTRexSelector"},
             "group": {"kind": "build"},
             "problemMatcher": [],
-            "detail": "Editable install into .venv; builds the C++ extension via scikit-build-core. Extras quoted so zsh does not glob '.[dev]'."
+            "detail": "Editable install into .venv, builds the C++ extension (the quotes keep zsh off '.[dev]')"
         },
         // Build a distributable wheel (Release, via scikit-build-core)
         {
             "type": "shell",
             "label": "Python: Build (Wheel)",
-            "command": "MACOSX_DEPLOYMENT_TARGET=14.0 .venv/bin/pip wheel . -w dist/ --no-deps",
+            "command": "MACOSX_DEPLOYMENT_TARGET=15.0 .venv/bin/pip wheel . -w dist/ --no-deps",
             "options": {"cwd": "${workspaceFolder}/Python/CTRexSelector"},
             "group": {"kind": "build"},
             "problemMatcher": [],
-            "detail": "Build distributable wheel with .venv (pip wheel . -w dist/); repair with delocate-wheel to bundle libomp"
+            "detail": "Build a wheel with .venv into dist/ (delocate-wheel bundles libomp afterwards)"
         },
         // Run pytest suite
         {

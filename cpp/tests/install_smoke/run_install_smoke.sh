@@ -61,7 +61,8 @@ touch "$scratch/foreign/include/CTRexSelector/keep.h"
 if cmake --install "$build" --prefix "$scratch/foreign" > "$scratch/foreign.log" 2>&1; then
     fail "the install into a folder of another origin was not refused"
 fi
-grep -q "holds no CTRexSelector.install-stamp" "$scratch/foreign.log" || fail "another error" "$scratch/foreign.log"
+# CMake wraps its error text at a place that depends on the length of the path, so one word is searched
+grep -q "CTRexSelector.install-stamp" "$scratch/foreign.log" || fail "another error" "$scratch/foreign.log"
 test -f "$scratch/foreign/include/CTRexSelector/keep.h" || fail "a file of another origin was deleted"
 
 echo "install smoke: ok"
