@@ -160,7 +160,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  groups itself. */
     std::vector<std::string> group_labels{};
 
-    /** @brief Clustering linkage: SINGLE (R default "single"), COMPLETE or AVERAGE. WARD_D2 is refused, also
+    /** @brief Clustering linkage: SINGLE (the default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused, also
      *  beside prior_groups: its merge heights are no coherence distances, so the cut at 1 - corr_max has no
      *  meaning on them. */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
@@ -251,7 +251,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     std::size_t num_groups = 0;
 
     /** @brief Origin of the groups: "prior" when they were supplied, else the
-     *  linkage of the clustering: "single", "complete" or "average". */
+     *  linkage of the clustering: "single", "complete", "average" or "mcquitty" (WPGMA). */
     std::string hc_linkage_used;
 
     /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */

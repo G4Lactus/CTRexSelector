@@ -61,6 +61,35 @@ TEST_F(HClustTest, CompleteAndAverageLinkageHeights) {
     EXPECT_NEAR(average[2].distance, 0.85, 1e-15);  // mean cross distance
 }
 
+/** @brief WPGMA gives the merges and the heights of R's hclust(method = "mcquitty") on seven objects without ties.
+ *  Average linkage merges the pair {2, 6} with {1, 3, 4, 5} first there, WPGMA merges object 0 with these four.
+ *  The numbers come from: d <- matrix(0, 7, 7); d[lower.tri(d)] <- v; fit <- hclust(as.dist(d), method = "mcquitty")
+ *  with v the entries of below in the order of the columns, then fit$merge and sprintf("%.17g", fit$height). */
+TEST_F(HClustTest, WpgmaMatchesTheMcquittyLinkageOfR) {
+    const std::vector<double> below = {0.7, 0.61, 0.83, 0.79, 0.45, 0.89, 0.75, 0.23, 0.07, 0.42, 0.62,
+                                       0.51, 0.57, 0.8, 0.2, 0.3, 0.31, 0.77, 0.55, 0.58, 0.6};
+    constexpr Eigen::Index p = 7;
+    ct::MatrixXd dist = ct::MatrixXd::Zero(p, p);
+    std::size_t entry = 0;
+    for (Eigen::Index j = 0; j < p; ++j) {
+        for (Eigen::Index i = j + 1; i < p; ++i) { dist(i, j) = dist(j, i) = below[entry++]; }
+    }
+
+    // fit$merge: -i is object i, counted from 1, and t is the cluster of merge t. Here they are i - 1 and p + t - 1.
+    const std::vector<std::pair<int, int>> merge = {{-2, -5}, {-3, -7}, {-4, 1}, {-6, 3}, {-1, 4}, {2, 5}};
+    const std::vector<double> height = {0.070000000000000007, 0.20000000000000001, 0.26500000000000001,
+                                        0.39749999999999996, 0.61875000000000002, 0.70874999999999999};
+    const auto id = [](int r) { return r < 0 ? Eigen::Index{-r - 1} : p + r - 1; };
+
+    const auto merges = hc::hclust(dist, hc::LinkageMethod::WPGMA);
+    ASSERT_EQ(merges.size(), merge.size());
+    for (std::size_t t = 0; t < merges.size(); ++t) {
+        EXPECT_EQ(std::minmax({merges[t].cluster1, merges[t].cluster2}),
+                  std::minmax({id(merge[t].first), id(merge[t].second)})) << "merge " << t;
+        EXPECT_NEAR(merges[t].distance, height[t], 1e-15) << "merge " << t;
+    }
+}
+
 TEST_F(HClustTest, WardD2HeightsAreMonotone) {
     const auto merges = hc::hclust(D_, hc::LinkageMethod::WARD_D2);
     ASSERT_EQ(merges.size(), 3u);
@@ -335,7 +364,8 @@ namespace {
 
 const double tolerance = std::ldexp(1.0, -32);
 const std::vector<hc::LinkageMethod> all_linkages = {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                     hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WARD_D2};
+                                                     hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WPGMA,
+                                                     hc::LinkageMethod::WARD_D2};
 
 /** @brief Returns the distances of four objects in a row: d01, d12 and d23 between neighbors, 1 between the
  *  objects two apart and 0.775 between the two ends. */

@@ -157,7 +157,7 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
     double rho_thresh_da = 0.02;
 
     /** @brief BT/PRIOR_GROUPS clustering linkage (default single).
-     *  Supported: SINGLE, COMPLETE, AVERAGE — WARD_D2 is rejected because its
+     *  Supported: SINGLE, COMPLETE, AVERAGE, WPGMA — WARD_D2 is rejected because its
      *  merge heights are not correlation distances in [0, 1], which the
      *  rho = 1 - height grid mapping requires. Distances within 2^-32 of each
      *  other are tied, in the tree, at its cuts and at the thresholds of NN. */

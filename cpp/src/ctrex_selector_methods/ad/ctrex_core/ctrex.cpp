@@ -301,6 +301,19 @@ CTRexSelector::CTRexSelector(
                    "Convergence without stagnation detection is not guaranteed. Consider re-enabling it.");
     }
 
+    // A path solver on this many fixed dummies meets few of them per step, so the T-loop runs deep without the
+    // stagnation stop, and there the estimated FDP falls below the realized one (numbers at LLoopStrategy)
+    constexpr std::size_t multiplier_of_a_deep_t_loop = 10;
+    if (ctrex_control_.lloop_strategy == LLoopStrategy::SKIPL &&
+        ctrex_control_.max_dummy_multiplier >= multiplier_of_a_deep_t_loop &&
+        !ctrex_control_.tloop_stagnation_stop.value() && !is_greedy_solver(ctrex_control_.solver_type)) {
+        CTREX_WARN(selector_name_ << ": lloop_strategy = SKIPL with max_dummy_multiplier = "
+                   << ctrex_control_.max_dummy_multiplier << " and without tloop_stagnation_stop can exceed the "
+                   "target FDR, because the T-loop runs deep and the estimated FDP falls below the realized one "
+                   "there. Consider tloop_stagnation_stop = true or an L-loop strategy that calibrates the number "
+                   "of dummies.");
+    }
+
     // Claim the bytes of X before the first write: throws if a live writer holds any of them. Released
     // when X is denormalized (end of select(), restore() or destructor). No destructor runs for a
     // constructor that throws, so the scope guard gives X back (when it was normalized) and releases

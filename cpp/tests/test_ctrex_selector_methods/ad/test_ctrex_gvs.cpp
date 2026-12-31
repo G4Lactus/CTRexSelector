@@ -293,9 +293,9 @@ TEST_F(CTRexGVSTest, WardLinkageIsRefused) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = type;
         ctrl.hc_linkage = hcl::LinkageMethod::WARD_D2;
-        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE."});
+        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
         for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
-        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE."});
+        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
     }
 }
 
@@ -1118,7 +1118,8 @@ TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
     const std::vector<std::pair<hcl::LinkageMethod, std::string>> linkages = {
         {hcl::LinkageMethod::SINGLE, "single"},
         {hcl::LinkageMethod::COMPLETE, "complete"},
-        {hcl::LinkageMethod::AVERAGE, "average"}};
+        {hcl::LinkageMethod::AVERAGE, "average"},
+        {hcl::LinkageMethod::WPGMA, "mcquitty"}};
     for (const auto& [linkage, name] : linkages) {
         tg::CTRexGVSResult result;
         run_gvs(tg::GVSType::EN, linkage, &result);

@@ -105,9 +105,11 @@ void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector);
 
 // ===================================================================================
 
-/**
- * @brief Strategy for the L-loop (num_dummies calibration).
- */
+/** @brief Strategy for the L-loop (num_dummies calibration).
+ *  @details SKIPL with a multiplier of 10 or more, a path solver and no stagnation stop can exceed the target FDR,
+ *  and the constructor warns there. CT-LARS, target 0.1, n = 300, p = 100, 10 active variables, 200 data sets: the
+ *  mean FDP is 0.115 at a multiplier of 10, 0.044 with tloop_stagnation_stop = true and 0.033 under STANDARD. With
+ *  n = 150, p = 300 it is 0.055, 0.048 and 0.036. */
 enum class LLoopStrategy {
     SKIPL,     // Skip L-loop: fixed dummies = max_dummy_multiplier * p.
     STANDARD,  // Fresh dummies at each L-loop iteration (R reference).

@@ -256,9 +256,10 @@ void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, E
         case hac::LinkageMethod::SINGLE:
         case hac::LinkageMethod::COMPLETE:
         case hac::LinkageMethod::AVERAGE:
+        case hac::LinkageMethod::WPGMA:
             break;
         default:
-            throw std::invalid_argument("CTRexDASelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE.");
+            throw std::invalid_argument("CTRexDASelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA.");
     }
 
     // 0 stands for min(20, p)

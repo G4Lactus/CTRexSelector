@@ -66,6 +66,7 @@ std::string linkage_name(hc::LinkageMethod linkage) {
         case hc::LinkageMethod::SINGLE:   return "single";
         case hc::LinkageMethod::COMPLETE: return "complete";
         case hc::LinkageMethod::AVERAGE:  return "average";
+        case hc::LinkageMethod::WPGMA:    return "mcquitty";
         case hc::LinkageMethod::WARD_D2:  break;  // refused at construction
     }
     return "unknown";
@@ -287,9 +288,10 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
         case hc::LinkageMethod::SINGLE:
         case hc::LinkageMethod::COMPLETE:
         case hc::LinkageMethod::AVERAGE:
+        case hc::LinkageMethod::WPGMA:
             break;
         default:
-            throw std::invalid_argument(who + "hc_linkage must be SINGLE, COMPLETE or AVERAGE.");
+            throw std::invalid_argument(who + "hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA.");
     }
 
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)

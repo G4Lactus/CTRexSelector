@@ -36,6 +36,35 @@ TEST(MetricsTest, RatesOnIndexSets) {
     EXPECT_DOUBLE_EQ(metrics::recall(selected, support), 2.0 / 3.0);
 }
 
+/** @brief summary() has the numbers of the functions of its fields, also for an empty selection, an empty support
+ *  and an index that is selected twice, and the F1 score is the harmonic mean of precision and recall. */
+TEST(MetricsTest, TheSummaryHoldsTheNumbersOfTheSingleFunctions) {
+    using Indices = std::vector<std::size_t>;
+    const metrics::MetricsSummary counted = metrics::summary({0, 2, 5, 7, 9}, {2, 3, 7});
+    EXPECT_EQ(counted.true_positives, 2u);
+    EXPECT_EQ(counted.false_positives, 3u);
+    EXPECT_EQ(counted.false_negatives, 1u);
+    EXPECT_EQ(counted.f1, 0.5);  // 2 * 2 / (5 + 3)
+
+    const std::vector<Indices> sets = {{}, {1}, {2, 3, 7}, {0, 2, 5, 7}, {7, 2, 7, 4, 2}, {0, 1, 2, 3, 4, 5, 6, 7}};
+    for (const Indices& selected : sets) {
+        for (const Indices& support : {Indices{}, Indices{1}, Indices{2, 3, 7}, Indices{0, 9}}) {
+            const metrics::MetricsSummary all = metrics::summary(selected, support);
+            EXPECT_EQ(all.true_positives, metrics::true_positives(selected, support));
+            EXPECT_EQ(all.false_positives, metrics::false_positives(selected, support));
+            EXPECT_EQ(all.false_negatives, metrics::false_negatives(selected, support));
+            EXPECT_EQ(all.fdp, metrics::fdp(selected, support));
+            EXPECT_EQ(all.tpp, metrics::tpp(selected, support));
+            EXPECT_EQ(all.precision, metrics::precision(selected, support));
+            EXPECT_EQ(all.f1, metrics::f1(selected, support));
+
+            const double precision = metrics::precision(selected, support), recall = metrics::recall(selected, support);
+            const double sum = precision + recall;
+            EXPECT_DOUBLE_EQ(all.f1, sum == 0.0 ? 0.0 : 2.0 * precision * recall / sum);
+        }
+    }
+}
+
 TEST(MetricsTest, RatesOnComplexCoefficientVectors) {
     // True beta: active at 0 and 2; estimate: active at 0 and 3
     ct::VectorXcd beta = ct::VectorXcd::Zero(4);

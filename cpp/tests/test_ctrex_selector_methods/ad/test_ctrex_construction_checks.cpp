@@ -486,6 +486,38 @@ TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
     EXPECT_TRUE(collector.take().empty()) << "the switch mutes the warning";
 }
 
+/** @brief SKIPL warns once from a multiplier of 10 on, for a path solver without the stagnation stop. A smaller
+ *  multiplier, the stop, a greedy solver (which has the stop by default) and STANDARD give no warning. */
+TEST(ConstructionChecks, SkiplWarnsWhereTheTLoopRunsDeep) {
+    namespace lg = ctrex::cutils::logging;
+    using Solver = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch::CTSolverType;
+    using Strategy = tc::LLoopStrategy;
+    const Data d;
+    auto warnings = [&](Strategy strategy, std::size_t multiplier, bool stop, Solver solver) {
+        Copy c(d);
+        auto control = valid_control<Plain>();
+        control.lloop_strategy = strategy;
+        control.max_dummy_multiplier = multiplier;
+        if (stop) { control.tloop_stagnation_stop = true; }
+        control.solver_type = solver;
+        lg::ScopedWarningCollector collector;
+        const tc::CTRexSelector selector(c.X_map, c.y_map, 0.1, control);
+        return collector.take();
+    };
+
+    for (const std::size_t multiplier : {std::size_t{10}, std::size_t{20}}) {
+        const std::vector<std::string> taken = warnings(Strategy::SKIPL, multiplier, /*stop=*/false, Solver::CTLARS);
+        ASSERT_EQ(taken.size(), 1u) << multiplier;
+        EXPECT_TRUE(starts_with(taken.front(), "CTRexSelector: lloop_strategy = SKIPL with max_dummy_multiplier = " +
+                                                   std::to_string(multiplier) + " and without tloop_stagnation_stop"))
+            << taken.front();
+    }
+    EXPECT_TRUE(warnings(Strategy::SKIPL, 9, /*stop=*/false, Solver::CTLARS).empty());
+    EXPECT_TRUE(warnings(Strategy::SKIPL, 10, /*stop=*/true, Solver::CTLARS).empty());
+    EXPECT_TRUE(warnings(Strategy::SKIPL, 10, /*stop=*/false, Solver::CTOMP).empty());
+    EXPECT_TRUE(warnings(Strategy::STANDARD, 10, /*stop=*/false, Solver::CTLARS).empty());
+}
+
 
 namespace {
 constexpr double pi = 3.14159265358979323846;

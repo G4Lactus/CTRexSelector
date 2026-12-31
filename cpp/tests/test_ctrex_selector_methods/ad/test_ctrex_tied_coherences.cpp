@@ -41,7 +41,7 @@ using Neighborhoods = std::vector<std::vector<std::vector<Eigen::Index>>>;
 
 // The linkages of T-Rex+GVS and T-Rex+DA
 const std::vector<hc::LinkageMethod> all_linkages = {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                     hc::LinkageMethod::AVERAGE};
+                                                     hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WPGMA};
 const std::vector<dn::ScalingMode> all_scalings = {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE,
                                                    dn::ScalingMode::NONE};
 
@@ -186,7 +186,7 @@ TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
     }
 }
 
-/** @brief On steering grids BT, PRIOR_GROUPS and NN have the same neighborhoods under L2 and ZSCORE, with the three
+/** @brief On steering grids BT, PRIOR_GROUPS and NN have the same neighborhoods under L2 and ZSCORE, with the four
  *  linkages of T-Rex+DA, with and without centering, and their grids agree to 1e-9. */
 TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {

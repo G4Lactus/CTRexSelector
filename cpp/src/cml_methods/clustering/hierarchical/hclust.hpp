@@ -21,6 +21,8 @@
  * - SINGLE:   d(ij, k) = min(d_ik, d_jk)
  * - COMPLETE: d(ij, k) = max(d_ik, d_jk)
  * - AVERAGE:  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j)   (UPGMA)
+ * - WPGMA:    d(ij, k) = (d_ik + d_jk) / 2, R's "mcquitty": both merged
+ *             clusters count the same, whatever their sizes.
  * - WARD_D2:   Lance-Williams on SQUARED distances,
  *             d(ij, k)^2 = ((s_i+s_k) d_ik^2 + (s_j+s_k) d_jk^2
  *                           - s_k d_ij^2) / (s_i+s_j+s_k),
@@ -77,6 +79,7 @@ enum class LinkageMethod {
     SINGLE,    // "single"
     COMPLETE,  // "complete"
     AVERAGE,   // "average"
+    WPGMA,     // "mcquitty"
     WARD_D2     // "ward.D2"
 };
 
@@ -115,6 +118,7 @@ inline double lance_williams_update(
         case LinkageMethod::SINGLE:   return std::min(d_ik, d_jk);
         case LinkageMethod::COMPLETE: return std::max(d_ik, d_jk);
         case LinkageMethod::AVERAGE:  return (s_i * d_ik + s_j * d_jk) / (s_i + s_j);
+        case LinkageMethod::WPGMA:    return 0.5 * d_ik + 0.5 * d_jk;
         case LinkageMethod::WARD_D2:
             return ((s_i + s_k) * d_ik + (s_j + s_k) * d_jk - s_k * d_ij) /
                    (s_i + s_j + s_k);

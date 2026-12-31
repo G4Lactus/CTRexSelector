@@ -4,18 +4,17 @@
 #ifndef CMETRICS_METRICS_HPP
 #define CMETRICS_METRICS_HPP
 // ===================================================================================
-/**
- * @file metrics.hpp
- *
- * @brief Counts of true positives, false positives and false negatives, and the FDP, TPP,
- *        precision and recall of a selection.
- */
+/** @file metrics.hpp
+ *  @brief Counts of true positives, false positives and false negatives, and the FDP, TPP,
+ *         precision, recall and F1 score of a selection, one by one and in one summary. */
 // ===================================================================================
 
 // std includes
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -334,6 +333,85 @@ inline double recall(
 
     return static_cast<double>(num_true_positives) /
            static_cast<double>(true_support.size());
+}
+
+
+// Summary and F1 score
+// ===========================================================
+
+/**
+ * @brief The counts and the rates of a selection against the true support. The recall is left out, because it
+ *        is the same number as the TPP.
+ */
+struct MetricsSummary {
+    /** @brief Number of selected variables that are active, true_positives(). */
+    std::size_t true_positives = 0;
+
+    /** @brief Number of selected variables that are not active, false_positives(). */
+    std::size_t false_positives = 0;
+
+    /** @brief Number of active variables that are not selected, false_negatives(). */
+    std::size_t false_negatives = 0;
+
+    /** @brief False discovery proportion, fdp(). */
+    double fdp = 0.0;
+
+    /** @brief True positive proportion, tpp(). */
+    double tpp = 0.0;
+
+    /** @brief Precision, precision(). */
+    double precision = 0.0;
+
+    /** @brief F1 score, f1(). */
+    double f1 = 0.0;
+};
+
+
+/** @brief Returns all counts and rates of a selection in one pass over it, for the loop of a simulation study.
+ *  @details Every field has the value of the function of its name, also for an empty selection and an empty
+ *  support: a rate with nothing to count in its denominator is 0. Port of summary() of the reference.
+ *  @param selected_indices Indices of selected variables. @param true_support Indices of true active variables. */
+[[nodiscard]] inline MetricsSummary summary(
+    const std::vector<std::size_t>& selected_indices,
+    const std::vector<std::size_t>& true_support
+) {
+    // The active variables that the pass has not met yet
+    std::unordered_map<std::size_t, std::size_t> not_met;
+    for (const std::size_t idx : true_support) { ++not_met[idx]; }
+
+    MetricsSummary result;
+    for (const std::size_t idx : selected_indices) {
+        const auto active = not_met.find(idx);
+        if (active == not_met.end()) {
+            ++result.false_positives;
+        } else {
+            // An active index that is selected twice is one true positive
+            result.true_positives += active->second;
+            active->second = 0;
+        }
+    }
+    result.false_negatives = true_support.size() - result.true_positives;
+
+    const auto rate = [](std::size_t count, std::size_t total) {
+        return total == 0 ? 0.0 : static_cast<double>(count) / static_cast<double>(total);
+    };
+    result.fdp = rate(result.false_positives, selected_indices.size());
+    result.tpp = rate(result.true_positives, true_support.size());
+    result.precision = rate(result.true_positives, selected_indices.size());
+    result.f1 = rate(2 * result.true_positives, selected_indices.size() + true_support.size());
+    return result;
+}
+
+
+/** @brief Computes the F1 score, the harmonic mean of the precision and the recall.
+ *  @param selected_indices Indices of selected variables. @param true_support Indices of true active variables.
+ *  @return F1 = 2 |true positives| / (|selected variables| + |active variables|), which is
+ *          2 precision recall / (precision + recall) in one division, and 0 when no selected variable is active. */
+[[nodiscard]] inline double f1(
+    const std::vector<std::size_t>& selected_indices,
+    const std::vector<std::size_t>& true_support
+) {
+    return summary(selected_indices, true_support).f1;
 }
 
 // ===================================================================================
