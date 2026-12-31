@@ -3,8 +3,9 @@ name: Python Wheels
 on:
   push:
     # Pushes to main only. The Python bindings are updated after the C++
-    # interface, so a development branch does not build them. A pull request
-    # and a release start the workflow through their own triggers.
+    # interface, so a development branch does not build them. A pull request,
+    # a release and a start by hand have their own triggers. Only a published
+    # release runs the job that uploads to PyPI.
     branches: [main]
     paths:
       - 'Python/**'
@@ -17,6 +18,11 @@ on:
       - '.github/workflows/python-wheels.yml'
   release:
     types: [published]
+  workflow_dispatch:
+
+# The jobs read the repository. The upload job asks for its own permission.
+permissions:
+  contents: read
 
 jobs:
   build_wheels:
@@ -127,8 +133,8 @@ jobs:
 
           # -----------------------------------------------------------------------
           # Windows - MSVC toolchain; deps come from the vcpkg classic install
-          # above. delvewheel bundles the runtime DLLs (only the LLVM OpenMP
-          # runtime staged at C:\libomp) into the wheel.
+          # above. delvewheel bundles the runtime DLLs into the wheel, among them
+          # the LLVM OpenMP runtime staged at C:\libomp.
           # -----------------------------------------------------------------------
           # 64-bit only: the vcpkg deps use the x64-windows triplet
           CIBW_ARCHS_WINDOWS: AMD64
@@ -162,6 +168,33 @@ jobs:
           pattern: wheels-*
           merge-multiple: true
           path: dist/
+
+      # The tag of the release has the form v<version>, and every wheel carries
+      # this version (v0.1.0 for ctrexselector-0.1.0-...). A mistyped tag or a
+      # version that was not raised stops here, before anything reaches PyPI.
+      - name: Check the release tag against the wheels
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if [ -z "$TAG" ] || [ "$version" = "$TAG" ]; then
+            echo "::error::release tag '$TAG' is not of the form v<version>"
+            exit 1
+          fi
+          wheels=0 status=0
+          for file in dist/*; do
+            name=$(basename "$file")
+            case "$name" in
+              ctrexselector-"$version"-*.whl) wheels=$((wheels + 1)) ;;
+              *) echo "::error::$name does not carry version $version of tag $TAG"; status=1 ;;
+            esac
+          done
+          if [ "$wheels" -eq 0 ]; then
+            echo "::error::dist/ holds no wheel of version $version"
+            status=1
+          fi
+          ls -l dist
+          exit "$status"
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
