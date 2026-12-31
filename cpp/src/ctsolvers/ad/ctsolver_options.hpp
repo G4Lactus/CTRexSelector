@@ -72,8 +72,8 @@ struct CTSolverOptions {
     /** @brief Numerical tolerance of the solver, positive and finite: the rank test of a new column (never
      *  below CTSolverBase::rank_tolerance_floor, 1e-12), the tie band of the search for the largest
      *  correlation, relative to it, and the end of a path: a level of at most 100 * tol times the first level,
-     *  now or, for a tol up to 1e-4, after a full step. So a tolerance far above the default ends a path early,
-     *  and 0.01 ends it before its first step. No other step length reads the tolerance. */
+     *  now or after a full step. So a tolerance far above the default ends a path early, and 0.01 ends it before
+     *  its first step. No other step length reads the tolerance. */
     double tol = std::numeric_limits<double>::epsilon();
 
     /** @brief Seed of the tie-break engine (the shuffle of tied dummies, the exchangeable-tie draw).

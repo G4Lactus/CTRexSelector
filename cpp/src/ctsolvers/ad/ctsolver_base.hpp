@@ -471,14 +471,22 @@ public:
     /**
      * @brief Reconnect the solver with new data matrices.
      *
+     * @details X and D have to hold the values that the state of the solver fits, also after restore(): a solver
+     * with normalize or intercept standardized them in place, so it needs the standardized columns. Another
+     * standardized matrix is not detected, and a solver with both flags off checks nothing. The two solvers by row
+     * augmentation run on own copies and take any columns.
+     *
      * @param X Reference to the new design matrix (n x p); n must equal the length of the solver's
      *          response (any n for a solver without one, the augmented wrappers).
      * @param D Reference to the new dummy design matrix (n x num_dummies).
      *
-     * @throws std::invalid_argument if a dimension differs, or if a writer that holds X and D preprocessed
-     *         is given other matrices: it writes back through its views (the solver stays bound).
+     * @throws std::invalid_argument if a dimension differs, if the solver standardized its columns and those of X
+     *         or D are not standardized, or if a writer that holds X and D preprocessed is given other matrices:
+     *         it writes back through its views. The solver stays as it was.
      */
-    virtual void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D);
+    void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
+        bind_columns(X, D, /*at_load=*/false);
+    }
 
     // --- Inline Getters (no explicit inline attribute necessary) ---
     /** @brief Return the residual sum of squares at each step. */
@@ -785,11 +793,17 @@ protected:
      *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
     void check_loaded_standardization() const;
 
-    /** @brief Refuses raw columns at a load. Under normalize_ the scale of a column of X and D is 1 within 1e-6, under
+    /** @brief The common part of reconnect() and load(): checks X and D against the state and binds them. @p at_load
+     *  names the call in the texts.
+     *  @throws std::invalid_argument as reconnect() does, before the solver changes. */
+    void bind_columns(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D, bool at_load);
+
+    /** @brief Refuses raw columns. Under normalize_ the scale of a column of X and D is 1 within 1e-6, under
      *  intercept_ its mean is 0 within 1e-6 of its root mean square and the rounding of the mean that was
      *  subtracted. A column of dropped_indices_ is left out. Does nothing for a reader.
      *  @throws std::invalid_argument with the first column that is not standardized. */
-    void refuse_raw_columns() const;
+    void refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::MatrixXcd>& D,
+                            bool at_load) const;
 
     /** @brief Returns the error of a load whose field @p field holds a value that no solver of the sizes of the
      *  archive writes: a wrong size, or a value that is wrong in itself. It has no tag: run_load() adds it. */
@@ -850,12 +864,65 @@ protected:
      *  100 * eps_ times the level at which the path started. */
     [[nodiscard]] bool level_is_zero(double level) const noexcept { return level <= 100 * eps_ * first_level_; }
 
-    /** @brief Returns whether a level may be zero, so that an exact check is worth its pass over the design:
-     *  it is at most sqrt(eps_) times the first level. A level by the running numbers of a path carries the
-     *  rounding of all its steps, far more than the bound of level_is_zero(), so this bound opens a check and
-     *  decides nothing. */
+    /** @brief Returns whether a level by the running numbers of a path may be zero, so that an exact check is worth
+     *  its passes over the design. The bound opens the check and decides nothing. It is sqrt(eps_) times the first
+     *  level, at least twice the bound of level_is_zero(), and at least the rounding of the running numbers, which
+     *  grows with the condition of the active columns. */
     [[nodiscard]] bool level_may_be_zero(double level) const noexcept {
-        return level <= std::sqrt(eps_) * first_level_;
+        // The squared ratio of the pivots stands for the condition of the Gram matrix, which exceeds it
+        const auto pivots = R_.diagonal().real();
+        const double ratio = pivots.maxCoeff() / pivots.minCoeff();
+        const double rounding = 1e4 * std::numeric_limits<double>::epsilon() * ratio * ratio;
+        return level <= std::max({std::sqrt(eps_), 200 * eps_, rounding}) * first_level_;
+    }
+
+    /** @brief The most projections of one residual in level_off_the_actives(). At a correlation of 1 - 1e-8 four
+     *  are enough, and the closer the active columns come to dependence, the less a projection removes. */
+    static constexpr int most_projections = 20;
+
+    /** @brief Projects a residual off the active columns by the Cholesky factor, as long as a projection halves what
+     *  is left in their span, and at most @p limit times. The functions are those of level_off_the_actives(). */
+    template <typename Correlation, typename Subtraction>
+    void project_off_the_actives(const Correlation& correlation, const Subtraction& subtract, int limit) const {
+        const auto num_actives = static_cast<Eigen::Index>(actives_.size());
+        Eigen::VectorXcd in_actives(num_actives);
+        double before = 0.0;
+        for (int round = 0; round < limit; ++round) {
+            for (Eigen::Index k = 0; k < num_actives; ++k) {
+                in_actives(k) = correlation(actives_[static_cast<std::size_t>(k)]);
+            }
+            const double left = in_actives.cwiseAbs().maxCoeff();
+            if (round > 0 && left >= 0.5 * before) { return; }
+            before = left;
+
+            const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
+            for (Eigen::Index k = 0; k < num_actives; ++k) {
+                subtract(actives_[static_cast<std::size_t>(k)], correction(k));
+            }
+        }
+    }
+
+    /** @brief Returns the largest correlation modulus of an inactive column with a residual projected off the active
+     *  columns. The caller hands over the running residual of the full step. Where its level is not zero, the
+     *  response takes its place, because the running residual holds the rounding of all steps. @p correlation (j)
+     *  reads the correlation of column j with the residual, @p subtract (j, c) subtracts c times column j from it,
+     *  and @p start_over () sets it to the response of the system. */
+    template <typename Correlation, typename Subtraction, typename StartOver>
+    [[nodiscard]] double level_off_the_actives(const Correlation& correlation, const Subtraction& subtract,
+                                               const StartOver& start_over) const {
+        // A pass over the design, serial: it runs only behind level_may_be_zero()
+        const auto level_now = [&] {
+            double level = 0.0;
+            for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
+            return level;
+        };
+        project_off_the_actives(correlation, subtract, 1);
+        const double level = level_now();
+        if (level_is_zero(level)) { return level; }
+
+        start_over();
+        project_off_the_actives(correlation, subtract, most_projections);
+        return level_now();
     }
 
     /**
@@ -1119,8 +1186,7 @@ protected:
             iarchive(solver);
             solver.check_loaded_standardization();
         });
-        solver.reconnect(X, D);
-        solver.refuse_raw_columns();
+        solver.bind_columns(X, D, /*at_load=*/true);
         return solver;
     }
 

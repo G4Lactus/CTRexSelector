@@ -351,31 +351,22 @@ double CTSolverENET::level_after_full_step_enet(
     const Eigen::Ref<const Eigen::VectorXcd>& u1,
     const Eigen::Ref<const Eigen::VectorXcd>& u2) const {
 
-    const Eigen::Index n = X_->rows();
-    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
-
-    // The residual of the full step in the augmented system: the data rows and the penalty rows
-    Eigen::VectorXcd r_obs = r_.head(n) - (Cmax / A_A_) * u1;
-    const Eigen::VectorXcd r_coef = r_.tail(u2.size()) - (Cmax / A_A_) * u2;
-    // The correlation of the augmented column d2 * [x_j; d1 * e_j] with it
-    const auto correlation = [&](std::size_t j) {
-        return d2_ * (get_column(j).dot(r_obs) + d1_ * r_coef(static_cast<Eigen::Index>(j)));
-    };
-
-    // One more projection off the active columns removes what rounding left of the residual in their span. It
-    // changes the penalty rows of active columns alone, which no inactive column reads
-    Eigen::VectorXcd in_actives(num_actives);
-    for (Eigen::Index k = 0; k < num_actives; ++k) {
-        in_actives(k) = correlation(actives_[static_cast<std::size_t>(k)]);
-    }
-    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
-    for (Eigen::Index k = 0; k < num_actives; ++k) {
-        r_obs -= (correction(k) * d2_) * get_column(actives_[static_cast<std::size_t>(k)]);
-    }
-
-    double level = 0.0;
-    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
-    return level;
+    // The residual of the full step in the augmented system: the data rows and the penalty rows. The augmented
+    // column of j is d2 * [x_j; d1 * e_j]
+    Eigen::VectorXcd r_obs = r_.head(X_->rows()) - (Cmax / A_A_) * u1;
+    Eigen::VectorXcd r_coef = r_.tail(u2.size()) - (Cmax / A_A_) * u2;
+    return level_off_the_actives(
+        [&](std::size_t j) {
+            return d2_ * (get_column(j).dot(r_obs) + d1_ * r_coef(static_cast<Eigen::Index>(j)));
+        },
+        [&](std::size_t j, Scalar c) {
+            r_obs -= (c * d2_) * get_column(j);
+            r_coef(static_cast<Eigen::Index>(j)) -= c * d2_ * d1_;
+        },
+        [&] {
+            r_obs = y_;
+            r_coef.setZero();
+        });
 }
 
 
@@ -446,21 +437,6 @@ CTSolverENET CTSolverENET::load(const std::string& filename,
                                   Eigen::Map<Eigen::MatrixXcd>& X,
                                   Eigen::Map<Eigen::MatrixXcd>& D) {
     return load_impl<CTSolverENET>(filename, X, D);
-}
-
-
-void CTSolverENET::reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
-                              Eigen::Map<Eigen::MatrixXcd>& D) {
-    CTSolverBase::reconnect(X, D);
-
-    std::size_t p_total = p_original_ + num_dummies_;
-    std::size_t expected_r_size = X.rows() + p_total;
-    if (r_.size() > 0 &&
-        static_cast<std::size_t>(r_.size()) != expected_r_size) {
-        throw std::invalid_argument(concat_msg(
-            message_tag(), ": reconnect(): the saved residual has ", r_.size(),
-            " entries, and the augmented system of X and D has ", expected_r_size, "."));
-    }
 }
 
 // ============================================================================

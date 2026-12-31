@@ -263,8 +263,8 @@ protected:
 
     /**
      * @brief Returns the level that the full step would leave in the system with its group rows: the largest
-     *        modulus of the modified correlation of an inactive column with the residual of that step, which is
-     *        projected off the active columns once more. Twin of CTSolverLARS::level_after_full_step().
+     *        modulus of the modified correlation of an inactive column with the residual of that step, computed
+     *        by level_off_the_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_ienet(double Cmax,
                                                      const Eigen::Ref<const Eigen::VectorXcd>& u) const;

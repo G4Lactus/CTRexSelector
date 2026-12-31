@@ -133,7 +133,7 @@ target_sources(ctrex_ctsolvers PUBLIC
 install(TARGETS ctrex_ctsolvers
     EXPORT   CTRexSelectorTargets
     ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # static .a
-    LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # shared .so (future)
+    LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # shared .so
     RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}          # executables
     FILE_SET HEADERS                                      # installs all FILE_SET headers
              DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}    # preserves subfolder structure

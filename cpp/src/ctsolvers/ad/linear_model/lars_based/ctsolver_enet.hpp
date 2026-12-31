@@ -243,13 +243,6 @@ public:
                               Eigen::Map<Eigen::MatrixXcd>& X,
                               Eigen::Map<Eigen::MatrixXcd>& D);
 
-    /**
-     * @brief Reconnect solver to data matrices after deserialization
-     * (validates the augmented residual dimension n + p_total).
-     */
-    void reconnect(Eigen::Map<Eigen::MatrixXcd>& X,
-                   Eigen::Map<Eigen::MatrixXcd>& D) override;
-
 protected:
     // ============================================================================
     // EN-specific Cholesky & Correlation Updates
@@ -325,8 +318,8 @@ private:
 
     /**
      * @brief Returns the level that the full step would leave in the augmented system: the largest modulus of
-     *        the EN correlation of an inactive column with the residual of that step, which is projected off
-     *        the active columns once more. Twin of CTSolverLARS::level_after_full_step().
+     *        the EN correlation of an inactive column with the residual of that step, computed by
+     *        level_off_the_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_enet(double Cmax,
                                                     const Eigen::Ref<const Eigen::VectorXcd>& u1,

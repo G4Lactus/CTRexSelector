@@ -674,6 +674,96 @@ TEST(CTSolverStandardizedFile, RawColumnsAreRefusedWhereTheSolverStandardizedInP
               "(0-based) with the scale 5 instead of 1.");
 }
 
+/** @brief Returns the refusal of @p solver to bind X and D again, or an empty text when it takes them. */
+template <typename T>
+std::string refusal_to_reconnect(T& solver, MatMap& X, MatMap& D) {
+    try {
+        solver.reconnect(X, D);
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return {};
+}
+
+/** @brief reconnect() refuses raw columns as load() does, for a solver that gave X and D back and for a loaded one,
+ *  each matrix alone and with the number that shows it. The solver stays as it was. Then it takes the standardized
+ *  columns, and its path is the one of a solver that never gave them back, bit for bit. The wrappers take any
+ *  columns. */
+TEST(CTSolverStandardizedFile, ReconnectRefusesRawColumnsAndGoesOnWithTheStandardizedOnes) {
+    const lg::ScopedWarningsOff quiet(true);
+    const Design d = design_with_noise(4);
+    const TemporaryFile file;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        for (const CTSolverOptions& options : all_standardizations()) {
+            SCOPED_TRACE(NameOfASolver::GetName<T>(0) + ", " + text_of(options));
+            Path<T> one(d, options, /*T_stop=*/1);
+            Path<T> path(d, options, /*T_stop=*/1);
+            ct::MatrixXcd X = path.X, D = path.D, raw_X = d.X, raw_D = d.D;
+            MatMap X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
+            MatMap raw_X_map(raw_X.data(), X.rows(), X.cols()), raw_D_map(raw_D.data(), D.rows(), D.cols());
+            path.solver->save(file.path());
+            T loaded = T::load(file.path(), X_map, D_map);
+            path.solver->restore();
+
+            one.solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+            const std::string tag = NameOfASolver::GetName<T>(0) + ": reconnect(): ";
+            const std::string why = std::string(" must hold the columns as the solver standardized them. Got: column 0 "
+                                                "(0-based) with ") + (options.normalize ? "the scale " : "a mean of ");
+            for (T* solver : {path.solver.get(), &loaded}) {
+                if constexpr (is_a_wrapper<T>) {
+                    EXPECT_EQ(refusal_to_reconnect(*solver, raw_X_map, raw_D_map), "");
+                } else {
+                    const std::string of_X = refusal_to_reconnect(*solver, raw_X_map, D_map);
+                    const std::string of_D = refusal_to_reconnect(*solver, X_map, raw_D_map);
+                    EXPECT_TRUE(of_X.starts_with(tag + "X" + why)) << of_X;
+                    EXPECT_TRUE(of_D.starts_with(tag + "D" + why)) << of_D;
+                    if (solver != &loaded) {
+                        EXPECT_THROW(solver->execute_step(/*T_stop=*/2, /*early_stop=*/true), std::logic_error);
+                    }
+                    EXPECT_EQ(refusal_to_reconnect(*solver, X_map, D_map), "");
+                }
+                solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+                EXPECT_EQ(solver->get_actions(), one.solver->get_actions());
+                EXPECT_TRUE(solver->get_beta_path().dense() == one.solver->get_beta_path().dense());
+            }
+        }
+    });
+}
+
+/** @brief A saved residual has one entry per row of the system: the data rows, and in CT-ENET one row more per column.
+ *  A state with another residual is refused before the solver binds anything. */
+TEST(CTSolverStandardizedFile, ReconnectRefusesAResidualThatDoesNotFitTheSystem) {
+    const Design d = design_with_noise(7);
+    const auto refusal_without_the_last_entry = [&]<typename T>(std::type_identity<T>) {
+        struct Opened : T {
+            using T::T;
+            using T::r_;
+        };
+        Path<Opened> path(d, reader_options(), /*T_stop=*/1);
+        path.solver->r_.conservativeResize(path.solver->r_.size() - 1);
+        return refusal_to_reconnect(*path.solver, path.X_map, path.D_map);
+    };
+    EXPECT_EQ(refusal_without_the_last_entry(std::type_identity<lars::CTSolverLARS>{}),
+              "CTLARS: reconnect(): the saved residual has 29 entries, and the system of X and D has 30.");
+    EXPECT_EQ(refusal_without_the_last_entry(std::type_identity<lars::CTSolverENET>{}),
+              "CTENET: reconnect(): the saved residual has 53 entries, and the system of X and D has 54.");
+}
+
+/** @brief What reconnect() cannot see: a reader knows no scale, so it takes raw columns, and a standardized matrix of
+ *  other data has the scale and the mean that a writer asks for. */
+TEST(CTSolverStandardizedFile, ReconnectDoesNotSeeAnotherStandardizedMatrixNorAnyColumnOfAReader) {
+    Design d = design_with_noise(5), other = design_with_noise(6);
+    Path<lars::CTSolverLARS> reader(d, reader_options(), /*T_stop=*/1);
+    MatMap X_map(other.X.data(), other.X.rows(), other.X.cols()), D_map(other.D.data(), other.D.rows(), other.D.cols());
+    EXPECT_EQ(refusal_to_reconnect(*reader.solver, X_map, D_map), "");
+
+    Path<lars::CTSolverLARS> writer(d, CTSolverOptions{}, /*T_stop=*/1);
+    Path<lars::CTSolverLARS> writer_of_the_other(other, CTSolverOptions{}, /*T_stop=*/1);
+    writer.solver->restore();
+    EXPECT_NE(refusal_to_reconnect(*writer.solver, X_map, D_map), "");
+    EXPECT_EQ(refusal_to_reconnect(*writer.solver, writer_of_the_other.X_map, writer_of_the_other.D_map), "");
+}
+
 /** @brief The columns that a solver standardized load again and the path goes on as one that was never saved, bit for
  *  bit. Also where the mean is 1e10 times the spread: its rounding leaves a mean of about 1e-6 in a right column. */
 TEST(CTSolverStandardizedFile, StandardizedColumnsLoadAndThePathGoesOn) {

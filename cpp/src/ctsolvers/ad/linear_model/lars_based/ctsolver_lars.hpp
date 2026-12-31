@@ -87,10 +87,8 @@ protected:
     /** @brief Regularization parameter sequence (max. correlation modulus per step). */
     std::vector<double> lambda_;
 
-    /**
-    * @brief Kahan summation compensation vector for incremental complex
-    * correlation updates. Used to maintain numerical precision across steps.
-     */
+    /** @brief Kahan compensation of the incremental correlation updates. The refresh every kahan_refresh_interval_
+     *  steps keeps the correlations exact. Beside it the compensation changes the last bits alone. */
     Eigen::VectorXcd correlation_compensation_{};
 
     /** @brief Equiangular vector normalization value for current step
@@ -199,8 +197,8 @@ public:
      * @brief Set Kahan summation refresh interval (steps between full recomputations).
      *
      * @param interval Number of steps between full refreshes computations.
-     *                 Smaller values (10-20) provide higher numerical stability.
-     *                 Larger values (50-100) reduce computational cost for stability.
+     *                 A smaller value keeps the correlations closer to the exact ones,
+     *                 a larger one saves recomputations.
      *
      * @note It acts from the next step on. Typical range: 10 - 50. Virtual: CT-ENET reads no interval and
      *       refuses every one.
@@ -285,10 +283,10 @@ protected:
     /**
      * @brief Update complex correlations incrementally with periodic refresh.
      *
-     * @details Uses Kahan's algorithm for incremental updates c_j -= gamma * a_j
-     * (complex compensation), maintaining numerical stability. Full
-     * recomputation from residuals every kahan_refresh_interval_-th step
-     * prevents long-term error drift accumulation.
+     * @details The updates c_j -= gamma * a_j run by Kahan's sum. What keeps the
+     * correlations exact over a long path is the full recomputation from the
+     * residuals every kahan_refresh_interval_-th step: without it the error grows
+     * by a factor of about 10, and with it a plain sum would do as well.
      *
      * @param gamma Step size taken along equiangular direction (real).
      * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from compute_step_size().
@@ -381,10 +379,9 @@ protected:
         bool& fits_response) const;
 
     /** @brief Returns the level that the full step would leave: the largest correlation modulus of an inactive
-     *  column with r - (C_max / A_A) u, which is projected off the active columns once more. That removes what
-     *  rounding left of it in their span, so at an exact fit the level is zero within a few eps of the first
-     *  level, for columns correlated up to about 1 - 1e-5. One pass over the design: the caller asks it only
-     *  behind level_may_be_zero(). */
+     *  column with r - (C_max / A_A) u, computed by level_off_the_actives(). At an exact fit it is zero within a
+     *  few eps of the first level, for columns correlated up to about 1 - 1e-8. The caller asks it only behind
+     *  level_may_be_zero(). */
     [[nodiscard]] double level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
     /** @brief Stores zero as the correlation of every inactive column after a full step that fits the response:

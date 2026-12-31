@@ -2,6 +2,7 @@
 // noise, data that were centered in front without a word in the options, and rows of zeros. Nothing is left to fit
 // there, so the path ends with that step, in every unit of the columns and of the response. T_stop stays the only
 // stop of a path: in the data sets of this file with a noise of 1e-9 or 1e-10 of the signal it keeps its steps.
+// The columns of a group are correlated up to 1 - 1e-9, and part of the data are real-valued.
 
 #include <gtest/gtest.h>
 
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include <Eigen/Dense>
+#include <Eigen/QR>
 
 #include <ctsolvers/ctsolvers.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
@@ -62,7 +64,9 @@ struct Recipe {
     bool centered;            ///< X, D and y are centered in front, which the options do not say
     Eigen::Index zero_rows;   ///< the last rows, which are zero in X, D and y
     bool falling;             ///< coefficients of modulus 1, 1e-3, 1e-6, ... instead of 0.5 to 1.5
-    bool grouped;             ///< the variables of a group share one column, each with a tenth of noise of its own
+    bool grouped;             ///< the variables of a group share one column, each with noise of its own
+    double own = 0.1;         ///< that noise over the shared column: the correlation in a group is 1 / (1 + own^2)
+    bool real = false;        ///< real-valued data, stored as complex numbers without an imaginary part
 };
 
 /** @brief A data set: the index of its size, its recipe and its seed. */
@@ -92,14 +96,23 @@ ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
  *  Centering and rows of zeros come before the columns get their norm. */
 Data data_of(const Size& size, const Recipe& recipe, std::uint64_t seed) {
     const Eigen::Index n = size.n;
-    Data d{drawn(n, size.p, seed), drawn(n, size.L, seed + 100000), ct::VectorXcd::Zero(n), {}, {}};
-    ct::VectorXcd noise = drawn(n, 1, seed + 200000).col(0);
+    const auto columns = [&](Eigen::Index p, std::uint64_t own_seed) -> ct::MatrixXcd {
+        const ct::MatrixXcd M = drawn(n, p, own_seed);
+        if (recipe.real) { return M.real().cast<ct::Scalar>(); }
+        return M;
+    };
+    const auto of_modulus = [&](double modulus, const ct::Scalar& draw) {
+        if (recipe.real) { return ct::Scalar(draw.real() < 0.0 ? -modulus : modulus, 0.0); }
+        return std::polar(modulus, std::arg(draw));
+    };
+    Data d{columns(size.p, seed), columns(size.L, seed + 100000), ct::VectorXcd::Zero(n), {}, {}};
+    ct::VectorXcd noise = columns(1, seed + 200000).col(0);
     const ct::MatrixXcd draws = drawn(recipe.active, 2, seed + 300000);
     if (recipe.grouped) {
-        const ct::MatrixXcd shared = drawn(n, size.p / size.group, seed + 400000);
+        const ct::MatrixXcd shared = columns(size.p / size.group, seed + 400000);
         const ct::MatrixXcd phases = drawn(size.p, 1, seed + 500000);
         for (Eigen::Index j = 0; j < size.p; ++j) {
-            d.X.col(j) = std::polar(1.0, std::arg(phases(j, 0))) * shared.col(j / size.group) + 0.1 * d.X.col(j);
+            d.X.col(j) = of_modulus(1.0, phases(j, 0)) * shared.col(j / size.group) + recipe.own * d.X.col(j);
         }
     }
     if (recipe.centered) {
@@ -118,7 +131,7 @@ Data data_of(const Size& size, const Recipe& recipe, std::uint64_t seed) {
         const double modulus = recipe.falling ? std::pow(10.0, -3.0 * static_cast<double>(k))
                                               : 0.5 + std::abs(std::tanh(draws(k, 0).real()));
         d.support.push_back(static_cast<std::size_t>(j));
-        d.coefficients.push_back(std::polar(modulus, std::arg(draws(k, 1))));
+        d.coefficients.push_back(of_modulus(modulus, draws(k, 1)));
         d.y += d.coefficients.back() * d.X.col(j);
     }
     if (recipe.noise > 0.0) {
@@ -171,6 +184,44 @@ constexpr std::array<DataSet, 18> open_data_sets{{
     {tall, centered_in_front("centered in front, grouped", true), 1},
     {tall, with_zero_rows("three rows of zeros, independent", false), 92},
     {tall, with_zero_rows("three rows of zeros, grouped", true), 1},
+}};
+
+/** @brief A recipe on groups whose columns carry the noise @p own of their own, complex or real-valued. */
+constexpr Recipe with_own_noise(Recipe recipe, double own, bool real) {
+    recipe.own = own;
+    recipe.real = real;
+    return recipe;
+}
+
+/** @brief Correlations of 1 - 1e-8 and of 1 - 1e-9 inside a group. The Cholesky factor removes a residual from the
+ *  span of such columns only in part, and the running residual holds the rounding of large weights. In each of these
+ *  data sets a path of every solver takes 1 to 89 steps on rounding when it projects its running residual once. */
+constexpr double own_noise_1e8 = 1e-4, own_noise_1e9 = 3.1622776601683795e-5;
+constexpr Recipe extreme_without_noise = without_noise("no noise, 10 active, at an extreme correlation", 10, true);
+constexpr Recipe extreme_centered = centered_in_front("centered in front, at an extreme correlation", true);
+constexpr Recipe extreme_with_zero_rows = with_zero_rows("three rows of zeros, at an extreme correlation", true);
+constexpr std::array<DataSet, 21> data_sets_at_extreme_correlation{{
+    {tall, with_own_noise(extreme_without_noise, own_noise_1e8, false), 30},
+    {tall, with_own_noise(extreme_without_noise, own_noise_1e8, true), 2},
+    {wide, with_own_noise(extreme_centered, own_noise_1e8, false), 12},
+    {wide, with_own_noise(extreme_centered, own_noise_1e8, true), 27},
+    {tall, with_own_noise(extreme_centered, own_noise_1e8, false), 11},
+    {tall, with_own_noise(extreme_centered, own_noise_1e8, true), 20},
+    {wide, with_own_noise(extreme_with_zero_rows, own_noise_1e8, false), 2},
+    {wide, with_own_noise(extreme_with_zero_rows, own_noise_1e8, true), 7},
+    {tall, with_own_noise(extreme_with_zero_rows, own_noise_1e8, false), 9},
+    {tall, with_own_noise(extreme_with_zero_rows, own_noise_1e8, true), 45},
+    {wide, with_own_noise(extreme_without_noise, own_noise_1e9, false), 14},
+    {tall, with_own_noise(extreme_without_noise, own_noise_1e9, false), 13},
+    {tall, with_own_noise(extreme_without_noise, own_noise_1e9, true), 1},
+    {wide, with_own_noise(extreme_centered, own_noise_1e9, false), 1},
+    {wide, with_own_noise(extreme_centered, own_noise_1e9, true), 4},
+    {tall, with_own_noise(extreme_centered, own_noise_1e9, false), 2},
+    {tall, with_own_noise(extreme_centered, own_noise_1e9, true), 2},
+    {wide, with_own_noise(extreme_with_zero_rows, own_noise_1e9, false), 3},
+    {wide, with_own_noise(extreme_with_zero_rows, own_noise_1e9, true), 3},
+    {tall, with_own_noise(extreme_with_zero_rows, own_noise_1e9, false), 3},
+    {tall, with_own_noise(extreme_with_zero_rows, own_noise_1e9, true), 3},
 }};
 
 /** @brief Coefficients of modulus 1, 1e-3 and 1e-6 without noise, on grouped columns. In these data sets a path of
@@ -427,6 +478,22 @@ double left_on_the_actives(const T& solver, const Data& d, const Size& size, dou
  *  solver a full step leaves at most 1.3e-15, and a step that stops short of it at least 3.5e-9. */
 constexpr double left_by_a_full_step = 1e-12;
 
+/** @brief Returns the largest correlation modulus over the first one that the least-squares fit on the first @p count
+ *  of the columns @p actives leaves in the other columns. The fit is one by an orthogonal decomposition. */
+double level_behind_a_fit(const Data& d, const std::vector<std::size_t>& actives, std::size_t count) {
+    ct::MatrixXcd all(d.X.rows(), d.X.cols() + d.D.cols());
+    all << d.X, d.D;
+    ct::MatrixXcd fitted(d.X.rows(), static_cast<Eigen::Index>(count));
+    for (std::size_t k = 0; k < count; ++k) {
+        fitted.col(static_cast<Eigen::Index>(k)) = all.col(static_cast<Eigen::Index>(actives[k]));
+    }
+    const ct::VectorXcd coefficients = fitted.colPivHouseholderQr().solve(d.y);
+    const ct::VectorXcd rest = d.y - fitted * coefficients;
+    Eigen::VectorXd left = (all.adjoint() * rest).cwiseAbs();
+    for (std::size_t k = 0; k < count; ++k) { left(static_cast<Eigen::Index>(actives[k])) = 0.0; }
+    return left.maxCoeff() / (all.adjoint() * d.y).cwiseAbs().maxCoeff();
+}
+
 /** @brief The tests of the five solvers that take a full step: CT-LARS, both elastic nets and both wrappers. */
 template <typename T>
 class CTSolverFittedResponse : public ::testing::Test {};
@@ -512,6 +579,37 @@ TYPED_TEST(CTSolverFittedResponse, ALaterCallAndALoadedCopyAddNoStep) {
     });
 }
 
+/** @brief A path ends with the fit also where the columns of a group are correlated at 1 - 1e-8 and at 1 - 1e-9: no
+ *  step follows, in a later call neither, nor in a loaded copy. The step runs on numbers that are less exact there,
+ *  so the residuals are zero within 1e-3 of the response. Up to 1 - 1e-8 the order of entry is free of the units. */
+TYPED_TEST(CTSolverFittedResponse, APathAtAnExtremeCorrelationEndsWithTheFit) {
+    const TemporaryFile file;
+    for_each_data_set(data_sets_at_extreme_correlation, [&file](const Size& size, const Recipe& recipe, const Data& d,
+                                                                const std::string& name) {
+        SCOPED_TRACE(::testing::Message() << name << ", own noise " << recipe.own << (recipe.real ? ", real" : ""));
+        const double lambda2 = lambda2_of<TypeParam>(recipe);
+        Path<TypeParam> path(d, size, lambda2);
+        const std::vector<std::vector<int>> actions = path.solver->get_actions();
+        const Fit fit = fit_of<TypeParam>(actions, d, size, recipe, lambda2);
+        ASSERT_TRUE(fit.before_the_count) << "the count ends this path, so this data set tests nothing";
+        EXPECT_EQ(actions.size(), fit.step) << "steps behind the fit, where nothing is left to fit";
+        EXPECT_TRUE(path.solver->get_dropped_indices().empty());
+        EXPECT_LE(path.solver->get_residuals().norm(), 1e-3 * d.y.norm());
+
+        const lg::ScopedWarningsOff quiet(true);
+        path.solver->save(file.path());
+        TypeParam loaded = TypeParam::load(file.path(), path.X_map, path.D_map);
+        for (TypeParam* solver : {path.solver.get(), &loaded}) {
+            solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+            EXPECT_EQ(solver->get_actions(), actions) << (solver == &loaded ? "the loaded copy" : "a later call");
+        }
+        if (recipe.own < own_noise_1e8) { return; }
+        for (const Units& units : other_units) {
+            EXPECT_EQ(Path<TypeParam>(d, size, lambda2, units).solver->get_actions(), actions) << "the units";
+        }
+    });
+}
+
 /** @brief Genuine steps stay. With a noise of 1e-9 and of 1e-10 of the signal the active columns fit the response
  *  only where the count says so, and the path goes on until then with one column per step. At lambda2 = 0 the
  *  smallest level that a full step would leave in these data sets is 10 to 15 times the bound of the rule at
@@ -575,6 +673,30 @@ TYPED_TEST(CTSolverFittedResponse, TheStepThatFitsIsTheFullStep) {
     }
 }
 
+/** @brief The end of a path at a tolerance of 1e-3, on a noise of 0.08 of the signal. The path ends with the full step
+ *  on the first active columns whose least-squares fit leaves at most 100 times the tolerance, and with no step
+ *  before or behind it. There the fit leaves 0.38 to 0.58 of that bound, and in front of it 3.1 times or more. */
+TYPED_TEST(CTSolverFittedResponse, AtALargeToleranceThePathEndsWithTheFirstFitInTheBound) {
+    constexpr double tol = 1e-3;
+    for (const Size& size : sizes) {
+        for (const bool real : {false, true}) {
+            for (const std::uint64_t seed : {1, 2, 3, 4}) {
+                SCOPED_TRACE(std::string(size.name) + (real ? ", real" : "") + ", seed " + std::to_string(seed));
+                Recipe recipe = with_noise("noise 0.08", 0.08, false);
+                recipe.real = real;
+                const Data d = data_of(size, recipe, seed);
+                const PathWithTolerance<TypeParam> path(d, size, /*lambda2=*/0.0, tol);
+                const std::vector<std::size_t> actives = path.solver->get_actives();
+                EXPECT_LE(left_on_the_actives(*path.solver, d, size, 0.0), left_by_a_full_step);
+                EXPECT_LE(level_behind_a_fit(d, actives, actives.size()), 100 * tol);
+                for (std::size_t count = 1; count < actives.size(); ++count) {
+                    EXPECT_GT(level_behind_a_fit(d, actives, count), 100 * tol) << "a step behind the fit";
+                }
+            }
+        }
+    }
+}
+
 /** @brief The rule reads the largest level of all inactive columns. The last dummy is zero here, so it has no
  *  correlation at any step, and with a noise of 1e-9 the path still goes on until the count ends it. */
 TYPED_TEST(CTSolverFittedResponse, AColumnOfZerosHidesNoGenuineStep) {
@@ -613,6 +735,34 @@ TYPED_TEST(CTSolverFittedGroups, AGroupWhoseCoefficientsSumToZeroIsFittedWithIts
             EXPECT_LT(path.solver->get_num_actives(), static_cast<std::size_t>(size.n)) << "the count ends it";
             EXPECT_LE(left_on_the_actives(*path.solver, d, size, ridge), left_by_a_full_step);
         }
+    }
+}
+
+/** @brief The same response without noise and at the default tolerance, where the columns of a group are correlated at
+ *  1 - 1e-9: the path with its ridge ends when it holds the four variables. On each of these data sets a path that
+ *  projects its running residual once takes 1 to 49 steps behind them. */
+TYPED_TEST(CTSolverFittedGroups, AtAnExtremeCorrelationTheRidgeOfAGroupIsFittedAsWell) {
+    const Recipe recipe = with_own_noise(extreme_without_noise, own_noise_1e9, false);
+    const std::array<DataSet, 6> data_sets{{{wide, recipe, 26}, {wide, recipe, 31},
+                                            {wide, with_own_noise(recipe, own_noise_1e9, true), 2},
+                                            {wide, with_own_noise(recipe, own_noise_1e9, true), 24},
+                                            {tall, recipe, 91}, {tall, recipe, 95}}};
+    for (const DataSet& one : data_sets) {
+        const Size& size = sizes[one.size];
+        SCOPED_TRACE(std::string(size.name) + ", seed " + std::to_string(one.seed));
+        Data d = data_of(size, one.recipe, one.seed);
+        const Eigen::Index first = size.group * static_cast<Eigen::Index>(one.seed % 5);
+        const Eigen::Index second = first + 2 * size.group;
+        d.y = d.X.col(first) - d.X.col(first + 1) + 0.5 * (d.X.col(second) - d.X.col(second + 1));
+        const Path<TypeParam> path(d, size, ridge);
+        const std::vector<std::size_t>& actives = path.solver->get_actives();
+        std::size_t last = 0;
+        for (const Eigen::Index j : {first, first + 1, second, second + 1}) {
+            const auto at = std::ranges::find(actives, static_cast<std::size_t>(j));
+            ASSERT_NE(at, actives.end()) << "variable " << j << " is not held";
+            last = std::max(last, static_cast<std::size_t>(at - actives.begin()));
+        }
+        EXPECT_EQ(actives.size(), last + 1) << "steps behind the fit, where nothing is left to fit";
     }
 }
 

@@ -391,34 +391,24 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
 
 
 double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
-    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
-
     // The residual of the full step in the system: its data rows, and the group sums of the coefficients, which
     // stand in the group rows
     Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
     Eigen::VectorXcd group_sums = (Cmax / A_A_) * group_dir_sums_;
     for (std::size_t s = 0; s < beta_idx_.size(); ++s) { group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s]; }
-    // The modified correlation of a column with it
-    const auto correlation = [&](std::size_t j) {
-        const int g = group_of_unified_[j];
-        return get_column(j).dot(residual) - l2_over_pm_(g) * group_sums(g);
-    };
-
-    // One more projection off the active columns removes what rounding left of the residual in their span
-    Eigen::VectorXcd in_actives(num_actives);
-    for (Eigen::Index k = 0; k < num_actives; ++k) {
-        in_actives(k) = correlation(actives_[static_cast<std::size_t>(k)]);
-    }
-    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
-    for (Eigen::Index k = 0; k < num_actives; ++k) {
-        const std::size_t j = actives_[static_cast<std::size_t>(k)];
-        residual -= correction(k) * get_column(j);
-        group_sums(group_of_unified_[j]) += correction(k);
-    }
-
-    double level = 0.0;
-    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
-    return level;
+    return level_off_the_actives(
+        [&](std::size_t j) {
+            const int g = group_of_unified_[j];
+            return get_column(j).dot(residual) - l2_over_pm_(g) * group_sums(g);
+        },
+        [&](std::size_t j, Scalar c) {
+            residual -= c * get_column(j);
+            group_sums(group_of_unified_[j]) += c;
+        },
+        [&] {
+            residual = y_;
+            group_sums.setZero();
+        });
 }
 
 

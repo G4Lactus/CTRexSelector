@@ -392,21 +392,11 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 
 
 double CTSolverLARS::level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
-    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
-    const auto active = [this](Eigen::Index k) { return get_column(actives_[static_cast<std::size_t>(k)]); };
-
-    // The residual of the full step. Rounding leaves a part of it in the span of the active columns, the more
-    // the worse their condition, and one more projection removes that part
+    // The residual of the full step, by the running numbers first
     Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
-    Eigen::VectorXcd in_actives(num_actives);
-    for (Eigen::Index k = 0; k < num_actives; ++k) { in_actives(k) = active(k).dot(residual); }
-    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
-    for (Eigen::Index k = 0; k < num_actives; ++k) { residual -= correction(k) * active(k); }
-
-    // Serial: the pass runs only where the running correlations say that the step may fit
-    double level = 0.0;
-    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(get_column(j).dot(residual))); }
-    return level;
+    return level_off_the_actives([&](std::size_t j) { return get_column(j).dot(residual); },
+                                 [&](std::size_t j, Scalar c) { residual -= c * get_column(j); },
+                                 [&] { residual = y_; });
 }
 
 

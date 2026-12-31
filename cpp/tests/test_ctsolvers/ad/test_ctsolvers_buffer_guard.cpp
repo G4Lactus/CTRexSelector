@@ -311,7 +311,7 @@ TEST_F(CTSolverBufferGuardTest, AStepAfterRestoreRefusesUntilReconnect) {
 }
 
 /** @brief A writer that holds its matrices binds only the same ones again, because it writes back through its
- *  views. A reader and a restored writer bind other matrices. */
+ *  views. A reader binds other matrices, and a restored writer does when their columns are standardized. */
 TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     const ct::MatrixXcd X0 = X, D0 = D;
@@ -343,7 +343,11 @@ TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
     lars::CTSolverLARS plain(Xm, Dm, ym, reader());
     EXPECT_NO_THROW(plain.reconnect(X2m, D2m));
     lars::CTSolverLARS restored(Xm, Dm, ym, writer());
+    const ct::MatrixXcd X_standardized = X, D_standardized = D;
     restored.restore();
+    EXPECT_THROW(restored.reconnect(X2m, D2m), std::invalid_argument) << "raw columns";
+    X2 = X_standardized;
+    D2 = D_standardized;
     EXPECT_NO_THROW(restored.reconnect(X2m, D2m));
 }
 

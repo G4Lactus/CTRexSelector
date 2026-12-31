@@ -566,19 +566,21 @@ void CTSolverBase::check_loaded_standardization() const {
 }
 
 
-void CTSolverBase::refuse_raw_columns() const {
+void CTSolverBase::refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::MatrixXcd>& D,
+                                      bool at_load) const {
     if (!normalize_ && !intercept_) { return; }
     constexpr double tolerance = 1e-6;
     const std::unordered_set<std::size_t> dropped(dropped_indices_.begin(), dropped_indices_.end());
-    const double rows = static_cast<double>(X_->rows());
-    const double unit_norm = std::sqrt(su_preproc::scaled_squared_norm(scaling_mode_, X_->rows()));
+    const double rows = static_cast<double>(X.rows());
+    const double unit_norm = std::sqrt(su_preproc::scaled_squared_norm(scaling_mode_, X.rows()));
 
     const auto refuse = [&](const char* which, const Eigen::Map<Eigen::MatrixXcd>& M, std::size_t first,
                             const Eigen::VectorXcd& means, const Eigen::VectorXd& scales) {
         const auto raw_column = [&](Eigen::Index j, const std::string& what) {
             return std::invalid_argument(concat_msg(
-                message_tag(), ": load(): ", which, " must hold the columns as the solver standardized them before "
-                "save(). Got: column ", j, " (0-based) with ", what));
+                message_tag(), at_load ? ": load(): " : ": reconnect(): ", which,
+                " must hold the columns as the solver standardized them", at_load ? " before save()" : "",
+                ". Got: column ", j, " (0-based) with ", what));
         };
         for (Eigen::Index j = 0; j < M.cols(); ++j) {
             if (dropped.contains(first + static_cast<std::size_t>(j))) { continue; }
@@ -602,8 +604,8 @@ void CTSolverBase::refuse_raw_columns() const {
             }
         }
     };
-    refuse("X", *X_, 0, X_means_, X_scales_);
-    refuse("D", *D_, p_original_, D_means_, D_scales_);
+    refuse("X", X, 0, X_means_, X_scales_);
+    refuse("D", D, p_original_, D_means_, D_scales_);
 }
 
 
@@ -1005,23 +1007,25 @@ void CTSolverBase::validate_connected() const {
 }
 
 
-void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
+void CTSolverBase::bind_columns(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D,
+                                bool at_load) {
     // A writer writes X and D back through the stored views, so it binds only the matrices it holds.
     // Another matrix would be written into at restore() while the held one stays standardized.
+    const char* const method = at_load ? ": load(): " : ": reconnect(): ";
     const bool other_x = X_.has_value() && X.data() != X_->data();
     const bool other_d = num_dummies_ > 0 && D_.has_value() && D.data() != D_->data();
     if (holds_preprocessed_.value && (other_x || other_d)) {
         throw std::invalid_argument(
             concat_msg(
-                message_tag(), ": reconnect(): the solver holds X and D preprocessed in place and writes them "
-                "back through its views, so it binds only the same matrices again. restore() gives them back first."
+                message_tag(), method, "the solver holds X and D preprocessed in place and writes them back "
+                "through its views, so it binds only the same matrices again. restore() gives them back first."
             )
         );
     }
     if (static_cast<std::size_t>(X.cols()) != p_original_ || X.rows() == 0) {
         throw std::invalid_argument(
             concat_msg(
-                message_tag(), ": reconnect(): X must have the ", p_original_,
+                message_tag(), method, "X must have the ", p_original_,
                 " columns of the saved state and at least one row. Got: ", X.rows(), " x ", X.cols()
             )
         );
@@ -1029,7 +1033,7 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     if (static_cast<std::size_t>(D.cols()) != num_dummies_ || D.rows() != X.rows()) {
         throw std::invalid_argument(
             concat_msg(
-                message_tag(), ": reconnect(): D must have the ", num_dummies_,
+                message_tag(), method, "D must have the ", num_dummies_,
                 " columns of the saved state and the rows of X. Got: ", D.rows(), " x ", D.cols()
             )
         );
@@ -1038,17 +1042,27 @@ void CTSolverBase::reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::
     if (y_.size() > 0 && y_.size() != X.rows()) {
         throw std::invalid_argument(
             concat_msg(
-                message_tag(), ": reconnect(): X must have one row per entry of the saved response. Got: ",
+                message_tag(), method, "X must have one row per entry of the saved response. Got: ",
                 X.rows(), " rows and ", y_.size(), " entries."
             )
         );
+    }
+
+    // A solver by row augmentation holds no response here: it runs on own copies and takes any columns
+    if (y_.size() > 0) {
+        if (r_.size() != X.rows() + num_penalty_rows()) {
+            throw std::invalid_argument(concat_msg(
+                message_tag(), method, "the saved residual has ", r_.size(), " entries, and the system of X and D has ",
+                X.rows() + num_penalty_rows(), "."));
+        }
+        refuse_raw_columns(X, D, at_load);
     }
 
     // Re-bind the views in place (Eigen::Map has no sane copy assignment)
     X_.emplace(X);
     D_.emplace(D);
     is_connected_ = true;
-    gave_back_ = false;  // the caller vouches for the state of the new matrices
+    gave_back_ = false;
     log_info(
         concat_msg("[", message_tag(), "] reconnect successful: Unified space ready.")
     );
