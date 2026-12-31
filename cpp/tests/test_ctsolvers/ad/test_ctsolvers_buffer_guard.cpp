@@ -238,6 +238,7 @@ TEST_F(CTSolverBufferGuardTest, AMoveHandsOverTheClaimsAndTheWriteBack) {
 TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
     auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
     const ct::MatrixXcd X0 = X;
+    ct::MatrixXcd X_standardized, D_standardized;
     const std::string checkpoint = ::testing::TempDir() + "ctsolver_buffer_guard.bin";
     {
         const lars::CTSolverLARS alone(Xm, Dm, ym, reader());
@@ -257,7 +258,8 @@ TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
             beside.execute_step(3, true);
         });
 
-        const ct::MatrixXcd X_standardized = X;
+        X_standardized = X;
+        D_standardized = D;
         {
             const auto resumed = lars::CTSolverLARS::load(checkpoint, Xm, Dm);
             EXPECT_EQ(resumed.get_num_steps(), held.get_num_steps());
@@ -270,6 +272,8 @@ TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
     }
     EXPECT_FALSE(x_is_claimed());
     EXPECT_TRUE(X.isApprox(X0, 1e-12));
+    X = X_standardized;
+    D = D_standardized;
     {
         const auto resumed = lars::CTSolverLARS::load(checkpoint, Xm, Dm);
         EXPECT_FALSE(x_is_claimed());

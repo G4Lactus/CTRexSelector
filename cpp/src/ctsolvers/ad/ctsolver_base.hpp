@@ -774,9 +774,15 @@ protected:
      *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
     void check_loaded_settings() const;
 
-    /** @brief Checks what serialize_standardization() read against the sizes p and L that it read.
+    /** @brief Checks the standardization that a load read against the sizes p and L that it read.
      *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
     void check_loaded_standardization() const;
+
+    /** @brief Refuses raw columns at a load. Under normalize_ the scale of a column of X and D is 1 within 1e-6, under
+     *  intercept_ its mean is 0 within 1e-6 of its root mean square and the rounding of the mean that was
+     *  subtracted. A column of dropped_indices_ is left out. Does nothing for a reader.
+     *  @throws std::invalid_argument with the first column that is not standardized. */
+    void refuse_raw_columns() const;
 
     /** @brief Returns the error of a load whose field @p field holds a value that no solver of the sizes of the
      *  archive writes: a wrong size, or a value that is wrong in itself. It has no tag: run_load() adds it. */
@@ -1075,11 +1081,10 @@ protected:
         log_info(concat_msg("[", solver_type_to_string(), "] saved to '", filename, "'"));
     }
 
-    /**
-     * @brief Shared implementation for the per-solver static load() methods:
-     * default-construct, deserialize, and reconnect to the given maps. Every
-     * error of the reading carries the tag of the solver and the name of the file.
-     */
+    /** @brief Shared implementation for the per-solver static load() methods:
+     *  default-construct, deserialize, and reconnect to the given maps. Every
+     *  error of the reading carries the tag of the solver and the name of the file.
+     *  @throws std::invalid_argument for raw columns (refuse_raw_columns()). */
     template <typename Derived>
     static Derived load_impl(const std::string& filename,
                             Eigen::Map<Eigen::MatrixXcd>& X,
@@ -1093,8 +1098,10 @@ protected:
         solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
             ctrex::cutils::serialization::CheckedInputArchive iarchive(is);
             iarchive(solver);
+            solver.check_loaded_standardization();
         });
         solver.reconnect(X, D);
+        solver.refuse_raw_columns();
         return solver;
     }
 

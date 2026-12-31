@@ -41,6 +41,7 @@ namespace lg = ctrex::cutils::logging;
 namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
+using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
 namespace ctrex::test::ctsolvers {
 
@@ -613,6 +614,136 @@ TEST(CTSolverSavedEngine, AGroupingLocaleDoesNotChangeTheEngine) {
     EXPECT_TRUE(loaded.get_rng() == path.solver->get_rng());
 }
 
+/** @brief The ways in which a solver standardizes X and D: centered, scaled or both, in both scaling modes. */
+std::vector<CTSolverOptions> all_standardizations() {
+    std::vector<CTSolverOptions> all{{.normalize = false, .intercept = true, .lambda2 = 0.5}};
+    for (const auto mode : {CTSolverScalingMode::L2, CTSolverScalingMode::ZSCORE}) {
+        for (const bool intercept : {false, true}) {
+            all.push_back({.normalize = true, .intercept = intercept, .scaling_mode = mode, .lambda2 = 0.5});
+        }
+    }
+    return all;
+}
+
+/** @brief The options of a trace. */
+std::string text_of(const CTSolverOptions& o) {
+    return std::string(o.normalize ? "normalize" : "") + (o.intercept ? " intercept" : "") +
+           (o.scaling_mode == CTSolverScalingMode::ZSCORE ? " z-score" : " L2");
+}
+
+/** @brief The solvers by row augmentation, which standardize copies of X and D. */
+template <typename T>
+constexpr bool is_a_wrapper = std::is_same_v<T, lars::CTSolverENETAug> || std::is_same_v<T, lars::CTSolverIENETAug>;
+
+/** @brief X and D as they were before the solver standardized them are refused by load() of the four solvers that do so
+ *  in place, each matrix alone and with the number that shows it. The two wrappers standardize copies, so they take
+ *  the raw columns. */
+TEST(CTSolverStandardizedFile, RawColumnsAreRefusedWhereTheSolverStandardizedInPlace) {
+    const Design d = design_with_noise(1);
+    const TemporaryFile file;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        for (const CTSolverOptions& options : all_standardizations()) {
+            SCOPED_TRACE(NameOfASolver::GetName<T>(0) + ", " + text_of(options));
+            Path<T> path(d, options, /*T_stop=*/2);
+            path.solver->save(file.path());
+            ct::MatrixXcd X = d.X, D = d.D;
+            MatMap raw_X(X.data(), X.rows(), X.cols()), raw_D(D.data(), D.rows(), D.cols());
+            if constexpr (is_a_wrapper<T>) {
+                EXPECT_EQ(refusal_of<T>(file.path(), raw_X, raw_D), "");
+            } else {
+                const std::string tag = NameOfASolver::GetName<T>(0) + ": load(): ";
+                const std::string why = " must hold the columns as the solver standardized them before save(). Got: "
+                                        "column 0 (0-based) with ";
+                const std::string number = options.normalize ? "the scale " : "a mean of ";
+                const std::string of_X = refusal_of<T>(file.path(), raw_X, path.D_map);
+                const std::string of_D = refusal_of<T>(file.path(), path.X_map, raw_D);
+                EXPECT_TRUE(of_X.starts_with(tag + "X" + why + number)) << of_X;
+                EXPECT_TRUE(of_D.starts_with(tag + "D" + why + number)) << of_D;
+                EXPECT_THROW((void)T::load(file.path(), raw_X, raw_D), std::invalid_argument);
+            }
+        }
+    });
+
+    // One wrong column among right ones: its index and its scale
+    Path<lars::CTSolverLARS> path(d, {.normalize = true, .intercept = false}, /*T_stop=*/2);
+    path.solver->save(file.path());
+    path.X.col(4).setZero();
+    path.X(2, 4) = 5.0;
+    EXPECT_EQ(refusal_of<lars::CTSolverLARS>(file.path(), path.X_map, path.D_map),
+              "CTLARS: load(): X must hold the columns as the solver standardized them before save(). Got: column 4 "
+              "(0-based) with the scale 5 instead of 1.");
+}
+
+/** @brief The columns that a solver standardized load again and the path goes on as one that was never saved, bit for
+ *  bit. Also where the mean is 1e10 times the spread: its rounding leaves a mean of about 1e-6 in a right column. */
+TEST(CTSolverStandardizedFile, StandardizedColumnsLoadAndThePathGoesOn) {
+    const lg::ScopedWarningsOff quiet(true);
+    const TemporaryFile file;
+    for (const double offset : {0.0, 1e10}) {
+        Design d = design_with_noise(2);
+        d.X.array() += offset;
+        d.D.array() += offset;
+        for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+            for (const CTSolverOptions& options : all_standardizations()) {
+                SCOPED_TRACE(::testing::Message() << NameOfASolver::GetName<T>(0) << ", " << text_of(options)
+                                                  << ", offset " << offset);
+                Path<T> one(d, options, /*T_stop=*/1);
+                Path<T> saved(d, options, /*T_stop=*/1);
+                saved.solver->save(file.path());
+                ASSERT_EQ(refusal_of<T>(file.path(), saved.X_map, saved.D_map), "");
+                T loaded = T::load(file.path(), saved.X_map, saved.D_map);
+                one.solver->execute_step(/*T_stop=*/0, /*early_stop=*/false);
+                loaded.execute_step(/*T_stop=*/0, /*early_stop=*/false);
+                EXPECT_EQ(loaded.get_actions(), one.solver->get_actions());
+                EXPECT_TRUE(loaded.get_beta_path().dense() == one.solver->get_beta_path().dense());
+            }
+        });
+    }
+}
+
+/** @brief A column without variation, which the solver dropped, has neither the scale 1 nor the mean 0 of the others.
+ *  It is left out, in X and in D, so the file loads. */
+TEST(CTSolverStandardizedFile, ADroppedColumnIsNoRawColumn) {
+    const TemporaryFile file;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        for (const CTSolverOptions& options : all_standardizations()) {
+            SCOPED_TRACE(NameOfASolver::GetName<T>(0) + ", " + text_of(options));
+            Design d = design_with_noise(3);
+            const ct::Scalar constant = options.intercept ? ct::Scalar(0.1, 0.2) : ct::Scalar(0.0, 0.0);
+            d.X.col(5).setConstant(constant);
+            d.D.col(1).setConstant(constant);
+            Path<T> path(d, options, /*T_stop=*/2);
+            ASSERT_EQ(path.solver->get_dropped_indices(), (std::vector<std::size_t>{5, 13}));
+            path.solver->save(file.path());
+            EXPECT_EQ(refusal_of<T>(file.path(), path.X_map, path.D_map), "");
+        }
+    });
+}
+
+/** @brief A file whose flags ask for scales that it does not hold is refused by load() of every solver, before the
+ *  columns are compared with them. */
+TEST(CTSolverStandardizedFile, FlagsThatDoNotFitTheScalesAreRefused) {
+    const CTSolverOptions options{.normalize = false, .intercept = true, .lambda2 = 0.5};
+    const TemporaryFile file;
+    for_each_solver(AllSolvers{}, [&]<typename T>(std::type_identity<T>) {
+        SCOPED_TRACE(NameOfASolver::GetName<T>(0));
+        Path<T> path(design_with_noise(1), options, /*T_stop=*/2);
+        path.solver->save(file.path());
+        std::string bytes = bytes_of(file.path());
+        // normalize, intercept, precentered and verbose, the scaling mode, and the size of the means of X
+        const std::string flags = bytes_of_the_number(std::array<bool, 4>{false, true, false, options.verbose}) +
+                                  bytes_of_the_number(std::int32_t{0}) + bytes_of_the_number(std::uint64_t{12}) +
+                                  bytes_of_the_number(std::uint64_t{1});
+        const std::size_t at = bytes.find(flags);
+        ASSERT_NE(at, std::string::npos);
+        bytes[at] = '\1';
+        write_file(file.path(), bytes);
+        EXPECT_EQ(refusal_of<T>(file.path(), path.X_map, path.D_map),
+                  start_of_a_refusal(*path.solver, file.path()) +
+                      "the field X_scales_ holds a value that no solver with p = 12 and L = 12 writes.");
+    });
+}
+
 /** @brief A file whose tie band no solver writes is refused by load() of every solver, by the rule of the constructor
  *  and with the name of the field: a width that is NaN and a floor of 1. A wrapper holds the band twice, its own and
  *  the one of its inner solver, and either one is refused. X, D and y keep their bits. */
@@ -643,9 +774,7 @@ TYPED_TEST(CTSolverPathEnd, AFileWithATieBandThatNoSolverWritesIsRefused) {
                       expected + damage.field + " holds a value that no solver with p = 12 and L = 12 writes.");
         }
     }
-    constexpr bool is_a_wrapper =
-        std::is_same_v<TypeParam, lars::CTSolverENETAug> || std::is_same_v<TypeParam, lars::CTSolverIENETAug>;
-    EXPECT_EQ(bands, is_a_wrapper ? 2 : 1);
+    EXPECT_EQ(bands, is_a_wrapper<TypeParam> ? 2 : 1);
     EXPECT_TRUE(path.X == d.X && path.D == d.D && path.y == d.y);
     write_file(file.path(), whole);
     EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map), "");

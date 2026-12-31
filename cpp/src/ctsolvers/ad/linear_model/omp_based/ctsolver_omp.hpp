@@ -141,6 +141,14 @@ public:
 
     /**
      * @brief Load CT-OMP solver state from file (binary serialization).
+     *
+     * @details X and D have to hold the values that they had at save(). A solver with normalize or intercept
+     * standardized them in place, so it needs the standardized columns. Another standardized matrix is not detected,
+     * and a solver with both flags off checks nothing.
+     *
+     * @throws std::invalid_argument if the solver standardized its columns and those of X or D are not standardized,
+     * or if a dimension differs.
+     * @throws std::runtime_error if the file cannot be opened or is refused.
      */
     static CTSolverOMP load(const std::string& filename,
                              Eigen::Map<Eigen::MatrixXcd>& X,

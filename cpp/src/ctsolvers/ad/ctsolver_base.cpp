@@ -553,6 +553,48 @@ void CTSolverBase::check_loaded_standardization() const {
 }
 
 
+void CTSolverBase::refuse_raw_columns() const {
+    if (!normalize_ && !intercept_) { return; }
+    constexpr double tolerance = 1e-6;
+    const std::unordered_set<std::size_t> dropped(dropped_indices_.begin(), dropped_indices_.end());
+    const double rows = static_cast<double>(X_->rows());
+    const double unit_norm =
+        (scaling_mode_ == CTSolverScalingMode::ZSCORE && X_->rows() > 1) ? std::sqrt(rows - 1.0) : 1.0;
+
+    const auto refuse = [&](const char* which, const Eigen::Map<Eigen::MatrixXcd>& M, std::size_t first,
+                            const Eigen::VectorXcd& means, const Eigen::VectorXd& scales) {
+        const auto raw_column = [&](Eigen::Index j, const std::string& what) {
+            return std::invalid_argument(concat_msg(
+                message_tag(), ": load(): ", which, " must hold the columns as the solver standardized them before "
+                "save(). Got: column ", j, " (0-based) with ", what));
+        };
+        for (Eigen::Index j = 0; j < M.cols(); ++j) {
+            if (dropped.contains(first + static_cast<std::size_t>(j))) { continue; }
+            const double norm = M.col(j).norm();
+            if (normalize_) {
+                const double scale = norm / unit_norm;
+                if (!fpc::isfinite(scale) || std::abs(scale - 1.0) > tolerance) {
+                    throw raw_column(j, "the scale " + ctrex::cutils::text::number(scale) + " instead of 1.");
+                }
+            }
+            if (intercept_) {
+                const double mean = std::abs(M.col(j).mean());
+                const double rms = norm / std::sqrt(rows);
+                // A large mean leaves its rounding behind when it is subtracted
+                const double rounding = std::numeric_limits<double>::epsilon() * rows * std::abs(means(j)) /
+                                        (normalize_ ? scales(j) : 1.0);
+                if (!fpc::isfinite(mean) || mean > tolerance * rms + rounding) {
+                    throw raw_column(j, "a mean of " + ctrex::cutils::text::number(mean / rms) +
+                                            " times its root mean square instead of 0.");
+                }
+            }
+        }
+    };
+    refuse("X", *X_, 0, X_means_, X_scales_);
+    refuse("D", *D_, p_original_, D_means_, D_scales_);
+}
+
+
 void CTSolverBase::take_loaded_state(CTSolverBase& loaded) noexcept {
     // The fields of serialize_standardization()
     eps_ = loaded.eps_;
