@@ -290,8 +290,8 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
 
     // The sizes of the cross-validation that will choose lambda2, so that
     // the refusal does not come from a tuner in the middle of select().
-    // The fixed default of the EN track (AUTO there) runs none.
-    const GVSLambda2Method method = resolved_lambda2_method(control);
+    // The fixed default (AUTO) runs none.
+    const GVSLambda2Method method = control.lambda2_method;
     if (control.lambda2 < 0.0 && method != GVSLambda2Method::AUTO) {
         if (control.cv_n_folds < 2 ||
             static_cast<Eigen::Index>(control.cv_n_folds) > n) {
@@ -377,17 +377,6 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
 }
 
 
-GVSLambda2Method CTRexGVSSelector::resolved_lambda2_method(const CTRexGVSControl& control) {
-    if (control.lambda2_method != GVSLambda2Method::AUTO) {
-        return control.lambda2_method;
-    }
-    // On the EN track AUTO stays AUTO: it stands for the fixed default_lambda2_en
-    return (control.gvs_type == GVSType::IEN)
-        ? GVSLambda2Method::CV_1SE_IEN_CCD
-        : GVSLambda2Method::AUTO;
-}
-
-
 // ============================================================================
 // on_select_begin: clustering, cluster factors, lambda2
 // ============================================================================
@@ -467,7 +456,7 @@ void CTRexGVSSelector::on_select_begin() {
     }
 
     // 3. lambda2: given (working-scale units, see the control parameter
-    //    doc), the fixed default of the EN track, or a rule with
+    //    doc), the fixed default, or a rule with
     //    seed-deterministic folds. The default and a computed lambda are
     //    stated on a FIXED column scale and then converted to the working scale: the ridge penalty balances
     //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
@@ -488,10 +477,9 @@ void CTRexGVSSelector::on_select_begin() {
         case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
     }
 
-    // Resolve the AUTO track default (EN -> the fixed default_lambda2_en,
-    // IEN -> CV_1SE_IEN_CCD, the IEN-geometry tuner). The constructor
-    // refuses the IEN-geometry rules on the EN track.
-    const GVSLambda2Method method = resolved_lambda2_method(gvs_control_);
+    // AUTO names no rule: it stands for the fixed default_lambda2. The
+    // constructor refuses the IEN-geometry rules on the EN track.
+    const GVSLambda2Method method = gvs_control_.lambda2_method;
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
 
@@ -501,8 +489,8 @@ void CTRexGVSSelector::on_select_begin() {
     if (gvs_control_.lambda2 >= 0.0) {
         gvs_result_.lambda2_used = gvs_control_.lambda2;
     } else if (method == GVSLambda2Method::AUTO) {
-        // The fixed default of the EN track, stated for columns of norm 1
-        gvs_result_.lambda2_used = working_unit_l2 ? default_lambda2_en : default_lambda2_en * sd2;
+        // The fixed default of both tracks, stated for columns of norm 1
+        gvs_result_.lambda2_used = working_unit_l2 ? default_lambda2 : default_lambda2 * sd2;
     } else if (ien_method) {
         // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
         // out; well-posed in any p/n regime. The tuner standardizes

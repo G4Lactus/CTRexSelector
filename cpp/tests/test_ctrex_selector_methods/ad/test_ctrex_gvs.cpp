@@ -11,6 +11,7 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
+#include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -124,10 +125,6 @@ protected:
         ctrl.gvs_type = type;
         ctrl.hc_linkage = linkage;
         ctrl.corr_max = 0.5;
-        // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap (the
-        // full 100 x 40 default is a debug-build time sink).
-        ctrl.cv_n_lambda2 = 8;
-        ctrl.cv_n_lambda1 = 8;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
@@ -328,7 +325,7 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_lambda = 0;
         expect_refused(ctrl, {who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD", "cv_n_lambda = 0"});
     }
-    for (const auto method : {tg::GVSLambda2Method::AUTO, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
+    for (const auto method : {tg::GVSLambda2Method::CV_1SE_IEN_CCD, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
         auto ctrl = control(tg::GVSType::IEN, method);
         ctrl.cv_n_folds = 0;
         expect_refused(ctrl, {who + "cv_n_folds must be in [2, n]", "cv_n_folds = 0, n = 80"});
@@ -351,9 +348,9 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_lambda1 = 0;
         expect_accepted(ctrl);
     }
-    {
-        // The default of the EN track is a fixed value: no cross-validation runs, and no size is read
-        auto ctrl = control(tg::GVSType::EN, tg::GVSLambda2Method::AUTO);
+    for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        // The default of both tracks is a fixed value: no cross-validation runs, and no size is read
+        auto ctrl = control(type, tg::GVSLambda2Method::AUTO);
         ctrl.cv_n_folds = 0;
         ctrl.cv_n_lambda = 0;
         ctrl.cv_n_lambda2 = 0;
@@ -361,12 +358,12 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         expect_accepted(ctrl);
     }
     {
-        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::CV_1SE_IEN_CCD);
         ctrl.cv_n_lambda = 0;
         expect_accepted(ctrl);
     }
     {
-        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::AUTO);
+        auto ctrl = control(tg::GVSType::IEN, tg::GVSLambda2Method::CV_1SE_IEN_CCD);
         ctrl.lambda2 = 0.1;  // fixed: no cross-validation runs
         ctrl.cv_n_folds = 0;
         ctrl.cv_n_lambda = 0;
@@ -410,7 +407,7 @@ TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
 
 TEST_F(CTRexGVSTest, ScalingModeParity) {
     // L2 and ZSCORE runs must produce the identical selection for the
-    // default of the EN track and for the rule CV_1SE_CCD: the default and
+    // default and for the rule CV_1SE_CCD, on both tracks: the default and
     // every computed lambda2 are converted to the working column scale
     // (factor n - 1 between the modes), which makes the augmented systems
     // global scalar multiples of each other, and LARS paths are invariant
@@ -418,8 +415,6 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
     for (auto method : {tg::GVSLambda2Method::AUTO,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
         for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-            // AUTO on the IEN track is its tuner, which has tests of its own
-            if (method == tg::GVSLambda2Method::AUTO && type == tg::GVSType::IEN) { continue; }
             auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
             ctrl.K = 20;
             ctrl.max_dummy_multiplier = 2;
@@ -520,52 +515,41 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
     }
 }
 
-TEST_F(CTRexGVSTest, AutoLambdaMethodResolvesByTrack) {
-    // AUTO (the default) must behave exactly like the explicit track
-    // default: EN -> the fixed default_lambda2_en, IEN -> CV_1SE_IEN_CCD
-    // (same seed => same folds => identical lambda2 and selection).
-    auto run = [&](tg::GVSType type, tg::GVSLambda2Method method,
-                   double& lambda_out) {
+TEST_F(CTRexGVSTest, EveryRuleRunsOnTheIenTrackWhenItIsNamed) {
+    // The rules are options beside the fixed default. Each one runs its cross-validation on the IEN track, and
+    // the run uses the pick of its class at the fold seed of the control.
+    namespace ms = ctrex::cml_methods::model_selection;
+    using Method = tg::GVSLambda2Method;
+    Eigen::VectorXi groups(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { groups(j) = true_groups_[static_cast<std::size_t>(j)]; }
+    ms::InformedElasticNetCV informed;
+    informed.fit(X_, y_, groups, /*n_folds=*/10, /*n_lambda2=*/8, /*lambda2_ratio=*/1e4, /*n_lambda1=*/8,
+                 /*lambda1_min_ratio=*/-1.0, /*seed=*/5u);
+    const ct::VectorXcd deviations = (y_.array() - y_.mean()).matrix();
+    ms::ElasticNetCV ridge;
+    ridge.fit(X_, deviations / (deviations.norm() / std::sqrt(static_cast<double>(n_))), /*alpha=*/0.0,
+              /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u);
+    ASSERT_NE(informed.get_cv_1se(), informed.get_cv_min()) << "the two rules of the IEN geometry differ here";
+
+    for (const auto& [method, pick] : {std::pair{Method::CV_1SE_CCD, ridge.get_cv_1se()},
+                                       std::pair{Method::CV_1SE_IEN_CCD, informed.get_cv_1se()},
+                                       std::pair{Method::CV_MIN_IEN_CCD, informed.get_cv_min()}}) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
-        ctrl.gvs_type = type;
+        ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.lambda2_method = method;
-        ctrl.cv_n_lambda2 = 8;   // keep the IEN 2D scan cheap in tests
+        ctrl.cv_seed = 5;
+        ctrl.cv_n_lambda2 = 8;  // a small 2D scan
         ctrl.cv_n_lambda1 = 8;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
-        const auto res = s.select();
-        lambda_out = s.get_lambda2_used();
-        return res;
-    };
-
-    {
-        // The EN track: AUTO is the fixed value, whatever a rule would pick
-        double lambda_auto = 0.0, lambda_rule = 0.0;
-        run(tg::GVSType::EN, tg::GVSLambda2Method::AUTO, lambda_auto);
-        run(tg::GVSType::EN, tg::GVSLambda2Method::CV_1SE_CCD, lambda_rule);
-        EXPECT_EQ(lambda_auto, tg::CTRexGVSSelector::default_lambda2_en);
-        EXPECT_NE(lambda_rule, lambda_auto);
-    }
-    {
-        // The IEN track: AUTO is its tuner
-        const auto type = tg::GVSType::IEN;
-        double lambda_auto = 0.0, lambda_explicit = 0.0;
-        const auto res_auto =
-            run(type, tg::GVSLambda2Method::AUTO, lambda_auto);
-        const auto res_explicit = run(type, tg::GVSLambda2Method::CV_1SE_IEN_CCD, lambda_explicit);
-        // Relative tolerance instead of bit equality: with an external BLAS
-        // (OpenBLAS) the first and the second selector of a process can land
-        // a few ulps apart (kernel/buffer history inside the BLAS); Eigen's
-        // own kernels and Accelerate are bit-stable.
-        EXPECT_NEAR(lambda_auto, lambda_explicit,
-                    1e-12 * std::abs(lambda_explicit))
-            << "type " << static_cast<int>(type);
-        EXPECT_TRUE((res_auto.selected_var.array() ==
-                     res_explicit.selected_var.array()).all())
-            << "type " << static_cast<int>(type);
+        s.select();
+        EXPECT_TRUE(s.get_lambda2_cv_diagnostics().ran) << "method " << static_cast<int>(method);
+        EXPECT_NEAR(s.get_lambda2_used(), pick, 1e-9 * pick) << "method " << static_cast<int>(method);
     }
 }
 
@@ -665,10 +649,10 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected);
 }
 
-TEST_F(CTRexGVSTest, TheDefaultOfTheEnTrackIsAFixedLambda2) {
-    // Without a value and without a rule the EN track runs lambda2 = 3 on columns of norm 1. No cross-validation
-    // runs, the selection is the one of the value named, and z-scored columns get the value times n - 1.
-    auto run = [&](tc::dn::ScalingMode scaling, double lambda2, double& used, bool& ran) {
+TEST_F(CTRexGVSTest, TheDefaultOfBothTracksIsAFixedLambda2) {
+    // Without a value and without a rule both tracks run lambda2 = 3 on columns of norm 1. No cross-validation
+    // runs, the run is bit for bit the one of the value named, and z-scored columns get the value times n - 1.
+    const auto run = [&](tg::GVSType type, tc::dn::ScalingMode scaling, double lambda2) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
@@ -676,33 +660,31 @@ TEST_F(CTRexGVSTest, TheDefaultOfTheEnTrackIsAFixedLambda2) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 2;
+        ctrl.gvs_type = type;
         ctrl.scaling_mode = scaling;
         ctrl.lambda2 = lambda2;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
-        const Eigen::VectorXi selected = s.select().selected_var;
-        used = s.get_lambda2_used();
-        ran = s.get_lambda2_cv_diagnostics().ran;
-        return selected;
+        s.select();
+        return s.get_result();
     };
-    const double fixed = tg::CTRexGVSSelector::default_lambda2_en;
+    const double fixed = tg::CTRexGVSSelector::default_lambda2;
     ASSERT_EQ(fixed, 3.0);
 
-    double used = 0.0;
-    double used_named = 0.0;
-    bool ran = true;
-    bool ran_named = true;
-    const Eigen::VectorXi by_default = run(tc::dn::ScalingMode::L2, -1.0, used, ran);
-    const Eigen::VectorXi by_name = run(tc::dn::ScalingMode::L2, fixed, used_named, ran_named);
-    EXPECT_EQ(used, fixed);
-    EXPECT_FALSE(ran) << "the default of the EN track runs no cross-validation";
-    EXPECT_FALSE(ran_named);
-    EXPECT_TRUE((by_default.array() == by_name.array()).all());
+    for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        SCOPED_TRACE(type == tg::GVSType::EN ? "EN" : "IEN");
+        const tg::CTRexGVSResult by_default = run(type, tc::dn::ScalingMode::L2, -1.0);
+        const tg::CTRexGVSResult by_name = run(type, tc::dn::ScalingMode::L2, fixed);
+        EXPECT_EQ(by_default.lambda2_used, fixed);
+        EXPECT_FALSE(by_default.lambda2_cv_diagnostics.ran) << "the default runs no cross-validation";
+        EXPECT_FALSE(by_name.lambda2_cv_diagnostics.ran);
+        EXPECT_EQ(by_default.T_stop, by_name.T_stop);
+        EXPECT_TRUE((by_default.selected_var.array() == by_name.selected_var.array()).all());
+        EXPECT_TRUE((by_default.Phi_mat.array() == by_name.Phi_mat.array()).all());
 
-    double used_zscore = 0.0;
-    bool ran_zscore = true;
-    run(tc::dn::ScalingMode::ZSCORE, -1.0, used_zscore, ran_zscore);
-    EXPECT_EQ(used_zscore, fixed * static_cast<double>(n_ - 1));
-    EXPECT_FALSE(ran_zscore);
+        const tg::CTRexGVSResult zscored = run(type, tc::dn::ScalingMode::ZSCORE, -1.0);
+        EXPECT_EQ(zscored.lambda2_used, fixed * static_cast<double>(n_ - 1));
+        EXPECT_FALSE(zscored.lambda2_cv_diagnostics.ran);
+    }
 }
 
 TEST_F(CTRexGVSTest, TheCrossValidatedRuleDoesNotFollowTheUnitsOfTheResponse) {
@@ -856,9 +838,6 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         ctrl.gvs_type = tg::GVSType::IEN;
         ctrl.solver_type = solver_type;
         ctrl.corr_max = 0.5;
-        // Not a tuner test: keep the AUTO-resolved IEN 2D scan cheap.
-        ctrl.cv_n_lambda2 = 8;
-        ctrl.cv_n_lambda1 = 8;
 
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
