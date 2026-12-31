@@ -115,9 +115,12 @@ void load(Archive &ar, Eigen::PlainObjectBase<Derived>& m) {
         throw std::runtime_error("the archive states a matrix of " + std::to_string(rows) + " x " +
                                  std::to_string(cols) + " entries.");
     }
+    // CheckedInputArchive knows the bytes that are left and refuses the size before the memory is allocated
+    const std::size_t bytes = rows * cols * sizeof(Scalar);
+    if constexpr (requires { ar.require_bytes(bytes); }) { ar.require_bytes(bytes); }
     m.resize(static_cast<Eigen::Index>(rows), static_cast<Eigen::Index>(cols));
     using Real = typename Eigen::NumTraits<Scalar>::Real;
-    ar(cereal::binary_data(reinterpret_cast<Real*>(m.data()), rows * cols * sizeof(Scalar)));
+    ar(cereal::binary_data(reinterpret_cast<Real*>(m.data()), bytes));
 }
 
 // ===================================================================================

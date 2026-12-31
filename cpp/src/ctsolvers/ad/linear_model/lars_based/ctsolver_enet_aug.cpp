@@ -335,7 +335,7 @@ CTSolverENETAug CTSolverENETAug::load(
         );
     }
     solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
-        cereal::PortableBinaryInputArchive iarchive(is);
+        ctrex::cutils::serialization::CheckedInputArchive iarchive(is);
         solver.load_state(iarchive);
     });
 

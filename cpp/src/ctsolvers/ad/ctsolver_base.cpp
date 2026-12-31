@@ -511,6 +511,24 @@ std::runtime_error CTSolverBase::foreign_file(const std::string& name) const {
 }
 
 
+std::mt19937 CTSolverBase::engine_of(const std::string& text) const {
+    std::mt19937 engine;
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    try {
+        in >> engine;
+    } catch (const std::exception&) {
+        // A library that throws at a text has not read it, and the comparison below refuses the text
+    }
+    // An engine that was read completely writes the same text again
+    if (concat_msg(engine) != text) {
+        throw std::runtime_error("the field rng_ holds a text that no engine of this C++ standard library writes. "
+                                 "The text of libstdc++ differs from the one of libc++ and MSVC.");
+    }
+    return engine;
+}
+
+
 void CTSolverBase::check_loaded_settings() const {
     if (!fpc::isfinite(eps_) || eps_ <= 0.0) { throw misfit("eps_"); }
     if (!is_tie_alpha(exch_tie_alpha_)) { throw misfit("exch_tie_alpha_"); }

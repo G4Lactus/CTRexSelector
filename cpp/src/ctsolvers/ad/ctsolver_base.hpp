@@ -58,6 +58,7 @@
 // Utils includes
 #include <cutils/buffer_registry.hpp>
 #include <cutils/openmp/utils_eigen_threads.hpp>
+#include <cutils/serialization/utils_cereal_checked_archive.hpp>
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -785,9 +786,14 @@ protected:
      *  empty or holds another sign than a letter or a digit is none. It has no tag: run_load() adds it. */
     std::runtime_error foreign_file(const std::string& name) const;
 
+    /** @brief Returns the tie-break engine that an archive holds as @p text. The form belongs to the C++ standard
+     *  library: libstdc++ writes the 624 words of the state and its position, libc++ and MSVC the words alone.
+     *  @throws std::runtime_error for a text that this library does not write. It has no tag: run_load() adds it. */
+    std::mt19937 engine_of(const std::string& text) const;
+
     /** @brief Runs @p load, the reading of an archive into this solver.
      *  @throws std::runtime_error with the tag of this solver and @p source for every error of @p load: a cut
-     *  file, a size that no memory holds, a field that does not fit. */
+     *  file, a length that the file does not hold, a field that does not fit. */
     template <typename Load>
     void run_load(const std::string& source, Load&& load) const {
         try {
@@ -1085,7 +1091,7 @@ protected:
                 solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading."));
         }
         solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
-            cereal::PortableBinaryInputArchive iarchive(is);
+            ctrex::cutils::serialization::CheckedInputArchive iarchive(is);
             iarchive(solver);
         });
         solver.reconnect(X, D);
@@ -1101,8 +1107,8 @@ protected:
      *
      * @note X_ and D_ are not serialized and must be reconnected after deserialization.
      *
-     * @throws std::runtime_error on a load of a file of another solver, and of a tolerance or a tie band that
-     * no solver writes.
+     * @throws std::runtime_error on a load of a file of another solver, of a tie-break engine that this C++
+     * standard library does not write, and of a tolerance or a tie band that no solver writes.
      */
     template<class Archive>
     void serialize(Archive& archive) {
@@ -1185,15 +1191,13 @@ protected:
     }
 
     /** @brief Serializes the tie-break engine. std::mt19937 streams its full state as text, so the text goes
-     *  through a string and a tie breaks alike after a load. */
+     *  through a string in the classic locale and a tie breaks alike after a load.
+     *  @throws std::runtime_error on a load of a text that this C++ standard library does not write (engine_of()). */
     template<class Archive>
     void serialize_engine(Archive& archive) {
-        std::ostringstream rng_out;
-        rng_out << rng_;
-        std::string rng_state = rng_out.str();
+        std::string rng_state = concat_msg(rng_);
         archive(cereal::make_nvp("rng_state", rng_state));
-        std::istringstream rng_in(rng_state);
-        rng_in >> rng_;
+        if constexpr (Archive::is_loading::value) { rng_ = engine_of(rng_state); }
     }
 
     /** @brief Serializes what a solver by row augmentation holds of its own beside its system: the tolerance,

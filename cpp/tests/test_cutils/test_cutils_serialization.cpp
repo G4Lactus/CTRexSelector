@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <cutils/serialization/utils_cereal_checked_archive.hpp>
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -101,6 +102,12 @@ TEST(SerializationTest, AComplexEntryKeepsItsPartsInEitherByteOrder) {
         ASSERT_EQ(loaded.cols(), 2);
         EXPECT_EQ(loaded(0, 0), ct::Scalar(1.0, 2.0));
         EXPECT_EQ(loaded(0, 1), ct::Scalar(-3.0, 0.5));
+
+        // The archive that checks the lengths reads the same file to the same entries
+        ct::MatrixXcd checked;
+        ctrex::cutils::serialization::CheckedInputArchive checked_iar(matrix);
+        checked_iar(checked);
+        EXPECT_TRUE(checked == m);
     }
 }
 

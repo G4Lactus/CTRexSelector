@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <locale>
 #include <memory>
 #include <random>
 #include <sstream>
@@ -201,6 +202,28 @@ std::string bytes_of_the_pair(double first, double second) {
     return bytes;
 }
 
+/** @brief The bytes of one number as an archive holds them. */
+template <typename Number>
+std::string bytes_of_the_number(const Number& number) {
+    std::string bytes(sizeof(number), '\0');
+    std::memcpy(bytes.data(), &number, sizeof(number));
+    return bytes;
+}
+
+/** @brief The text of a tie-break engine in the classic locale, as an archive holds it. */
+std::string text_of_the_engine(const std::mt19937& engine) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << engine;
+    return out.str();
+}
+
+/** @brief A numeric punctuation that groups the digits of an integer, so the test needs no locale of the system. */
+struct GroupedDigits : std::numpunct<char> {
+    char do_thousands_sep() const override { return ','; }
+    std::string do_grouping() const override { return "\3"; }
+};
+
 /** @brief Returns the archive of a solver as bytes. */
 template <typename T>
 std::string archive_of(const T& solver) {
@@ -235,6 +258,13 @@ std::string refusal_of(const std::string& path, MatMap& X, MatMap& D) {
         return e.what();
     }
     return {};
+}
+
+/** @brief The start of every refusal that T::load() gives for the content of a file. */
+template <typename T>
+std::string start_of_a_refusal(const T& solver, const std::string& path) {
+    return solver.solver_type_to_string() + ": load() of '" + path +
+           "': the file is cut, damaged or of another solver: ";
 }
 
 /** @brief Names a typed test by its solver. */
@@ -491,8 +521,8 @@ TYPED_TEST(CTSolverPathEnd, ALoadedSolverGoesOnAsOneThatWasNeverSaved) {
     EXPECT_GT(refused_behind, 0);
 }
 
-/** @brief A file that was cut is refused by load() of every solver, wherever the cut lies: the text names the bytes
- *  that are missing. The whole file loads. */
+/** @brief A file that was cut is refused by load() of every solver, wherever the cut lies: the text names the block
+ *  that the rest of the file does not hold. The whole file loads. */
 TYPED_TEST(CTSolverPathEnd, ACutFileIsRefused) {
     const Design d = design_with_refused_columns(1);
     Path<TypeParam> path(d, CTSolverOptions{.lambda2 = has_a_ridge<TypeParam> ? 0.5 : 0.0}, /*T_stop=*/2);
@@ -507,8 +537,80 @@ TYPED_TEST(CTSolverPathEnd, ACutFileIsRefused) {
         SCOPED_TRACE(::testing::Message() << size << " of " << whole.size() << " bytes");
         write_file(file.path(), whole.substr(0, size));
         const std::string said = refusal_of<TypeParam>(file.path(), path.X_map, path.D_map);
-        EXPECT_NE(said.find("Failed to read"), std::string::npos) << said;
+        EXPECT_NE(said.find("the file is cut, damaged or of another solver: the file states a block of at least "),
+                  std::string::npos) << said;
     }
+}
+
+/** @brief A file with a damaged length is refused by load() of every solver before the memory is allocated. One bit is
+ *  flipped in the length of a list, the actions, and in the rows of a matrix, the response. No machine has the memory
+ *  that they state then, so a load that asked for it would fail with the text of the allocation. */
+TYPED_TEST(CTSolverPathEnd, ADamagedLengthIsRefusedBeforeTheMemoryIsAllocated) {
+    Path<TypeParam> path(design_with_refused_columns(1), reader_options(), /*T_stop=*/2);
+    const TemporaryFile file;
+    path.solver->save(file.path());
+    const std::string whole = bytes_of(file.path());
+    const std::string expected =
+        start_of_a_refusal(*path.solver, file.path()) + "the file states a block of at least ";
+    const auto expect_refusal = [&](std::uint64_t length, const std::string& behind_it, std::size_t bytes_of_the_sizes,
+                                    std::uint64_t bytes_per_entry) {
+        const std::size_t at = whole.find(bytes_of_the_number(length) + behind_it);
+        ASSERT_NE(at, std::string::npos);
+        const std::uint64_t stated = length ^ (std::uint64_t{1} << 58);
+        std::string damaged = whole;
+        damaged.replace(at, sizeof(stated), bytes_of_the_number(stated));
+        write_file(file.path(), damaged);
+        EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map),
+                  expected + std::to_string(stated * bytes_per_entry) + " bytes where " +
+                      std::to_string(whole.size() - at - bytes_of_the_sizes) + " are left.");
+    };
+
+    const auto actions = path.solver->get_actions();
+    const std::uint64_t first_step = actions.at(0).size();
+    expect_refusal(actions.size(), bytes_of_the_number(first_step) + bytes_of_the_number(actions[0].at(0)), 8, 1);
+    expect_refusal(static_cast<std::uint64_t>(path.y.size()),
+                   bytes_of_the_number(std::uint64_t{1}) + bytes_of_the_number(path.y(0)), 16, sizeof(ct::Scalar));
+}
+
+/** @brief A file whose text of the tie-break engine is none of this C++ standard library is refused by load() of every
+ *  solver: one number more and one number less, the forms of the other libraries, and a letter among the digits. */
+TYPED_TEST(CTSolverPathEnd, AFileWithAnotherEngineTextIsRefused) {
+    Path<TypeParam> path(design_with_refused_columns(1), reader_options(), /*T_stop=*/2);
+    const TemporaryFile file;
+    path.solver->save(file.path());
+    const std::string whole = bytes_of(file.path());
+    const auto field = [](const std::string& text) { return bytes_of_the_number(std::uint64_t{text.size()}) + text; };
+    const std::string engine = text_of_the_engine(path.solver->get_rng());
+    const std::size_t at = whole.find(field(engine));
+    ASSERT_NE(at, std::string::npos);
+
+    std::string with_a_letter = engine;
+    with_a_letter[engine.size() / 2] = 'x';
+    for (const std::string& text : {engine + " 624", engine.substr(0, engine.rfind(' ')), with_a_letter}) {
+        std::string damaged = whole;
+        damaged.replace(at, field(engine).size(), field(text));
+        write_file(file.path(), damaged);
+        EXPECT_EQ(refusal_of<TypeParam>(file.path(), path.X_map, path.D_map),
+                  start_of_a_refusal(*path.solver, file.path()) +
+                      "the field rng_ holds a text that no engine of this C++ standard library writes. "
+                      "The text of libstdc++ differs from the one of libc++ and MSVC.");
+    }
+}
+
+/** @brief A file that is saved while the global locale groups the digits holds the same engine: loaded under the
+ *  classic locale, the solver breaks its ties as the saved one does. */
+TEST(CTSolverSavedEngine, AGroupingLocaleDoesNotChangeTheEngine) {
+    Path<lars::CTSolverLARS> path(design_with_noise(1), reader_options(), /*T_stop=*/2);
+    const TemporaryFile file;
+    const std::locale before = std::locale::global(std::locale(std::locale::classic(), new GroupedDigits));
+    std::ostringstream of_the_program;
+    of_the_program << 1234567;
+    path.solver->save(file.path());
+    std::locale::global(before);
+    ASSERT_EQ(of_the_program.str(), "1,234,567") << "the global locale of the test is not in effect";
+
+    const auto loaded = lars::CTSolverLARS::load(file.path(), path.X_map, path.D_map);
+    EXPECT_TRUE(loaded.get_rng() == path.solver->get_rng());
 }
 
 /** @brief A file whose tie band no solver writes is refused by load() of every solver, by the rule of the constructor

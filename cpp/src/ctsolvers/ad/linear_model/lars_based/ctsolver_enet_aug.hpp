@@ -304,13 +304,4 @@ public:
 // ============================================================================
 } /* End of namespace ctrex::ctsolvers::ad::linear_model::lars_based */
 
-// ============================================================================
-// Cereal polymorphic registration
-// ============================================================================
-#include <cereal/types/polymorphic.hpp>
-CEREAL_REGISTER_TYPE(ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverENETAug)
-CEREAL_REGISTER_POLYMORPHIC_RELATION(
-    ctrex::ctsolvers::ad::CTSolverBase,
-    ctrex::ctsolvers::ad::linear_model::lars_based::CTSolverENETAug)
-
 #endif /* CTSOLVERS_AD_LINEAR_MODEL_LARS_BASED_CTSOLVER_ENET_AUG_HPP */
