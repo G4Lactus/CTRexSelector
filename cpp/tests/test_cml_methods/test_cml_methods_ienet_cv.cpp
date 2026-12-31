@@ -1,11 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -127,6 +131,20 @@ void expect_kkt(const GroupedData& d, double lambda2, const ct::MatrixXcd& Xs, c
     }
 }
 
+// The text of the std::invalid_argument that a fit throws, or "(accepted)".
+template <class Fit>
+std::string refusal_of(Fit&& fit) {
+    try {
+        fit();
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "(accepted)";
+}
+
+constexpr double nan_value = std::numeric_limits<double>::quiet_NaN();
+constexpr double inf_value = std::numeric_limits<double>::infinity();
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -156,6 +174,32 @@ TEST(InformedElasticNetTest, ComplexKKTFixedPoint) {
     ASSERT_TRUE(en.get_converged());
 
     expect_kkt(d, lambda2, Xs, yc, en);
+}
+
+// Without an intercept the fit solves the problem on the columns as they are, scaled to norm 1, and on y as it
+// is. The columns and y carry a mean here, so the two fits differ. The default is the fit with an intercept.
+TEST(InformedElasticNetTest, WithoutAnInterceptNothingIsCentered) {
+    for (auto d : {make_grouped_data(48, 4, 4, 92), make_grouped_data(14, 6, 4, 93)}) {
+        SCOPED_TRACE("n = " + std::to_string(d.X.rows()));
+        d.X.array() += ct::Scalar(0.8, -0.3);
+        d.y.array() += ct::Scalar(1.0, 0.5);
+        const ct::MatrixXcd Xs = d.X * d.X.colwise().norm().cwiseInverse().asDiagonal();
+        const double c_max = (Xs.adjoint() * d.y).cwiseAbs().maxCoeff();
+        ct::VectorXd grid(3);
+        grid << 0.6 * c_max, 0.3 * c_max, 0.1 * c_max;
+
+        ms::InformedElasticNet without, with, by_default;
+        without.fit(d.X, d.y, 0.7, d.groups, grid, 200000, 1e-10, 0.0, 1.0, -1, /*intercept=*/false);
+        with.fit(d.X, d.y, 0.7, d.groups, grid, 200000, 1e-10, 0.0, 1.0, -1, /*intercept=*/true);
+        by_default.fit(d.X, d.y, 0.7, d.groups, grid, 200000, 1e-10);
+        ASSERT_TRUE(without.get_converged());
+        expect_kkt(d, 0.7, Xs, d.y, without);
+        EXPECT_EQ(without.get_intercepts().cwiseAbs().maxCoeff(), 0.0);
+        EXPECT_TRUE(without.predict(d.X).isApprox(d.X * without.get_coef(), 1e-12));
+        EXPECT_FALSE(without.get_coef().isApprox(with.get_coef(), 1e-3));
+        EXPECT_TRUE(by_default.get_coef().cwiseEqual(with.get_coef()).all());
+        EXPECT_GT(with.get_intercepts().cwiseAbs().minCoeff(), 0.0);
+    }
 }
 
 TEST(InformedElasticNetTest, RealDegenerateStaysReal) {
@@ -421,7 +465,10 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
 
     ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9);
     EXPECT_EQ(ien.get_cv_min(), kept);
+    ien.fit(d.X, d.y, d.groups, 5, 10, 1e3, 30, -1.0, 9, /*max_iter=*/1);
+    EXPECT_GT(ien.get_num_nonconverged(), 0);
     EXPECT_THROW(ien.fit(X_orth, y_orth, groups_orth, 2, 3), std::runtime_error);
+    EXPECT_EQ(ien.get_num_nonconverged(), 0);
     EXPECT_THROW(ien.get_cv_min(), std::logic_error);
     EXPECT_THROW(ien.get_lambda1_at_1se(), std::logic_error);
     EXPECT_EQ(ien.get_lambdas().size(), 0);
@@ -457,6 +504,8 @@ void expect_the_state_before_a_fit(const ms::InformedElasticNetCV& cv, const std
     EXPECT_FALSE(record.ran);
     EXPECT_EQ(record.seconds, none.seconds);
     EXPECT_EQ(record.num_profile_at_edge, none.num_profile_at_edge);
+    EXPECT_EQ(cv.get_num_nonconverged(), 0);
+    EXPECT_EQ(record.num_nonconverged, 0);
     EXPECT_EQ(record.support_cap, none.support_cap);
     EXPECT_EQ(record.low_dimensional, none.low_dimensional);
     EXPECT_EQ(record.dfmax_ratio, 0.0);
@@ -596,6 +645,278 @@ TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
 
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, std::numeric_limits<double>::quiet_NaN()),
                  std::invalid_argument);
+}
+
+// Both grids start at the largest correlation of a column of norm 1 with y: of the centered data with an intercept,
+// and of the data as they are without one. The columns and y carry a mean here, so the two differ.
+TEST(InformedElasticNetCVTest, TheGridsAreAnchoredOnTheDataOfTheFit) {
+    for (auto d : {make_grouped_data(30, 3, 3, 17), make_grouped_data(14, 6, 4, 18)}) {
+        SCOPED_TRACE("n = " + std::to_string(d.X.rows()));
+        d.X.array() += ct::Scalar(0.8, -0.3);
+        d.y.array() += ct::Scalar(1.0, 0.5);
+        ct::MatrixXcd centered;
+        ct::VectorXcd y_centered;
+        to_solver_scale(d.X, d.y, centered, y_centered);
+        const ct::MatrixXcd as_given = d.X * d.X.colwise().norm().cwiseInverse().asDiagonal();
+        const double with = (centered.adjoint() * y_centered).cwiseAbs().maxCoeff();
+        const double without = (as_given.adjoint() * d.y).cwiseAbs().maxCoeff();
+        ASSERT_GT(std::abs(with - without), 0.01 * with);
+        for (const auto& [intercept, largest] : {std::pair{true, with}, std::pair{false, without}}) {
+            ms::InformedElasticNetCV cv;
+            cv.fit(d.X, d.y, d.groups, 4, 5, 1e3, 6, 0.1, 3, 100000, 1e-4, 0.8, intercept);
+            EXPECT_NEAR(cv.get_lambdas()(4), largest, 1e-9 * largest);
+            EXPECT_NEAR(cv.get_lambdas()(0), 1e-3 * largest, 1e-12 * largest);
+            EXPECT_NEAR(cv.get_lambda1s()(0), largest, 1e-9 * largest);
+            EXPECT_NEAR(cv.get_lambda1s()(5), 0.1 * largest, 1e-10 * largest);
+        }
+    }
+}
+
+// No test of the classes holds a unit. X times 2^-60 moves no pick. With y times 2^-60 both grids and the fit at a
+// given lambda2 are 2^-60 times the ones before. The pick is not, because the lambda2 of the criterion has no unit.
+TEST(InformedElasticNetCVTest, TheUnitsOfXMoveNoPickAndTheGridsFollowThoseOfY) {
+    const double tiny = 0x1p-60;
+    for (const auto& d : {make_grouped_data(40, 3, 4, 19), make_grouped_data(14, 6, 4, 20)}) {
+        const ct::MatrixXcd X_tiny = tiny * d.X;
+        const ct::VectorXcd y_tiny = tiny * d.y;
+        for (const bool intercept : {true, false}) {
+            SCOPED_TRACE("n = " + std::to_string(d.X.rows()) + ", intercept " + std::to_string(intercept));
+            const auto cv_of = [&](const ct::MatrixXcd& X, const ct::VectorXcd& y) {
+                ms::InformedElasticNetCV cv;
+                cv.fit(X, y, d.groups, 4, 15, 1e4, 10, -1.0, 5, 100000, 1e-4, 0.8, intercept);
+                return cv;
+            };
+            const auto cv = cv_of(d.X, d.y), cv_X = cv_of(X_tiny, d.y), cv_y = cv_of(d.X, y_tiny);
+            EXPECT_NEAR(cv_X.get_cv_1se(), cv.get_cv_1se(), 1e-9 * cv.get_cv_1se());
+            EXPECT_NEAR(cv_X.get_cv_min(), cv.get_cv_min(), 1e-9 * cv.get_cv_min());
+            EXPECT_TRUE((cv_y.get_lambdas() / tiny).isApprox(cv.get_lambdas(), 1e-9));
+            EXPECT_TRUE((cv_y.get_lambda1s() / tiny).isApprox(cv.get_lambda1s(), 1e-9));
+
+            ms::InformedElasticNet en, en_X, en_y;
+            const ct::VectorXd grid = cv.get_lambda1s(), grid_tiny = tiny * grid;
+            en.fit(d.X, d.y, 0.7, d.groups, grid, 100000, 1e-7, 0.0, 1.0, -1, intercept);
+            en_X.fit(X_tiny, d.y, 0.7, d.groups, grid, 100000, 1e-7, 0.0, 1.0, -1, intercept);
+            en_y.fit(d.X, y_tiny, 0.7, d.groups, grid_tiny, 100000, 1e-7, 0.0, 1.0, -1, intercept);
+            EXPECT_GT(en.get_coef_std().cwiseAbs().maxCoeff(), 0.1);
+            EXPECT_TRUE(en_X.get_coef_std().isApprox(en.get_coef_std(), 1e-12));
+            EXPECT_TRUE((en_y.get_coef_std() / tiny).isApprox(en.get_coef_std(), 1e-12));
+        }
+    }
+}
+
+// With an intercept a constant column keeps the coefficient 0 in every unit, also beside active columns of its group
+// and at lambda2 = 0, and also from a warm start that holds another value. A constant y anchors no grid.
+TEST(InformedElasticNetCVTest, WhatIsConstantIsSeenInEveryUnit) {
+    for (auto d : {make_grouped_data(40, 3, 4, 21), make_grouped_data(14, 6, 4, 22)}) {
+        const Eigen::Index n = d.X.rows();
+        const ct::VectorXd grid = ct::VectorXd::LinSpaced(4, 2.0, 0.2);
+        const ct::MatrixXcd warm = ct::MatrixXcd::Constant(d.X.cols(), 1, ct::Scalar(1.0, 1.0));
+        double pick = 0.0;
+        for (const double unit : {1.0, 0x1p-60, 1e9}) {
+            SCOPED_TRACE("n = " + std::to_string(n) + ", unit " + std::to_string(unit));
+            d.X.col(1).setConstant(unit * ct::Scalar(0.1, 0.7));
+            for (const double lambda2 : {0.0, 20.0}) {
+                ms::InformedElasticNet en;
+                en.set_warm_start(&warm);
+                en.fit(d.X, d.y, lambda2, d.groups, grid);
+                EXPECT_TRUE(en.get_converged());
+                EXPECT_EQ(en.get_coef().row(1).cwiseAbs().maxCoeff(), 0.0);
+                EXPECT_GT(std::abs(en.get_coef()(0, 3)), 0.05);
+            }
+            ms::InformedElasticNetCV cv;
+            cv.fit(d.X, d.y, d.groups, 4, 10, 1e4, 8);
+            if (pick == 0.0) { pick = cv.get_cv_1se(); }
+            EXPECT_NEAR(cv.get_cv_1se(), pick, 1e-9 * pick) << "the constant column has no part in the pick";
+
+            const ct::VectorXcd constant = ct::VectorXcd::Constant(n, unit * ct::Scalar(0.1, 0.7));
+            EXPECT_THROW(cv.fit(d.X, constant, d.groups, 4, 10, 1e4, 8), std::runtime_error);
+            EXPECT_NO_THROW(cv.fit(d.X, constant, d.groups, 4, 10, 1e4, 8, -1.0, 0, 100000, 1e-4, 0.8,
+                                   /*intercept=*/false));
+        }
+        // A y of the scale 1 around the mean 1e9 is not constant: the intercept takes the mean, and the pick stays
+        ms::InformedElasticNetCV cv, cv_far;
+        cv.fit(d.X, d.y, d.groups, 4, 10, 1e4, 8);
+        cv_far.fit(d.X, (d.y.array() + ct::Scalar(1e9, 0.0)).matrix(), d.groups, 4, 10, 1e4, 8);
+        EXPECT_NEAR(cv_far.get_cv_1se(), cv.get_cv_1se(), 1e-5 * cv.get_cv_1se());
+
+        const ct::VectorXcd y = 1e-100 * d.y;
+        EXPECT_EQ(refusal_of([&] { cv.fit(d.X, y, d.groups, 4, 10, 1e4, 8, 1e-300); }).rfind(
+                      "InformedElasticNetCV: fit(): the smallest value of a grid underflows to 0.", 0), 0u);
+    }
+}
+
+// The intercept takes the mean of a column, also one of 1e9 deviations: the column keeps its coefficient, and the CV
+// runs with the anchor and the pick of the column without that mean.
+TEST(InformedElasticNetCVTest, AColumnWithALargeMeanKeepsItsCoefficient) {
+    const ct::VectorXd grid = ct::VectorXd::LinSpaced(4, 2.0, 0.2);
+    int active = 0;
+    for (const double mean : {5e7, 6e7, 1e9}) {
+        for (unsigned seed = 100; seed < 130; seed += 3) {
+            for (const auto& d : {make_grouped_data(40, 3, 4, seed), make_grouped_data(14, 6, 4, seed)}) {
+                SCOPED_TRACE("n = " + std::to_string(d.X.rows()) + ", mean " + std::to_string(mean) + ", seed " +
+                             std::to_string(seed));
+                ct::MatrixXcd far = d.X;
+                far.col(0).array() += ct::Scalar(mean, 0.0);
+                ms::InformedElasticNet en, en_far;
+                en.fit(d.X, d.y, 0.7, d.groups, grid);
+                en_far.fit(far, d.y, 0.7, d.groups, grid);
+                if (std::abs(en.get_coef()(0, 3)) > 0.05) { ++active; }
+                EXPECT_TRUE(en_far.get_coef().isApprox(en.get_coef(), 1e-5));
+
+                ms::InformedElasticNetCV cv, cv_far;
+                cv.fit(d.X, d.y, d.groups, 4, 6, 1e4, 6);
+                ASSERT_NO_THROW(cv_far.fit(far, d.y, d.groups, 4, 6, 1e4, 6));
+                EXPECT_TRUE(cv_far.get_lambdas().isApprox(cv.get_lambdas(), 1e-5));
+                EXPECT_NEAR(cv_far.get_cv_1se(), cv.get_cv_1se(), 1e-5 * cv.get_cv_1se());
+            }
+        }
+    }
+
+    EXPECT_GT(active, 50) << "of 60 fits";
+
+    // A mean of 1e8 in y beside one of 1e8 in the column: each is centered before they are multiplied
+    const auto d = make_grouped_data(40, 3, 4, 100);
+    ct::MatrixXcd far = d.X;
+    far.col(0).array() += ct::Scalar(1e8, 0.0);
+    ms::InformedElasticNetCV cv, cv_far;
+    cv.fit(d.X, d.y, d.groups, 4, 6, 1e4, 6);
+    cv_far.fit(far, (d.y.array() + ct::Scalar(1e8, 0.0)).matrix(), d.groups, 4, 6, 1e4, 6);
+    EXPECT_TRUE(cv_far.get_lambdas().isApprox(cv.get_lambdas(), 1e-5));
+}
+
+// A y that is orthogonal to every column up to rounding anchors no grid. That needs n > p, because p > n random
+// columns span every y.
+TEST(InformedElasticNetCVTest, AResponseOrthogonalUpToRoundingIsRefused) {
+    const auto d = make_grouped_data(40, 3, 3, 23);
+    ct::MatrixXcd span(40, 10);
+    span << ct::MatrixXcd::Ones(40, 1), d.X;
+    const ct::MatrixXcd basis = Eigen::HouseholderQR<ct::MatrixXcd>(span).householderQ() *
+                                ct::MatrixXcd::Identity(40, 10);
+    ct::VectorXcd y = random_complex(40, 1, 24).col(0);
+    for (int round = 0; round < 3; ++round) { y -= (basis * (basis.adjoint() * y)).eval(); }
+    ASSERT_GT((d.X.adjoint() * y).cwiseAbs().maxCoeff(), 0.0) << "rounding is left";
+    for (const bool intercept : {true, false}) {
+        ms::InformedElasticNetCV cv;
+        EXPECT_THROW(cv.fit(d.X, y, d.groups, 4, 6, 1e4, 6, -1.0, 0, 100000, 1e-4, 0.8, intercept),
+                     std::runtime_error);
+    }
+}
+
+// Both grids have two values or more, lambda2_ratio lies above 1, lambda1_min_ratio in (0, 1) or below 0 for the
+// automatic one, and a tolerance is positive and finite. A refusal says the value.
+TEST(InformedElasticNetCVTest, TheGridsAndTheToleranceAreChecked) {
+    const auto d = make_grouped_data(30, 3, 3, 14);
+    ms::InformedElasticNetCV cv;
+    const auto fit = [&](Eigen::Index n_lambda2, double lambda2_ratio, Eigen::Index n_lambda1, double lambda1_ratio,
+                         double tol = 1e-4) {
+        return refusal_of([&] {
+            cv.fit(d.X, d.y, d.groups, 5, n_lambda2, lambda2_ratio, n_lambda1, lambda1_ratio, 0, 100, tol);
+        });
+    };
+    const std::string who = "InformedElasticNetCV: fit(): ";
+    EXPECT_EQ(fit(2, 1e4, 2, -1.0), "(accepted)");
+    EXPECT_EQ(cv.get_cv_mse_full().size(), 4);
+    EXPECT_EQ(fit(6, 1.5, 6, 0.5), "(accepted)");
+    for (const Eigen::Index values : {1, 0, -2}) {
+        const std::string text = who + "n_lambda1 and n_lambda2 must be >= 2. Got: n_lambda1 = ";
+        EXPECT_EQ(fit(values, 1e4, 6, -1.0), text + "6, n_lambda2 = " + std::to_string(values));
+        EXPECT_EQ(fit(6, 1e4, values, -1.0), text + std::to_string(values) + ", n_lambda2 = 6");
+    }
+    for (const auto& [ratio, got] : {std::pair{1.0, "1"}, std::pair{0.5, "0.5"}, std::pair{0.0, "0"},
+                                     std::pair{-1.0, "-1"}, std::pair{nan_value, "NaN"}, std::pair{inf_value, "Inf"}}) {
+        EXPECT_EQ(fit(6, ratio, 6, -1.0), who + "lambda2_ratio must be finite and > 1. Got: " + got);
+    }
+    for (const auto& [ratio, got] : {std::pair{0.0, "0"}, std::pair{1.0, "1"}, std::pair{10.0, "10"},
+                                     std::pair{nan_value, "NaN"}, std::pair{inf_value, "Inf"},
+                                     std::pair{0x1p-1023, "1.1125369292536007e-308"}}) {
+        EXPECT_EQ(fit(6, 1e4, 6, ratio),
+                  who + "lambda1_min_ratio must be in (0, 1) and at least 2.2250738585072014e-308, or negative for the "
+                        "automatic one. Got: " + got);
+    }
+    EXPECT_EQ(fit(6, 1e4, 6, 0x1p-1022), "(accepted)") << "the smallest ratio";
+    ct::VectorXd grid(1);
+    grid << 0.5;
+    ms::InformedElasticNet en;
+    for (const auto& [tol, got] : {std::pair{0.0, "0"}, std::pair{-1e-4, "-0.0001"}, std::pair{nan_value, "NaN"},
+                                   std::pair{inf_value, "Inf"}}) {
+        const std::string text = std::string("tol must be positive and finite. Got: ") + got;
+        EXPECT_EQ(fit(6, 1e4, 6, -1.0, tol), who + text);
+        EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.5, d.groups, grid, 100, tol); }), "InformedElasticNet: " + text);
+    }
+    EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.5, d.groups, grid); }), "(accepted)");
+}
+
+// The CV counts the fits that stopped at max_iter, on the full data and on every fold, in its getter and in the
+// record of both picks. The count is that of the same fits outside the class: each path starts from the one of the
+// lambda2 before, and a fold runs the path lengths of the full data.
+TEST(InformedElasticNetCVTest, CountsTheFitsWithoutConvergence) {
+    const int n_folds = 4;
+    for (const auto& d : {make_grouped_data(30, 3, 3, 15), make_grouped_data(14, 6, 4, 16)}) {
+        const Eigen::Index n = d.X.rows();
+        for (const bool intercept : {true, false}) {
+            ms::InformedElasticNetCV cv;  // refitted, so a count of the earlier fit must not stay
+            EXPECT_EQ(cv.get_num_nonconverged(), 0) << "before a fit";
+            for (const int max_iter : {1, 3, 100000}) {
+                SCOPED_TRACE("n = " + std::to_string(n) + ", intercept " + std::to_string(intercept) + ", max_iter " +
+                             std::to_string(max_iter));
+                cv.fit(d.X, d.y, d.groups, n_folds, 6, 1e3, 8, -1.0, /*seed=*/3, max_iter, 1e-4, /*dfmax_ratio=*/0.0,
+                       intercept);
+
+                Eigen::Index on_full_data = 0, on_folds = 0;
+                const auto scan = [&](const ct::MatrixXcd& X, const ct::VectorXcd& y, Eigen::Index& count, bool full) {
+                    ct::MatrixXcd warm;
+                    for (Eigen::Index k = 0; k < cv.get_lambdas().size(); ++k) {
+                        ms::InformedElasticNet en;
+                        if (k > 0) { en.set_warm_start(&warm); }
+                        const Eigen::Index length = cv.get_path_lengths()(k);
+                        if (full) {
+                            en.fit(X, y, cv.get_lambdas()(k), d.groups, cv.get_lambda1s(), max_iter, 1e-4, 1e-5, 0.999,
+                                   -1, intercept);
+                            EXPECT_EQ(en.get_num_computed(), length);
+                        } else {
+                            en.fit(X, y, cv.get_lambdas()(k), d.groups, cv.get_lambda1s().head(length), max_iter, 1e-4,
+                                   0.0, 1.0, -1, intercept);
+                        }
+                        warm = en.get_coef_std();
+                        count += en.get_num_nonconverged();
+                    }
+                };
+                scan(d.X, d.y, on_full_data, true);
+                std::vector<Eigen::Index> order(static_cast<std::size_t>(n));
+                std::iota(order.begin(), order.end(), Eigen::Index{0});
+                std::mt19937 rng(3);
+                rnd::shuffle(order.begin(), order.end(), rng);
+                for (int f = 0; f < n_folds; ++f) {
+                    std::vector<Eigen::Index> train;
+                    for (Eigen::Index i = 0; i < n; ++i) {
+                        if (i % n_folds != f) { train.push_back(order[static_cast<std::size_t>(i)]); }
+                    }
+                    std::sort(train.begin(), train.end());
+                    scan(d.X(train, Eigen::placeholders::all), d.y(train), on_folds, false);
+                }
+                EXPECT_EQ(cv.get_num_nonconverged(), on_full_data + on_folds);
+                EXPECT_EQ(on_full_data > 0, max_iter < 100000);
+                EXPECT_EQ(on_folds > 0, max_iter < 100000);
+                for (const bool one_se : {true, false}) {
+                    EXPECT_EQ(cv.get_diagnostics(one_se).num_nonconverged, cv.get_num_nonconverged());
+                }
+            }
+        }
+    }
+}
+
+TEST(InformedElasticNetCVTest, TheWarningCountsTheFitsWithoutConvergence) {
+    ms::Lambda2CVDiagnostics record;
+    EXPECT_EQ(ms::nonconvergence_message(record, "CV_1SE_IEN_CCD", 0.5), "");
+    record.num_nonconverged = 1;
+    EXPECT_EQ(ms::nonconvergence_message(record, "CV_1SE_IEN_CCD", 0.5),
+              "the cross-validation of the rule CV_1SE_IEN_CCD holds 1 fit that stopped at the limit of the sweeps "
+              "without convergence. Columns that are almost equal can cause it. The tolerance does not bound the "
+              "error of lambda2 = 0.5 then. The value is used as it is. Give lambda2 a value, or leave lambda2_method "
+              "at its default.");
+    record.num_nonconverged = 12;
+    EXPECT_NE(ms::nonconvergence_message(record, "CV_1SE_CCD", 0.5).find("CV_1SE_CCD holds 12 fits that stopped"),
+              std::string::npos);
 }
 
 TEST(InformedElasticNetTest, RefusesANaNLambda2) {

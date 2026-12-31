@@ -89,10 +89,13 @@ def test_lambda2_that_overflows_on_the_columns_is_refused(signal_data, selector_
 
 @pytest.mark.parametrize("gvs_type, rule, field, value", [
     (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_n_lambda", 0),
+    (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_n_lambda", 1),
     (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_n_folds", 1),
     (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_epsilon", 1.5),
     (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda2", 0),
     (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda1", 0),
+    (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda2", 1),
+    (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda1", 1),
     (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_dfmax_ratio", float("inf")),
 ])
 def test_refusal_names_the_cv_setting(signal_data, gvs_type, rule, field, value):

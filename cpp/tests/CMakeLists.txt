@@ -85,8 +85,10 @@ add_ctrex_test(test_ctsolvers_thread_budget test_ctsolvers/ad/test_ctsolvers_thr
 
 # 5. Add tests that compute the expected result a second time from its definition
 add_ctrex_test(test_cml_methods_definitions test_cml_methods/test_cml_methods_definitions.cpp)
+add_ctrex_test(test_cml_methods_cv_curve test_cml_methods/test_cml_methods_cv_curve.cpp)
 add_ctrex_test(test_ctsolvers_ctlars_definition test_ctsolvers/ad/test_ctsolvers_ctlars_definition.cpp)
 add_ctrex_test(test_ctrex_fdp_definition test_ctrex_selector_methods/ad/test_ctrex_fdp_definition.cpp)
+add_ctrex_test(test_ctrex_gvs_options test_ctrex_selector_methods/ad/test_ctrex_gvs_options.cpp)
 
 # 6. Add tests for CTRex Selector Methods
 add_ctrex_test(test_ctrex_fdp_jackknife test_ctrex_selector_methods/ad/test_ctrex_fdp_jackknife.cpp)

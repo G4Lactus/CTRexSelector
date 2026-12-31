@@ -177,3 +177,20 @@ def test_enet_refuses_a_fit_without_a_sweep(X, y):
         ml.ElasticNet().fit(X, y, np.array([0.5]), max_iter=0)
     with pytest.raises(ValueError, match="max_iter"):
         ml.ElasticNetCV().fit(X, y, max_iter=0)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("n_lambda", 1), ("lambda_min_ratio", 10.0), ("lambda_min_ratio", 0.0), ("tol", 0.0), ("tol", float("nan")),
+])
+def test_enet_refuses_a_grid_or_a_tolerance_that_is_none(X, y, name, value):
+    for model in (ml.ElasticNet(), ml.ElasticNetCV()):
+        with pytest.raises(ValueError, match=name):
+            model.fit(X, y, **{name: value})
+
+
+def test_enet_cv_counts_the_fits_without_convergence(X, y):
+    cv = ml.ElasticNetCV()
+    cv.fit(X, y, n_folds=5, n_lambda=10)
+    assert cv.get_num_nonconverged() == 0
+    cv.fit(X, y, n_folds=5, n_lambda=10, max_iter=1)
+    assert cv.get_num_nonconverged() == 6 * cv.get_lambdas().size  # the full data and five folds

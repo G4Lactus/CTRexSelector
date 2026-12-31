@@ -338,21 +338,32 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_folds = 81;
         expect_refused(ctrl, {who + "cv_n_folds must be in [2, n]", "cv_n_folds = 81, n = 80"});
         ctrl.cv_n_folds = 10;
-        ctrl.cv_n_lambda = 0;
-        expect_refused(ctrl, {who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD", "cv_n_lambda = 0"});
+        for (const Eigen::Index values : {0, 1}) {  // one value is no grid
+            ctrl.cv_n_lambda = values;
+            expect_refused(ctrl, {who + "cv_n_lambda must be >= 2 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
+                                  std::to_string(values)});
+        }
+        ctrl.cv_n_lambda = 2;
+        expect_accepted(ctrl);
     }
     for (const auto method : {tg::GVSLambda2Method::CV_1SE_IEN_CCD, tg::GVSLambda2Method::CV_MIN_IEN_CCD}) {
         auto ctrl = control(tg::GVSType::IEN, method);
         ctrl.cv_n_folds = 0;
         expect_refused(ctrl, {who + "cv_n_folds must be in [2, n]", "cv_n_folds = 0, n = 80"});
         ctrl.cv_n_folds = 10;
-        ctrl.cv_n_lambda2 = 0;
-        expect_refused(ctrl, {who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1",
-                             "cv_n_lambda2 = 0, cv_n_lambda1 = 40"});
-        ctrl.cv_n_lambda2 = 100;
-        ctrl.cv_n_lambda1 = 0;
-        expect_refused(ctrl, {"cv_n_lambda2 = 100, cv_n_lambda1 = 0"});
-        ctrl.cv_n_lambda1 = 40;
+        const std::string sizes = who + "cv_n_lambda2 and cv_n_lambda1 must be >= 2 for the rules CV_1SE_IEN_CCD and "
+                                        "CV_MIN_IEN_CCD. Got: cv_n_lambda2 = ";
+        for (const Eigen::Index values : {0, 1}) {
+            ctrl.cv_n_lambda2 = values;
+            ctrl.cv_n_lambda1 = 40;
+            expect_refused(ctrl, {sizes + std::to_string(values) + ", cv_n_lambda1 = 40"});
+            ctrl.cv_n_lambda2 = 100;
+            ctrl.cv_n_lambda1 = values;
+            expect_refused(ctrl, {sizes + "100, cv_n_lambda1 = " + std::to_string(values)});
+        }
+        ctrl.cv_n_lambda2 = 2;
+        ctrl.cv_n_lambda1 = 2;
+        expect_accepted(ctrl);
         for (const auto& [ratio, got] : {std::pair{nan, "NaN"}, std::pair{inf, "Inf"}, std::pair{-inf, "-Inf"}}) {
             ctrl.cv_dfmax_ratio = ratio;
             expect_refused(ctrl, {who + "cv_dfmax_ratio must be finite for the rules CV_1SE_IEN_CCD and "
@@ -398,6 +409,41 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
     }
 }
 
+TEST_F(CTRexGVSTest, ARuleWhoseFoldsHoldOneRowIsRefusedAtConstruction) {
+    // The fit of a fold needs two rows. 2 folds on 2 or 3 rows leave one to the smallest training fold.
+    const auto refusal_of = [&](Eigen::Index n, int folds, tg::GVSLambda2Method method, double lambda2) -> std::string {
+        ct::MatrixXcd X = X_.topRows(n);
+        ct::VectorXcd y = y_.head(n);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.gvs_type = tg::GVSType::IEN;
+        ctrl.lambda2_method = method;
+        ctrl.lambda2 = lambda2;
+        ctrl.cv_n_folds = folds;
+        const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+        try {
+            const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(accepted)";
+    };
+    using Method = tg::GVSLambda2Method;
+    for (const auto method : {Method::CV_1SE_CCD, Method::CV_1SE_IEN_CCD, Method::CV_MIN_IEN_CCD}) {
+        for (const Eigen::Index n : {2, 3}) {
+            EXPECT_EQ(refusal_of(n, 2, method, -1.0),
+                      "CTRexGVSSelector: the smallest training fold of a rule of lambda2_method, n - ceil(n / "
+                      "cv_n_folds) rows, must have >= 2 rows. Got: cv_n_folds = 2, n = " + std::to_string(n) +
+                      ", so 1.");
+            EXPECT_EQ(refusal_of(n, 2, method, 0.5), "(accepted)") << "a given lambda2 runs no rule";
+        }
+        EXPECT_EQ(refusal_of(3, 3, method, -1.0), "(accepted)");
+        EXPECT_EQ(refusal_of(4, 2, method, -1.0), "(accepted)");
+    }
+    EXPECT_EQ(refusal_of(3, 2, Method::AUTO, -1.0), "(accepted)");
+}
+
 TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
     // cv_epsilon is the smallest lambda of the grid over its largest one. The value 10 would search above the
     // largest one, and a value that is negative or NaN would stand for another rule of the class.
@@ -407,11 +453,15 @@ TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
         ctrl.gvs_type = type;
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
         for (const auto& [value, got] : {std::pair{10.0, "10"}, std::pair{1.0, "1"}, std::pair{0.0, "0"},
-                                         std::pair{-1.0, "-1"}, std::pair{nan, "NaN"}}) {
+                                         std::pair{-1.0, "-1"}, std::pair{nan, "NaN"},
+                                         std::pair{0x1p-1023, "1.1125369292536007e-308"}}) {
             ctrl.cv_epsilon = value;
-            expect_refused(ctrl, {"CTRexGVSSelector: cv_epsilon must be in (0, 1) for the rule CV_1SE_CCD. Got: "
-                                  "cv_epsilon = " + std::string(got)});
+            expect_refused(ctrl, {"CTRexGVSSelector: cv_epsilon must be in (0, 1) and at least 2.2250738585072014e-308 "
+                                  "for the rule CV_1SE_CCD. Got: cv_epsilon = " + std::string(got)});
         }
+        ctrl.cv_epsilon = 0x1p-1022;  // the smallest ratio
+        expect_accepted(ctrl);
+        ctrl.cv_epsilon = 10.0;
         ctrl.lambda2 = 0.1;  // fixed: no cross-validation runs
         expect_accepted(ctrl);
         ctrl.lambda2 = -1.0;
@@ -624,11 +674,12 @@ TEST_F(CTRexGVSTest, EveryRuleRunsOnTheIenTrackWhenItIsNamed) {
     for (Eigen::Index j = 0; j < p_; ++j) { groups(j) = true_groups_[static_cast<std::size_t>(j)]; }
     ms::InformedElasticNetCV informed;
     informed.fit(X_, y_, groups, /*n_folds=*/10, /*n_lambda2=*/8, /*lambda2_ratio=*/1e4, /*n_lambda1=*/8,
-                 /*lambda1_min_ratio=*/-1.0, /*seed=*/5u);
-    const ct::VectorXcd deviations = (y_.array() - y_.mean()).matrix();
+                 /*lambda1_min_ratio=*/-1.0, /*seed=*/5u, /*max_iter=*/100000,
+                 ms::InformedElasticNetCV::default_tolerance, /*dfmax_ratio=*/0.8, /*intercept=*/false);
     ms::ElasticNetCV ridge;
-    ridge.fit(X_, deviations / (deviations.norm() / std::sqrt(static_cast<double>(n_))), /*alpha=*/0.0,
-              /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u);
+    ridge.fit(X_, y_ / (y_.norm() / std::sqrt(static_cast<double>(n_))), /*alpha=*/0.0,
+              /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u, /*standardize=*/true,
+              /*intercept=*/false);
     ASSERT_NE(informed.get_cv_1se(), informed.get_cv_min()) << "the two rules of the IEN geometry differ here";
 
     for (const auto& [method, pick] : {std::pair{Method::CV_1SE_CCD, ridge.get_cv_1se()},
@@ -650,6 +701,73 @@ TEST_F(CTRexGVSTest, EveryRuleRunsOnTheIenTrackWhenItIsNamed) {
         s.select();
         EXPECT_TRUE(s.get_lambda2_cv_diagnostics().ran) << "method " << static_cast<int>(method);
         EXPECT_NEAR(s.get_lambda2_used(), pick, 1e-9 * pick) << "method " << static_cast<int>(method);
+    }
+}
+
+TEST(CTRexGVSRules, UnderCenterARuleFitsAnInterceptInEveryFold) {
+    // The working X and y are centered then, but the rows of a fold are not. So a rule without an intercept has the
+    // grid of the rule with one and picks another value of it for some of the fold seeds. The two rules of the
+    // informed elastic net are counted together, because one fit serves both.
+    namespace ms = ctrex::cml_methods::model_selection;
+    using Method = tg::GVSLambda2Method;
+    const double tol = ms::InformedElasticNetCV::default_tolerance;
+    const Eigen::Index size = 4;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{30, 12}, {14, 24}}) {
+        ct::MatrixXcd base(n, p / size), own(n, p), error(n, 1), X_raw(n, p);
+        dg::generate_dummies(base, n, p / size, 81);
+        dg::generate_dummies(own, n, p, 82);
+        dg::generate_dummies(error, n, 1, 83);
+        Eigen::VectorXi groups(p);
+        std::vector<Eigen::Index> prior_groups;
+        for (Eigen::Index j = 0; j < p; ++j) {
+            X_raw.col(j) = base.col(j / size) + own.col(j);
+            groups(j) = static_cast<int>(j / size);
+            prior_groups.push_back(j / size);
+        }
+        const ct::VectorXcd y_raw = X_raw.col(0) + X_raw.col(1) + X_raw.col(5) + 0.5 * error.col(0);
+        const ct::MatrixXcd X_centered = X_raw.rowwise() - X_raw.colwise().mean();
+        const ct::VectorXcd y_centered = (y_raw.array() - y_raw.mean()).matrix();
+        const ct::VectorXcd y_unit = y_centered / (y_centered.norm() / std::sqrt(static_cast<double>(n)));
+        int ridge_differs = 0, informed_differs = 0;
+        for (const auto method : {Method::CV_1SE_CCD, Method::CV_1SE_IEN_CCD, Method::CV_MIN_IEN_CCD}) {
+            int& differs = method == Method::CV_1SE_CCD ? ridge_differs : informed_differs;
+            for (unsigned int seed = 0; seed < 10; ++seed) {
+                const auto pick = [&](bool intercept) {
+                    if (method == Method::CV_1SE_CCD) {
+                        ms::ElasticNetCV ridge;
+                        ridge.fit(X_centered, y_unit, 0.0, 5, 100, 1e-3, seed, true, intercept);
+                        return ridge.get_cv_1se();
+                    }
+                    ms::InformedElasticNetCV informed;
+                    informed.fit(X_centered, y_centered, groups, 5, 40, 1e4, 12, -1.0, seed, 100000, tol, 0.8,
+                                 intercept);
+                    return method == Method::CV_1SE_IEN_CCD ? informed.get_cv_1se() : informed.get_cv_min();
+                };
+                const double with = pick(true);
+                if (std::abs(pick(false) - with) > 1e-6 * with) { ++differs; }
+
+                ct::MatrixXcd X = X_raw;
+                ct::VectorXcd y = y_raw;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+                Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+                ctrl.gvs_type = tg::GVSType::IEN;
+                ctrl.prior_groups = prior_groups;
+                ctrl.lambda2_method = method;
+                ctrl.center = true;
+                ctrl.cv_seed = seed;
+                ctrl.cv_n_folds = 5;
+                ctrl.cv_n_lambda2 = 40;
+                ctrl.cv_n_lambda1 = 12;
+                const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                GVSDummyProbe s(Xm, ym, 0.2, ctrl);
+                s.on_select_begin();
+                EXPECT_NEAR(s.get_lambda2_used(), with, 1e-9 * with)
+                    << "n = " << n << ", method " << static_cast<int>(method) << ", fold seed " << seed;
+            }
+        }
+        EXPECT_GT(ridge_differs, 1) << "n = " << n;
+        EXPECT_GT(informed_differs, 1) << "n = " << n;
     }
 }
 
@@ -804,6 +922,123 @@ TEST_F(CTRexGVSTest, APickOnTheEdgeOfTheRidgeGridIsRecordedAndWarned) {
     EXPECT_TRUE(warnings.empty());
 }
 
+TEST(CTRexGVSRules, FitsWithoutConvergenceAreRecordedAndWarned) {
+    // Pairs of almost equal columns and a response along the difference of the first pair: the coordinate descent
+    // of the ridge rule crawls at the small lambda of a wide grid. With columns that differ every fit converges.
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{20, 4}, {12, 16}}) {
+        for (const double own : {3e-3, 1.0}) {
+            SCOPED_TRACE("n = " + std::to_string(n) + ", own part " + std::to_string(own));
+            ct::MatrixXcd base(n, p / 2), noise(n, p), error(n, 1), X(n, p);
+            dg::generate_dummies(base, n, p / 2, 71);
+            dg::generate_dummies(noise, n, p, 72);
+            dg::generate_dummies(error, n, 1, 73);
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+            for (Eigen::Index j = 0; j < p; ++j) {
+                X.col(j) = base.col(j / 2) + own * noise.col(j);
+                ctrl.prior_groups.push_back(j / 2);
+            }
+            ct::VectorXcd y = (X.col(0) - X.col(1)) / own + 0.1 * error.col(0);
+            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            ctrl.K = 5;
+            ctrl.max_dummy_multiplier = 1;
+            ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+            ctrl.cv_epsilon = 1e-9;
+            ctrl.cv_n_lambda = 10;
+            ctrl.cv_n_folds = 4;
+            ctrex::cutils::logging::ScopedWarningCollector collector;
+            tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+            s.select();
+            const Eigen::Index count = s.get_lambda2_cv_diagnostics().num_nonconverged;
+            EXPECT_EQ(count > 0, own < 1.0);
+            int warned = 0;
+            for (const std::string& warning : collector.take()) {
+                if (warning.find("CTRexGVSSelector: the cross-validation of the rule CV_1SE_CCD holds " +
+                                 std::to_string(count) + " fit") != std::string::npos) { ++warned; }
+            }
+            EXPECT_EQ(warned, own < 1.0 ? 1 : 0);
+        }
+    }
+}
+
+TEST_F(CTRexGVSTest, UnderNoneARulePicksForColumnsOfNormOne) {
+    // Under NONE the working columns are those of the caller, here of the norms 0.5 to 2. A rule scales its copy to
+    // norm 1 all the same, so its pick is the one under L2, with and without centering.
+    using Method = tg::GVSLambda2Method;
+    for (const Eigen::Index n : {n_, Eigen::Index{24}}) {
+        ct::MatrixXcd design = X_.topRows(n);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            design.col(j) *= (0.5 + 1.5 * static_cast<double>(j) / static_cast<double>(p_ - 1)) / design.col(j).norm();
+        }
+        for (const bool center : {false, true}) {
+            for (const auto method : {Method::CV_1SE_CCD, Method::CV_1SE_IEN_CCD, Method::CV_MIN_IEN_CCD}) {
+                const auto pick = [&](tc::dn::ScalingMode mode) {
+                    ct::MatrixXcd X = design;
+                    ct::VectorXcd y = y_.head(n);
+                    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p_);
+                    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+                    ctrl.K = 5;
+                    ctrl.max_dummy_multiplier = 1;
+                    ctrl.gvs_type = tg::GVSType::IEN;
+                    ctrl.lambda2_method = method;
+                    ctrl.scaling_mode = mode;
+                    ctrl.center = center;
+                    ctrl.cv_n_folds = 5;
+                    ctrl.cv_n_lambda2 = 8;
+                    ctrl.cv_n_lambda1 = 8;
+                    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                    tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+                    s.select();
+                    return s.get_lambda2_used();
+                };
+                const double under_l2 = pick(tc::dn::ScalingMode::L2);
+                EXPECT_NEAR(pick(tc::dn::ScalingMode::NONE), under_l2, 1e-9 * under_l2)
+                    << "n = " << n << ", center " << center << ", method " << static_cast<int>(method);
+            }
+        }
+    }
+}
+
+TEST_F(CTRexGVSTest, TheUnitsOfXAndYMoveNoPickOfARule) {
+    // Under NONE a rule gets the columns in the units of the caller. X times 2^-60 moves the pick of no rule, and y
+    // times 2^-60 not that of the ridge rule. The other two follow the units of y.
+    using Method = tg::GVSLambda2Method;
+    for (const Eigen::Index n : {n_, Eigen::Index{24}}) {
+        for (const bool center : {false, true}) {
+            for (const auto method : {Method::CV_1SE_CCD, Method::CV_1SE_IEN_CCD, Method::CV_MIN_IEN_CCD}) {
+                const auto pick = [&](double unit_X, double unit_y) {
+                    ct::MatrixXcd X = unit_X * X_.topRows(n);
+                    ct::VectorXcd y = unit_y * y_.head(n);
+                    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p_);
+                    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+                    ctrl.gvs_type = tg::GVSType::IEN;
+                    ctrl.lambda2_method = method;
+                    ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+                    ctrl.center = center;
+                    ctrl.cv_n_folds = 5;
+                    ctrl.cv_n_lambda2 = 8;
+                    ctrl.cv_n_lambda1 = 8;
+                    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                    GVSDummyProbe s(Xm, ym, 0.2, ctrl);
+                    s.on_select_begin();
+                    return s.get_lambda2_used();
+                };
+                SCOPED_TRACE("n = " + std::to_string(n) + ", center " + std::to_string(center) + ", method " +
+                             std::to_string(static_cast<int>(method)));
+                const double expected = pick(1.0, 1.0);
+                EXPECT_NEAR(pick(0x1p-60, 1.0), expected, 1e-9 * expected);
+                if (method == Method::CV_1SE_CCD) {
+                    EXPECT_NEAR(pick(1.0, 0x1p-60), expected, 1e-9 * expected);
+                } else {
+                    EXPECT_GT(pick(1.0, 0x1p-60), 0.0) << "accepted, with a value of the grid in the units of y";
+                }
+            }
+        }
+    }
+}
+
 TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     // The IEN tuner standardizes internally, so its pick does not depend on
     // the working columns. The selector converts it to them (factor n - 1
@@ -922,20 +1157,20 @@ TEST_F(CTRexGVSTest, TheCrossValidatedRuleDoesNotFollowTheUnitsOfTheResponse) {
                 << "units " << units << ", center " << center;
         }
 
-        // The value is the lambda.1se of the class over the root mean square of the centered response
-        if (!center) {
-            ctrex::cml_methods::model_selection::ElasticNetCV cv;
-            cv.fit(X_, y_, /*alpha=*/0.0, /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u);
-            const ct::VectorXcd deviations = (y_.array() - y_.mean()).matrix();
-            const double scale = deviations.norm() / std::sqrt(static_cast<double>(n_));
-            EXPECT_NEAR(used, cv.get_cv_1se() / scale, 1e-9 * used);
-        }
+        // The value is the lambda.1se of the class over the root mean square of the response, both with an
+        // intercept exactly when the selector centers
+        ctrex::cml_methods::model_selection::ElasticNetCV cv;
+        cv.fit(X_, y_, /*alpha=*/0.0, /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u,
+               /*standardize=*/true, /*intercept=*/center);
+        const ct::Scalar mean = center ? y_.mean() : ct::Scalar(0.0, 0.0);
+        const double scale = (y_.array() - mean).matrix().norm() / std::sqrt(static_cast<double>(n_));
+        EXPECT_NEAR(used, cv.get_cv_1se() / scale, 1e-9 * used);
     }
 }
 
 TEST_F(CTRexGVSTest, TheCrossValidatedRuleNeedsAResponseWithVariation) {
-    // A response without variation has no scale to divide by: a constant one and a zero one, each with and
-    // without the centering of the selector.
+    // A response without variation has no scale to divide by: a zero one, and a constant one where the selector
+    // centers. Without centering the rule fits no intercept, and a constant response is data like any other.
     const auto refused = [&](const ct::VectorXcd& response, bool center, const std::string& what) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = response;
@@ -950,16 +1185,29 @@ TEST_F(CTRexGVSTest, TheCrossValidatedRuleNeedsAResponseWithVariation) {
             selector.select();
             ADD_FAILURE() << what << ": a response without variation must be refused by the rule";
         } catch (const std::invalid_argument& e) {
-            EXPECT_STREQ(e.what(), "CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response "
-                                   "with variation. Give lambda2 a value, or leave lambda2_method at its default.")
+            EXPECT_EQ(std::string(e.what()),
+                      std::string("CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response ") +
+                          (center ? "with variation" : "that is not zero") +
+                          ". Give lambda2 a value, or leave lambda2_method at its default.")
                 << what;
         }
     };
     const ct::VectorXcd constant = ct::VectorXcd::Constant(n_, ct::Scalar(0.3, 0.7));
-    refused(constant, false, "constant");
     refused(constant, true, "constant, centered by the selector");
     refused(ct::VectorXcd::Zero(n_), false, "zero");
     refused(ct::VectorXcd::Zero(n_), true, "zero, centered by the selector");
+
+    ct::MatrixXcd X = X_;
+    ct::VectorXcd y = constant;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+    ctrl.K = 5;
+    ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
+    EXPECT_NO_THROW(selector.select());
+    EXPECT_GT(selector.get_lambda2_used(), 0.0);
 }
 
 TEST_F(CTRexGVSTest, LambdaOverTheScaleOfTheResponseIsTheRidgeOnColumnsOfNormOne) {

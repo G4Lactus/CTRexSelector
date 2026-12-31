@@ -1,10 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <complex>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -55,6 +59,20 @@ void standardize_vector(ct::VectorXcd& y) {
     const double sd = std::sqrt(y.squaredNorm() * inv_n);
     if (sd > 1e-12) { y /= sd; }
 }
+
+// The text of the std::invalid_argument that a fit throws, or "(accepted)".
+template <class Fit>
+std::string refusal_of(Fit&& fit) {
+    try {
+        fit();
+    } catch (const std::invalid_argument& e) {
+        return e.what();
+    }
+    return "(accepted)";
+}
+
+constexpr double nan_value = std::numeric_limits<double>::quiet_NaN();
+constexpr double inf_value = std::numeric_limits<double>::infinity();
 
 }  // namespace
 
@@ -297,7 +315,10 @@ TEST(ElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     EXPECT_EQ(enet.get_cv_min(), kept);  // refused by the checks: the earlier fit stands
     EXPECT_EQ(enet.get_index_min(), kept_index);
 
+    enet.fit(X, y, 0.5, 5, 40, -1.0, 0, true, true, /*max_iter=*/1);
+    EXPECT_GT(enet.get_num_nonconverged(), 0);
     EXPECT_THROW(enet.fit(X_orth, y_orth, 0.5, 2, 3), std::runtime_error);
+    EXPECT_EQ(enet.get_num_nonconverged(), 0);
     EXPECT_THROW(enet.get_cv_min(), std::logic_error);
     EXPECT_THROW(enet.get_cv_1se(), std::logic_error);
     EXPECT_EQ(enet.get_lambdas().size(), 0);
@@ -359,6 +380,260 @@ TEST(ElasticNetTest, PredictRefusesAnotherNumberOfColumns) {
     const ct::MatrixXcd predictions = en.predict(X.topRows(7));
     EXPECT_EQ(predictions.rows(), 7);
     EXPECT_EQ(predictions.cols(), en.get_coef().cols());
+}
+
+// ---------------------------------------------------------------------------
+// An automatic grid has two values or more and descends to a positive one, and
+// a tolerance is positive and finite. Another argument is refused with its
+// value, and the earlier fit stands.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetTest, TheAutomaticGridAndTheToleranceAreChecked) {
+    const ct::MatrixXcd X = random_complex(30, 5, 711);
+    const ct::VectorXcd y = X.col(1) + 0.3 * random_complex(30, 1, 712).col(0);
+    ms::ElasticNet en;
+    ms::ElasticNetCV cv;
+    en.fit(X, y, 0.0, 2);
+    cv.fit(X, y, 0.0, 5, 2);
+    const ct::MatrixXcd kept = en.get_coef();
+    const double kept_min = cv.get_cv_min();
+    EXPECT_EQ(cv.get_lambdas().size(), 2);
+
+    for (const Eigen::Index values : {1, 0, -3}) {
+        const std::string text = "n_lambda must be >= 2. Got: " + std::to_string(values);
+        EXPECT_EQ(refusal_of([&] { en.fit(X, y, 0.0, values); }), "ElasticNet: " + text);
+        EXPECT_EQ(refusal_of([&] { cv.fit(X, y, 0.0, 5, values); }), "ElasticNetCV: fit(): " + text);
+    }
+    for (const auto& [ratio, got] : {std::pair{0.0, "0"}, std::pair{1.0, "1"}, std::pair{10.0, "10"},
+                                     std::pair{nan_value, "NaN"}, std::pair{inf_value, "Inf"},
+                                     std::pair{0x1p-1023, "1.1125369292536007e-308"}}) {
+        const std::string text = std::string("lambda_min_ratio must be in (0, 1) and at least ") +
+                                 "2.2250738585072014e-308, or negative for the automatic one. Got: " + got;
+        EXPECT_EQ(refusal_of([&] { en.fit(X, y, 0.0, 20, ratio); }), "ElasticNet: " + text);
+        EXPECT_EQ(refusal_of([&] { cv.fit(X, y, 0.0, 5, 20, ratio); }), "ElasticNetCV: fit(): " + text);
+    }
+    ct::VectorXd grid(1);
+    grid << 0.5;
+    for (const auto& [tol, got] : {std::pair{0.0, "0"}, std::pair{-1e-7, "-1e-07"}, std::pair{nan_value, "NaN"},
+                                   std::pair{inf_value, "Inf"}}) {
+        const std::string text = std::string("tol must be positive and finite. Got: ") + got;
+        EXPECT_EQ(refusal_of([&] { en.fit(X, y, 0.0, 20, -1.0, true, true, 100, tol); }), "ElasticNet: " + text);
+        EXPECT_EQ(refusal_of([&] { en.fit(X, y, grid, 0.0, true, true, 100, tol); }), "ElasticNet: " + text);
+        EXPECT_EQ(refusal_of([&] { cv.fit(X, y, 0.0, 5, 20, -1.0, 0, true, true, 100, tol); }),
+                  "ElasticNetCV: fit(): " + text);
+    }
+    EXPECT_TRUE(en.get_coef().cwiseEqual(kept).all());
+    EXPECT_EQ(cv.get_cv_min(), kept_min);
+
+    // A negative ratio stands for the automatic one, and a grid of the caller may hold one value
+    ms::ElasticNet by_default;
+    by_default.fit(X, y, 0.0, 20);
+    en.fit(X, y, 0.0, 20, -3.0);
+    EXPECT_TRUE(en.get_lambdas().cwiseEqual(by_default.get_lambdas()).all());
+    EXPECT_EQ(refusal_of([&] { en.fit(X, y, grid, 0.0); }), "(accepted)");
+    EXPECT_EQ(refusal_of([&] { en.fit(X, y, 0.0, 20, 0x1p-1022); }), "(accepted)") << "the smallest ratio";
+}
+
+// ---------------------------------------------------------------------------
+// The CV counts the fits that stopped at max_iter, on the full data and on every
+// fold. The folds follow the documented rule: a seeded shuffle, dealt in turn.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetCVTest, CountsTheFitsWithoutConvergence) {
+    const int n_folds = 4;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{30, 6}, {12, 20}}) {
+        const ct::MatrixXcd X = random_complex(n, p, 721);
+        const ct::VectorXcd y = X.col(1) - X.col(3) + 0.3 * random_complex(n, 1, 722).col(0);
+        for (const bool intercept : {true, false}) {
+            ms::ElasticNetCV cv;  // refitted, so a count of the earlier fit must not stay
+            EXPECT_EQ(cv.get_num_nonconverged(), 0) << "before a fit";
+            for (const int max_iter : {1, 6, 100000}) {
+                SCOPED_TRACE("n = " + std::to_string(n) + ", intercept " + std::to_string(intercept) + ", max_iter " +
+                             std::to_string(max_iter));
+                cv.fit(X, y, 0.0, n_folds, 20, 1e-3, /*seed=*/3, true, intercept, max_iter);
+
+                ms::ElasticNet fit;
+                fit.fit(X, y, 0.0, 20, 1e-3, true, intercept, max_iter);
+                Eigen::Index expected = fit.get_num_nonconverged();
+                std::vector<Eigen::Index> order(static_cast<std::size_t>(n));
+                std::iota(order.begin(), order.end(), Eigen::Index{0});
+                std::mt19937 rng(3);
+                rnd::shuffle(order.begin(), order.end(), rng);
+                for (int f = 0; f < n_folds; ++f) {
+                    std::vector<Eigen::Index> train;
+                    for (Eigen::Index i = 0; i < n; ++i) {
+                        if (i % n_folds != f) { train.push_back(order[static_cast<std::size_t>(i)]); }
+                    }
+                    std::sort(train.begin(), train.end());
+                    fit.fit(X(train, Eigen::placeholders::all), y(train), cv.get_lambdas(), 0.0, true, intercept,
+                            max_iter);
+                    expected += fit.get_num_nonconverged();
+                }
+                EXPECT_EQ(cv.get_num_nonconverged(), expected);
+                if (max_iter == 1) { EXPECT_EQ(expected, (n_folds + 1) * cv.get_lambdas().size()); }
+                if (max_iter == 6) { EXPECT_GT(expected, 0); }
+                if (max_iter == 100000) { EXPECT_EQ(expected, 0); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// No test of the classes holds a unit: X or y times 2^-60 gives the same path
+// and the same pick, where lambda carries the units of y.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetCVTest, TheUnitsOfXAndYMoveNoPick) {
+    const double tiny = 0x1p-60;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{40, 12}, {14, 30}}) {
+        const ct::MatrixXcd X = random_complex(n, p, 731);
+        const ct::VectorXcd y = X.col(1) - X.col(3) + 0.5 * random_complex(n, 1, 732).col(0);
+        const ct::MatrixXcd X_tiny = tiny * X;
+        const ct::VectorXcd y_tiny = tiny * y;
+        for (const bool intercept : {true, false}) {
+            for (const double alpha : {0.0, 1.0}) {
+                SCOPED_TRACE("n = " + std::to_string(n) + ", intercept " + std::to_string(intercept) + ", alpha " +
+                             std::to_string(alpha));
+                ms::ElasticNetCV cv, cv_X, cv_y;
+                cv.fit(X, y, alpha, 4, 40, 1e-3, 5, true, intercept);
+                cv_X.fit(X_tiny, y, alpha, 4, 40, 1e-3, 5, true, intercept);
+                cv_y.fit(X, y_tiny, alpha, 4, 40, 1e-3, 5, true, intercept);
+                EXPECT_NEAR(cv_X.get_cv_1se(), cv.get_cv_1se(), 1e-9 * cv.get_cv_1se());
+                EXPECT_NEAR(cv_X.get_cv_min(), cv.get_cv_min(), 1e-9 * cv.get_cv_min());
+                EXPECT_NEAR(cv_y.get_cv_1se() / tiny, cv.get_cv_1se(), 1e-9 * cv.get_cv_1se());
+                EXPECT_NEAR(cv_y.get_cv_min() / tiny, cv.get_cv_min(), 1e-9 * cv.get_cv_min());
+
+                // Columns that are not scaled carry their unit into lambda, once for the lasso and twice for the ridge
+                ct::VectorXd grid(1);
+                grid << 0.1;
+                const ct::VectorXd grid_tiny = grid * (alpha == 0.0 ? tiny * tiny : tiny);
+                ms::ElasticNet en, en_X;
+                en.fit(X, y, grid, alpha, /*standardize=*/false, intercept);
+                en_X.fit(X_tiny, y, grid_tiny, alpha, /*standardize=*/false, intercept);
+                EXPECT_GT(en.get_coef().cwiseAbs().maxCoeff(), 0.1);
+                EXPECT_TRUE((tiny * en_X.get_coef()).isApprox(en.get_coef(), 1e-12));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// With an intercept a constant column keeps the coefficient 0 and a constant y
+// anchors no grid, whatever their units. What centering leaves of them is
+// rounding, which is large beside a large mean.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetCVTest, WhatIsConstantIsSeenInEveryUnit) {
+    const std::string refusal = "ElasticNet: fit(): the lambda grid anchor is degenerate, because y is constant or "
+                                "(nearly) orthogonal to X.";
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{40, 6}, {12, 20}}) {
+        ct::MatrixXcd X = random_complex(n, p, 741);
+        const ct::VectorXcd y = X.col(0) + 0.1 * random_complex(n, 1, 742).col(0);
+        ct::VectorXd grid(2);
+        grid << 0.5, 0.05;
+        for (const double unit : {0x1p-60, 1.0, 1e9}) {
+            SCOPED_TRACE("n = " + std::to_string(n) + ", unit " + std::to_string(unit));
+            X.col(2).setConstant(unit * ct::Scalar(0.1, 0.7));
+            for (const bool standardize : {true, false}) {
+                for (const double alpha : {0.0, 1.0}) {
+                    ms::ElasticNet en;
+                    en.fit(X, y, grid, alpha, standardize);
+                    EXPECT_EQ(en.get_coef().row(2).cwiseAbs().maxCoeff(), 0.0);
+                    EXPECT_GT(std::abs(en.get_coef()(0, 1)), 0.1);
+                }
+            }
+            const ct::VectorXcd constant = ct::VectorXcd::Constant(n, unit * ct::Scalar(0.1, 0.7));
+            ms::ElasticNetCV cv;
+            try {
+                cv.fit(X, constant, 0.0, 4, 10);
+                ADD_FAILURE() << "a constant y must be refused";
+            } catch (const std::runtime_error& e) {
+                EXPECT_EQ(std::string(e.what()), refusal);
+            }
+            EXPECT_NO_THROW(cv.fit(X, constant, 0.0, 4, 10, -1.0, 0, true, /*intercept=*/false));
+        }
+
+        // A y of the scale 1 around the mean 1e9 is not constant: the intercept takes the mean, and the pick stays
+        ms::ElasticNetCV cv, cv_far;
+        cv.fit(X, y, 0.0, 4, 50, 1e-3);
+        cv_far.fit(X, (y.array() + ct::Scalar(1e9, 0.0)).matrix(), 0.0, 4, 50, 1e-3);
+        EXPECT_NEAR(cv_far.get_cv_1se(), cv.get_cv_1se(), 1e-5 * cv.get_cv_1se());
+    }
+
+    // The largest lambda of a y in small units times a small ratio has no positive value left
+    const ct::MatrixXcd X = random_complex(20, 4, 743);
+    const ct::VectorXcd y = 1e-100 * X.col(0);
+    ms::ElasticNet en;
+    EXPECT_EQ(refusal_of([&] { en.fit(X, y, 1.0, 10, 1e-300); }).rfind(
+                  "ElasticNet: fit(): the smallest lambda of the grid underflows to 0.", 0), 0u);
+}
+
+// ---------------------------------------------------------------------------
+// The intercept takes the mean of a column, also one of 1e9 deviations: the
+// column keeps its coefficient, and the CV its pick.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetCVTest, AColumnWithALargeMeanKeepsItsCoefficient) {
+    ct::VectorXd grid(2);
+    grid << 0.5, 0.05;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{40, 6}, {12, 20}}) {
+        const ct::MatrixXcd X = random_complex(n, p, 751);
+        const ct::VectorXcd y = X.col(0) + X.col(3) + 0.3 * random_complex(n, 1, 752).col(0);
+        ct::MatrixXcd far = X;
+        far.col(0).array() += ct::Scalar(1e9, 0.0);
+        for (const bool standardize : {true, false}) {
+            for (const double alpha : {0.0, 1.0}) {
+                SCOPED_TRACE("n = " + std::to_string(n) + ", standardize " + std::to_string(standardize) + ", alpha " +
+                             std::to_string(alpha));
+                ms::ElasticNet en, en_far;
+                en.fit(X, y, grid, alpha, standardize);
+                en_far.fit(far, y, grid, alpha, standardize);
+                EXPECT_GT(std::abs(en.get_coef()(0, 1)), 0.1);
+                EXPECT_TRUE(en_far.get_coef().isApprox(en.get_coef(), 1e-5));
+            }
+        }
+        ms::ElasticNetCV cv, cv_far;
+        cv.fit(X, y, 0.0, 4, 50, 1e-3);
+        cv_far.fit(far, y, 0.0, 4, 50, 1e-3);
+        EXPECT_NEAR(cv_far.get_cv_1se(), cv.get_cv_1se(), 1e-5 * cv.get_cv_1se());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A y that is orthogonal to every column up to rounding anchors no grid. That
+// needs n > p, because p > n random columns span every y.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetCVTest, AResponseOrthogonalUpToRoundingIsRefused) {
+    const Eigen::Index n = 40, p = 6;
+    for (const bool intercept : {true, false}) {
+        ct::MatrixXcd span(n, p + 1);
+        span << ct::MatrixXcd::Ones(n, 1), random_complex(n, p, 761);
+        const ct::MatrixXcd X = span.rightCols(p);
+        const ct::MatrixXcd basis = Eigen::HouseholderQR<ct::MatrixXcd>(span).householderQ() *
+                                    ct::MatrixXcd::Identity(n, p + 1);
+        ct::VectorXcd y = random_complex(n, 1, 762).col(0);
+        for (int round = 0; round < 3; ++round) { y -= (basis * (basis.adjoint() * y)).eval(); }
+        ASSERT_GT((X.adjoint() * y).cwiseAbs().maxCoeff(), 0.0) << "rounding is left";
+        ms::ElasticNetCV cv;
+        EXPECT_THROW(cv.fit(X, y, 0.0, 4, 10, -1.0, 0, true, intercept), std::runtime_error);
+        ms::ElasticNet en;
+        EXPECT_THROW(en.fit(X, y, 1.0, 10, -1.0, true, intercept), std::runtime_error);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The mean of equal numbers rounds, and what centering then leaves of a
+// constant y is no response: every coefficient is exactly 0.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetTest, AConstantResponseWhoseMeanRoundsIsConstant) {
+    ct::VectorXd grid(1);
+    grid << 1e-3;
+    int rounded = 0;
+    for (Eigen::Index n = 3; n <= 60; ++n) {
+        const ct::MatrixXcd X = random_complex(n, 4, 771);
+        const ct::VectorXcd y = ct::VectorXcd::Constant(n, ct::Scalar(0.1, 0.7));
+        if ((y.array() - y.mean()).matrix().norm() > 0.0) { ++rounded; }
+        ms::ElasticNet en;
+        en.fit(X, y, grid, /*alpha=*/0.0);
+        EXPECT_EQ(en.get_coef().cwiseAbs().maxCoeff(), 0.0) << "n = " << n;
+        EXPECT_THROW(en.fit(X, y, 0.0, 10), std::runtime_error) << "n = " << n;
+    }
+    EXPECT_GT(rounded, 5);
 }
 
 // ---------------------------------------------------------------------------

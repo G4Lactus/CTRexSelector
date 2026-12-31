@@ -184,10 +184,9 @@ CTRexGVSSelector::CTRexGVSSelector(
                     "CTRexGVSSelector"),
       gvs_control_(std::move(gvs_control)) {
 
-    // Resolve the CV fold-permutation seed. Derived through the 32-bit
-    // mix_seed from the USER seed while dummy block seeds live in the 64-bit
-    // mix_seed64 domain of seed_base_, so the two derivation domains cannot
-    // produce equal engine seeds by construction.
+    // The seed of the folds has 32 bits: the low 32 bits of cv_seed, or those of the selector seed through
+    // mix_seed(). Two seeds that differ by a multiple of 2^32 give the same folds. The dummies read all 64 bits of
+    // the selector seed through a std::seed_seq (build_design()).
     if (gvs_control_.cv_seed >= 0) {
         resolved_cv_seed_ = static_cast<unsigned int>(gvs_control_.cv_seed);
     } else if (user_seed_ >= 0) {
@@ -327,11 +326,20 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                 std::to_string(control.cv_n_folds) + ", n = " +
                 std::to_string(n));
         }
+        // The fit of a fold needs two rows, and the largest test fold holds ceil(n / cv_n_folds)
+        const Eigen::Index smallest_training_fold = n - (n + control.cv_n_folds - 1) / control.cv_n_folds;
+        if (smallest_training_fold < 2) {
+            throw std::invalid_argument(
+                who + "the smallest training fold of a rule of lambda2_method, n - ceil(n / cv_n_folds) rows, must "
+                "have >= 2 rows. Got: cv_n_folds = " + std::to_string(control.cv_n_folds) + ", n = " +
+                std::to_string(n) + ", so " + std::to_string(smallest_training_fold) + ".");
+        }
+        // One value is no grid: the rule would return it whatever the data say
         if (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
             method == GVSLambda2Method::CV_MIN_IEN_CCD) {
-            if (control.cv_n_lambda2 < 1 || control.cv_n_lambda1 < 1) {
+            if (control.cv_n_lambda2 < 2 || control.cv_n_lambda1 < 2) {
                 throw std::invalid_argument(
-                    who + "cv_n_lambda2 and cv_n_lambda1 must be >= 1 for the "
+                    who + "cv_n_lambda2 and cv_n_lambda1 must be >= 2 for the "
                     "rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. Got: cv_n_lambda2 = " +
                     std::to_string(control.cv_n_lambda2) +
                     ", cv_n_lambda1 = " +
@@ -344,15 +352,18 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                     ctrex::cutils::text::number(control.cv_dfmax_ratio));
             }
         } else {
-            if (control.cv_n_lambda < 1) {
+            if (control.cv_n_lambda < 2) {
                 throw std::invalid_argument(
-                    who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
+                    who + "cv_n_lambda must be >= 2 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
                     std::to_string(control.cv_n_lambda));
             }
-            if (fpc::isnan(control.cv_epsilon) || control.cv_epsilon <= 0.0 || control.cv_epsilon >= 1.0) {
+            // A subnormal ratio counts as 0, as in the class
+            if (fpc::isnan(control.cv_epsilon) || control.cv_epsilon < std::numeric_limits<double>::min() ||
+                control.cv_epsilon >= 1.0) {
                 throw std::invalid_argument(
-                    who + "cv_epsilon must be in (0, 1) for the rule CV_1SE_CCD. Got: cv_epsilon = " +
-                    ctrex::cutils::text::number(control.cv_epsilon));
+                    who + "cv_epsilon must be in (0, 1) and at least " +
+                    ctrex::cutils::text::number(std::numeric_limits<double>::min()) +
+                    " for the rule CV_1SE_CCD. Got: cv_epsilon = " + ctrex::cutils::text::number(control.cv_epsilon));
             }
         }
     }
@@ -507,6 +518,9 @@ void CTRexGVSSelector::on_select_begin() {
     const bool ien_method = (method == GVSLambda2Method::CV_1SE_IEN_CCD ||
                              method == GVSLambda2Method::CV_MIN_IEN_CCD);
 
+    // A rule fits the model of the selector: an intercept exactly when the working X and y are centered
+    const bool intercept = ctrex_control_.center;
+
     gvs_result_.lambda2_cv_diagnostics = ms::Lambda2CVDiagnostics{};
     const auto tuner_t0 = std::chrono::steady_clock::now();
     const bool rule_runs = gvs_control_.lambda2 < 0.0 && method != GVSLambda2Method::AUTO;
@@ -517,41 +531,43 @@ void CTRexGVSSelector::on_select_begin() {
         gvs_result_.lambda2_used = default_lambda2;
     } else if (ien_method) {
         // Cross-validation of the informed elastic-net criterion over a grid of lambda2, with the best lambda_1
-        // for each value. It standardizes to centered columns of norm 1 itself, so its pick is stated for them.
-        // The lengths of the two grids are cv_n_lambda2 and cv_n_lambda1, and the support cap follows
-        // cv_dfmax_ratio.
+        // for each value. It scales the columns to norm 1 itself, so its pick is stated for them. The lengths of
+        // the two grids are cv_n_lambda2 and cv_n_lambda1, and the support cap follows cv_dfmax_ratio.
         const Eigen::VectorXi& groups0 = gvs_result_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_control_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
                resolved_cv_seed_, /*max_iter=*/100000, ms::InformedElasticNetCV::default_tolerance,
-               gvs_control_.cv_dfmax_ratio);
+               gvs_control_.cv_dfmax_ratio, intercept);
         const bool one_se = method == GVSLambda2Method::CV_1SE_IEN_CCD;
         gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics(one_se);
         gvs_result_.lambda2_used = one_se ? cv.get_cv_1se() : cv.get_cv_min();
     } else {
-        // A response without variation has no scale: constant by the test of the solvers, or zero
-        ct::VectorXcd deviations = y_centered_;
+        // A response without variation has no scale: zero, or with an intercept constant by the test of the
+        // solvers. Without an intercept a constant response is one that the columns can explain.
+        ct::VectorXcd response = y_centered_;
         ct::Scalar response_mean(0.0, 0.0);
-        const bool varies = ctrex::ctsolvers::ad::solver_utils::preprocessing::center_response(
-            deviations, response_mean, std::numeric_limits<double>::epsilon());
-        const double response_scale = deviations.norm() / std::sqrt(static_cast<double>(n_));
+        const bool varies = !intercept || ctrex::ctsolvers::ad::solver_utils::preprocessing::center_response(
+            response, response_mean, std::numeric_limits<double>::epsilon());
+        const double response_scale = response.norm() / std::sqrt(static_cast<double>(n_));
         if (!varies || response_scale == 0.0) {
             throw std::invalid_argument(
-                "CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response with variation. "
-                "Give lambda2 a value, or leave lambda2_method at its default.");
+                std::string("CTRexGVSSelector: the rule CV_1SE_CCD of lambda2_method needs a response ") +
+                (intercept ? "with variation" : "that is not zero") +
+                ". Give lambda2 a value, or leave lambda2_method at its default.");
         }
 
-        // Ridge cross-validation of the centered response over its root mean square, so the units of y change
-        // nothing. Its one-standard-error value is the lambda2 of that fit on centered columns of norm 1.
-        const ct::VectorXcd unit_response = deviations / response_scale;
+        // Ridge cross-validation of the response over its root mean square, so the units of y change nothing.
+        // Its one-standard-error value is the lambda2 of that fit on columns of norm 1.
+        const ct::VectorXcd unit_response = response / response_scale;
         ms::ElasticNetCV cv;
         cv.fit(*X_, unit_response, /*alpha=*/0.0, gvs_control_.cv_n_folds,
                /*n_lambda=*/gvs_control_.cv_n_lambda,
                /*lambda_min_ratio=*/gvs_control_.cv_epsilon,
-               /*seed=*/resolved_cv_seed_);
+               /*seed=*/resolved_cv_seed_, /*standardize=*/true, intercept);
         gvs_result_.lambda2_used = cv.get_cv_1se();
+        gvs_result_.lambda2_cv_diagnostics.num_nonconverged = cv.get_num_nonconverged();
         const Eigen::Index grid_size = cv.get_lambdas().size();
         ms::record_grid_pick(gvs_result_.lambda2_cv_diagnostics, cv.get_index_1se(), grid_size,
                              /*cut_short=*/grid_size < gvs_control_.cv_n_lambda);
@@ -563,9 +579,12 @@ void CTRexGVSSelector::on_select_begin() {
         gvs_result_.lambda2_cv_diagnostics.ran = true;
         gvs_result_.lambda2_cv_diagnostics.seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - tuner_t0).count();
-        const std::string warning = ms::boundary_pick_message(gvs_result_.lambda2_cv_diagnostics, rule_name(method),
-                                                              gvs_result_.lambda2_used);
-        if (!warning.empty()) { CTREX_WARN("CTRexGVSSelector: " << warning); }
+        const ms::Lambda2CVDiagnostics& record = gvs_result_.lambda2_cv_diagnostics;
+        for (const std::string& warning :
+             {ms::boundary_pick_message(record, rule_name(method), gvs_result_.lambda2_used),
+              ms::nonconvergence_message(record, rule_name(method), gvs_result_.lambda2_used)}) {
+            if (!warning.empty()) { CTREX_WARN("CTRexGVSSelector: " << warning); }
+        }
     }
 
     if (verbose_) {

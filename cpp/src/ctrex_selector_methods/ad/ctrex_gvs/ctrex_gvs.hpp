@@ -115,16 +115,22 @@ enum class GVSType {
  * On the IEN track the power falls with lambda2. The default is the same
  * fixed value on both tracks, CTRexGVSSelector::default_lambda2.
  *
+ * A rule fits the model of the selector: with an intercept, so on centered
+ * data, exactly when CTRexControl::center is set. It scales a copy of the
+ * columns to norm 1 in every scaling mode, also under NONE, and its pick is
+ * the lambda2 of columns of that norm, as a value that is given is. So under
+ * NONE it fits a run whose columns have the norm 1.
+ *
  * CV_1SE_CCD cross-validates a ridge regression of the response on X. The
- * response is centered and divided by its root mean square first, so the
- * rule does not depend on the units of y. Its one-standard-error value is
- * the lambda2 of that fit on centered columns of norm 1. It is made for the
- * EN track.
+ * response is divided by its root mean square first, so the rule does not
+ * depend on the units of y. It takes the one-standard-error value and is
+ * made for the EN track.
  *
  * The CV_*_IEN_CCD rules cross-validate the informed elastic-net criterion
  * by coordinate descent, over a grid of lambda2 and with the best lambda1
- * for each value. They return lambda2 for centered columns of norm 1, which
- * is the unit of CT-IENET. They read the groups and need gvs_type = IEN.
+ * for each value. They read the groups and need gvs_type = IEN. Their picks
+ * follow the units of y: the grid spans four decades and ends at the largest
+ * correlation of a column with the response, which carries those units.
  */
 enum class GVSLambda2Method {
     CV_1SE_CCD,      ///< One-standard-error value of a ridge regression (made for the EN track).
@@ -185,18 +191,19 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief Grid ratio of CV_1SE_CCD in (0, 1): its smallest lambda over its largest one (default 1e-3). */
     double cv_epsilon = 1e-3;
 
-    /** @brief Grid size of CV_1SE_CCD (default 100). */
+    /** @brief Grid size of CV_1SE_CCD, at least 2 (default 100). */
     Eigen::Index cv_n_lambda = 100;
 
-    /** @brief Folds of every lambda2 rule, in [2, n] (default 10). */
+    /** @brief Folds of every lambda2 rule, in [2, n] (default 10). The smallest training fold, which has
+     *  n - ceil(n / cv_n_folds) rows, needs 2 rows, so 2 folds need n >= 4. */
     int cv_n_folds = 10;
 
-    /** @brief CV_*_IEN_CCD only: number of lambda2 values on the grid (cv_n_lambda belongs to CV_1SE_CCD). Default
-     *  100, as in the real-valued reference. */
+    /** @brief CV_*_IEN_CCD only: number of lambda2 values on the grid, at least 2 (cv_n_lambda belongs to
+     *  CV_1SE_CCD). Default 100, as in the real-valued reference. */
     Eigen::Index cv_n_lambda2 = 100;
 
-    /** @brief CV_*_IEN_CCD only: number of lambda_1 values for each lambda2, of which the best one counts. Default
-     *  40, as in the real-valued reference. */
+    /** @brief CV_*_IEN_CCD only: number of lambda_1 values for each lambda2, at least 2, of which the best one
+     *  counts. Default 40, as in the real-valued reference. */
     Eigen::Index cv_n_lambda1 = 40;
 
     /** @brief CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest
@@ -207,8 +214,8 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
 
     /** @brief Seed for the CV fold permutation; negative = derive from the
      *  selector seed (deterministic when the selector seed is >= 0, hardware
-     *  entropy otherwise). Lives in its own derivation domain, separate from
-     *  the 64-bit dummy block seeds. */
+     *  entropy otherwise). A rule reads only the low 32 bits of it, and of the
+     *  selector seed where it is negative: 5 and 5 + 2^32 give the same folds. */
     std::int64_t cv_seed = -1;
 
     /** @brief Algorithm of the SVD behind the factor of a MATCHED cluster with fewer than n / 2 members (default
@@ -326,7 +333,8 @@ public:
     /** @brief Health record of the lambda2 CV tuner run (valid after
      *  select(); `ran == false` when no rule ran: lambda2 was supplied or
      *  is the fixed default). select() warns once when the rule returned a
-     *  value from the edge of its search. */
+     *  value from the edge of its search, and once when fits of its
+     *  cross-validation stopped without convergence. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
@@ -390,8 +398,9 @@ private:
      *  the base part from finalize_selection_result(). */
     CTRexGVSResult gvs_result_{};
 
-    /** @brief Resolved CV fold-permutation seed (explicit cv_seed, else
-     *  derived from the selector seed, else hardware entropy). */
+    /** @brief Resolved CV fold-permutation seed (low 32 bits of an explicit
+     *  cv_seed, else derived from those of the selector seed, else hardware
+     *  entropy). */
     unsigned int resolved_cv_seed_{};
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */

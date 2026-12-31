@@ -125,11 +125,12 @@ def test_gvs_ridge_cv_rule(grouped_data, fast_gvs_control, capfd):
         record = result.lambda2_cv_diagnostics
         assert record.ran and record.seconds > 0.0
         assert (record.grid_size, record.at_grid_edge, record.grid_index == 0) == (30, at_edge, at_edge)
-        # lambda2 is the value of the ridge grid at the index of the record
-        centered = response - response.mean()
+        # lambda2 is the value of the ridge grid at the index of the record, without an intercept as center is off
         ridge = ElasticNetCV()
-        ridge.fit(X, centered / np.sqrt(np.mean(np.abs(centered) ** 2)), n_lambda=30, lambda_min_ratio=1e-3)
+        ridge.fit(X, response / np.sqrt(np.mean(np.abs(response) ** 2)), n_lambda=30, lambda_min_ratio=1e-3,
+                  intercept=False)
         assert result.lambda2_used == pytest.approx(ridge.get_lambdas()[record.grid_index], rel=1e-9)
+        assert record.num_nonconverged == 0
         # The fields of the other two rules stay empty
         assert not (record.profile_at_edge or record.profile_at_support_cap)
         assert (record.support_cap, record.dfmax_ratio) == (-1, 0.0)
@@ -161,9 +162,10 @@ def test_gvs_ienet_rule_and_diagnostics(grouped_data, fast_gvs_control, with_noi
     assert (diag.dfmax_ratio, diag.support_cap, diag.low_dimensional) == (dfmax_ratio, support_cap, low)
     assert diag.at_grid_edge == at_grid_edge
     assert (diag.profile_at_edge, diag.profile_at_support_cap) == (profile_at_edge, at_support_cap)
-    # lambda2 is the value at grid_index: the grid ascends to the largest correlation over four decades
-    X_c, y_c = X - X.mean(axis=0), y - y.mean()
-    largest = np.max(np.abs(X_c.conj().T @ y_c) / np.linalg.norm(X_c, axis=0))
+    assert diag.num_nonconverged == 0
+    # lambda2 is the value at grid_index: the grid ascends to the largest correlation over four decades. Neither X
+    # nor y is centered, because center is off.
+    largest = np.max(np.abs(X.conj().T @ y) / np.linalg.norm(X, axis=0))
     assert diag.grid_size == 15
     assert result.lambda2_used == pytest.approx(largest * 1e4 ** (diag.grid_index / 14 - 1), rel=1e-9)
 

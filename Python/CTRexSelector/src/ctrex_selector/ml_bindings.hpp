@@ -185,7 +185,7 @@ inline void bind_ml_methods(py::module& m) {
              py::arg("tol") = 1e-7,
              py::call_guard<py::gil_scoped_release>(),
              "Fit the path at a caller-supplied lambda grid. max_iter is at "
-             "least 1.")
+             "least 1, and tol is positive and finite.")
         .def("fit",
              [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
                 double alpha, Eigen::Index n_lambda,
@@ -200,7 +200,9 @@ inline void bind_ml_methods(py::module& m) {
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
              py::call_guard<py::gil_scoped_release>(),
              "Fit the path over an auto-generated glmnet-style lambda grid. "
-             "max_iter is at least 1.")
+             "n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is "
+             "negative for the automatic one. max_iter is at least 1, and tol is "
+             "positive and finite.")
         .def("get_lambdas", &ms::ElasticNet::get_lambdas,
              py::return_value_policy::copy, "Lambda grid used (descending).")
         .def("get_coef", &ms::ElasticNet::get_coef,
@@ -242,7 +244,10 @@ inline void bind_ml_methods(py::module& m) {
              py::arg("standardize") = true, py::arg("intercept") = true,
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
              py::call_guard<py::gil_scoped_release>(),
-             "Fit K-fold CV over a shared full-data lambda grid.")
+             "Fit K-fold CV over a shared full-data lambda grid. n_lambda is at "
+             "least 2, and lambda_min_ratio lies in (0, 1) or is negative for "
+             "the automatic one. max_iter is at least 1, and tol is positive "
+             "and finite.")
         .def("get_lambdas", &ms::ElasticNetCV::get_lambdas,
              py::return_value_policy::copy, "Lambda grid used (descending).")
         .def("get_cv_mse", &ms::ElasticNetCV::get_cv_mse,
@@ -255,7 +260,10 @@ inline void bind_ml_methods(py::module& m) {
         .def("get_index_min", &ms::ElasticNetCV::get_index_min,
              "0-based index of lambda.min.")
         .def("get_index_1se", &ms::ElasticNetCV::get_index_1se,
-             "0-based index of lambda.1se.");
+             "0-based index of lambda.1se.")
+        .def("get_num_nonconverged", &ms::ElasticNetCV::get_num_nonconverged,
+             "Number of fits, one per lambda on the full data and on every "
+             "fold, that stopped at max_iter without convergence.");
 
     // ------------------------------------------------------------------
     // Complex SVD and PCA

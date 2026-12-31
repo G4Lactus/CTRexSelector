@@ -68,16 +68,17 @@ inline void bind_ctrex_gvs(py::module& m) {
 
     py::enum_<tg::GVSLambda2Method>(m, "GVSLambda2Method",
             "Rule for lambda2 where the control gives no value (lambda2 < 0). "
-            "Every rule returns lambda2 for centered columns of norm 1. The "
-            "CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They "
-            "cross-validate the informed elastic-net criterion by coordinate "
-            "descent, over a grid of lambda2 and with the best lambda1 for "
-            "each value.")
+            "Every rule returns lambda2 for columns of norm 1, and it fits an "
+            "intercept exactly when center is set. The CV_*_IEN_CCD rules read "
+            "the groups and need gvs_type = IEN. They cross-validate the "
+            "informed elastic-net criterion by coordinate descent, over a grid "
+            "of lambda2 and with the best lambda1 for each value. Their picks "
+            "follow the units of y.")
         .value("CV_1SE_CCD", tg::GVSLambda2Method::CV_1SE_CCD,
                "One-standard-error value of a ridge regression of the response "
-               "on X (made for the EN track). The response is centered and "
-               "divided by its root mean square first, so the rule does not "
-               "depend on the units of y.")
+               "on X (made for the EN track). The response is divided by its "
+               "root mean square first, so the rule does not depend on the "
+               "units of y.")
         .value("CV_1SE_IEN_CCD", tg::GVSLambda2Method::CV_1SE_IEN_CCD,
                "One-standard-error value of the informed elastic net (IEN "
                "only).")
@@ -137,15 +138,17 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "largest one (default 1e-3). A value outside (0, 1) is "
                        "refused at construction when this rule runs.")
         .def_readwrite("cv_n_lambda", &tg::CTRexGVSControl::cv_n_lambda,
-                       "Grid size of CV_1SE_CCD (default 100).")
+                       "Grid size of CV_1SE_CCD, at least 2 (default 100).")
         .def_readwrite("cv_n_folds", &tg::CTRexGVSControl::cv_n_folds,
-                       "Folds of every lambda2 rule, in [2, n] (default 10).")
+                       "Folds of every lambda2 rule, in [2, n] (default 10). "
+                       "The smallest training fold needs 2 rows, so 2 folds "
+                       "need n >= 4.")
         .def_readwrite("cv_n_lambda2", &tg::CTRexGVSControl::cv_n_lambda2,
-                       "CV_*_IEN_CCD only: lambda2 grid size of the 2D scan "
-                       "(default 100).")
+                       "CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, "
+                       "at least 2 (default 100).")
         .def_readwrite("cv_n_lambda1", &tg::CTRexGVSControl::cv_n_lambda1,
-                       "CV_*_IEN_CCD only: nuisance lambda_1 path length "
-                       "(default 40, profiled out).")
+                       "CV_*_IEN_CCD only: nuisance lambda_1 path length, at "
+                       "least 2 (default 40, profiled out).")
         .def_readwrite("cv_dfmax_ratio", &tg::CTRexGVSControl::cv_dfmax_ratio,
                        "CV_*_IEN_CCD only: support cap of the lambda_1 paths "
                        "as a share of the rows of the smallest training fold, "
@@ -154,7 +157,9 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "the cap off, and a larger one takes longer.")
         .def_readwrite("cv_seed", &tg::CTRexGVSControl::cv_seed,
                        "Seed for the CV fold permutation. Negative (default "
-                       "-1) = derived from the selector seed.")
+                       "-1) = derived from the selector seed. A rule reads only "
+                       "the low 32 bits of either seed, so 5 and 5 + 2**32 give "
+                       "the same folds.")
         .def_readwrite("svd_method", &tg::CTRexGVSControl::svd_method,
                        "Algorithm of the SVD behind the factor of a MATCHED "
                        "cluster with fewer than n / 2 members (default "
@@ -183,6 +188,11 @@ inline void bind_ctrex_gvs(py::module& m) {
                       "the grid, so it is an edge of the search and no optimum "
                       "of the cross-validation. The last value of a grid that "
                       "CV_1SE_CCD cut short does not count.")
+        .def_readonly("num_nonconverged",
+                      &ml_ms::Lambda2CVDiagnostics::num_nonconverged,
+                      "Number of fits of the cross-validation that stopped at "
+                      "the limit of the sweeps without convergence (0 = "
+                      "healthy).")
         .def_readonly("num_profile_at_edge",
                       &ml_ms::Lambda2CVDiagnostics::num_profile_at_edge,
                       "Number of lambda2 values whose profiled lambda_1 "
@@ -274,8 +284,9 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def("get_lambda2_cv_diagnostics",
              core_getter<Wrapper, &Core::get_lambda2_cv_diagnostics>(),
              "Health record of the lambda2 CV tuner run. Every rule fills "
-             "ran, seconds, grid_index, grid_size and at_grid_edge, and the "
-             "CV_*_IEN_CCD rules alone fill the other fields.");
+             "ran, seconds, grid_index, grid_size, at_grid_edge and "
+             "num_nonconverged, and the CV_*_IEN_CCD rules alone fill the "
+             "other fields.");
 }
 
 #endif /* CTREX_PYTHON_CTREX_GVS_BINDINGS_HPP */

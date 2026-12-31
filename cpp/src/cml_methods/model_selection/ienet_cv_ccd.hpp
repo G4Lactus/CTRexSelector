@@ -11,8 +11,9 @@
  * K-fold cross-validation, which selects lambda2 over a DIRECT grid by
  * profiling the lambda1 path. Complex port of the real-valued reference's
  * `ienet_cv_ccd` (sped-up variant) — companion of `enet_cv_ccd`. The selected
- * lambda2 is stated for centered columns of norm 1, the unit of
- * `CTSolverIENET` / `CTSolverIENETAug`.
+ * lambda2 is stated for columns of norm 1, the unit of `CTSolverIENET` /
+ * `CTSolverIENETAug`. They are centered with an intercept, and as given
+ * without one.
  *
  * @details
  *   **Criterion.** `InformedElasticNet` minimizes, up to its tolerance,
@@ -20,7 +21,8 @@
  *       F(beta) = 1/2 ||y_c - X_s beta||^2 + lambda1 ||beta||_1
  *                 + (lambda2/2) beta^H W beta
  *
- *   on centered columns of norm 1, NOT in glmnet's 1/(2n) parameterization.
+ *   on columns of norm 1, NOT in glmnet's 1/(2n) parameterization. With an
+ *   intercept (the default) y_c and the columns are centered first.
  *   CT-IENET shares its lambda2 and minimizes no criterion. The L1
  *   norm is the complex modulus sum. W = sum_m 1_m 1_m^T / p_m is the IEN
  *   group-mean penalty of `CTSolverIENET`, maintained through the O(M)
@@ -72,6 +74,10 @@
  *   lambda2 — cv.glmnet semantics); the lambda2 grid is anchored at the same
  *   c_max so both parameters live on the solver correlation scale.
  *
+ *   **Units of y.** The lambda2 of the criterion has no unit, but c_max has the
+ *   unit of y. So the grid of lambda2, and with it both picks, follow the units
+ *   of y: for y times 1,000 the search covers values 1,000 times as large.
+ *
  *   **Use.** The rules are options of the IEN track. Its default is the fixed
  *   lambda2 of the selector. The power of the IEN track falls with lambda2, so
  *   the one-standard-error value, the larger of the two, is no gain for the
@@ -111,9 +117,9 @@ namespace ctrex::cml_methods::model_selection {
 // ===================================================================================
 
 /**
- * @brief Complex informed elastic net by coordinate descent on centered
- * columns of norm 1 (fixed lambda2, descending lambda1 grid, warm starts),
- * with the group-mean penalty.
+ * @brief Complex informed elastic net by coordinate descent on columns of
+ * norm 1 (fixed lambda2, descending lambda1 grid, warm starts), with the
+ * group-mean penalty. The columns are centered first when an intercept is fitted.
  */
 class InformedElasticNet {
 public:
@@ -153,8 +159,8 @@ public:
      *                     descending internally for warm starts).
      * @param max_iter     Max CD sweeps per lambda1, >= 1 (default 100000).
      * @param tol          Convergence tolerance on the max coordinate change
-     *                     in standardized units of the unit-SD response
-     *                     (default 1e-7).
+     *                     in standardized units of the unit-SD response,
+     *                     positive and finite (default 1e-7).
      * @param fdev         glmnet-style path truncation: stop once the
      *                     fractional deviance gain between consecutive
      *                     lambda1 points drops below `fdev` (0 = disabled,
@@ -170,6 +176,9 @@ public:
      *                     disabled, the default). The trigger point itself
      *                     is retained. Same constant-extension semantics as
      *                     fdev/devmax.
+     * @param intercept    Fit an unpenalized intercept by centering X and y
+     *                     (default). Without one neither is centered, and the
+     *                     columns are scaled to norm 1 as given.
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
@@ -180,14 +189,15 @@ public:
              double tol = 1e-7,
              double fdev = 0.0,
              double devmax = 1.0,
-             Eigen::Index dfmax = -1) {
+             Eigen::Index dfmax = -1,
+             bool intercept = true) {
         // The warm start belongs to this fit alone, also when it throws
         const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
-        validate(X, y, lambda2, lambda1_grid, max_iter);
+        validate(X, y, lambda2, lambda1_grid, max_iter, tol);
         setup_group_penalty(groups, X.cols());
-        preprocess(X, y);
+        preprocess(X, y, intercept);
         solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
     }
 
@@ -216,7 +226,7 @@ public:
      *  (p x n_lambda1) — the scale on which the penalty acts. */
     const MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
 
-    /** @brief Intercepts per lambda1 (n_lambda1). */
+    /** @brief Intercepts per lambda1 (n_lambda1), zero without an intercept. */
     const VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief True if every lambda1 reached the convergence tolerance. */
@@ -235,6 +245,15 @@ public:
     /** @brief True if the fitted prefix ended on the `dfmax` support cap
      *  rather than on a deviance rule or the end of the grid. */
     bool is_stopped_on_dfmax() const noexcept { return stopped_on_dfmax_; }
+
+    /** @brief Returns whether @p v, a column or the response minus its @p mean, has no variation: at most the
+     *  rounding error of the mean is left, by the bound of center_response() of the solvers. With the mean 0, as
+     *  without an intercept, only a zero vector has none. */
+    [[nodiscard]] static bool is_constant(Eigen::Ref<const VectorXcd> v, Scalar mean) {
+        const double rows = static_cast<double>(v.size());
+        return v.norm() <= std::max(std::numeric_limits<double>::epsilon() * rows, 0x1p-53 * rows * std::sqrt(rows)) *
+                               std::abs(mean);
+    }
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0.
      *  @throws std::invalid_argument if X_new has another number of columns than the fit, also before a fit. */
@@ -293,7 +312,7 @@ private:
         }
     }
 
-    // ---- preprocessing: center + column-L2-normalize ------------------------
+    // ---- preprocessing: center (if intercept) + column-L2-normalize ---------
     //
     // The response is additionally scaled to unit population SD INTERNALLY:
     // with beta~ = beta_s / y_scale and lambda1~ = lambda1 / y_scale the
@@ -301,24 +320,27 @@ private:
     // quadratic terms scale together), so the reported lambda2 remains on the
     // scale of the unscaled y while the CD tolerance acts in unit-SD units.
     void preprocess(Eigen::Ref<const MatrixXcd> X,
-                    Eigen::Ref<const VectorXcd> y) {
+                    Eigen::Ref<const VectorXcd> y, bool intercept) {
         n_ = X.rows();
         p_ = X.cols();
 
-        X_means_ = X.colwise().mean().transpose().eval();
-        y_mean_ = y.mean();
+        X_means_ = intercept ? X.colwise().mean().transpose().eval()
+                            : VectorXcd::Zero(p_);
+        y_mean_ = intercept ? y.mean() : Scalar(0.0, 0.0);
 
         Xs_ = X.rowwise() - X_means_.transpose();
-        X_scales_.resize(p_);
+        X_scales_ = VectorXd::Ones(p_);
+        varying_.clear();
         for (Eigen::Index j = 0; j < p_; ++j) {
-            const double nrm = Xs_.col(j).norm();
-            X_scales_(j) = (nrm > 1e-10) ? nrm : 1.0;
+            if (is_constant(Xs_.col(j), X_means_(j))) { Xs_.col(j).setZero(); continue; }
+            varying_.push_back(j);
+            X_scales_(j) = Xs_.col(j).norm();
             Xs_.col(j) /= X_scales_(j);
         }
 
         yc_ = y.array() - y_mean_;
         y_scale_ = std::sqrt(yc_.squaredNorm() / static_cast<double>(n_));
-        if (y_scale_ > 1e-12) { yc_ /= y_scale_; } else { y_scale_ = 1.0; }
+        if (is_constant(yc_, y_mean_)) { yc_.setZero(); y_scale_ = 1.0; } else { yc_ /= y_scale_; }
     }
 
     // ---- pathwise CD core ---------------------------------------------------
@@ -406,7 +428,8 @@ private:
             // shrinks.
             if (warm != nullptr) {
                 const Eigen::Index wl = std::min(l, warm->cols() - 1);
-                beta = warm->col(wl) * inv_yscale;
+                beta.setZero();
+                for (const Eigen::Index j : varying_) { beta(j) = (*warm)(j, wl) * inv_yscale; }
                 // Residual rebuilt via level-1 column ops, NOT a GEMV: a
                 // threaded BLAS gemv is not run-to-run deterministic at the
                 // ULP level, and this feeds the CD iteration (would break
@@ -434,7 +457,8 @@ private:
             int it = 0;
             while (it < max_iter) {
                 double max_change = 0.0;
-                for (Eigen::Index j = 0; j < p_; ++j) {
+                // a column without variation is not swept and keeps the coefficient 0
+                for (const Eigen::Index j : varying_) {
                     max_change = std::max(max_change, update_coord(j, l1));
                 }
                 ++it;
@@ -496,7 +520,7 @@ private:
     static void validate(Eigen::Ref<const MatrixXcd> X,
                          Eigen::Ref<const VectorXcd> y,
                          double lambda2,
-                         Eigen::Ref<const VectorXd> grid, int max_iter) {
+                         Eigen::Ref<const VectorXd> grid, int max_iter, double tol) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "InformedElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
@@ -523,6 +547,11 @@ private:
             throw std::invalid_argument(
                 "InformedElasticNet: max_iter must be >= 1. Got: " + std::to_string(max_iter));
         }
+        // no change lies below a tolerance of 0, and every change lies below an infinite one
+        if (!ctrex::cutils::fp_classify::isfinite(tol) || tol <= 0.0) {
+            throw std::invalid_argument(
+                "InformedElasticNet: tol must be positive and finite. Got: " + ctrex::cutils::text::number(tol));
+        }
     }
 
     /** @brief Complex soft-threshold: phase-preserving magnitude shrinkage.
@@ -542,6 +571,7 @@ private:
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;
 
+    std::vector<Eigen::Index> varying_;  ///< the columns with variation, ascending
     std::vector<int> group_of_;
     std::vector<double> inv_pm_;
 
@@ -565,7 +595,8 @@ private:
 /**
  * @brief K-fold cross-validated lambda2 selection for the complex Informed
  * Elastic Net via the CCD `InformedElasticNet` engine: per lambda2 candidate
- * the full lambda1 path is fitted per fold and profiled out.
+ * the full lambda1 path is fitted per fold and profiled out. The picks follow
+ * the units of y (see the head of this file).
  */
 class InformedElasticNetCV {
 public:
@@ -588,30 +619,34 @@ public:
      * @param y                 Complex response vector (n).
      * @param groups            0-based contiguous group ids, length p.
      * @param n_folds           Number of folds (default 10).
-     * @param n_lambda2         lambda2 grid size (default 100, as in the
-     *                          real-valued reference). The scan is
+     * @param n_lambda2         lambda2 grid size, >= 2 (default 100, as in
+     *                          the real-valued reference). The scan is
      *                          warm-started across lambda2.
      * @param lambda2_ratio     Grid spans `[l2_max / ratio, l2_max]` with
-     *                          l2_max = c_max = max_j |x_{s,j}^H y_c|
-     *                          (default 1e4).
-     * @param n_lambda1         lambda1 path length (default 40, as in the
-     *                          real-valued reference). lambda1 is a NUISANCE
-     *                          parameter: the best one counts for each
-     *                          lambda2.
-     * @param lambda1_min_ratio lambda1_min / lambda1_max. Negative (default)
-     *                          selects 1e-2 in BOTH dimensional regimes —
+     *                          l2_max = c_max = max_j |x_{s,j}^H y_c|,
+     *                          finite and > 1 (default 1e4).
+     * @param n_lambda1         lambda1 path length, >= 2 (default 40, as in
+     *                          the real-valued reference). lambda1 is a
+     *                          NUISANCE parameter: the best one counts for
+     *                          each lambda2.
+     * @param lambda1_min_ratio lambda1_min / lambda1_max in (0, 1). Negative
+     *                          (default) selects 1e-2 in BOTH dimensional regimes —
      *                          deliberately not glmnet's n-vs-p rule, since
      *                          lambda1 is profiled out rather than reported
      *                          and the deep tail only spends grid points
      *                          where the CV profile never looks.
      * @param seed              Fold-permutation seed (default 0).
      * @param max_iter          Max CD sweeps per lambda1, >= 1 (default 100000).
-     * @param tol               CD tolerance (default default_tolerance).
+     * @param tol               CD tolerance, positive and finite (default
+     *                          default_tolerance).
      * @param dfmax_ratio       Support cap as a fraction of the (smallest)
      *                          fold training size: the reference scan stops
      *                          each lambda1 path at the first point with
      *                          nnz > dfmax_ratio * n_train (default 0.8;
      *                          <= 0 disables the cap).
+     * @param intercept         Fit an unpenalized intercept by centering X and
+     *                          y, on the full data and in every fold (default).
+     *                          Without one neither is centered.
      *
      * @details Every fit drops the earlier fit first. A fit that throws, wherever it
      * does, leaves the object as before a first fit (get_cv_min() and the profiled
@@ -628,12 +663,13 @@ public:
              unsigned int seed = 0,
              int max_iter = 100000,
              double tol = default_tolerance,
-             double dfmax_ratio = 0.8) {
+             double dfmax_ratio = 0.8,
+             bool intercept = true) {
         reset_fit();
         try {
             groups_ = groups;
             run_cv(X, y, n_folds, n_lambda2, lambda2_ratio, n_lambda1,
-                  lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio);
+                  lambda1_min_ratio, seed, max_iter, tol, dfmax_ratio, intercept);
         } catch (...) {
             reset_fit();  // the grids and the path lengths are written before the fits that can throw
             throw;
@@ -697,6 +733,11 @@ public:
         return path_lengths_;
     }
 
+    /** @brief Number of fits, one per lambda1 and lambda2 on the full data and on every fold, that stopped at
+     *  max_iter without convergence. The surface and the picks then carry an error that the tolerance does not
+     *  bound. 0 before a fit. */
+    Eigen::Index get_num_nonconverged() const noexcept { return num_nonconverged_; }
+
     /** @brief The tuner health record of one pick: that of get_cv_1se() (default) or, with
      *  @p one_se = false, that of get_cv_min(). `seconds` is the caller's to fill (this class
      *  does not time itself). Before a fit and after one that threw it is the record of no run. */
@@ -711,6 +752,7 @@ public:
         d.support_cap = support_cap_;
         d.dfmax_ratio = dfmax_ratio_;
         d.low_dimensional = low_dimensional_;
+        d.num_nonconverged = num_nonconverged_;
         record_grid_pick(d, pick, lambdas_.size());
         return d;
     }
@@ -721,7 +763,7 @@ private:
                int n_folds, Eigen::Index n_lambda2, double lambda2_ratio,
                Eigen::Index n_lambda1, double lambda1_min_ratio,
                unsigned int seed, int max_iter, double tol,
-               double dfmax_ratio) {
+               double dfmax_ratio, bool intercept) {
         // One Eigen thread for both fits: Eigen splits a product by the team size, and the CV numbers are
         // the same for every thread count
         const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
@@ -746,19 +788,33 @@ private:
                 "InformedElasticNetCV: fit(): n_folds must be <= n, the number of rows of X. Got: n_folds = " +
                 std::to_string(n_folds) + ", n = " + std::to_string(n));
         }
-        if (n_lambda2 <= 0 || n_lambda1 <= 0) {
+        if (n_lambda2 < 2 || n_lambda1 < 2) {
             throw std::invalid_argument(
-                "InformedElasticNetCV: fit(): n_lambda1 and n_lambda2 must be >= 1. Got: n_lambda1 = " +
+                "InformedElasticNetCV: fit(): n_lambda1 and n_lambda2 must be >= 2. Got: n_lambda1 = " +
                 std::to_string(n_lambda1) + ", n_lambda2 = " + std::to_string(n_lambda2));
         }
-        if (ctrex::cutils::fp_classify::isnan(lambda2_ratio) || lambda2_ratio <= 0.0) {
+        // a ratio of 1 puts every value of a grid on one point, and one on the other side of 1 turns the grid
+        if (!ctrex::cutils::fp_classify::isfinite(lambda2_ratio) || lambda2_ratio <= 1.0) {
             throw std::invalid_argument(
-                "InformedElasticNetCV: fit(): lambda2_ratio must be > 0. Got: " +
+                "InformedElasticNetCV: fit(): lambda2_ratio must be finite and > 1. Got: " +
                 ctrex::cutils::text::number(lambda2_ratio));
+        }
+        // a subnormal ratio counts as 0: its product with the largest lambda1 can be 0
+        if (ctrex::cutils::fp_classify::isnan(lambda1_min_ratio) || lambda1_min_ratio >= 1.0 ||
+            (lambda1_min_ratio >= 0.0 && lambda1_min_ratio < std::numeric_limits<double>::min())) {
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): lambda1_min_ratio must be in (0, 1) and at least " +
+                ctrex::cutils::text::number(std::numeric_limits<double>::min()) +
+                ", or negative for the automatic one. Got: " + ctrex::cutils::text::number(lambda1_min_ratio));
         }
         if (max_iter < 1) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): max_iter must be >= 1. Got: " + std::to_string(max_iter));
+        }
+        if (!ctrex::cutils::fp_classify::isfinite(tol) || tol <= 0.0) {
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): tol must be positive and finite. Got: " +
+                ctrex::cutils::text::number(tol));
         }
         // The fit of a fold needs two rows. Round-robin assignment gives a
         // largest test fold of ceil(n / n_folds); the support cap below is
@@ -775,26 +831,42 @@ private:
         // ---- full-data anchor c_max = max |x_s^H y_c| -----------------------
         // Centered Hermitian correlation without materializing the centered
         // matrix: (x_j - m_j 1)^H (y - y_bar 1) = x_j^H y - n conj(m_j) y_bar.
+        // Without an intercept both means count as zero.
         double c_max = 0.0;
         {
-            const VectorXcd X_means = X.colwise().mean().transpose().eval();
-            const Scalar y_mean = y.mean();
+            const VectorXcd X_means = intercept ? X.colwise().mean().transpose().eval()
+                                                : VectorXcd::Zero(p);
+            const Scalar y_mean = intercept ? y.mean() : Scalar(0.0, 0.0);
             VectorXd X_scales =
                 (X.colwise().squaredNorm().transpose().real()
                  - static_cast<double>(n) * X_means.cwiseAbs2())
                     .cwiseMax(0.0)
                     .cwiseSqrt();
-            for (Eigen::Index j = 0; j < p; ++j) {
-                if (X_scales(j) < 1e-10) { X_scales(j) = 1.0; }
-            }
             VectorXcd Xty = X.adjoint() * y;
             Xty -= static_cast<double>(n) * y_mean * X_means.conjugate();
+            const VectorXcd y_c = y.array() - y_mean;
+            for (Eigen::Index j = 0; j < p; ++j) {
+                const VectorXcd centered = X.col(j).array() - X_means(j);
+                if (InformedElasticNet::is_constant(centered, X_means(j))) {
+                    // A constant column anchors nothing: what is left of it is rounding
+                    X_scales(j) = 1.0;
+                    Xty(j) = Scalar(0.0, 0.0);
+                } else if (centered.norm() < 0x1p-10 * X.col(j).norm()) {
+                    // The two differences above cancel for a large mean, so the centered column itself is read
+                    X_scales(j) = centered.norm();
+                    Xty(j) = centered.dot(y_c);
+                }
+            }
             c_max = (Xty.cwiseAbs().cwiseQuotient(X_scales)).maxCoeff();
+            // Relative to y, so the test holds in every unit
+            if (InformedElasticNet::is_constant(y_c, y_mean) || c_max <= orthogonal_cosine * y_c.norm()) {
+                c_max = 0.0;
+            }
         }
-        if (!ctrex::cutils::fp_classify::isfinite(c_max) || c_max <= 1e-12) {
+        if (!ctrex::cutils::fp_classify::isfinite(c_max) || c_max == 0.0) {
             throw std::runtime_error(
-                "InformedElasticNetCV: fit(): the lambda grid anchor is degenerate, "
-                "because y is constant or (nearly) orthogonal to X.");
+                std::string("InformedElasticNetCV: fit(): the lambda grid anchor is degenerate, because y is ") +
+                (intercept ? "constant" : "zero") + " or (nearly) orthogonal to X.");
         }
 
         // ---- lambda2 grid (ascending) and shared lambda1 path (descending) -
@@ -802,15 +874,11 @@ private:
         {
             const double log_hi = std::log10(c_max);
             const double log_lo = std::log10(c_max / lambda2_ratio);
-            if (n_lambda2 == 1) {
-                lambdas_(0) = std::pow(10.0, 0.5 * (log_lo + log_hi));
-            } else {
-                for (Eigen::Index i = 0; i < n_lambda2; ++i) {
-                    lambdas_(i) = std::pow(
-                        10.0, log_lo + (log_hi - log_lo)
-                                  * static_cast<double>(i)
-                                  / static_cast<double>(n_lambda2 - 1));
-                }
+            for (Eigen::Index i = 0; i < n_lambda2; ++i) {
+                lambdas_(i) = std::pow(
+                    10.0, log_lo + (log_hi - log_lo)
+                              * static_cast<double>(i)
+                              / static_cast<double>(n_lambda2 - 1));
             }
         }
 
@@ -843,20 +911,22 @@ private:
         // slower AND less accurate at fixed grid size).
         const double l1mr =
             (lambda1_min_ratio > 0.0) ? lambda1_min_ratio : default_lambda1_min_ratio;
+        if (c_max / lambda2_ratio <= 0.0 || c_max * l1mr <= 0.0) {
+            throw std::invalid_argument(
+                "InformedElasticNetCV: fit(): the smallest value of a grid underflows to 0. Got: lambda2_ratio = " +
+                ctrex::cutils::text::number(lambda2_ratio) + ", lambda1_min_ratio = " +
+                ctrex::cutils::text::number(l1mr) + ", largest value = " + ctrex::cutils::text::number(c_max));
+        }
 
         lambda1s_.resize(n_lambda1);
         {
             const double log_hi = std::log(c_max);
             const double log_lo = std::log(c_max * l1mr);
-            if (n_lambda1 == 1) {
-                lambda1s_(0) = c_max;
-            } else {
-                for (Eigen::Index i = 0; i < n_lambda1; ++i) {
-                    lambda1s_(i) = std::exp(
-                        log_hi - (log_hi - log_lo)
-                                     * static_cast<double>(i)
-                                     / static_cast<double>(n_lambda1 - 1));
-                }
+            for (Eigen::Index i = 0; i < n_lambda1; ++i) {
+                lambda1s_(i) = std::exp(
+                    log_hi - (log_hi - log_lo)
+                                 * static_cast<double>(i)
+                                 / static_cast<double>(n_lambda1 - 1));
             }
         }
         const Eigen::Index K2 = n_lambda2, K1 = n_lambda1;
@@ -889,7 +959,8 @@ private:
                 InformedElasticNet ref(/*n_threads=*/1);  // a fit inside the CV stays at one thread
                 if (k2 > 0) { ref.set_warm_start(&warm_ref); }
                 ref.fit(X, y, lambdas_(k2), groups_, lambda1s_, max_iter,
-                        tol, path_fdev, path_dev_max, dfmax);
+                        tol, path_fdev, path_dev_max, dfmax, intercept);
+                num_nonconverged_ += ref.get_num_nonconverged();
                 k1_len[static_cast<std::size_t>(k2)] = ref.get_num_computed();
                 path_lengths_(k2) = static_cast<int>(ref.get_num_computed());
                 stopped_on_cap_[static_cast<std::size_t>(k2)] = ref.is_stopped_on_dfmax();
@@ -933,7 +1004,8 @@ private:
                 InformedElasticNet en(/*n_threads=*/1);
                 if (k2 > 0) { en.set_warm_start(&warm_fold); }
                 en.fit(X_tr, y_tr, lambdas_(k2), groups_,
-                       lambda1s_.head(len), max_iter, tol);
+                       lambda1s_.head(len), max_iter, tol, /*fdev=*/0.0, /*devmax=*/1.0, /*dfmax=*/-1, intercept);
+                num_nonconverged_ += en.get_num_nonconverged();
                 warm_fold = en.get_coef_std();
                 const MatrixXcd preds = en.predict(X_te);  // n_test x len
                 const Eigen::RowVectorXd row =
@@ -1040,6 +1112,7 @@ private:
         index_min_ = 0;
         index_1se_ = 0;
         num_profile_at_edge_ = 0;
+        num_nonconverged_ = 0;
         profile_at_edge_.clear();
         stopped_on_cap_.clear();
         support_cap_ = -1;
@@ -1052,6 +1125,9 @@ private:
     // they inherit the reference scan's per-lambda2 path lengths.
     static constexpr double path_fdev = 1.0e-5;
     static constexpr double path_dev_max = 0.999;
+
+    /// Cosine up to which a column counts as orthogonal to the response, so that nothing anchors the grids
+    static constexpr double orthogonal_cosine = 100.0 * std::numeric_limits<double>::epsilon();
 
     /// Auto lambda1_min_ratio for BOTH dimensional regimes — not glmnet's
     /// n-vs-p rule: lambda1 is profiled out here, so the deep tail only
@@ -1073,6 +1149,7 @@ private:
     Eigen::Index index_min_ = 0;
     Eigen::Index index_1se_ = 0;
     Eigen::Index num_profile_at_edge_ = 0;
+    Eigen::Index num_nonconverged_ = 0;
     std::vector<bool> profile_at_edge_;  ///< per lambda2: the profiled lambda1 is the last fitted point
     std::vector<bool> stopped_on_cap_;   ///< per lambda2: the support cap ended the reference path
     Eigen::Index support_cap_ = -1;

@@ -15,7 +15,8 @@
  * not show a boundary solution or a binding path truncation. This struct is
  * filled next to the value; see
  * `CTRexGVSSelector::get_lambda2_cv_diagnostics()`. A pick on a boundary is
- * used as it is, and the selector warns with `boundary_pick_message()`.
+ * used as it is, and the selector warns with `boundary_pick_message()`. It
+ * warns with `nonconvergence_message()` when fits did not converge.
  */
 // ===================================================================================
 
@@ -39,9 +40,9 @@ namespace ctrex::cml_methods::model_selection {
  * @brief What a lambda2 CV tuner did.
  *
  * @details `ran == false` means that no tuner executed: lambda2 was
- * user-supplied or is a fixed default. Every tuner fills `ran`, `seconds` and
- * the three fields of the grid. The fields below them are specific to the 2D
- * IEN-geometry tuner (`InformedElasticNetCV`).
+ * user-supplied or is a fixed default. Every tuner fills `ran`, `seconds`, the
+ * three fields of the grid and `num_nonconverged`. The fields below them are
+ * specific to the 2D IEN-geometry tuner (`InformedElasticNetCV`).
  */
 struct Lambda2CVDiagnostics {
     /** @brief A CV tuner ran (false: lambda2 came from the caller or is a fixed default). */
@@ -61,6 +62,10 @@ struct Lambda2CVDiagnostics {
      *  and no optimum of the cross-validation. The last value of a grid that the deviance rules of
      *  `ElasticNetCV` cut short does not count: the fit is saturated there. */
     bool at_grid_edge = false;
+
+    /** @brief Number of fits of the cross-validation, on the full data and on every fold, that stopped at the limit
+     *  of the sweeps without convergence. Zero is the healthy case. */
+    Eigen::Index num_nonconverged = 0;
 
     /** @brief Number of lambda2 values whose profiled lambda_1 optimum
      *  landed on a truncation edge. Zero is the healthy case: the path
@@ -124,6 +129,21 @@ inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, con
                 "), and a larger ratio moves it.";
     }
     return text + " The value is used as it is. Give lambda2 a value, or leave lambda2_method at its default.";
+}
+
+
+/** @brief Returns the warning for a cross-validation that holds fits without convergence, or an empty text when every
+ *  fit converged.
+ *  @param record The record of the run. @param rule Name of the rule that ran.
+ *  @param lambda2 The value of the run, as the caller sees it. */
+inline std::string nonconvergence_message(const Lambda2CVDiagnostics& record, const std::string& rule,
+                                          double lambda2) {
+    if (record.num_nonconverged == 0) { return {}; }
+    return "the cross-validation of the rule " + rule + " holds " + std::to_string(record.num_nonconverged) +
+           (record.num_nonconverged == 1 ? " fit" : " fits") + " that stopped at the limit of the sweeps without "
+           "convergence. Columns that are almost equal can cause it. The tolerance does not bound the error of "
+           "lambda2 = " + ctrex::cutils::text::number(lambda2) + " then. The value is used as it is. Give lambda2 a "
+           "value, or leave lambda2_method at its default.";
 }
 
 // ===================================================================================
