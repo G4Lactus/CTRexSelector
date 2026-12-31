@@ -14,9 +14,9 @@
  *    |x_j^H r| (all eps-tied candidates are admitted in one step, unlike
  *    the LARS family's one-join rule — OMP is winner-take-all per step).
  * 2. Optionally randomize statistically exchangeable near-ties
- *    (apply_exchangeable_tie_break; off by default — required under CT-Rex
- *    DA, where greedy winner-take-all otherwise concentrates the
- *    occurrence mass and degenerates the deflation).
+ *    (apply_exchangeable_tie_break; off by default in a solver, and on by
+ *    default in T-Rex+DA, where greedy winner-take-all otherwise concentrates
+ *    the occurrence mass and degenerates the deflation).
  * 3. Full complex least-squares refit on the active set via the Hermitian
  *    Cholesky factor (two triangular solves); the coefficients are fully
  *    complex with meaningful phase — no phase alignment is involved

@@ -1659,4 +1659,41 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
         << "alpha = 0.25 must spread the occurrence mass";
 }
 
+/** @brief A fresh control runs CT-OMP with the tie band 0.25, where the base control has it off: every run is the one
+ *  of 0.25, bit for bit. The band acts only where a top pick has a tie, so a run of 0 can be the same, and at least
+ *  one of the five data sets has to differ. Solver parameters replaced as a whole have the band off again. */
+TEST_F(CTRexDATest, ADefaultControlRunsCTOMPWithTheTieBand) {
+    namespace sd = tc::sd;
+    EXPECT_EQ(tc::CTRexControl{}.solver_params.exch_tie_alpha, 0.0);
+
+    auto occurrences = [&](Eigen::Index n, auto&& change) {
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+        ctrl.max_dummy_multiplier = 3;
+        ctrl.solver_type = sd::CTSolverType::CTOMP;
+        change(ctrl);
+        ct::MatrixXcd X = X_.topRows(n);
+        ct::VectorXcd y = y_.head(n);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        const ct::MatrixXd phi = da::CTRexDASelector(Xm, ym, 0.2, ctrl).select().Phi_mat;
+        return std::vector<double>(phi.data(), phi.data() + phi.size());
+    };
+
+    for (const Eigen::Index n : {n_, Eigen::Index{30}}) {  // n >= p and p > n
+        SCOPED_TRACE(n);
+        int moved_by_the_band = 0;
+        for (unsigned seed = 31; seed < 36; ++seed) {
+            draw_design(seed, /*noise_level=*/0.1, /*active=*/{0, 10, 20});
+            const auto by_default = occurrences(n, [](da::CTRexDAControl&) {});
+            const auto without_band =
+                occurrences(n, [](da::CTRexDAControl& ctrl) { ctrl.solver_params.exch_tie_alpha = 0.0; });
+            EXPECT_EQ(by_default,
+                      occurrences(n, [](da::CTRexDAControl& ctrl) { ctrl.solver_params.exch_tie_alpha = 0.25; }));
+            EXPECT_EQ(without_band, occurrences(n, [](da::CTRexDAControl& ctrl) { ctrl.solver_params = {}; }));
+            moved_by_the_band += static_cast<int>(by_default != without_band);
+        }
+        EXPECT_GE(moved_by_the_band, 1);
+    }
+}
+
 }  // namespace ctrex::test::ctrex_selector_methods

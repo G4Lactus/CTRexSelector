@@ -87,9 +87,10 @@ struct CTSolverParams {
      *  finite. */
     double tol = std::numeric_limits<double>::epsilon();
 
-    /** @brief Width of the exchangeable-tie band of CTOMP, ignored by the other solvers. 0 (default): off.
-     *  The plain selector and T-Rex+DA read it (recommended for T-Rex+DA: 0.25) and refuse a value that is
-     *  negative or not finite. T-Rex+GVS runs no greedy solver and refuses any value but the default. */
+    /** @brief Width of the exchangeable-tie band of CTOMP, ignored by the other solvers. 0: off, the default here.
+     *  A CTRexDAControl starts at 0.25, and a caller who replaces its solver_params as a whole sets 0 again. The
+     *  plain selector and T-Rex+DA read it and refuse a value that is negative or not finite. T-Rex+GVS runs no
+     *  greedy solver and refuses any value but the default here. */
     double exch_tie_alpha = 0.0;
 
     /** @brief Minimum |correlation| of an exchangeable-tie candidate (default 0.5), read by the same two

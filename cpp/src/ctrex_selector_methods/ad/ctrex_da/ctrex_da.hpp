@@ -49,6 +49,14 @@
  * correlation rho^|i - j|, for which AR1 is made, BT and NN can exceed a small
  * target as well, in complex data at rho = 0.8 and a target of 0.1.
  *
+ * Tie band of CTOMP: a greedy solver picks the same member of a correlated group
+ * in most experiments, which takes away the spread of the votes that the penalty
+ * reads. A CTRexDAControl therefore sets solver_params.exch_tie_alpha = 0.25, and
+ * 0 switches the band off. Proper complex data, BT, groups of 5 columns at the
+ * coherence 0.9, one active variable in each of 5 groups, target 0.1, 200 data
+ * sets, mean FDP / TPP: with n = 100, p = 300 it is 0.190 / 0.722 without the band
+ * and 0.063 / 0.525 with it, with n = 300, p = 100 the target holds either way.
+ *
  * Integration: extends CTRexSelector purely through hooks (no select()
  * override). on_select_begin builds the dependency structure; evaluate_experiment
  * deflates and (BT-style) stashes per-rho arrays; init_T_accumulators /
@@ -126,6 +134,11 @@ enum class DAMethod {
  * dependency-aware ones.
  */
 struct CTRexDAControl : ctrex_core::CTRexControl {
+    /** @brief A fresh control sets the exchangeable tie band of CTOMP to 0.25, where the base control has it off
+     *  (DA_EXCH_TIE_ALPHA in the reference). solver_params.exch_tie_alpha = 0 switches it off, and the other
+     *  solvers do not read it. */
+    CTRexDAControl() { solver_params.exch_tie_alpha = 0.25; }
+
     /** @brief Neighbor-definition method. PRIOR_GROUPS replaces it if prior_groups is set, and a number that is
      *  no method is refused then as well. BT needs at least 2 columns. BT and PRIOR_GROUPS warn when all merges
      *  of their clustering have one height, as single linkage has on a uniform grid: the selection can then be

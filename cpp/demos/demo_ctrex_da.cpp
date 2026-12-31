@@ -27,8 +27,8 @@
  *   1. CTRexSelector with CT-LARS (the plain selector).
  *   2. CTRexDASelector, method BT (single linkage, rho grid of min(20, p)
  *      points), with CT-LARS.
- *   3. The same with CT-OMP, the exchangeable tie band 0.25 and the T-loop
- *      stagnation stop at its default (on for CT-OMP).
+ *   3. The same with CT-OMP, the exchangeable tie band and the T-loop
+ *      stagnation stop at their defaults (0.25, and on for CT-OMP).
  * - Seeding: seed s [99] draws the base columns (generate_dummies, seed s) and
  *   the columns z (seed s + 1). One std::mt19937 seeded with s + 2 draws the
  *   phases, then the response noise, through the portable transforms, so the
@@ -110,9 +110,6 @@ constexpr double signal_to_noise = 8.0;
 /** @brief Number of random experiments K of every selector. */
 constexpr int n_experiments = 20;
 
-/** @brief Width of the exchangeable tie band of the CT-OMP selector. */
-constexpr double exchangeable_tie_band = 0.25;
-
 /** @brief Usage line of the demo. */
 constexpr const char* usage =
     "Usage: demo_ctrex_da [n] [p] [group_size] [n_active_groups] [tFDR] [seed]";
@@ -155,8 +152,8 @@ SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_
 
 /**
  * @brief Returns the run of T-Rex+DA with BT on its own copy of X and y: with
- * CT-LARS, or with CT-OMP and the exchangeable tie band (stagnation stop at its
- * default).
+ * CT-LARS, or with CT-OMP (exchangeable tie band and stagnation stop at their
+ * defaults).
  */
 SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed, bool omp) {
     const auto start = std::chrono::steady_clock::now();
@@ -165,10 +162,7 @@ SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t s
     ctrl.seed = seed;
     ctrl.verbose = false;
     ctrl.da_method = da::DAMethod::BT;
-    if (omp) {
-        ctrl.solver_type = sd::CTSolverType::CTOMP;
-        ctrl.solver_params.exch_tie_alpha = exchangeable_tie_band;
-    }
+    if (omp) { ctrl.solver_type = sd::CTSolverType::CTOMP; }
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
     da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);

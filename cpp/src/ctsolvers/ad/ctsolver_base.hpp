@@ -396,8 +396,8 @@ public:
      * Randomizing statistically indistinguishable picks restores the
      * within-trial occurrence spread the DA FDR control relies on
      * (LARS-type solvers produce this spread via their path geometry).
-     * Recommended alpha for greedy solvers under ctrex+DA: 0.25.
-     * Default 0 = off (a step keeps its picks). Virtual: the augmented
+     * A CTRexDAControl sets alpha = 0.25, which CT-OMP reads. The default solver of T-Rex+DA is CT-LARS.
+     * Default of a solver: 0 = off (a step keeps its picks). Virtual: the augmented
      * wrappers forward it to their inner solver (the LARS family never
      * reads the band).
      *
