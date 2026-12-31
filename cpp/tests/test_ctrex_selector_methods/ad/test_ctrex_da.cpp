@@ -811,7 +811,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     ar1_run.probe.kap_ = 1;
     ct::MatrixXd ar1 = phi;
     ct::VectorXd ar1_Phi = phi_last;
-    ar1_run.probe.da_correct_2d(ar1, ar1_Phi);
+    ar1_run.probe.da_correct_2d(ar1, ar1_Phi, static_cast<double>(ar1_run.probe.get_K()));
     expect_last_step(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
     EXPECT_TRUE(ar1_Phi == ar1.col(T - 1));
 
@@ -883,7 +883,7 @@ TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
                 const ct::VectorXd shares{{m / static_cast<double>(K), mate / static_cast<double>(K)}};
                 ct::MatrixXd history = shares;
                 ct::VectorXd of_ar1 = shares;
-                ar1.probe.da_correct_2d(history, of_ar1);
+                ar1.probe.da_correct_2d(history, of_ar1, K);
                 const ct::VectorXd of_bt = bt.probe.evaluate_experiment({shares, shares}, 1, 4, V).Phi;
                 for (int i = 0; i < num_levels; ++i) {
                     // m / (2 K - |m - mate|) against (K + 2 i) / (2 K), in whole numbers

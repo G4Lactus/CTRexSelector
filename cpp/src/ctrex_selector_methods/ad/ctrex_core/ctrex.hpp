@@ -291,6 +291,18 @@ struct CTRexResult {
      *  i = 0, 1, ... while below 1 (ends at 1 - 1/K or 1 - 1/(2K)). */
     ctrex::cutils::types::VectorXd voting_grid;
 
+    /** @brief Mean of the FDP estimate of the selection over the K random experiments: the mean of the K
+     *  jackknife pseudo-values at the cell (T_star, v_thresh), cut to [0, 1]. Each of them leaves one experiment
+     *  out and holds the selection of the run. It is no part of the selection rule and can exceed the target.
+     *  0 before a run and for an empty selection, whose estimate is 0. */
+    double mean_FDP_hat{};
+
+    /** @brief Standard error of the FDP estimate of the selection with respect to the K random experiments: the
+     *  standard deviation of the pseudo-values over sqrt(K). It describes the influence of the dummies and
+     *  carries no confidence level. 0 before a run, for an empty selection, and where no left-out experiment
+     *  moves the estimate. */
+    double sd_FDP_hat{};
+
     /** @brief Default construction, copy and move, declared because the destructor is. */
     CTRexResult() = default;
     CTRexResult(const CTRexResult&) = default;
@@ -396,6 +408,10 @@ public:
      * at once (original values, buffer claim released) and retires the
      * selector, so a later call throws std::logic_error as well.
      *
+     * Behind the selection a jackknife over the K random experiments gives
+     * mean_FDP_hat and sd_FDP_hat. It reads the votes of the experiments and
+     * changes no other result.
+     *
      * @return CTRexResult with the selected variables and diagnostics.
      */
     virtual CTRexResult select();
@@ -498,6 +514,14 @@ public:
     /** @brief Returns the deflated occurrences at the final T. */
     const ctrex::cutils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
 
+    /** @brief Returns the mean of the FDP estimate of the selection over the random experiments
+     *  (CTRexResult::mean_FDP_hat). */
+    double get_mean_FDP_hat() const noexcept { return result_.mean_FDP_hat; }
+
+    /** @brief Returns the standard error of the FDP estimate of the selection over the random experiments
+     *  (CTRexResult::sd_FDP_hat). */
+    double get_sd_FDP_hat() const noexcept { return result_.sd_FDP_hat; }
+
 protected:
     /** @brief The checks of a derived selector. They get the base control, n and p. */
     using DerivedCheck = std::function<void(const CTRexControl&, Eigen::Index, Eigen::Index)>;
@@ -555,14 +579,36 @@ protected:
      *  Default: no-op. ctrex_da appends a row to its per-rho BT accumulators. */
     virtual void append_T_row(const StepEvaluation& /*eval*/) {}
 
+    /** @brief Sets mean_FDP_hat and sd_FDP_hat of @p result by the jackknife over the K random experiments, and
+     *  changes nothing else. Runs behind the selection and before finalize_selection_result(). Default:
+     *  jackknife_selected_cell() on the occurrences votes / experiments. A selector whose estimate reads other
+     *  occurrences overrides it. Port of run_FDP_hat_jackknife() of the real-valued TRexSelector.
+     *  @param v_index Index of v_thresh in the voting grid, -1 without a feasible cell. */
+    virtual void run_FDP_hat_jackknife(CTRexResult& result, Eigen::Index v_index);
+
     /** @brief Final hook before select() stores and returns the result. An
      *  override that replaces the selection replaces selected_var,
-     *  selected_indices, v_thresh, R_mat and T_star together. */
+     *  selected_indices, v_thresh, R_mat, T_star, mean_FDP_hat and
+     *  sd_FDP_hat together. */
     virtual void finalize_selection_result(CTRexResult& /*result*/) {}
 
     // ==========================================================================
     // Shared helpers
     // ==========================================================================
+
+    /** @brief The occurrences (p x T_star) that an FDP estimate reads, from the vote counts (p x T_star) of a
+     *  number of experiments. */
+    using OccurrencesOfVotes =
+        std::function<ctrex::cutils::types::MatrixXd(const ctrex::cutils::types::MatrixXd& votes, double experiments)>;
+
+    /** @brief Jackknife of the FDP estimate at the selected cell (index @p v_index of the voting grid). Sets
+     *  mean_FDP_hat, cut to [0, 1], and sd_FDP_hat of @p result, and leaves both at 0 for an empty selection. Every
+     *  set of K - 1 experiments gets its own @p occurrences from its votes, its Phi_prime and its FDP estimate. Row
+     *  T_star of @p Phi_mat, the occurrences of the full run with one row per T, holds the selected variables and
+     *  those above 0.5 fixed. */
+    void jackknife_selected_cell(CTRexResult& result, Eigen::Index v_index,
+                                 const ctrex::cutils::types::MatrixXd& Phi_mat,
+                                 const OccurrencesOfVotes& occurrences) const;
 
     /** @brief Returns the voting grid of the T-Rex paper: point i is the one
      *  division (K + 2i) / (2K), for i = 0, 1, ... while the point is < 1.

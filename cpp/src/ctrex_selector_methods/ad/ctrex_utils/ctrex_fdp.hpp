@@ -182,6 +182,9 @@ struct SelectVarResult {
      *  cell is feasible. */
     double v_thresh{};
 
+    /** @brief Index of v_thresh in the voting grid, and -1 when no cell is feasible. */
+    Eigen::Index v_index{-1};
+
     /** @brief Number of selected variables per (T, V) cell. */
     ctrex::cutils::types::MatrixXd R_mat;
 
@@ -208,7 +211,7 @@ struct SelectVarResult {
  * @param Phi_mat Relative occurrences per T (T_stop x p).
  * @param V Voting grid (V_len).
  *
- * @return SelectVarResult with the selection indicator, threshold, R_mat and T_star.
+ * @return SelectVarResult with the selection indicator, threshold and its index, R_mat and T_star.
  */
 inline SelectVarResult select_var_fun(
     Eigen::Index p,
@@ -272,6 +275,7 @@ inline SelectVarResult select_var_fun(
     }
 
     result.v_thresh = V(sel_v);
+    result.v_index = sel_v;
     result.T_star = static_cast<std::size_t>(sel_t) + 1;
     result.selected_var = VectorXi::Zero(p);
     for (Eigen::Index j = 0; j < p; ++j) {

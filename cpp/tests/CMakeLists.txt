@@ -88,6 +88,7 @@ add_ctrex_test(test_ctsolvers_ctlars_definition test_ctsolvers/ad/test_ctsolvers
 add_ctrex_test(test_ctrex_fdp_definition test_ctrex_selector_methods/ad/test_ctrex_fdp_definition.cpp)
 
 # 6. Add tests for CTRex Selector Methods
+add_ctrex_test(test_ctrex_fdp_jackknife test_ctrex_selector_methods/ad/test_ctrex_fdp_jackknife.cpp)
 add_ctrex_test(test_ctrex_core test_ctrex_selector_methods/ad/test_ctrex_core.cpp)
 add_ctrex_test(test_ctrex_matched_dummies test_ctrex_selector_methods/ad/test_ctrex_matched_dummies.cpp)
 add_ctrex_test(test_ctrex_experiment_runner test_ctrex_selector_methods/ad/test_ctrex_experiment_runner.cpp)

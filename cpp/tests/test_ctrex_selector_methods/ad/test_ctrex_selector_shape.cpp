@@ -105,6 +105,8 @@ void expect_same_result(const tc::CTRexResult& a, const tc::CTRexResult& b) {
     EXPECT_TRUE(same(a.Phi_mat, b.Phi_mat));
     EXPECT_TRUE(same(a.Phi_prime, b.Phi_prime));
     EXPECT_TRUE(same(a.voting_grid, b.voting_grid));
+    EXPECT_EQ(a.mean_FDP_hat, b.mean_FDP_hat);
+    EXPECT_EQ(a.sd_FDP_hat, b.sd_FDP_hat);
 }
 
 /** @brief Returns the text of the std::invalid_argument that the construction throws. */
@@ -348,6 +350,8 @@ TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
     EXPECT_EQ(selector.get_Phi_mat().size(), 0);
     EXPECT_EQ(selector.get_R_mat().size(), 0);
     EXPECT_EQ(selector.get_Phi_prime().size(), 0);
+    EXPECT_EQ(selector.get_mean_FDP_hat(), 0.0);
+    EXPECT_EQ(selector.get_sd_FDP_hat(), 0.0);
 }
 
 /** @brief select() stores what it returns: get_result() and the getters give the same fields. */
@@ -378,6 +382,8 @@ TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
     EXPECT_TRUE(same(selector.get_Phi_mat(), returned.Phi_mat));
     EXPECT_TRUE(same(selector.get_R_mat(), returned.R_mat));
     EXPECT_TRUE(same(selector.get_Phi_prime(), returned.Phi_prime));
+    EXPECT_EQ(selector.get_mean_FDP_hat(), returned.mean_FDP_hat);
+    EXPECT_EQ(selector.get_sd_FDP_hat(), returned.sd_FDP_hat);
 
     // The fields agree with each other
     EXPECT_EQ(returned.selected_indices, tc::selected_indices_of(returned.selected_var));

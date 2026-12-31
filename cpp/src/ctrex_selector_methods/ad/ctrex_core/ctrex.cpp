@@ -26,6 +26,7 @@
 // trex includes
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp_jackknife.hpp>
 
 // ml_methods includes
 #include <cml_methods/stats/complex_moments.hpp>
@@ -598,6 +599,41 @@ StepEvaluation CTRexSelector::evaluate_experiment(
 
 
 // ============================================================================
+// Jackknife of the FDP estimate over the K experiments
+// ============================================================================
+
+void CTRexSelector::run_FDP_hat_jackknife(CTRexResult& result, Eigen::Index v_index) {
+    const auto relative_occurrences = [](const ct::MatrixXd& votes, double experiments) -> ct::MatrixXd {
+        return votes / experiments;
+    };
+    jackknife_selected_cell(result, v_index, result.Phi_mat, relative_occurrences);
+}
+
+
+void CTRexSelector::jackknife_selected_cell(CTRexResult& result, Eigen::Index v_index, const ct::MatrixXd& Phi_mat,
+                                            const OccurrencesOfVotes& occurrences) const {
+    // The estimate of an empty selection is 0 from every set of experiments
+    if (result.selected_indices.empty()) { return; }
+
+    // The occurrences of the full run hold the selected variables and those above 0.5
+    const auto T = static_cast<Eigen::Index>(result.T_star);
+    const auto num_dummies = static_cast<Eigen::Index>(result.num_dummies);
+    const ct::VectorXd Phi_held = Phi_mat.row(T - 1).transpose();
+    const ct::VectorXd level = result.voting_grid.segment(v_index, 1);
+
+    const auto estimate = [&](const ct::MatrixXd& votes, double experiments) {
+        const ct::VectorXd Phi_prime =
+            fdp::compute_Phi_prime(p_, T, num_dummies, occurrences(votes, experiments), Phi_held);
+        return fdp::compute_FDP_hat(level, Phi_held, Phi_prime)(0);
+    };
+    const tu::fdp_jackknife::JackknifeResult jackknife =
+        tu::fdp_jackknife::jackknife_over_experiments(runner_->get_experiment_records(), p_, T, estimate);
+    result.mean_FDP_hat = std::clamp(jackknife.mean, 0.0, 1.0);
+    result.sd_FDP_hat = jackknife.standard_error;
+}
+
+
+// ============================================================================
 // Main selection algorithm
 // ============================================================================
 
@@ -789,6 +825,10 @@ CTRexResult CTRexSelector::select() {
     result.Phi_mat = Phi_mat;
     result.Phi_prime = eval.Phi_prime;
     result.voting_grid = V;
+
+    // Mean and standard error of the FDP estimate at the selected cell. Before the hook below, which copies
+    // the base part.
+    run_FDP_hat_jackknife(result, sel.v_index);
 
     // Variant-specific result widening (fires while X is still normalized,
     // so subclasses can rely on (*X_) reflecting the operating data).

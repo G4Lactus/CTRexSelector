@@ -184,10 +184,11 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
 };
 
 
-/** @brief Result of the dependency-aware Complex T-Rex selection: the fields of
- *  CTRexResult and the dependency-aware ones. For BT, NN and PRIOR_GROUPS,
- *  FDP_hat_mat, Phi_mat and Phi_prime belong to the 75% point of the grid, and
- *  R_mat to rho_thresh (to the 75% point when no cell meets the target). */
+/** @brief Result of the dependency-aware Complex T-Rex selection: the fields of CTRexResult and the
+ *  dependency-aware ones. For BT, NN and PRIOR_GROUPS, FDP_hat_mat, Phi_mat and Phi_prime belong to the 75% point
+ *  of the grid, and R_mat to rho_thresh (to the 75% point when no cell meets the target). mean_FDP_hat and
+ *  sd_FDP_hat belong to the deflated estimate of the selected cell. Every set of K - 1 experiments gets a
+ *  deflation of its own. */
 struct CTRexDAResult : ctrex_core::CTRexResult {
     /** @brief Correlation threshold of the selected cell of the grid (BT, NN
      *  and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1, when no cell
@@ -301,6 +302,10 @@ protected:
     /** @brief Append the current T-iteration to the per-rho BT accumulators. */
     void append_T_row(const ctrex_core::StepEvaluation& eval) override;
 
+    /** @brief Runs the jackknife of the deflated estimate for AR1. The other methods select their cell in
+     *  finalize_selection_result(), which runs it there. */
+    void run_FDP_hat_jackknife(ctrex_core::CTRexResult& result, Eigen::Index v_index) override;
+
     /** @brief 3-D BT selection (overwrites the base 2-D) + result widening. */
     void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
@@ -339,16 +344,18 @@ protected:
     // Deflation (protected for probe-based testing)
     // ==========================================================================
 
-    /**
-     * @brief Deflate phi_T_mat and Phi in place for AR1.
-     *
-     * @details One penalty per variable from the last step, delta_j =
-     * 2 - min |Phi_j - Phi_k| over the window of j, divides row j of every step
-     * and Phi_j. Both hold shares m / K of the K experiments, and the quotients
-     * are formed from the vote counts m.
-     */
+    /** @brief Deflate phi_T_mat and Phi in place for AR1. One penalty per variable from the last step, delta_j =
+     *  2 - min |Phi_j - Phi_k| over the window of j, divides row j of every step and Phi_j. Both hold shares
+     *  m / experiments, and the quotients are formed from the vote counts m. The number of experiments is K in a
+     *  run and K - 1 in its jackknife. Read with another number, the counts are wrong. */
     void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,
-                     ctrex::cutils::types::VectorXd& Phi) const;
+                     ctrex::cutils::types::VectorXd& Phi,
+                     double experiments) const;
+
+    /** @brief Returns the deflated history (p x T) of one level of the correlation grid, from the vote counts of
+     *  a number of experiments (see da_correct_2d()). The group of j is its neighbors at that level. */
+    ctrex::cutils::types::MatrixXd deflate_rho_level(const ctrex::cutils::types::MatrixXd& vote_history,
+                                                     double experiments, std::size_t level) const;
 
     // ==========================================================================
     // BT-style 3-D selection (protected for probe-based testing)
@@ -358,6 +365,7 @@ protected:
     struct BTSelection {
         ctrex::cutils::types::VectorXi selected_var;
         double v_thresh{};
+        Eigen::Index v_index{-1};
         double rho_thresh = NO_RHO_THRESH;
         std::vector<ctrex::cutils::types::MatrixXd> R_array;
         Eigen::Index R_mat_index{-1};
@@ -366,8 +374,9 @@ protected:
 
     /** @brief Returns the BT-style selection over the per-rho accumulators:
      *  the largest count among the feasible cells (T, v, rho), with T_star as
-     *  the 1-based T of the winning cell. Without a feasible cell it is empty,
-     *  v_thresh is 1, T_star is 0 and rho_thresh is NO_RHO_THRESH. */
+     *  the 1-based T of the winning cell and v_index and R_mat_index as the
+     *  indices of its levels. Without a feasible cell it is empty, v_thresh is
+     *  1, T_star is 0, rho_thresh is NO_RHO_THRESH and both indices are -1. */
     BTSelection select_variables_bt(const ctrex::cutils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 

@@ -58,6 +58,7 @@
 #include <ctsolvers/ctsolvers.hpp>
 
 // selector methods includes
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp_jackknife.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_region_error.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_solver_dispatch.hpp>
 
@@ -251,9 +252,18 @@ public:
     const std::vector<ctrex::cutils::types::MatrixXcd>&
     get_dummy_blocks() const noexcept { return D_blocks_; }
 
+    /** @brief Returns the votes of the single experiments of the last run(), at t = 1, ..., T_stop dummies. The
+     *  jackknife of the FDP estimate reads them. Empty before a run and after one that threw. */
+    [[nodiscard]] const fdp_jackknife::ExperimentRecords& get_experiment_records() const noexcept {
+        return records_;
+    }
+
     /**
      * @brief Run (or warm-continue) all K experiments up to T_stop dummies
      * and aggregate the occurrence statistics.
+     *
+     * @details Keeps the votes of the single experiments, in place of those
+     * of the run before (see get_experiment_records()).
      *
      * @param T_stop Number of dummies terminating each solution path.
      *
@@ -263,6 +273,7 @@ public:
         if (D_blocks_.empty()) {
             throw std::logic_error("CT-Rex selector (experiment runner): run() called before set_design().");
         }
+        records_.clear();
 
         // An exception may not leave an OpenMP structured block — not even
         // when the region is inactive (if(false) still creates a region on a
@@ -301,7 +312,10 @@ public:
         }
         error.rethrow();
 
-        return aggregate_results(summaries, T_stop);
+        ExperimentResults results = aggregate_results(summaries, T_stop);
+        records_.reserve(summaries.size());
+        for (ExperimentSummary& summary : summaries) { records_.push_back(std::move(summary.selected)); }
+        return results;
     }
 
 protected:
@@ -468,6 +482,9 @@ private:
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
+
+    /** @brief Votes of the single experiments of the last run(). */
+    fdp_jackknife::ExperimentRecords records_{};
 
     /** @brief Solver type for fresh experiment solvers (default CTLARS). */
     solver_dispatch::CTSolverType solver_type_ =

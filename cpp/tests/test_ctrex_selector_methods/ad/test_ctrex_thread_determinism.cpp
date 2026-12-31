@@ -109,6 +109,8 @@ void expect_same_selection(const tc::CTRexResult& sequential, const tc::CTRexRes
     EXPECT_TRUE(same_bits(sequential.FDP_hat_mat, run.FDP_hat_mat)) << "FDP_hat_mat";
     EXPECT_TRUE(same_bits(sequential.R_mat, run.R_mat)) << "R_mat";
     EXPECT_TRUE(same_bits(sequential.Phi_prime, run.Phi_prime)) << "Phi_prime";
+    EXPECT_EQ(std::memcmp(&sequential.mean_FDP_hat, &run.mean_FDP_hat, sizeof(double)), 0) << "mean_FDP_hat";
+    EXPECT_EQ(std::memcmp(&sequential.sd_FDP_hat, &run.sd_FDP_hat, sizeof(double)), 0) << "sd_FDP_hat";
 }
 
 /** @brief A design of 200 rows and 200 columns that share one factor, so they form one cluster. At this size

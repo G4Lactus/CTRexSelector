@@ -530,11 +530,11 @@ std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
 // ============================================================================
 
 void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
-                                  ct::VectorXd& Phi) const {
-    const auto K = static_cast<double>(ctrex_control_.K);
+                                  ct::VectorXd& Phi,
+                                  double experiments) const {
     const auto width = static_cast<Eigen::Index>(kap_);
-    const ct::VectorXd votes = votes_of(Phi, K);
-    const ct::MatrixXd vote_history = votes_of(phi_T_mat, K);
+    const ct::VectorXd votes = votes_of(Phi, experiments);
+    const ct::MatrixXd vote_history = votes_of(phi_T_mat, experiments);
 
     // One penalty per variable, from the votes of the last step. It divides
     // every step of the history, so the deflated increments keep the sign of
@@ -546,10 +546,22 @@ void CTRexDASelector::da_correct_2d(ct::MatrixXd& phi_T_mat,
         const Eigen::Index last = std::min<Eigen::Index>(p_ - 1, j + width);
         window.resize(static_cast<std::size_t>(last - first + 1));
         std::iota(window.begin(), window.end(), first);
-        const double divisor = vote_divisor(votes, K, j, window);
+        const double divisor = vote_divisor(votes, experiments, j, window);
         phi_T_mat.row(j) = vote_history.row(j) / divisor;
         Phi(j) = votes(j) / divisor;
     }
+}
+
+
+ct::MatrixXd CTRexDASelector::deflate_rho_level(const ct::MatrixXd& vote_history, double experiments,
+                                                std::size_t level) const {
+    const ct::VectorXd votes = vote_history.col(vote_history.cols() - 1);
+    ct::MatrixXd deflated = vote_history;
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        const auto& group = gr_j_list_[static_cast<std::size_t>(j)][level];
+        deflated.row(j) /= vote_divisor(votes, experiments, j, group);
+    }
+    return deflated;
 }
 
 
@@ -560,11 +572,12 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
     const ct::VectorXd& V) {
 
     ctrex_core::StepEvaluation eval;
+    const auto K = static_cast<double>(ctrex_control_.K);
 
     if (!use_bt_style_) {
         ct::MatrixXd phi = rand_exp.phi_T_mat;
         ct::VectorXd Phi = rand_exp.Phi;
-        da_correct_2d(phi, Phi);
+        da_correct_2d(phi, Phi, K);
         eval.Phi = Phi;
         eval.Phi_prime = fdp::compute_Phi_prime(p_, T_stop, num_dummies, phi, Phi);
         eval.FDP_hat = fdp::compute_FDP_hat(V, Phi, eval.Phi_prime);
@@ -573,21 +586,13 @@ ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
 
     // ---- BT-style: build per-rho deflated arrays ---------------------------
     const Eigen::Index R = static_cast<Eigen::Index>(rho_grid_len_);
-    const auto K = static_cast<double>(ctrex_control_.K);
-    const ct::VectorXd votes = votes_of(rand_exp.Phi, K);                // p
     const ct::MatrixXd vote_history = votes_of(rand_exp.phi_T_mat, K);  // p x T_stop
 
     ct::MatrixXd Phi_bt(p_, R);
     std::vector<ct::MatrixXd> phi_T_arr(static_cast<std::size_t>(R));
     for (Eigen::Index r = 0; r < R; ++r) {
-        ct::MatrixXd deflated = vote_history;  // p x T_stop
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            const auto& group =
-                gr_j_list_[static_cast<std::size_t>(j)][static_cast<std::size_t>(r)];
-            const double divisor = vote_divisor(votes, K, j, group);
-            Phi_bt(j, r) = votes(j) / divisor;
-            deflated.row(j) /= divisor;
-        }
+        ct::MatrixXd deflated = deflate_rho_level(vote_history, K, static_cast<std::size_t>(r));  // p x T_stop
+        Phi_bt.col(r) = deflated.col(T_stop - 1);
         phi_T_arr[static_cast<std::size_t>(r)] = std::move(deflated);
     }
 
@@ -710,6 +715,7 @@ CTRexDASelector::BTSelection CTRexDASelector::select_variables_bt(
     }
 
     out.v_thresh = V(best_vv);
+    out.v_index = best_vv;
     out.rho_thresh = rho_grid_[static_cast<std::size_t>(best_r)];
     const auto& phi_win = phi_acc_bt_[static_cast<std::size_t>(best_r)];
     for (Eigen::Index j = 0; j < p_; ++j) {
@@ -725,6 +731,18 @@ CTRexDASelector::BTSelection CTRexDASelector::select_variables_bt(
 // Finalization
 // ============================================================================
 
+void CTRexDASelector::run_FDP_hat_jackknife(ctrex_core::CTRexResult& result, Eigen::Index v_index) {
+    if (use_bt_style_) { return; }
+    const auto deflated = [this](const ct::MatrixXd& votes, double experiments) -> ct::MatrixXd {
+        ct::MatrixXd phi = votes / experiments;
+        ct::VectorXd Phi = phi.col(phi.cols() - 1);
+        da_correct_2d(phi, Phi, experiments);
+        return phi;
+    };
+    jackknife_selected_cell(result, v_index, result.Phi_mat, deflated);
+}
+
+
 void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result) {
     if (use_bt_style_) {
         const BTSelection sel = select_variables_bt(
@@ -738,6 +756,10 @@ void CTRexDASelector::finalize_selection_result(ctrex_core::CTRexResult& result)
             ? static_cast<std::size_t>(sel.R_mat_index)
             : opt_point_bt_;
         result.R_mat = sel.R_array[win];
+        jackknife_selected_cell(result, sel.v_index, phi_acc_bt_[win],
+                                [this, win](const ct::MatrixXd& votes, double experiments) {
+                                    return deflate_rho_level(votes, experiments, win);
+                                });
 
         da_result_.rho_thresh = sel.rho_thresh;
         da_result_.R_array_bt = sel.R_array;
