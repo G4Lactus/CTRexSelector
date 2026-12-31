@@ -244,11 +244,23 @@ protected:
      * @brief IEN step size via the complex equi-correlation quadratic with
      * joining rates a_j = x_j^H u + (lambda2/p_m) tau_{m(j)}.
      *
+     * @param fits_response Set to whether the step is the full step and fits the response of the system,
+     *        see level_after_full_step_ienet().
+     *
      * @return Pair of {gamma, projection vector a over the inactives}.
      */
     std::pair<double, Eigen::VectorXcd> compute_step_size_ienet(
         double Cmax,
-        const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+        const Eigen::Ref<const Eigen::VectorXcd>& u,
+        bool& fits_response) const;
+
+    /**
+     * @brief Returns the level that the full step would leave in the system with its group rows: the largest
+     *        modulus of the modified correlation of an inactive column with the residual of that step, which is
+     *        projected off the active columns once more. Twin of CTSolverLARS::level_after_full_step().
+     */
+    [[nodiscard]] double level_after_full_step_ienet(double Cmax,
+                                                     const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
     /**
      * @brief Update the modified correlations: Kahan increment on

@@ -878,15 +878,19 @@ TYPED_TEST(CTSolverPairs, AgreeOnRawDataUnderEveryFlag) {
     expect_that_the_pair_agrees<TypeParam>(inputs);
 }
 
-/** @brief A tolerance of 1e-6 in the options is the one of both solvers. */
+/** @brief A tolerance of 1e-6 or 1e-4 in the options is the one of both solvers. With 1e-4 the paths end by the level
+ *  that a full step would leave, which each form reads in a system of its own. */
 TYPED_TEST(CTSolverPairs, AgreeAtALargerTolerance) {
     std::vector<Inputs> inputs;
     for (const Design* raw : {&low_design(), &high_design()}) {
         for (const CTSolverScalingMode mode : both_modes) {
-            CTSolverOptions options = precentered_reader(0.0);
-            options.scaling_mode = mode;
-            options.tol = 1e-6;
-            inputs.push_back({"prepared data, tol = 1e-6", prepared(*raw, mode), options});
+            for (const auto& [name, tol] : {std::pair{"prepared data, tol = 1e-6", 1e-6},
+                                            std::pair{"prepared data, tol = 1e-4", 1e-4}}) {
+                CTSolverOptions options = precentered_reader(0.0);
+                options.scaling_mode = mode;
+                options.tol = tol;
+                inputs.push_back({name, prepared(*raw, mode), options});
+            }
         }
     }
     expect_that_the_pair_agrees<TypeParam>(inputs);

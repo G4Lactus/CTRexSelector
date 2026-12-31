@@ -310,12 +310,25 @@ private:
      * via the complex equi-correlation quadratic with the EN-modified
      * projection a_j = d2 * (x_j^H u1 + d1 * u2(j)).
      *
+     * @param fits_response Set to whether the step is the full step and fits the response of the system,
+     *        see level_after_full_step_enet().
+     *
      * @return The smallest joining time over the inactives, 0 at a tie, and
      *         at most Cmax / A_A, which is also the step when saturated.
      */
     double compute_step_size_enet(double Cmax,
                              const Eigen::Ref<const Eigen::VectorXcd>& u1,
-                             const Eigen::Ref<const Eigen::VectorXcd>& u2) const;
+                             const Eigen::Ref<const Eigen::VectorXcd>& u2,
+                             bool& fits_response) const;
+
+    /**
+     * @brief Returns the level that the full step would leave in the augmented system: the largest modulus of
+     *        the EN correlation of an inactive column with the residual of that step, which is projected off
+     *        the active columns once more. Twin of CTSolverLARS::level_after_full_step().
+     */
+    [[nodiscard]] double level_after_full_step_enet(double Cmax,
+                                                    const Eigen::Ref<const Eigen::VectorXcd>& u1,
+                                                    const Eigen::Ref<const Eigen::VectorXcd>& u2) const;
 
 // ============================================================================
 }; /* End of class CTSolverENET */

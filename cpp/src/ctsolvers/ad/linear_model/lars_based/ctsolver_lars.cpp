@@ -177,7 +177,8 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         Eigen::VectorXcd phase_vec = phase_vector();
         Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
         Eigen::VectorXcd u = equiangular_vector(w_A);
-        auto [gamma, a] = compute_step_size(Cmax, u);
+        bool fits_response = false;
+        auto [gamma, a] = compute_step_size(Cmax, u, fits_response);
 
         // ========================================================
         // STEP 4: Updates paths and residuals
@@ -198,6 +199,8 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 6: Update correlations
         // ========================================================
         update_correlations(gamma, a);
+        // A step that fits the response leaves no correlation, so the next question ends the path
+        if (fits_response) { clear_inactive_correlations(); }
     }
 }
 
@@ -326,7 +329,8 @@ Eigen::VectorXcd CTSolverLARS::equiangular_vector(
 
 std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     double Cmax,
-    const Eigen::Ref<const Eigen::VectorXcd>& u) const
+    const Eigen::Ref<const Eigen::VectorXcd>& u,
+    bool& fits_response) const
 {
 
     std::size_t num_inactives = inactives_.size();
@@ -335,6 +339,10 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
     // no column can join, and the joining rates are still needed for the correlation update.
     double fraction = 1.0;
+    // The squared level that the full step would leave, by the running correlations. A largest value is the
+    // same in every order, so the thread count changes no bit of it.
+    double left_sq = 0.0;
+    const double full_step = Cmax / A_A_;
     const bool full = active_system_is_full();
 
     [[maybe_unused]] const int nt =
@@ -343,6 +351,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     {
         ctrex::cutils::openmp::team_probe::record();
         double local_fraction = 1.0;
+        double local_left_sq = 0.0;
 
         #pragma omp for schedule(static) nowait
         for (std::size_t i = 0; i < num_inactives; ++i) {
@@ -355,21 +364,59 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
             // Complex equi-correlation condition (LARS4DMD Alg. 2, step 2.6), see joining_fraction()
             const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
             if (t < local_fraction) { local_fraction = t; }
+            const double left_j = std::norm(correlations_(static_cast<Eigen::Index>(j)) - full_step * a_j);
+            if (left_j > local_left_sq) { local_left_sq = left_j; }
         }
 
         #pragma omp critical
         {
             if (local_fraction < fraction) { fraction = local_fraction; }
+            if (local_left_sq > left_sq) { left_sq = local_left_sq; }
         }
     }
 
+    // Nothing is left to fit when the full step leaves no correlation: no column joins on what rounding
+    // leaves, and the path ends with this step, before the active system is full
+    fits_response = !full && num_inactives > 0 && level_may_be_zero(std::sqrt(left_sq)) &&
+        level_is_zero(level_after_full_step(Cmax, u));
+    if (fits_response) { fraction = 1.0; }
+
     if (full) {
         log_info("The active system is full, so no column can join and the path ends with the full step.");
+    } else if (fits_response) {
+        log_info("The full step fits the response, so nothing is left to fit and the path ends with it.");
     } else if (num_inactives == 0) {
         // The last candidates were refused: Cmax / A_A is the terminal least-squares step
         log_info("Inactive set empty; taking terminal LS step.");
     }
     return {fraction * (Cmax / A_A_), a};
+}
+
+
+double CTSolverLARS::level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
+    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
+    const auto active = [this](Eigen::Index k) { return get_column(actives_[static_cast<std::size_t>(k)]); };
+
+    // The residual of the full step. Rounding leaves a part of it in the span of the active columns, the more
+    // the worse their condition, and one more projection removes that part
+    Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
+    Eigen::VectorXcd in_actives(num_actives);
+    for (Eigen::Index k = 0; k < num_actives; ++k) { in_actives(k) = active(k).dot(residual); }
+    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
+    for (Eigen::Index k = 0; k < num_actives; ++k) { residual -= correction(k) * active(k); }
+
+    // Serial: the pass runs only where the running correlations say that the step may fit
+    double level = 0.0;
+    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(get_column(j).dot(residual))); }
+    return level;
+}
+
+
+void CTSolverLARS::clear_inactive_correlations() {
+    for (const std::size_t j : inactives_) {
+        correlations_(static_cast<Eigen::Index>(j)) = Scalar(0.0, 0.0);
+        correlation_compensation_(static_cast<Eigen::Index>(j)) = Scalar(0.0, 0.0);
+    }
 }
 
 

@@ -189,7 +189,8 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 5: Compute IEN step size and projection
         // ========================================================
-        auto [gamma, a] = compute_step_size_ienet(Cmax, u);
+        bool fits_response = false;
+        auto [gamma, a] = compute_step_size_ienet(Cmax, u, fits_response);
 
         // ========================================================
         // STEP 6: Update beta coefficients and residuals
@@ -201,6 +202,8 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 7: Update modified correlations, then snapshot
         // ========================================================
         update_correlations_ienet(gamma, a);
+        // A step that fits the response leaves no correlation, so the next question ends the path
+        if (fits_response) { clear_inactive_correlations(); }
         record_beta_step();
 
         // ========================================================
@@ -319,7 +322,8 @@ void CTSolverIENET::compute_group_dir_sums(
 
 std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     double Cmax,
-    const Eigen::Ref<const Eigen::VectorXcd>& u) const {
+    const Eigen::Ref<const Eigen::VectorXcd>& u,
+    bool& fits_response) const {
 
     std::size_t num_inactives = inactives_.size();
     Eigen::VectorXcd a(num_inactives);
@@ -327,6 +331,10 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
     // no column can join, and the joining rates are still needed for the correlation update.
     double fraction = 1.0;
+    // The squared level that the full step would leave, by the running correlations. A largest value is the
+    // same in every order, so the thread count changes no bit of it.
+    double left_sq = 0.0;
+    const double full_step = Cmax / A_A_;
     const bool full = active_system_is_full();
 
     [[maybe_unused]] const int nt =
@@ -335,6 +343,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     {
         ctrex::cutils::openmp::team_probe::record();
         double local_fraction = 1.0;
+        double local_left_sq = 0.0;
 
         #pragma omp for schedule(static) nowait
         for (std::size_t i = 0; i < num_inactives; ++i) {
@@ -353,20 +362,63 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
             // Complex equi-correlation condition, see joining_fraction()
             const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
             if (t < local_fraction) { local_fraction = t; }
+            const double left_j = std::norm(correlations_(static_cast<Eigen::Index>(j)) - full_step * a_j);
+            if (left_j > local_left_sq) { local_left_sq = left_j; }
         }
 
         #pragma omp critical
         {
             if (local_fraction < fraction) { fraction = local_fraction; }
+            if (local_left_sq > left_sq) { left_sq = local_left_sq; }
         }
     }
 
+    // Nothing is left to fit when the full step leaves no correlation in the system: the path ends with this
+    // step, before the active system is full
+    fits_response = !full && num_inactives > 0 && level_may_be_zero(std::sqrt(left_sq)) &&
+        level_is_zero(level_after_full_step_ienet(Cmax, u));
+    if (fits_response) { fraction = 1.0; }
+
     if (full) {
         log_info("The active system is full, so no column can join and the path ends with the full step.");
+    } else if (fits_response) {
+        log_info("The full step fits the response, so nothing is left to fit and the path ends with it.");
     } else if (num_inactives == 0) {
         log_info("Inactive set empty; taking terminal LS step.");
     }
     return {fraction * (Cmax / A_A_), a};
+}
+
+
+double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
+    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
+
+    // The residual of the full step in the system: its data rows, and the group sums of the coefficients, which
+    // stand in the group rows
+    Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
+    Eigen::VectorXcd group_sums = (Cmax / A_A_) * group_dir_sums_;
+    for (std::size_t s = 0; s < beta_idx_.size(); ++s) { group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s]; }
+    // The modified correlation of a column with it
+    const auto correlation = [&](std::size_t j) {
+        const int g = group_of_unified_[j];
+        return get_column(j).dot(residual) - l2_over_pm_(g) * group_sums(g);
+    };
+
+    // One more projection off the active columns removes what rounding left of the residual in their span
+    Eigen::VectorXcd in_actives(num_actives);
+    for (Eigen::Index k = 0; k < num_actives; ++k) {
+        in_actives(k) = correlation(actives_[static_cast<std::size_t>(k)]);
+    }
+    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
+    for (Eigen::Index k = 0; k < num_actives; ++k) {
+        const std::size_t j = actives_[static_cast<std::size_t>(k)];
+        residual -= correction(k) * get_column(j);
+        group_sums(group_of_unified_[j]) += correction(k);
+    }
+
+    double level = 0.0;
+    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
+    return level;
 }
 
 

@@ -159,7 +159,8 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 6: Compute step size gamma (the next variable to enter)
         // ========================================================
-        const double gamma = compute_step_size_enet(Cmax, u1, u2);
+        bool fits_response = false;
+        const double gamma = compute_step_size_enet(Cmax, u1, u2, fits_response);
 
         // ========================================================
         // STEP 7: State updates
@@ -185,6 +186,8 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 8: EN correlation refresh and snapshot
         // ========================================================
         update_correlations_enet();
+        // A step that fits the response leaves no correlation, so the next question ends the path
+        if (fits_response) { clear_inactive_correlations(); }
         record_beta_step();
 
         // CT-ENET: record the DoF of the step
@@ -302,7 +305,10 @@ Eigen::VectorXcd CTSolverENET::equiangular_vector_u2(
 double CTSolverENET::compute_step_size_enet(
     double Cmax,
     const Eigen::Ref<const Eigen::VectorXcd>& u1,
-    const Eigen::Ref<const Eigen::VectorXcd>& u2) const {
+    const Eigen::Ref<const Eigen::VectorXcd>& u2,
+    bool& fits_response) const {
+
+    fits_response = false;
 
     // Case 1: active set saturated: take the full step
     if (actives_.size() >= max_actives_) { return Cmax / A_A_; }
@@ -310,6 +316,9 @@ double CTSolverENET::compute_step_size_enet(
     // Case 2: the joining times of the inactives, as fractions of the full step Cmax / A_A, which caps the
     // step
     double fraction = 1.0;
+    // The squared level that the full step would leave, by the running correlations
+    double left_sq = 0.0;
+    const double full_step = Cmax / A_A_;
 
     for (std::size_t j : inactives_) {
         Eigen::Index jj = static_cast<Eigen::Index>(j);
@@ -320,9 +329,53 @@ double CTSolverENET::compute_step_size_enet(
         // Complex equi-correlation condition, see joining_fraction()
         const double t = joining_fraction(a_j / A_A_, correlations_(jj) / Cmax);
         if (t < fraction) { fraction = t; }
+        const double left_j = std::norm(correlations_(jj) - full_step * a_j);
+        if (left_j > left_sq) { left_sq = left_j; }
+    }
+
+    // Nothing is left to fit when the full step leaves no correlation in the system: the path ends with this
+    // step, before the active set is saturated
+    fits_response = !inactives_.empty() && level_may_be_zero(std::sqrt(left_sq)) &&
+        level_is_zero(level_after_full_step_enet(Cmax, u1, u2));
+    if (fits_response) {
+        fraction = 1.0;
+        log_info("The full step fits the response, so nothing is left to fit and the path ends with it.");
     }
 
     return fraction * (Cmax / A_A_);
+}
+
+
+double CTSolverENET::level_after_full_step_enet(
+    double Cmax,
+    const Eigen::Ref<const Eigen::VectorXcd>& u1,
+    const Eigen::Ref<const Eigen::VectorXcd>& u2) const {
+
+    const Eigen::Index n = X_->rows();
+    const auto num_actives = static_cast<Eigen::Index>(actives_.size());
+
+    // The residual of the full step in the augmented system: the data rows and the penalty rows
+    Eigen::VectorXcd r_obs = r_.head(n) - (Cmax / A_A_) * u1;
+    const Eigen::VectorXcd r_coef = r_.tail(u2.size()) - (Cmax / A_A_) * u2;
+    // The correlation of the augmented column d2 * [x_j; d1 * e_j] with it
+    const auto correlation = [&](std::size_t j) {
+        return d2_ * (get_column(j).dot(r_obs) + d1_ * r_coef(static_cast<Eigen::Index>(j)));
+    };
+
+    // One more projection off the active columns removes what rounding left of the residual in their span. It
+    // changes the penalty rows of active columns alone, which no inactive column reads
+    Eigen::VectorXcd in_actives(num_actives);
+    for (Eigen::Index k = 0; k < num_actives; ++k) {
+        in_actives(k) = correlation(actives_[static_cast<std::size_t>(k)]);
+    }
+    const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
+    for (Eigen::Index k = 0; k < num_actives; ++k) {
+        r_obs -= (correction(k) * d2_) * get_column(actives_[static_cast<std::size_t>(k)]);
+    }
+
+    double level = 0.0;
+    for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
+    return level;
 }
 
 

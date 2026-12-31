@@ -366,18 +366,34 @@ protected:
      * Algorithm 2, step 2.6) with CTSolverBase::joining_fraction() and keeps
      * the smallest joining time over all inactives. A tied column gives the
      * step the length 0. The step is capped at the full least-squares step
-     * C_max / A_A, which is also the step that fills the active system. The
-     * tolerance of the options takes no part.
+     * C_max / A_A, which is also the step that fills the active system. A
+     * full step that leaves no correlation is taken as well: nothing is left
+     * to fit, see level_after_full_step(). The tolerance of the options is
+     * read by that check alone.
      *
      * @param Cmax Current maximal correlation modulus (step size scaling).
      * @param u Equiangular predictor combination.
+     * @param fits_response Set to whether the step is the full step and fits the response.
      *
      * @return Pair of {gamma, projection_vector} where projection[i] =
      *         X^H_{inactives[i]} u. Maximum safe increment (gamma).
      */
     std::pair<double, Eigen::VectorXcd> compute_step_size(
         double Cmax,
-        const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+        const Eigen::Ref<const Eigen::VectorXcd>& u,
+        bool& fits_response) const;
+
+    /** @brief Returns the level that the full step would leave: the largest correlation modulus of an inactive
+     *  column with r - (C_max / A_A) u, which is projected off the active columns once more. That removes what
+     *  rounding left of it in their span, so at an exact fit the level is zero within a few eps of the first
+     *  level, for columns correlated up to about 1 - 1e-5. One pass over the design: the caller asks it only
+     *  behind level_may_be_zero(). */
+    [[nodiscard]] double level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+
+    /** @brief Stores zero as the correlation of every inactive column after a full step that fits the response:
+     *  the check found nothing left to fit, and path_at_its_end() ends the path at the next question, also in a
+     *  later call and after a load. Coefficients and residual stay those of the full step. */
+    void clear_inactive_correlations();
 
 };
 

@@ -848,7 +848,19 @@ protected:
      *  A response in other units ends its path at the same step. */
     [[nodiscard]] bool path_at_its_end(double Cmax) noexcept {
         if (actions_.empty()) { first_level_ = Cmax; }
-        return Cmax <= 100 * eps_ * first_level_;
+        return level_is_zero(Cmax);
+    }
+
+    /** @brief Returns whether a level, a largest correlation modulus, is zero within rounding: at most
+     *  100 * eps_ times the level at which the path started. */
+    [[nodiscard]] bool level_is_zero(double level) const noexcept { return level <= 100 * eps_ * first_level_; }
+
+    /** @brief Returns whether a level may be zero, so that an exact check is worth its pass over the design:
+     *  it is at most sqrt(eps_) times the first level. A level by the running numbers of a path carries the
+     *  rounding of all its steps, far more than the bound of level_is_zero(), so this bound opens a check and
+     *  decides nothing. */
+    [[nodiscard]] bool level_may_be_zero(double level) const noexcept {
+        return level <= std::sqrt(eps_) * first_level_;
     }
 
     /**
