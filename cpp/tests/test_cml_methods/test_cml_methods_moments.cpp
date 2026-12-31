@@ -1,7 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
@@ -149,6 +154,69 @@ TEST_F(ComplexMomentsTest, AColumnInOtherUnitsKeepsItsCorrelationsDownToTheFloor
         ct::MatrixXcd X_units = X_;
         X_units.col(2) *= factor;
         EXPECT_THROW(stats::corr_distance_matrix(X_units), std::invalid_argument) << "factor " << factor;
+    }
+}
+
+/** @brief The correlation is one division by the root of the product of the two variances, bit for bit. The product of
+ *  the two roots has other last bits, and it stands where the product leaves the range of a double alone. */
+TEST_F(ComplexMomentsTest, AnOrdinaryCorrelationIsDividedByTheRootOfTheProduct) {
+    int other_bits = 0;
+    for (const double units : {1e-60, 1.0, 1e60}) {
+        ct::MatrixXcd X = units * X_;
+        X.col(2) *= 0.01;
+        const ct::MatrixXcd cov = stats::hermitian_second_moment(X);
+        const ct::VectorXd vars = cov.diagonal().real();
+        const ct::MatrixXcd corr = stats::complex_corr(cov);
+        for (Eigen::Index j = 0; j < p_; ++j) {
+            for (Eigen::Index i = 0; i < p_; ++i) {
+                const ct::Scalar expected = cov(i, j) / std::sqrt(vars(i) * vars(j));
+                EXPECT_EQ(corr(i, j), expected) << "units " << units << ", " << i << ", " << j;
+                const ct::Scalar of_two_roots = cov(i, j) / (std::sqrt(vars(i)) * std::sqrt(vars(j)));
+                other_bits += of_two_roots != expected;
+            }
+        }
+    }
+    EXPECT_GT(other_bits, 0) << "the data tell the two expressions apart";
+}
+
+/** @brief A refusal names the columns by the numbers that the caller gives, one per column, and refuses another
+ *  count of them. */
+TEST_F(ComplexMomentsTest, ARefusalNamesTheColumnByTheGivenNumber) {
+    ct::MatrixXcd X = X_;
+    X.col(2) *= 1e-9;
+    const ct::MatrixXcd cov = stats::hermitian_second_moment(X);
+    const auto text_of = [&](const std::vector<Eigen::Index>& numbers) -> std::string {
+        try {
+            (void)stats::complex_corr(cov, numbers);
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no refusal)";
+    };
+    EXPECT_EQ(text_of({}).rfind("complex_corr: column 2 (0-based) has a ", 0), 0U) << text_of({});
+    EXPECT_EQ(text_of({5, 9, 14, 20, 21, 40}).rfind("complex_corr: column 14 (0-based) has a ", 0), 0U);
+    EXPECT_EQ(text_of({14}), "complex_corr: column_numbers must be empty or have one entry per column of cov. Got: 1 "
+                             "entries and 6 columns.");
+    EXPECT_THROW(stats::corr_distance_matrix(X_, {0, 1, 2, 3, 4, 5, 6}), std::invalid_argument);
+    EXPECT_NO_THROW(stats::corr_distance_matrix(X_, {5, 9, 14, 20, 21, 40}));
+}
+
+/** @brief The coherence does not depend on the units of the whole design. The product of two variances leaves the
+ *  range of a double from norms near 1e-80 and 1e80 on, and the coherence does not. */
+TEST_F(ComplexMomentsTest, TheCoherenceHoldsWhereTheProductOfTwoVariancesDoesNot) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{8, 20}, {80, 6}}) {
+        for (const bool real_valued : {false, true}) {
+            ct::MatrixXcd X(n, p);
+            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 13);
+            if (real_valued) { X = X.real().cast<ct::Scalar>().eval(); }
+            const ct::MatrixXd dist = stats::corr_distance_matrix(X);
+            for (const double units : {1e-150, 1e-120, 1e-81, 1e-79, 1e-70, 1e70, 1e79, 1e120, 1e150}) {
+                const ct::MatrixXcd scaled = units * X;
+                const ct::MatrixXd of_units = stats::corr_distance_matrix(scaled);
+                EXPECT_LE((of_units - dist).cwiseAbs().maxCoeff(), 1e-14)
+                    << "units " << units << ", n = " << n << (real_valued ? ", real" : ", complex");
+            }
+        }
     }
 }
 

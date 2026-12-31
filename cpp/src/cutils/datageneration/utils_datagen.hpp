@@ -11,7 +11,7 @@
  *
  * @details The model has white circularly-symmetric complex Gaussian (WCCCG)
  * predictors, a sparse complex coefficient vector (entries 1 + 1i on a random
- * support), and circular complex Gaussian noise scaled to a target SNR.
+ * support), and circular complex Gaussian noise of a target SNR or of a given power.
  *
  * The tests and the demos draw their data from it.
  */
@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -63,10 +64,11 @@ struct SyntheticCCGData {
     /** @brief Indices of the true support (0-based, sorted). */
     std::vector<std::size_t> support;
 
-    /** @brief Realized linear SNR used for the noise. */
+    /** @brief Linear SNR of the model, the power of y_true over noise_power. The noise as drawn has another
+     *  power, so the SNR of the sample differs from it. The largest double without noise. */
     double snr_linear{};
 
-    /** @brief Realized total complex noise power E[|z|^2]. */
+    /** @brief Noise power of the model, the variance E[|z|^2] with which the noise is drawn. */
     double noise_power{};
 };
 
@@ -91,15 +93,12 @@ struct SyntheticCCGConfig {
     /** @brief Value assigned to active coefficients. */
     ctrex::cutils::types::Scalar beta_value{1.0, 1.0};
 
-    /** @brief If true, derive noise power from the target SNR. A model without a signal has no SNR and
-     *  needs false. */
-    bool set_snr = true;
-
-    /** @brief Target linear SNR (used when set_snr is true). */
+    /** @brief Target linear SNR, which sets the noise when noise_power has no value. */
     double snr_linear = 2.0;
 
-    /** @brief Explicit noise power (used when set_snr is false). */
-    double noise_power = 1.0;
+    /** @brief Noise power E[|z|^2], finite and >= 0. With a value it sets the noise, and snr_linear is not read.
+     *  A model without a signal has no SNR and needs a value. */
+    std::optional<double> noise_power;
 };
 
 
@@ -110,8 +109,8 @@ struct SyntheticCCGConfig {
  * 1. X entries have independent real/imaginary parts N(0, sd^2) each.
  * 2. beta has `beta_cardinality` entries equal to `beta_value` on a random
  *    support, the rest are zero.
- * 3. y_true = X * beta; noise ~ CN(0, noise_power) with noise_power chosen
- *    from the target SNR (or given explicitly).
+ * 3. y_true = X * beta; noise ~ CN(0, noise_power) with the noise_power of
+ *    the configuration or, without one, that of the target SNR.
  *
  * @param n Number of samples (rows).
  * @param p Number of predictors (columns).
@@ -121,7 +120,8 @@ struct SyntheticCCGConfig {
  * @return SyntheticCCGData with X, y, y_true, beta, support and noise stats.
  *
  * @throws std::invalid_argument on invalid dimensions or cardinality, for a standard deviation that is
- *         negative or not finite, and for a target SNR where X * beta is zero.
+ *         negative or not finite, for a noise_power or an SNR out of its range, and for a target SNR where
+ *         X * beta is zero.
  */
 inline SyntheticCCGData generate_ccg_data(
     Eigen::Index n,
@@ -148,6 +148,11 @@ inline SyntheticCCGData generate_ccg_data(
             throw std::invalid_argument(std::string("generate_ccg_data: ") + name +
                                         " must be >= 0 and finite. Got: " + ctrex::cutils::text::number(sd));
         }
+    }
+    if (config.noise_power.has_value() &&
+        (!ctrex::cutils::fp_classify::isfinite(*config.noise_power) || *config.noise_power < 0.0)) {
+        throw std::invalid_argument("generate_ccg_data: noise_power must be >= 0 and finite. Got: " +
+                                    ctrex::cutils::text::number(*config.noise_power));
     }
 
     std::mt19937 gen(seed);
@@ -179,21 +184,21 @@ inline SyntheticCCGData generate_ccg_data(
         data.beta(static_cast<Eigen::Index>(idx)) = config.beta_value;
     }
 
-    // 3. Noise-free response and SNR-calibrated circular noise
+    // 3. Noise-free response and circular noise of the given power or of the target SNR
     data.y_true = data.X * data.beta;
 
-    if (config.set_snr) {
+    if (!config.noise_power.has_value()) {
         if (noisegen::signal_power(data.y_true) == 0.0) {
             throw std::invalid_argument(
-                "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set set_snr = false and "
-                "give noise_power. Got: beta_cardinality = " + std::to_string(config.beta_cardinality) +
+                "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set noise_power instead. "
+                "Got: beta_cardinality = " + std::to_string(config.beta_cardinality) +
                 ", beta_value = " + ctrex::cutils::text::number(config.beta_value));
         }
         data.snr_linear = config.snr_linear;
         data.noise_power = noisegen::noise_power_for_snr(data.y_true,
                                                          config.snr_linear);
     } else {
-        data.noise_power = config.noise_power;
+        data.noise_power = *config.noise_power;
         // Finite sentinel for the noise-free case (no infinity sentinels:
         // a consumer may compile this header with -ffast-math)
         data.snr_linear = (data.noise_power > 0.0)

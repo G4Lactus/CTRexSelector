@@ -34,10 +34,36 @@ def test_generate_ccg_data_refusals():
         utils.generate_ccg_data(n=20, p=5, seed=1, config=config)
     config = utils.SyntheticCCGConfig()
     config.beta_cardinality = 0  # no signal, so no SNR
-    with pytest.raises(ValueError, match="SNR"):
+    with pytest.raises(ValueError, match="SNR.*Set noise_power"):
         utils.generate_ccg_data(n=20, p=5, seed=1, config=config)
-    config.set_snr = False
-    assert utils.generate_ccg_data(n=20, p=5, seed=1, config=config).support == []
+    config.noise_power = 1.0
+    null_model = utils.generate_ccg_data(n=20, p=5, seed=1, config=config)
+    assert null_model.support == [] and null_model.snr_linear == 0.0
+
+
+@pytest.mark.parametrize("value", [-1.0, np.nan, np.inf])
+def test_a_noise_power_out_of_range_is_refused(value):
+    config = utils.SyntheticCCGConfig()
+    config.noise_power = value
+    with pytest.raises(ValueError, match="^generate_ccg_data: noise_power must be >= 0 and finite"):
+        utils.generate_ccg_data(n=20, p=5, seed=1, config=config)
+
+
+@pytest.mark.parametrize("n, p", [(20, 60), (60, 20)])
+def test_the_noise_power_sets_the_noise_and_without_one_the_snr_does(n, p):
+    config = utils.SyntheticCCGConfig()
+    assert config.noise_power is None and not hasattr(config, "set_snr")
+    of_snr = utils.generate_ccg_data(n=n, p=p, seed=1, config=config)
+    assert of_snr.snr_linear == 2.0
+    assert of_snr.noise_power == pytest.approx(np.mean(np.abs(of_snr.y_true) ** 2) / 2.0, rel=1e-12)
+    # The value decides, whatever the target SNR says
+    config.noise_power = of_snr.noise_power
+    config.snr_linear = 17.0
+    of_power = utils.generate_ccg_data(n=n, p=p, seed=1, config=config)
+    assert np.array_equal(of_power.y, of_snr.y)
+    assert of_power.snr_linear == pytest.approx(2.0, rel=1e-12)
+    config.noise_power = None
+    assert utils.generate_ccg_data(n=n, p=p, seed=1, config=config).snr_linear == 17.0
 
 
 def test_generate_dummies_complex_gaussian():

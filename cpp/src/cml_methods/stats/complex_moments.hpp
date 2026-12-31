@@ -27,8 +27,11 @@
 
 // std includes
 #include <cmath>
+#include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 // Eigen includes
 #include <Eigen/Dense>
@@ -92,7 +95,8 @@ inline ctrex::cutils::types::MatrixXcd complex_covariance(
 /**
  * @brief Complex correlation matrix from a Hermitian moment/covariance matrix.
  *
- * @details corr_ij = cov_ij / sqrt(var_i * var_j) with var = real diagonal.
+ * @details corr_ij = cov_ij / sqrt(var_i * var_j) with var = real diagonal. Where the product leaves the range
+ * of a double, as for columns that all have a norm near 1e-80, the roots are multiplied instead.
  *
  * @param cov Hermitian (p x p) moment or covariance matrix. Every diagonal
  * entry must be finite and meaningfully positive: a (near-)zero variance
@@ -103,14 +107,17 @@ inline ctrex::cutils::types::MatrixXcd complex_covariance(
  * refuses a variance at or below 1e-12 times the largest one: the residue
  * that centering leaves of a constant column, and with it a column in units
  * a million times smaller than the others, which it cannot tell apart.
+ * @param column_numbers Number under which a refusal names each column, for a cov of some columns of a design.
+ * Empty (the default): the position in cov.
  *
  * @return Complex correlation matrix with unit real diagonal.
  *
- * @throws std::invalid_argument for non-square input or a column with
+ * @throws std::invalid_argument for non-square input, a list of numbers of another length, or a column with
  * non-finite or (near-)zero variance.
  */
 inline ctrex::cutils::types::MatrixXcd complex_corr(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov,
+    const std::vector<Eigen::Index>& column_numbers = {}
 ) {
     using ctrex::cutils::types::MatrixXcd;
     using ctrex::cutils::types::VectorXd;
@@ -121,6 +128,11 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
         throw std::invalid_argument(
             "complex_corr: cov must be square. Got: " + std::to_string(cov.rows()) + " x " +
             std::to_string(cov.cols()) + ".");
+    }
+    if (!column_numbers.empty() && column_numbers.size() != static_cast<std::size_t>(p)) {
+        throw std::invalid_argument(
+            "complex_corr: column_numbers must be empty or have one entry per column of cov. Got: " +
+            std::to_string(column_numbers.size()) + " entries and " + std::to_string(p) + " columns.");
     }
 
     const VectorXd vars = cov.diagonal().real();
@@ -135,8 +147,10 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
     const double var_floor = relative_var_floor * max_var;
     for (Eigen::Index j = 0; j < p; ++j) {
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
+            const Eigen::Index number =
+                column_numbers.empty() ? j : column_numbers[static_cast<std::size_t>(j)];
             throw std::invalid_argument(
-                "complex_corr: column " + std::to_string(j) +
+                "complex_corr: column " + std::to_string(number) +
                 " (0-based) has a variance that is not finite or at most 1e-12 times the largest one, so its "
                 "correlation is not reliable. A constant column leaves such a variance after centering, and so "
                 "does a column in units a million times smaller than the others. Drop the column or bring it "
@@ -147,7 +161,9 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
     MatrixXcd corr(p, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < p; ++i) {
-            corr(i, j) = cov(i, j) / std::sqrt(vars(i) * vars(j));
+            const double product = vars(i) * vars(j);
+            const bool in_range = product >= std::numeric_limits<double>::min() && fpc::isfinite(product);
+            corr(i, j) = cov(i, j) / (in_range ? std::sqrt(product) : std::sqrt(vars(i)) * std::sqrt(vars(j)));
         }
     }
     return corr;
@@ -163,15 +179,17 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
  * are rejected loudly by the complex_corr guard.
  *
  * @param cov Hermitian (p x p) moment or covariance matrix.
+ * @param column_numbers Numbers of the columns in the text of a refusal (see complex_corr()).
  *
  * @return Symmetric real distance matrix (p x p).
  */
 inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov,
+    const std::vector<Eigen::Index>& column_numbers = {}
 ) {
     using ctrex::cutils::types::MatrixXd;
 
-    const auto corr = complex_corr(cov);
+    const auto corr = complex_corr(cov, column_numbers);
     const Eigen::Index p = corr.rows();
 
     MatrixXd dist(p, p);
@@ -195,13 +213,15 @@ inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
  * hierarchical clustering.
  *
  * @param X Complex predictor matrix (n x p), n >= 2.
+ * @param column_numbers Numbers of the columns in the text of a refusal (see complex_corr()).
  *
  * @return Symmetric real distance matrix (p x p).
  */
 inline ctrex::cutils::types::MatrixXd corr_distance_matrix(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
+    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    const std::vector<Eigen::Index>& column_numbers = {}
 ) {
-    return coherence_distance_from_moment(hermitian_second_moment(X));
+    return coherence_distance_from_moment(hermitian_second_moment(X), column_numbers);
 }
 
 // ===================================================================================

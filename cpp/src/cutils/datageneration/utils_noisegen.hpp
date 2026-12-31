@@ -112,12 +112,12 @@ inline double noise_power_for_snr(
  * N(0, noise_power / 2), so E[|z|^2] = noise_power.
  *
  * @param n Number of noise samples.
- * @param noise_power Total complex noise variance (must be >= 0).
+ * @param noise_power Total complex noise variance (must be >= 0 and finite).
  * @param seed Seed for the random number generator.
  *
  * @return Complex noise vector of length n.
  *
- * @throws std::invalid_argument if noise_power is not >= 0 (NaN included).
+ * @throws std::invalid_argument if noise_power is negative or not finite.
  */
 inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
     Eigen::Index n,
@@ -127,8 +127,8 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
     using ctrex::cutils::types::Scalar;
     using ctrex::cutils::types::VectorXcd;
 
-    if (ctrex::cutils::fp_classify::isnan(noise_power) || noise_power < 0.0) {
-        throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0. Got: " +
+    if (!ctrex::cutils::fp_classify::isfinite(noise_power) || noise_power < 0.0) {
+        throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0 and finite. Got: " +
                                     ctrex::cutils::text::number(noise_power));
     }
 

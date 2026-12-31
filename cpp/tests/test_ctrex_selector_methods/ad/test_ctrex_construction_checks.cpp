@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -799,6 +800,99 @@ TEST(ConstructionChecks, RandomCenteredAndDictionaryColumnsGiveNoMeanWarning) {
     expect_warning(dictionary(d, 80.0), "", "orthogonal dictionary with the constant atom");
     expect_warning(dictionary(d, 160.0), "", "dictionary, two times oversampled");
     expect_warning(dictionary(d, 60.0), "", "dictionary, coarser than the rows");
+}
+
+namespace {
+
+/** @brief The text of the warning about the residue of centered constant columns, behind the name of the selector. */
+std::string residue_text(int count, Eigen::Index p, Eigen::Index first) {
+    return ": center = false, and " + std::to_string(count) + " of " + std::to_string(p) + " columns of X have a norm "
+           "of at most 2^-26 times the median norm (the first: column " + std::to_string(first) + ", 0-based). Such a "
+           "column looks like a constant one that was centered before, or it stands in units that are much smaller, "
+           "which needs nothing under L2 and ZSCORE. The rounding residue of a constant column runs as a column of "
+           "the design, and with an offset in y the selection can then exceed the target FDR or lose the power. Drop "
+           "such a residue, or set center = true and pass X and y as they were before the centering.";
+}
+
+/** @brief The warnings of a construction that speak of the median norm. Under NONE the norms give others beside. */
+template <class Kind>
+std::vector<std::string> residue_warnings(const Data& data, dn::ScalingMode mode) {
+    Copy c(data);
+    auto control = valid_control<Kind>();
+    control.scaling_mode = mode;
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    const typename Kind::Selector selector(c.X_map, c.y_map, 0.1, control);
+    std::vector<std::string> out;
+    for (const std::string& text : collector.take()) {
+        if (text.find("the median norm") != std::string::npos) { out.push_back(text); }
+    }
+    return out;
+}
+
+/** @brief Every selector names the residue of a centered constant column once, in every scaling mode, and says
+ *  nothing about a column in other units above the bound. Real and complex data with n rows and p columns. */
+template <class Kind>
+void expect_the_residue_warning(Eigen::Index n, Eigen::Index p, bool real_valued) {
+    datagen::SyntheticCCGConfig config;
+    if (real_valued) { config.sd_xi = 0.0; }
+    const auto drawn = datagen::generate_ccg_data(n, p, 77, config);
+    Data raw;
+    raw.X = drawn.X;
+    raw.y = drawn.y;
+    const std::string name(Kind::selector);
+    const std::string where = name + ", n = " + std::to_string(n) + ", p = " + std::to_string(p) +
+                              (real_valued ? ", real" : ", complex");
+    using Texts = std::vector<std::string>;
+
+    Data one = raw;
+    one.X.col(7).setConstant(ct::Scalar(0.1, real_valued ? 0.0 : 0.7));
+    Data two = one;
+    two.X.col(12).setConstant(ct::Scalar(1234.567, 0.0));
+    one = centered_but_the_last(one, 0);
+    two = centered_but_the_last(two, 0);
+    ASSERT_GT(one.X.col(7).norm(), 0.0) << where << ": the mean of the constant is rounded";
+    ASSERT_GT(two.X.col(12).norm(), 0.0) << where << ": the mean of the constant is rounded";
+
+    // Column 7 at a multiple of the median norm, the other columns as drawn
+    ct::VectorXd norms = raw.X.colwise().norm().transpose();
+    std::sort(norms.data(), norms.data() + p);
+    const auto at = [&](double share) {
+        Data out = raw;
+        out.X.col(7) *= share * norms(p / 2) / raw.X.col(7).norm();
+        return out;
+    };
+    for (const auto mode : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE, dn::ScalingMode::NONE}) {
+        const std::string in_mode = where + ", scaling mode " + std::to_string(static_cast<int>(mode));
+        EXPECT_EQ(residue_warnings<Kind>(one, mode), (Texts{name + residue_text(1, p, 7)})) << in_mode;
+        EXPECT_EQ(residue_warnings<Kind>(two, mode), (Texts{name + residue_text(2, p, 7)})) << in_mode;
+        EXPECT_EQ(residue_warnings<Kind>(at(0x1p-27), mode), (Texts{name + residue_text(1, p, 7)})) << in_mode;
+        EXPECT_TRUE(residue_warnings<Kind>(at(0x1p-25), mode).empty()) << in_mode;
+        EXPECT_TRUE(residue_warnings<Kind>(at(0x1p-20), mode).empty()) << in_mode;
+        EXPECT_TRUE(residue_warnings<Kind>(raw, mode).empty()) << in_mode;
+    }
+}
+
+}  // namespace
+
+/** @brief Centering leaves the rounding residue of a constant column, which runs as a column of the design under
+ *  center = false. The constructor names it, and it says nothing about ordinary data in mixed units. */
+TEST(ConstructionChecks, TheResidueOfACenteredConstantColumnGivesAWarning) {
+    for (const bool real_valued : {false, true}) {
+        for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{30, 60}, {80, 30}}) {
+            expect_the_residue_warning<Plain>(n, p, real_valued);
+            expect_the_residue_warning<DependencyAware>(n, p, real_valued);
+            expect_the_residue_warning<Grouped>(n, p, real_valued);
+        }
+    }
+
+    // Of two columns the larger one is the measure, and one column alone has none
+    const Data d;
+    Data few = d;
+    few.X = d.X.leftCols(2).eval();
+    few.X.col(1) *= 1e-9;
+    EXPECT_EQ(warnings_of<Plain>(few), (std::vector<std::string>{"CTRexSelector" + residue_text(1, 2, 1)}));
+    few.X = d.X.leftCols(1) * 1e-12;
+    EXPECT_TRUE(warnings_of<Plain>(few).empty());
 }
 
 }  // namespace ctrex::test::ctrex_selector_methods

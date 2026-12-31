@@ -2,9 +2,12 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
+#include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
 #include <cutils/buffer_registry.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
@@ -12,6 +15,7 @@
 namespace bufreg = ctrex::cutils::buffer_registry;
 namespace scaler = ctrex::cml_methods::scaler_methods;
 namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
 namespace ct = ctrex::cutils::types;
 
 namespace ctrex::test::ml_methods {
@@ -54,6 +58,70 @@ TEST_F(ComplexScalerTest, NearConstantColumnIsProtected) {
     for (Eigen::Index i = 0; i < n_; ++i) {
         EXPECT_DOUBLE_EQ(X_(i, 2).real(), expected);
         EXPECT_DOUBLE_EQ(X_(i, 2).imag(), 0.0);
+    }
+}
+
+/** @brief The constant column is found whatever its value is: the mean of equal numbers is rounded, and centering
+ *  leaves its residue, which is no column to scale. */
+TEST_F(ComplexScalerTest, AConstantColumnWithARoundedMeanIsProtected) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{30, 100}, {100, 10}, {1000, 10}}) {
+        const double expected = ct::epsilon * std::sqrt(static_cast<double>(n));
+        for (const ct::Scalar value : {ct::Scalar(1234.567, 0.1), ct::Scalar(0.1, 0.0), ct::Scalar(1.0 / 3.0, 0.7),
+                                       ct::Scalar(-7e5, 3e-3), ct::Scalar(1e-30, 3e-31), ct::Scalar(0.0, 0.0)}) {
+            ct::MatrixXcd X(n, p);
+            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 7);
+            X.col(3).setConstant(value);
+            scaler::scale_X_in_place(X);
+            EXPECT_EQ(X.col(3), ct::VectorXcd::Constant(n, ct::Scalar(expected, 0.0))) << value << ", n = " << n;
+            EXPECT_NEAR(X.col(4).squaredNorm(), static_cast<double>(n - 1), 1e-9) << value << ", n = " << n;
+        }
+    }
+}
+
+/** @brief The test of the constant column is relative and the one of the selectors under center = true: a column in
+ *  small units is scaled as in any other, and of two columns next to the bound both take the same one. */
+TEST_F(ComplexScalerTest, TheConstantColumnTestIsTheOneOfTheSelectors) {
+    for (const double units : {1e-100, 1e-20, 1.0, 1e20, 1e100}) {
+        for (const double sd : {0.5, 2.0}) {
+            // Mean 1 and deviations of about half and twice the bound times the mean, in the given units
+            ct::MatrixXcd X(n_, 1);
+            dg::generate_dummies(X, static_cast<std::size_t>(n_), 1, 21);
+            X = units * (ct::MatrixXcd::Ones(n_, 1) + sd * dn::constant_column_ratio * X);
+            bool refused = false;
+            try {
+                (void)dn::validate_X(X, /*center=*/true);
+            } catch (const std::invalid_argument&) {
+                refused = true;
+            }
+            EXPECT_EQ(refused, sd < 1.0) << "units " << units << ", sd " << sd;
+            scaler::scale_X_in_place(X);
+            if (refused) {
+                EXPECT_LE(X.col(0).norm(), 1e-13) << "units " << units;
+            } else {
+                EXPECT_NEAR(X.col(0).squaredNorm(), static_cast<double>(n_ - 1), 1e-9) << "units " << units;
+            }
+
+            ct::MatrixXcd ordinary = units * X_;
+            scaler::scale_X_in_place(ordinary);
+            for (Eigen::Index j = 0; j < p_; ++j) {
+                EXPECT_NEAR(ordinary.col(j).squaredNorm(), static_cast<double>(n_ - 1), 1e-9) << "units " << units;
+            }
+        }
+    }
+}
+
+/** @brief A column that varies is scaled also where its raw squared norm overflows and the one of its deviations does
+ *  not. The infinite raw norm says nothing about them. */
+TEST_F(ComplexScalerTest, AVaryingColumnWhoseRawNormOverflowsIsScaled) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{20, 30}, {100, 3}}) {
+        ct::MatrixXcd X(n, p);
+        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 5);
+        X = 3e153 * (ct::MatrixXcd::Ones(n, p) + 1e-3 * X);
+        ASSERT_GT(X.col(0).squaredNorm(), std::numeric_limits<double>::max()) << "n = " << n;
+        scaler::scale_X_in_place(X);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            EXPECT_NEAR(X.col(j).squaredNorm(), static_cast<double>(n - 1), 1e-9) << "n = " << n << ", column " << j;
+        }
     }
 }
 

@@ -155,7 +155,6 @@ TEST_F(CTRexCoreTest, PureNoiseSelectsLittle) {
     // Null model: response independent of X
     datagen::SyntheticCCGConfig config;
     config.beta_cardinality = 0;
-    config.set_snr = false;
     config.noise_power = 1.0;
     auto null_data = datagen::generate_ccg_data(n_, p_, 777, config);
 

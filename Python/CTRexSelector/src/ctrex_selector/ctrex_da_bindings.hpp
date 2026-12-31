@@ -96,16 +96,18 @@ inline void bind_ctrex_da(py::module& m) {
                        "BT/PRIOR_GROUPS clustering linkage: SINGLE (default), "
                        "COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.")
         .def_readwrite("hc_grid_length", &da::CTRexDAControl::hc_grid_length,
-                       "Number of rho-grid points for BT/NN/PRIOR_GROUPS, in "
-                       "[1, p]. 0 (default) -> min(20, p). With one point BT "
-                       "and PRIOR_GROUPS select no variable without a "
-                       "proportional column.")
+                       "Number of rho-grid points, in [2, p] for BT and "
+                       "PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> "
+                       "min(20, p). One point is refused for BT and "
+                       "PRIOR_GROUPS, because a variable without a "
+                       "proportional column is then never selected.")
         .def_readwrite("prior_groups", &da::CTRexDAControl::prior_groups,
                        "Prior group labels (L levels x p, non-negative). "
                        "Non-empty forces PRIOR_GROUPS. Hard merge constraints "
                        "for the within-group sub-clustering, not deflation "
-                       "neighborhoods. Reading the field returns a copy, so a "
-                       "change needs an assignment.");
+                       "neighborhoods. Without a group of two columns nothing "
+                       "is selected, and select() warns. Reading the field "
+                       "returns a copy, so a change needs an assignment.");
     ctrex_py::def_keyword_init<da::CTRexDAControl>(control, "CTRexDAControl");
 
     py::class_<da::CTRexDAResult, tc::CTRexResult>(m, "CTRexDAResult",
@@ -143,7 +145,11 @@ inline void bind_ctrex_da(py::module& m) {
     py::class_<PyCTRexDASelector, PyCTRexSelector>(m, "CTRexDASelector",
             "Dependency-aware Complex T-Rex selector: deflates each "
             "variable's selection frequency by a penalty derived from its "
-            "correlated neighbors.")
+            "correlated neighbors. NN can exceed a small target on groups of "
+            "columns at a correlation of about 0.8 with one active variable "
+            "per group and weak signals, with CT-LARS as well as with CT-OMP "
+            "(mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = "
+            "60, p = 150, 100 data sets each).")
         .def(py::init<Eigen::Ref<Eigen::MatrixXcd>,
                       const Eigen::Ref<const Eigen::VectorXcd>&, double,
                       const da::CTRexDAControl&>(),

@@ -168,7 +168,8 @@ struct CTRexControl {
      *  complex intercept to be absorbed.
      *  A dummy keeps the share min(1, largest relative column mean of X) of its mean
      *  (dn::relative_column_means()): a centered dummy cannot follow a constant offset in y, which a column
-     *  with a mean can. Without center the constructor warns about column means that speak for an intercept.
+     *  with a mean can. Without center the constructor warns about column means that speak for an intercept, and
+     *  about a norm of at most 2^-26 times the median norm, as a constant column has that was centered before.
      *  Under center the solvers count the intercept (CTSolverOptions::precentered). CT-LARS and CT-OMP then hold
      *  at most n - 1 active variables, the rank of the centered design. An X and y that the caller centered need
      *  center = true for that count too. */

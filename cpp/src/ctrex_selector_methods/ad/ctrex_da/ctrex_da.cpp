@@ -205,15 +205,25 @@ void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, E
             "CTRexDASelector: da_method = BT clusters the columns, which needs at least 2 of them. Got: p = " +
             std::to_string(p));
     }
+    // One point of BT and PRIOR_GROUPS is rho = 1. A variable without a neighbor has a share of at most 0.5
+    // there, and no voting level lies below 0.5.
+    const bool clusters = control.da_method == DAMethod::BT || control.da_method == DAMethod::PRIOR_GROUPS;
+    if (clusters && control.hc_grid_length == 1) {
+        throw std::invalid_argument(
+            std::string("CTRexDASelector: hc_grid_length = 1 leaves da_method = ") +
+            (control.da_method == DAMethod::BT ? "BT" : "PRIOR_GROUPS") +
+            " the one threshold rho = 1, where only proportional columns are neighbors. The votes of every other "
+            "variable are halved there, so it can never be selected. " +
+            (p < 2 ? "One column alone runs with 0 only." : "Use at least 2, or 0 for min(20, p)."));
+    }
     // The full grid of BT and PRIOR_GROUPS has at most p thresholds (merge
     // heights and rho = 1), so a longer grid repeats thresholds; NN shares
     // the bound, which also bounds its memory.
-    const bool uses_grid = control.da_method == DAMethod::BT || control.da_method == DAMethod::NN ||
-                           control.da_method == DAMethod::PRIOR_GROUPS;
-    if (uses_grid && control.hc_grid_length > p) {
+    if ((clusters || control.da_method == DAMethod::NN) && control.hc_grid_length > p) {
         throw std::invalid_argument(
-            "CTRexDASelector: hc_grid_length must be in [1, p], or 0 for min(20, p). Got: hc_grid_length = " +
-            std::to_string(control.hc_grid_length) + ", p = " + std::to_string(p));
+            std::string("CTRexDASelector: hc_grid_length must be in [") + (clusters ? "2" : "1") +
+            ", p], or 0 for min(20, p). Got: hc_grid_length = " + std::to_string(control.hc_grid_length) +
+            ", p = " + std::to_string(p));
     }
 
     const double rho_thresh = control.rho_thresh_da;
@@ -466,6 +476,12 @@ void CTRexDASelector::setup_da_prior_groups() {
         }
     }
     std::sort(pooled_heights.begin(), pooled_heights.end());
+    if (pooled_heights.empty()) {
+        CTREX_WARN("CTRexDASelector: da_method = PRIOR_GROUPS: no group of prior_groups holds two columns"
+                   << (levels.size() > 1 ? " that share their label on every level" : "")
+                   << ". The one threshold is rho = 1, where no variable has a neighbor and the votes of each are "
+                      "halved, so nothing is selected.");
+    }
     warn_of_one_merge_height(pooled_heights, coherence_tie_tolerance, "PRIOR_GROUPS",
                              "every prior group stays whole");
 

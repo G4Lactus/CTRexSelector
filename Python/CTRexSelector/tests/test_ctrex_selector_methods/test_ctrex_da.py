@@ -114,6 +114,29 @@ def test_da_validation_raises(grouped_data, fast_da_control):
         cx.CTRexDASelector(X, y, 0.2, fast_da_control)
 
 
+def test_da_refuses_a_grid_of_one_point(grouped_data, fast_da_control):
+    X, y, _, p, _ = grouped_data
+    fast_da_control.hc_grid_length = 1
+    with pytest.raises(ValueError, match="hc_grid_length = 1 leaves da_method = BT"):
+        cx.CTRexDASelector(X, y, 0.2, fast_da_control)
+    fast_da_control.prior_groups = [[j // 5 for j in range(p)]]
+    with pytest.raises(ValueError, match="hc_grid_length = 1 leaves da_method = PRIOR_GROUPS"):
+        cx.CTRexDASelector(X, y, 0.2, fast_da_control)
+    # NN takes its one point at rho = 0, where all columns are neighbors
+    fast_da_control.prior_groups = []
+    fast_da_control.da_method = cx.DAMethod.NN
+    assert list(cx.CTRexDASelector(X, y, 0.2, fast_da_control).select().rho_grid) == [0.0]
+
+
+def test_da_warns_of_prior_groups_without_a_pair(grouped_data, fast_da_control, capfd):
+    X, y, _, p, _ = grouped_data
+    fast_da_control.prior_groups = [list(range(p))]
+    result = cx.CTRexDASelector(X, y, 0.2, fast_da_control).select()
+    lines = capfd.readouterr().err.splitlines()
+    assert len([line for line in lines if "no group of prior_groups holds two columns" in line]) == 1
+    assert result.selected_indices == [] and list(result.rho_grid) == [1.0]
+
+
 def test_da_takes_wpgma_linkage(grouped_data, fast_da_control):
     # The rho grid comes from the merge heights, which differ from those of average linkage
     X, y, _, p, _ = grouped_data

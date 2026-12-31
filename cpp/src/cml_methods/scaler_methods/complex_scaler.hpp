@@ -13,8 +13,10 @@
  * 1. Column-wise complex mean centering.
  * 2. Scaling by magnitude-based standard deviations
  *    `col_std = sqrt(sum(|x_c|^2) / (n - 1))` (denominator n for n < 2).
- * 3. Protection against near-constant columns: if `col_std / sqrt(n) < eps`
- *    the column is set to the constant `eps * sqrt(n)`.
+ * 3. Protection of constant columns: a column whose centered norm is at most
+ *    `sqrt(eps)` times its raw norm is set to the constant `eps * sqrt(n)`.
+ *    What centering leaves of it is the rounding of its mean. With the default
+ *    eps this is the test of the selectors under center = true.
  *
  * After scaling, well-conditioned columns have zero mean and squared norm
  * approximately n - 1 (i.e. unit magnitude-based standard deviation).
@@ -34,6 +36,7 @@
 
 // utils includes
 #include <cutils/buffer_registry.hpp>
+#include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
@@ -73,10 +76,11 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
  * @tparam Derived Dense complex Eigen matrix expression (mutable).
  *
  * @param x Complex matrix (n x p), modified in place.
- * @param eps Numerical stability threshold (default: machine epsilon).
+ * @param eps Threshold of the constant-column test, which is relative and so does not depend on the units
+ * of a column (default: machine epsilon).
  *
  * @return Vector of the magnitude-based column standard deviations that were
- * applied (entries of near-constant columns hold the unscaled std).
+ * applied (entries of constant columns hold the std that centering left).
  *
  * @throws std::logic_error if a live selector or solver holds memory of x (nothing is written).
  */
@@ -98,19 +102,24 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
     const double denum = (n < 2) ? static_cast<double>(n)
                                  : static_cast<double>(n - 1);
     const double sqrt_n = std::sqrt(static_cast<double>(n));
+    const double constant_column_ratio = std::sqrt(eps);
 
     VectorXd col_stds(p);
     for (Eigen::Index j = 0; j < p; ++j) {
+        const double raw_norm = std::sqrt(x.col(j).squaredNorm());
+
         // 1. Center by the complex column mean
         const Scalar mean = x.col(j).mean();
         x.col(j).array() -= mean;
 
         // 2. Magnitude-based standard deviation
-        const double col_std = std::sqrt(x.col(j).squaredNorm() / denum);
+        const double centered_squared = x.col(j).squaredNorm();
+        const double col_std = std::sqrt(centered_squared / denum);
         col_stds(j) = col_std;
 
-        // 3. Normalize with near-constant protection
-        if (col_std / sqrt_n < eps) {
+        // 3. Normalize, and protect a constant column. A raw norm that overflows measures nothing.
+        if (ctrex::cutils::fp_classify::isfinite(raw_norm) &&
+            std::sqrt(centered_squared) <= constant_column_ratio * raw_norm) {
             x.col(j).setConstant(Scalar(eps * sqrt_n, 0.0));
         } else {
             x.col(j) /= col_std;

@@ -46,7 +46,11 @@
  * greedy solver (CTOMP) lowers the excess slightly and does not remove it. This
  * evidence is real-valued (reference library). On a chain of columns with the
  * correlation rho^|i - j|, for which AR1 is made, BT and NN can exceed a small
- * target as well, in complex data at rho = 0.8 and a target of 0.1.
+ * target as well, in complex data at rho = 0.8 and a target of 0.1. NN can also
+ * exceed a small target on groups of columns at a correlation of about 0.8 with
+ * one active variable per group and weak signals, with CT-LARS as well as with
+ * CT-OMP: mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = 60,
+ * p = 150, 100 data sets each.
  *
  * Tie band of CTOMP: a greedy solver picks the same member of a correlated group
  * in most experiments, which takes away the spread of the votes that the penalty
@@ -56,8 +60,10 @@
  * sets, mean FDP / TPP: with n = 100, p = 300 it is 0.190 / 0.722 without the band
  * and 0.063 / 0.525 with it, with n = 300, p = 100 the target holds either way.
  *
- * The evidence on the band ends there: NN, PRIOR_GROUPS and AR1, other widths, and
- * real-valued or improper X were not measured.
+ * That is the evidence on the band for BT. For NN the band is not enough: the mean
+ * FDP of 0.21 with CT-OMP that stands above was measured with the band of 0.25.
+ * PRIOR_GROUPS and AR1, other widths, and real-valued or improper X with BT were not
+ * measured.
  *
  * Integration: extends CTRexSelector purely through hooks (no select()
  * override). on_select_begin builds the dependency structure; evaluate_experiment
@@ -166,11 +172,10 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
-    /** @brief Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p];
-     *  0 -> min(20, p). AR1 ignores it. One point is rho = 1 for BT and
-     *  PRIOR_GROUPS: a variable without a proportional column then has no
-     *  neighbor, its votes are halved, and it is never selected. For NN it is
-     *  rho = 0, where all variables are neighbors. */
+    /** @brief Number of rho-grid points, in [2, p] for BT and PRIOR_GROUPS and in [1, p] for NN;
+     *  0 -> min(20, p). AR1 ignores it. One point is refused for BT and PRIOR_GROUPS: it is rho = 1, where a
+     *  variable without a proportional column has no neighbor, its votes are halved, and it is never selected.
+     *  For NN the one point is rho = 0, where all variables are neighbors. */
     std::size_t hc_grid_length = 0;
 
     /** @brief Prior group labels: L levels x p non-negative labels; non-empty
@@ -181,7 +186,9 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
      *  partitions the variables, HAC (hc_linkage, correlation distance) runs
      *  within each constraint group, and the rho grid is subsampled from the
      *  pooled within-group dendrogram heights (terminated by the conservative
-     *  rho = 1 anchor, where only proportional columns stay together). */
+     *  rho = 1 anchor, where only proportional columns stay together).
+     *  Without a group of two columns the anchor is the whole grid: select()
+     *  warns and selects nothing. */
     std::vector<std::vector<Eigen::Index>> prior_groups;
 };
 

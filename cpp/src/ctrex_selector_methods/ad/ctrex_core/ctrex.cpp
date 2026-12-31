@@ -92,6 +92,32 @@ std::string three_digits(double value) {
     return out.str();
 }
 
+/** @brief Returns the warning about columns that look like the rounding residue of a constant one, empty when there
+ *  is none. Under centering a constant column keeps at most dn::constant_column_ratio of its norm (validate_X()).
+ *  Here the norm it had is not known, and the upper median of the norms stands for it.
+ *  @param norms The norms of the columns of X, or a common multiple of them. */
+std::string residue_warning(const ct::VectorXd& norms) {
+    const Eigen::Index middle = norms.size() / 2;
+    ct::VectorXd ordered = norms;
+    std::nth_element(ordered.data(), ordered.data() + middle, ordered.data() + ordered.size());
+    const double bound = dn::constant_column_ratio * ordered(middle);
+
+    Eigen::Index count = 0, first = -1;
+    for (Eigen::Index j = 0; j < norms.size(); ++j) {
+        if (norms(j) > bound) { continue; }
+        if (first < 0) { first = j; }
+        ++count;
+    }
+    if (count == 0) { return {}; }
+    return "center = false, and " + std::to_string(count) + " of " + std::to_string(norms.size()) +
+           " columns of X have a norm of at most 2^-26 times the median norm (the first: column " +
+           std::to_string(first) + ", 0-based). Such a column looks like a constant one that was centered before, or "
+           "it stands in units that are much smaller, which needs nothing under L2 and ZSCORE. The rounding residue of "
+           "a constant column runs as a column of the design, and with an offset in y the selection can then exceed "
+           "the target FDR or lose the power. Drop such a residue, or set center = true and pass X and y as they were "
+           "before the centering.";
+}
+
 /** @brief Returns the warning about the column means of X under center = false, empty when none is due. A
  *  constant column models an offset by itself and is judged by neither warning.
  *  @param X The working design.
@@ -355,6 +381,12 @@ CTRexSelector::CTRexSelector(
     // The dummies keep the share of their mean that the columns of X have at most, measured against a
     // random column: none for centered columns, all of it for random ones.
     if (!ctrex_control_.center) {
+        // Without centering the scale of a column is its norm, divided by sqrt(n - 1) under ZSCORE
+        const bool norms_are_stored = ctrex_control_.scaling_mode != dn::ScalingMode::NONE;
+        const std::string residue = residue_warning(norms_are_stored ? norm_params_.X_scales
+                                                                     : ct::VectorXd(X_->colwise().norm()));
+        if (!residue.empty()) { CTREX_WARN(selector_name_ << ": " << residue); }
+
         const ct::VectorXcd means = dn::relative_column_means(*X_, ctrex_control_.max_inner_threads);
         dummy_mean_share_ = std::min(1.0, means.cwiseAbs().maxCoeff());
         const std::string warning = column_mean_warning(*X_, means);
@@ -429,7 +461,8 @@ ct::MatrixXd CTRexSelector::coherence_distance_matrix(const std::vector<Eigen::I
     const auto size = static_cast<Eigen::Index>(cols.size());
     ct::MatrixXcd sub(n_, size);
     for (Eigen::Index c = 0; c < size; ++c) { sub.col(c) = X_->col(cols[static_cast<std::size_t>(c)]); }
-    return ctrex::cml_methods::stats::corr_distance_matrix(sub);
+    // A refusal names a column by its number in X, not by its place in the subset
+    return ctrex::cml_methods::stats::corr_distance_matrix(sub, cols);
 }
 
 

@@ -72,13 +72,15 @@ inline void bind_utils_module(py::module& m) {
                        "Number of active (non-zero) coefficients.")
         .def_readwrite("beta_value", &datagen::SyntheticCCGConfig::beta_value,
                        "Complex value assigned to active coefficients.")
-        .def_readwrite("set_snr", &datagen::SyntheticCCGConfig::set_snr,
-                       "Derive noise power from the target SNR. A model "
-                       "without a signal has no SNR and needs False.")
         .def_readwrite("snr_linear", &datagen::SyntheticCCGConfig::snr_linear,
-                       "Target linear SNR (used when set_snr is True).")
+                       "Target linear SNR, which sets the noise when "
+                       "noise_power is None.")
         .def_readwrite("noise_power", &datagen::SyntheticCCGConfig::noise_power,
-                       "Explicit noise power (used when set_snr is False).");
+                       "Noise power E[|z|^2], finite and >= 0, or None "
+                       "(default). With a value it sets the noise, and "
+                       "snr_linear is not read. "
+                       "A model without a signal has no SNR and needs a "
+                       "value.");
 
     py::class_<datagen::SyntheticCCGData>(m, "SyntheticCCGData",
             "Synthetic complex regression problem (X, y, truth).")
@@ -93,9 +95,12 @@ inline void bind_utils_module(py::module& m) {
         .def_readonly("support", &datagen::SyntheticCCGData::support,
                       "0-based indices of the true support.")
         .def_readonly("snr_linear", &datagen::SyntheticCCGData::snr_linear,
-                      "Realized linear SNR.")
+                      "Linear SNR of the model, the power of y_true over "
+                      "noise_power. The noise as drawn has another power, so "
+                      "the SNR of the sample differs from it.")
         .def_readonly("noise_power", &datagen::SyntheticCCGData::noise_power,
-                      "Noise power used.");
+                      "Noise power of the model, the variance E[|z|^2] with "
+                      "which the noise is drawn.");
 
     m.def("generate_ccg_data", &datagen::generate_ccg_data,
           py::arg("n"), py::arg("p"), py::arg("seed"),

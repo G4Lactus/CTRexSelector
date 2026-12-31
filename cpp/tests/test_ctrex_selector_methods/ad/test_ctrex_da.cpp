@@ -974,6 +974,34 @@ TEST(CTRexDADeflation, ARunOfAR1DeflatesTheVotesOfThePlainRun) {
 // AR1 window and coefficient inputs.
 // ---------------------------------------------------------------------------
 
+// The window of AR1 holds a neighbor for every coefficient and threshold, so its comparison set is empty for one
+// column alone. Definition 1 of the T-Rex+DA paper gives an empty set the factor 1/2, in AR1 as in BT.
+TEST(CTRexDAWindow, OnlyOneColumnHasAnEmptyWindowAndItsVotesAreHalved) {
+    const double tiny = std::numeric_limits<double>::min(), below_one = std::nextafter(1.0, 0.0);
+    for (const double coefficient : {0.0, tiny, 1e-9, 0.5, below_one, 1.0}) {
+        for (const double threshold : {0.0, tiny, 0.02, 0.999, below_one}) {
+            for (const std::size_t p : {std::size_t{1}, std::size_t{2}, std::size_t{500}}) {
+                const std::size_t width = da::ar1_half_width(coefficient, threshold, p);
+                EXPECT_GE(width, 1U) << coefficient << ", " << threshold << ", p = " << p;
+                EXPECT_LE(width, p) << coefficient << ", " << threshold << ", p = " << p;
+            }
+        }
+    }
+
+    ct::MatrixXcd X(20, 1);
+    dg::generate_dummies(X, 20, 1, 9);
+    da::CTRexDAControl ctrl;
+    ctrl.da_method = da::DAMethod::AR1;
+    DAProbeRun run(X, X.col(0), ctrl);
+    run.probe.setup_da();
+    ASSERT_EQ(run.probe.kap_, 1U);
+    ct::MatrixXd history{{0.25, 0.75, 1.0}};
+    ct::VectorXd Phi = history.col(2);
+    run.probe.da_correct_2d(history, Phi, 20.0);
+    EXPECT_EQ(history, (ct::MatrixXd{{0.125, 0.375, 0.5}}));
+    EXPECT_EQ(Phi(0), 0.5);
+}
+
 // The estimate, the window and the run of AR1 are the same for a design and for the design with a random phase on every
 // column, with more columns than rows and with fewer. The coherence of neighbors is 0.5, which gives the half-width 6.
 TEST(CTRexDAWindow, AR1DoesNotDependOnThePhasesOfTheColumns) {
@@ -1429,6 +1457,41 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
     }
 }
 
+// PRIOR_GROUPS clusters inside each group. The refusal of a column below the floor of the correlation names its number
+// in X there as well, which the user drops, and not its place in the group.
+TEST(CTRexDASetup, ARefusedColumnOfAPriorGroupIsNamedByItsNumberInX) {
+    ctrex::cutils::logging::ScopedWarningCollector collector;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{12, 20}, {40, 20}}) {
+        for (const bool real_valued : {false, true}) {
+            ct::MatrixXcd X_plain(n, p);
+            dg::generate_dummies(X_plain, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 9);
+            if (real_valued) { X_plain = X_plain.real().cast<ct::Scalar>().eval(); }
+            const ct::VectorXcd y = X_plain.col(0);
+
+            std::vector<Eigen::Index> blocks, alternating;
+            for (Eigen::Index j = 0; j < p; ++j) {
+                blocks.push_back(j < 11 ? 0 : 1);
+                alternating.push_back(j % 3);
+            }
+            for (const auto& level : {blocks, alternating}) {
+                for (const Eigen::Index small : {Eigen::Index{4}, Eigen::Index{13}}) {
+                    ct::MatrixXcd X = X_plain;
+                    X.col(small) *= 1e-8;
+                    da::CTRexDAControl ctrl;
+                    ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
+                    ctrl.prior_groups = {level};
+                    DAProbeRun run(X, y, ctrl);
+                    std::string text = "(no refusal)";
+                    try { run.probe.setup_da(); } catch (const std::invalid_argument& e) { text = e.what(); }
+                    const std::string start = "complex_corr: column " + std::to_string(small) + " (0-based) has a ";
+                    EXPECT_EQ(text.rfind(start, 0), 0U)
+                        << text << " n = " << n << (real_valued ? ", real" : ", complex");
+                }
+            }
+        }
+    }
+}
+
 // The distance that the grouping reads is the coherence distance of the working design: of the columns as
 // given without centering, of the centered columns with it, in each of the three scaling modes.
 TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
@@ -1477,10 +1540,10 @@ TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
 }
 
 // ---------------------------------------------------------------------------
-// Construction checks of the grid methods: hc_grid_length in [1, p] for BT,
-// NN and PRIOR_GROUPS (0 means min(20, p)); BT needs at least 2 columns.
+// Construction checks of the grid methods: hc_grid_length in [2, p] for BT and
+// PRIOR_GROUPS and in [1, p] for NN (0 means min(20, p)); BT needs at least 2 columns.
 // ---------------------------------------------------------------------------
-TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
+TEST_F(CTRexDATest, GridLengthLiesInItsRange) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     std::vector<Eigen::Index> level(p_);
@@ -1502,19 +1565,23 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
         EXPECT_THROW(construct(method, std::numeric_limits<std::size_t>::max()), std::invalid_argument)
             << static_cast<int>(method);
         EXPECT_NO_THROW(construct(method, p)) << static_cast<int>(method);
-        EXPECT_NO_THROW(construct(method, 1)) << static_cast<int>(method);
+        EXPECT_NO_THROW(construct(method, 2)) << static_cast<int>(method);
         EXPECT_NO_THROW(construct(method, 0)) << static_cast<int>(method);
     }
+    EXPECT_NO_THROW(construct(da::DAMethod::NN, 1));
     // AR1 does not use the grid.
+    EXPECT_NO_THROW(construct(da::DAMethod::AR1, 1));
     EXPECT_NO_THROW(construct(da::DAMethod::AR1, p + 1));
 
-    try {
-        construct(da::DAMethod::NN, p + 1);
-        FAIL() << "NN accepted hc_grid_length = p + 1.";
-    } catch (const std::invalid_argument& error) {
-        const std::string text = error.what();
-        EXPECT_NE(text.find("CTRexDASelector: hc_grid_length must be in [1, p]"), std::string::npos) << text;
-        EXPECT_NE(text.find("Got: hc_grid_length = 41, p = 40"), std::string::npos) << text;
+    for (const auto& [method, shortest] : {std::pair{da::DAMethod::NN, "1"}, std::pair{da::DAMethod::BT, "2"},
+                                           std::pair{da::DAMethod::PRIOR_GROUPS, "2"}}) {
+        try {
+            construct(method, p + 1);
+            ADD_FAILURE() << static_cast<int>(method) << " accepted hc_grid_length = p + 1.";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_EQ(error.what(), std::string("CTRexDASelector: hc_grid_length must be in [") + shortest +
+                                        ", p], or 0 for min(20, p). Got: hc_grid_length = 41, p = 40");
+        }
     }
 
     // NN builds the grid it is given: 0 resolves to min(20, p), p is the longest grid.
@@ -1522,6 +1589,110 @@ TEST_F(CTRexDATest, GridLengthLiesInOneToP) {
         DAProbeRun run(X_, y_, control(da::DAMethod::NN, grid_length));
         run.probe.setup_da();
         EXPECT_EQ(run.probe.rho_grid_len_, expected) << "hc_grid_length = " << grid_length;
+    }
+}
+
+// One point of BT and PRIOR_GROUPS is rho = 1, where a variable has a neighbor in a proportional column alone, so
+// nothing else can be selected: the constructor refuses it before X is touched. PRIOR_GROUPS is refused under every
+// method that the prior groups replace, and for one column as well, which 0 leaves to run.
+TEST_F(CTRexDATest, AGridOfOnePointIsRefusedForTheClusteredMethods) {
+    std::vector<Eigen::Index> level(p_);
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    const auto text_of = [](const std::string& method, const std::string& advice) {
+        return "CTRexDASelector: hc_grid_length = 1 leaves da_method = " + method + " the one threshold rho = 1, where "
+               "only proportional columns are neighbors. The votes of every other variable are halved there, so it can "
+               "never be selected. " + advice;
+    };
+    const ct::MatrixXcd before = X_;
+    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    for (const auto method : {da::DAMethod::BT, da::DAMethod::AR1, da::DAMethod::NN, da::DAMethod::PRIOR_GROUPS}) {
+        auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+        ctrl.da_method = method;
+        ctrl.hc_grid_length = 1;
+        if (method != da::DAMethod::BT) { ctrl.prior_groups = {level}; }
+        try {
+            const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+            ADD_FAILURE() << static_cast<int>(method) << " was accepted.";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_EQ(error.what(), text_of(method == da::DAMethod::BT ? "BT" : "PRIOR_GROUPS",
+                                            "Use at least 2, or 0 for min(20, p)."));
+        }
+        EXPECT_EQ(X_, before) << static_cast<int>(method);
+    }
+
+    Eigen::Map<Eigen::MatrixXcd> one_column(X_.data(), n_, 1);
+    auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+    ctrl.prior_groups = {{0}};
+    ctrl.hc_grid_length = 1;
+    try {
+        const da::CTRexDASelector selector(one_column, ym, 0.2, ctrl);
+        ADD_FAILURE() << "One column was accepted with one point.";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_EQ(error.what(), text_of("PRIOR_GROUPS", "One column alone runs with 0 only."));
+    }
+    ctrl.hc_grid_length = 0;
+    EXPECT_NO_THROW(da::CTRexDASelector(one_column, ym, 0.2, ctrl));
+}
+
+// Prior groups without two columns in a group leave no neighbor to anyone: select() names the reason once, runs and
+// selects nothing. The groups are those of all levels together. One pair is enough for the grid, and nothing is said.
+TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
+    using Levels = std::vector<std::vector<Eigen::Index>>;
+    const std::string start = "CTRexDASelector: da_method = PRIOR_GROUPS: no group of prior_groups holds two columns";
+    const std::string tail = ". The one threshold is rho = 1, where no variable has a neighbor and the votes of each "
+                             "are halved, so nothing is selected.";
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{20, 30}, {60, 12}}) {
+        for (const bool real_valued : {false, true}) {
+            const std::string where = "n = " + std::to_string(n) + ", p = " + std::to_string(p) +
+                                      (real_valued ? ", real" : ", complex");
+            ct::MatrixXcd X(n, p), noise(n, 1);
+            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 41);
+            dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 42);
+            if (real_valued) {
+                X = X.real().cast<ct::Scalar>().eval();
+                noise = noise.real().cast<ct::Scalar>().eval();
+            }
+            const ct::VectorXcd y = 3.0 * X.col(1) + noise.col(0);
+
+            std::vector<Eigen::Index> alone(static_cast<std::size_t>(p)), rows, columns, pair;
+            for (Eigen::Index j = 0; j < p; ++j) {
+                alone[static_cast<std::size_t>(j)] = j;
+                rows.push_back(j / 5);
+                columns.push_back(j % 5);
+            }
+            pair = alone;
+            pair[1] = 0;
+            const auto run = [&](const Levels& prior_groups) {
+                auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
+                ctrl.K = 10;
+                ctrl.max_dummy_multiplier = 2;
+                ctrl.prior_groups = prior_groups;
+                ct::MatrixXcd X_run = X;
+                ct::VectorXcd y_run = y;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
+                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                ctrex::cutils::logging::ScopedWarningCollector collector;
+                da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+                (void)selector.select();
+                std::vector<std::string> warnings;
+                for (const std::string& text : collector.take()) {
+                    if (text.rfind(start, 0) == 0) { warnings.push_back(text); }
+                }
+                return std::pair{selector.get_result(), warnings};
+            };
+            const auto [of_one_level, one_warning] = run({alone});
+            EXPECT_EQ(one_warning, (std::vector<std::string>{start + tail})) << where;
+            const auto [of_two_levels, two_warnings] = run({rows, columns});
+            EXPECT_EQ(two_warnings,
+                      (std::vector<std::string>{start + " that share their label on every level" + tail})) << where;
+            for (const auto& result : {of_one_level, of_two_levels}) {
+                EXPECT_TRUE(result.selected_indices.empty()) << where;
+                EXPECT_EQ(result.rho_grid, ct::VectorXd::Ones(1)) << where;
+            }
+            EXPECT_TRUE(run({pair}).second.empty()) << where;
+            EXPECT_TRUE(run({rows}).second.empty()) << where;
+        }
     }
 }
 
