@@ -543,7 +543,7 @@ void CTRexGVSSelector::on_select_begin() {
         cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_control_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
-               resolved_cv_seed_, /*max_iter=*/100000, /*tol=*/1e-7,
+               resolved_cv_seed_, /*max_iter=*/100000, ms::InformedElasticNetCV::default_tolerance,
                gvs_control_.cv_dfmax_ratio);
         const bool one_se = method == GVSLambda2Method::CV_1SE_IEN_CCD;
         gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics(one_se);

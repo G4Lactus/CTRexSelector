@@ -581,6 +581,10 @@ public:
     using VectorXcd = ctrex::cutils::types::VectorXcd;
     using VectorXd = ctrex::cutils::types::VectorXd;
 
+    /** @brief Coordinate-descent tolerance of the tuner. The CV compares predictions on a grid, which needs
+     *  fewer digits than a reported path: the fit() of InformedElasticNet keeps 1e-7 (reference: 1e-4). */
+    static constexpr double default_tolerance = 1e-4;
+
     /** @brief Default constructor. */
     InformedElasticNetCV() = default;
 
@@ -615,7 +619,7 @@ public:
      *                          where the CV profile never looks.
      * @param seed              Fold-permutation seed (default 0).
      * @param max_iter          Max CD sweeps per lambda1, >= 1 (default 100000).
-     * @param tol               CD tolerance (default 1e-7).
+     * @param tol               CD tolerance (default default_tolerance).
      * @param dfmax_ratio       Support cap as a fraction of the (smallest)
      *                          fold training size: the reference scan stops
      *                          each lambda1 path at the first point with
@@ -637,7 +641,7 @@ public:
              double lambda1_min_ratio = -1.0,
              unsigned int seed = 0,
              int max_iter = 100000,
-             double tol = 1e-7,
+             double tol = default_tolerance,
              double dfmax_ratio = 0.8) {
         reset_fit();
         try {

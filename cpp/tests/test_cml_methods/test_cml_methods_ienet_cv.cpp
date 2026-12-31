@@ -570,6 +570,23 @@ TEST(InformedElasticNetCVTest, TheRecordDescribesThePickThatIsNamed) {
     EXPECT_TRUE(ms::boundary_pick_message(record, "CV_1SE_CCD", 1.0).empty());
 }
 
+// The CV runs at a tolerance of 1e-4 by default. Its curve then differs from that at 1e-7 in late digits, and the
+// picks are the same grid points. The data sets cover n > p and p > n.
+TEST(InformedElasticNetCVTest, TheTunerRunsAtItsOwnTolerance) {
+    for (const auto& d : {make_grouped_data(60, 4, 4, 123), make_grouped_data(24, 8, 4, 133)}) {
+        SCOPED_TRACE("n = " + std::to_string(d.X.rows()));
+        ms::InformedElasticNetCV by_default, coarse, fine;
+        by_default.fit(d.X, d.y, d.groups, 5, 20, 1e4, 15, -1.0, 7);
+        coarse.fit(d.X, d.y, d.groups, 5, 20, 1e4, 15, -1.0, 7, 100000, 1e-4);
+        fine.fit(d.X, d.y, d.groups, 5, 20, 1e4, 15, -1.0, 7, 100000, 1e-7);
+        EXPECT_TRUE((by_default.get_cv_mse().array() == coarse.get_cv_mse().array()).all());
+        EXPECT_FALSE((by_default.get_cv_mse().array() == fine.get_cv_mse().array()).all());
+        EXPECT_TRUE(by_default.get_cv_mse().isApprox(fine.get_cv_mse(), 1e-2));
+        EXPECT_EQ(by_default.get_index_1se(), fine.get_index_1se());
+        EXPECT_EQ(by_default.get_index_min(), fine.get_index_min());
+    }
+}
+
 TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
     const auto d = make_grouped_data(30, 3, 3, 12);
     ms::InformedElasticNetCV cv;
