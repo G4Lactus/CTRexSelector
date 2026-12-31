@@ -68,7 +68,8 @@ CTSolverIENET::CTSolverIENET(
     }
     l2_over_pm_ = lambda2_ * group_size.cwiseInverse();
 
-    // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M ---------
+    // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M, the most active columns of any path.
+    // A path ends with fewer when a group holds no active column, see active_system_is_full().
     std::size_t pcols_available = p + L - dropped_indices_.size();
     if (lambda2_ > 0.0) {
         max_actives_ = std::min(pcols_available, effective_n_ + M_);
@@ -148,7 +149,7 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
     const EigenThreadBudgetGuard one_eigen_thread(1);
 
     while (!inactives_.empty() &&
-           actives_.size() < max_actives_ &&
+           !active_system_is_full() &&
            (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
@@ -217,6 +218,20 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
 // ============================================================================
 // IEN-specific path machinery
 // ============================================================================
+
+bool CTSolverIENET::active_system_is_full() const {
+    if (lambda2_ == 0.0) { return actives_.size() >= effective_n_; }
+    // A group has a row in the active system from its first active column on
+    std::size_t group_rows = 0;
+    std::vector<bool> has_a_row(M_, false);
+    for (const std::size_t j : actives_) {
+        const auto g = static_cast<std::size_t>(group_of_unified_[j]);
+        if (!has_a_row[g]) { ++group_rows; }
+        has_a_row[g] = true;
+    }
+    return actives_.size() >= effective_n_ + group_rows;
+}
+
 
 std::vector<int> CTSolverIENET::update_active_set_ienet(
     const std::vector<std::size_t>& new_vars) {
@@ -309,10 +324,10 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     std::size_t num_inactives = inactives_.size();
     Eigen::VectorXcd a(num_inactives);
 
-    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. At the rank bound no
-    // column can join, and the joining rates are still needed for the correlation update.
+    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
+    // no column can join, and the joining rates are still needed for the correlation update.
     double fraction = 1.0;
-    const bool saturated = actives_.size() >= max_actives_;
+    const bool full = active_system_is_full();
 
     [[maybe_unused]] const int nt =
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
@@ -333,7 +348,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
             Scalar a_j = get_column(j).dot(u) +
                          l2_over_pm_(g_j) * group_dir_sums_(g_j);
             a(static_cast<Eigen::Index>(i)) = a_j;
-            if (saturated) { continue; }
+            if (full) { continue; }
 
             // Complex equi-correlation condition, see joining_fraction()
             const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
@@ -346,9 +361,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
         }
     }
 
-    if (saturated) {
-        log_info("Active set at rank bound; joining disabled, "
-                "terminal LS step.");
+    if (full) {
+        log_info("The active system is full, so no column can join and the path ends with the full step.");
     } else if (num_inactives == 0) {
         log_info("Inactive set empty; taking terminal LS step.");
     }

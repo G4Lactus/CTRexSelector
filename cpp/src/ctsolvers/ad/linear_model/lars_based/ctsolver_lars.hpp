@@ -101,6 +101,11 @@ protected:
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
     std::size_t kahan_refresh_interval_{20};
 
+    /** @brief Number of group rows at the end of the system, read by active_system_is_full(). The wrapper
+     *  CTIENETAug sets it on its inner solver, also after a load, because it is not serialized. It is 0 in every
+     *  other solver. */
+    Eigen::Index num_group_rows_{0};
+
     /** @brief Data constructor for a derived or an inner solver: the public one without the progress header.
      *  @p tag (empty: the type of the solver) stands in front of the texts from the preprocessing on, because a
      *  derived class that is not built yet cannot name itself. A reader leaves out the columns of
@@ -271,6 +276,13 @@ protected:
     // Internal CT-LARS math helpers
     // ============================================================================
 
+    /** @brief Returns whether the active system is full: the independent active columns are as many as the rank
+     *  that their rows allow, effective_n_ less the group rows (num_group_rows_) that are zero in every active
+     *  column. They fit the response exactly, and the path ends with that full step. The answer follows from the
+     *  active set alone, so it holds across calls and after a load. CT-ENET reads max_actives_ instead: its
+     *  system is never full at lambda2 > 0, and at lambda2 = 0 max_actives_ is this count. */
+    [[nodiscard]] virtual bool active_system_is_full() const;
+
     /**
      * @brief Update complex correlations incrementally with periodic refresh.
      *
@@ -354,7 +366,7 @@ protected:
      * Algorithm 2, step 2.6) with CTSolverBase::joining_fraction() and keeps
      * the smallest joining time over all inactives. A tied column gives the
      * step the length 0. The step is capped at the full least-squares step
-     * C_max / A_A, which is also the step at the bound of the active set. The
+     * C_max / A_A, which is also the step that fills the active system. The
      * tolerance of the options takes no part.
      *
      * @param Cmax Current maximal correlation modulus (step size scaling).

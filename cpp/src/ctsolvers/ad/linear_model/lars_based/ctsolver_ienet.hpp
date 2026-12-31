@@ -130,6 +130,10 @@ public:
     /**
      * @brief Execute the CT-IENET solution path.
      *
+     * @details A path ends at the latest with the step that fills the active system: n active columns, or n - 1
+     * with an intercept, and one more per group that holds an active column (lambda2 > 0). They fit the response
+     * exactly, so a later call adds no step, also after a save and a load.
+     *
      * @param T_stop     Number of dummies for early stopping (0 = full path).
      * @param early_stop If true, stop when num_active_dummies_ >= T_stop.
      */
@@ -206,6 +210,11 @@ protected:
     // ============================================================================
     // IEN-specific path machinery
     // ============================================================================
+
+    /** @brief Returns whether the active system is full: as many active columns as effective_n_ data rows and one
+     *  row per group that holds an active column (at lambda2 = 0 the data rows alone). A group without one has a
+     *  zero row there, which adds nothing to the rank. */
+    [[nodiscard]] bool active_system_is_full() const override;
 
     /**
      * @brief Active-set update via the IEN Cholesky (group coupling);

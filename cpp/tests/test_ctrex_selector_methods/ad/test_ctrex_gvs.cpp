@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <limits>
 #include <random>
@@ -511,6 +512,61 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
             EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected)
                 << "method " << static_cast<int>(method)
                 << ", type " << static_cast<int>(type);
+        }
+    }
+}
+
+/** @brief On the IEN track L2 and ZSCORE give the same T_stop, votes and selection also where the random experiments
+ *  reach the end of their paths, with p > n. There a path that goes on behind its exact fit admits columns by
+ *  rounding, which differs between the two scales. Each data set is a design as the one of the fixture. */
+TEST(CTRexGVSScalingModeParity, TheInformedTrackWithMoreColumnsThanRows) {
+    struct DataSets {
+        Eigen::Index n, p;
+        std::vector<std::uint64_t> seeds;
+    };
+    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+    for (const DataSets& sets : {DataSets{30, 60, {1348, 2368, 4057, 6334}}, DataSets{80, 40, {1000, 1003}}}) {
+        const Eigen::Index n = sets.n, p = sets.p, group = 5;
+        for (const std::uint64_t seed : sets.seeds) {
+            ct::MatrixXcd base(n, p / group), noise(n, p), design(n, p);
+            dg::generate_dummies(base, n, p / group, seed);
+            dg::generate_dummies(noise, n, p, seed + 1);
+            std::mt19937 gen(static_cast<std::uint32_t>(seed + 2));
+            rnd::UniformReal phase(0.0, 6.28);
+            for (Eigen::Index j = 0; j < p; ++j) {
+                design.col(j) = std::polar(1.0, phase(gen)) * base.col(j / group) + 0.1 * noise.col(j);
+            }
+            const ct::VectorXcd signal = ct::Scalar(1.0, 1.0) * (design.col(0) + design.col(10) + design.col(20));
+            const double noise_sd = std::sqrt(signal.squaredNorm() / static_cast<double>(n) / 16.0);
+            rnd::Normal normal;
+            ct::VectorXcd response = signal;
+            for (Eigen::Index i = 0; i < n; ++i) { response(i) += fx::draw_complex(normal, gen, noise_sd); }
+
+            for (const auto solver_type : {sd::CTSolverType::CTIENET, sd::CTSolverType::CTIENET_AUG}) {
+                SCOPED_TRACE("n = " + std::to_string(n) + ", p = " + std::to_string(p) + ", seed " +
+                             std::to_string(seed) + ", " + sd::solver_type_name(solver_type));
+                const auto run = [&](tc::dn::ScalingMode mode) {
+                    auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+                    ctrl.K = 20;
+                    ctrl.max_dummy_multiplier = 2;
+                    ctrl.gvs_type = tg::GVSType::IEN;
+                    ctrl.solver_type = solver_type;
+                    ctrl.scaling_mode = mode;
+                    ct::MatrixXcd X = design;
+                    ct::VectorXcd y = response;
+                    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+                    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                    return tg::CTRexGVSSelector(Xm, ym, 0.2, ctrl).select();
+                };
+                const tc::CTRexResult l2 = run(tc::dn::ScalingMode::L2);
+                const tc::CTRexResult zscore = run(tc::dn::ScalingMode::ZSCORE);
+                EXPECT_GT(l2.T_stop, 1u);
+                EXPECT_GT(l2.selected_var.sum(), 0);
+                EXPECT_EQ(l2.T_stop, zscore.T_stop);
+                EXPECT_EQ(l2.num_dummies, zscore.num_dummies);
+                EXPECT_TRUE(l2.Phi_mat.rows() == zscore.Phi_mat.rows() && l2.Phi_mat == zscore.Phi_mat) << "the votes";
+                EXPECT_EQ(l2.selected_indices, zscore.selected_indices);
+            }
         }
     }
 }

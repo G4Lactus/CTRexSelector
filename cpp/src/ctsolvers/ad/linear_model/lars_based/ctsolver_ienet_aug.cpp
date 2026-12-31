@@ -179,8 +179,8 @@ void CTSolverIENETAug::build_inner_solver(const CTSolverOptions& options) {
     // The copies are standardized already, and the group rows must stay as they are
     inner_options.normalize = false;
     inner_options.intercept = false;
-    // Centered data have the left null vector [1_n; 0_M], so the inner solver counts the intercept: its row
-    // bound is n - 1 + M, as the one of CT-IENET
+    // Centered data have the left null vector [1_n; 0_M], so the inner solver counts the intercept: the rank of
+    // its system is at most n - 1 + M, as the one of CT-IENET
     inner_options.precentered = intercept_dof() == 1;
 
     MapMatXcd X_map(X_aug_owned_.data(), X_aug_owned_.rows(), X_aug_owned_.cols());
@@ -188,6 +188,7 @@ void CTSolverIENETAug::build_inner_solver(const CTSolverOptions& options) {
     MapVecXcd y_map(y_aug_owned_.data(), y_aug_owned_.size());
     // The constructor with a tag and a drop set is protected, so std::make_unique cannot call it
     inner_.reset(new CTSolverLARS(X_map, D_map, y_map, inner_options, solver_type_to_string(), dropped_indices_));
+    inner_->num_group_rows_ = num_penalty_rows();
 }
 
 // ============================================================================
@@ -324,7 +325,8 @@ void CTSolverIENETAug::connect_loaded_state(const CTSolverIENETAug& target) {
     if (!inner_->fits_system(p_original_, num_dummies_, rows)) { throw misfit("inner_"); }
     if (dropped_indices_ != inner_->dropped_indices_) { throw misfit("dropped_indices_"); }
 
-    // What the archive does not hold comes from the target
+    // What the archive does not hold: the number of the group rows, and the thread budget of the target
+    inner_->num_group_rows_ = num_penalty_rows();
     inner_->set_num_threads(target.n_threads_);
     MapMatXcd X_map(X_aug_owned_.data(), rows, X_aug_owned_.cols());
     MapMatXcd D_map(D_aug_owned_.data(), rows, D_aug_owned_.cols());

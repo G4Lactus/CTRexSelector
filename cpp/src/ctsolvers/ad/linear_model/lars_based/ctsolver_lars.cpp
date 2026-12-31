@@ -142,7 +142,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
     // Main CT-LARS loop with early stopping based on dummy variable count
     while (
         !inactives_.empty() &&
-        actives_.size() < effective_n_ &&
+        !active_system_is_full() &&
         (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
 
@@ -204,6 +204,17 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
 // ============================================================================
 // Helper Implementations
 // ============================================================================
+
+bool CTSolverLARS::active_system_is_full() const {
+    // A group row that is zero in every active column adds nothing to the rank
+    std::size_t zero_rows = 0;
+    for (Eigen::Index i = X_->rows() - num_group_rows_; i < X_->rows(); ++i) {
+        const auto is_zero_in = [this, i](std::size_t j) { return get_column(j)(i) == Scalar(0.0, 0.0); };
+        if (std::ranges::all_of(actives_, is_zero_in)) { ++zero_rows; }
+    }
+    return actives_.size() + zero_rows >= effective_n_;
+}
+
 
 void CTSolverLARS::update_correlations(
     double gamma,
@@ -321,10 +332,10 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     std::size_t num_inactives = inactives_.size();
     Eigen::VectorXcd a(num_inactives);
 
-    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. At the bound of the
-    // active set no column can join, and the joining rates are still needed for the correlation update.
+    // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
+    // no column can join, and the joining rates are still needed for the correlation update.
     double fraction = 1.0;
-    const bool saturated = actives_.size() >= max_actives_;
+    const bool full = active_system_is_full();
 
     [[maybe_unused]] const int nt =
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
@@ -339,7 +350,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
             // a_j = x_j^H u (Eigen dot conjugates the left factor)
             Scalar a_j = get_column(j).dot(u);
             a(static_cast<Eigen::Index>(i)) = a_j;
-            if (saturated) { continue; }
+            if (full) { continue; }
 
             // Complex equi-correlation condition (LARS4DMD Alg. 2, step 2.6), see joining_fraction()
             const double t = joining_fraction(a_j / A_A_, correlations_(static_cast<Eigen::Index>(j)) / Cmax);
@@ -352,8 +363,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
         }
     }
 
-    if (saturated) {
-        log_info("Active set at its bound; joining disabled, terminal LS step.");
+    if (full) {
+        log_info("The active system is full, so no column can join and the path ends with the full step.");
     } else if (num_inactives == 0) {
         // The last candidates were refused: Cmax / A_A is the terminal least-squares step
         log_info("Inactive set empty; taking terminal LS step.");

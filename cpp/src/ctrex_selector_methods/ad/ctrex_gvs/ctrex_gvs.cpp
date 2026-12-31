@@ -498,9 +498,10 @@ void CTRexGVSSelector::on_select_begin() {
     //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
     //    lambda transfers between the scales by the factor (n - 1). With
     //    that conversion the augmented system [c X; sqrt(lambda2) I] is a
-    //    global scalar multiple across scaling modes, LARS paths are
-    //    invariant under global column scaling, and the GVS selection is
-    //    scaling-mode invariant (pinned by the ScalingModeParity test).
+    //    global scalar multiple across scaling modes, and a LARS path is
+    //    invariant under global column scaling. So L2 and ZSCORE select
+    //    alike, on centered data under center = true. ScalingModeParity and
+    //    TheInformedTrackWithMoreColumnsThanRows in test_ctrex_gvs.cpp pin it.
     //    Three working-scale cases (CTRexControl::scaling_mode): L2 columns have
     //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
     //    the documented unit-L2-commensurate contract and is deliberately

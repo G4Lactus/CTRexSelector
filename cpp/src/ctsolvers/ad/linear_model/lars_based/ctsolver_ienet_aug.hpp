@@ -49,9 +49,11 @@
  *
  * At lambda2 = 0 no row is appended: the system is the standardized copy.
  *
- * Before the row bound and without ties every getter returns what the one
- * of CTSolverIENET returns, up to rounding: coefficients and intercept on
- * the original scale, RSS, R2, Cp and residuals of the n data rows.
+ * Without ties every getter returns what the one of CTSolverIENET returns,
+ * up to rounding and to the end of a full path: coefficients and intercept
+ * on the original scale, RSS, R2, Cp and residuals of the n data rows. On
+ * data that the caller centered this holds at the end of a path only with
+ * precentered = true.
  */
 // ============================================================================
 
