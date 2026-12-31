@@ -459,6 +459,10 @@ void expect_the_state_before_a_fit(const ms::InformedElasticNetCV& cv, const std
     EXPECT_EQ(record.num_profile_at_edge, none.num_profile_at_edge);
     EXPECT_EQ(record.support_cap, none.support_cap);
     EXPECT_EQ(record.low_dimensional, none.low_dimensional);
+    EXPECT_EQ(record.dfmax_ratio, 0.0);
+    EXPECT_EQ(record.grid_index, 0);
+    EXPECT_EQ(record.grid_size, 0);
+    EXPECT_FALSE(record.at_grid_edge || record.profile_at_edge || record.profile_at_support_cap);
     EXPECT_THROW(cv.get_cv_min(), std::logic_error);
     EXPECT_THROW(cv.get_cv_1se(), std::logic_error);
     EXPECT_THROW(cv.get_lambda1_at_min(), std::logic_error);
@@ -532,6 +536,38 @@ TEST(InformedElasticNetCVTest, TheDiagnosticsSayRanAfterACompletedFitOnly) {
     EXPECT_FALSE(cv.get_diagnostics().ran) << "thrown by the reference scan";
     completes();
     EXPECT_TRUE(cv.get_diagnostics().ran) << "a later fit stands on its own";
+}
+
+// The record belongs to one pick: its place on the lambda2 grid, and whether its lambda1 is the last fitted point of
+// the path and the support cap ended that path. The data sets cover n > p and p > n.
+TEST(InformedElasticNetCVTest, TheRecordDescribesThePickThatIsNamed) {
+    const auto tall = make_grouped_data(60, 4, 4, 123), wide = make_grouped_data(24, 8, 4, 133);
+    struct Case { const GroupedData& d; double ratio; bool at_edge; bool at_cap; };
+    for (const Case& c : {Case{tall, 0.1, true, true}, Case{tall, 0.8, true, false}, Case{wide, 0.1, true, true},
+                          Case{wide, 0.8, false, false}}) {
+        SCOPED_TRACE("n = " + std::to_string(c.d.X.rows()) + ", ratio " + std::to_string(c.ratio));
+        ms::InformedElasticNetCV cv;
+        cv.fit(c.d.X, c.d.y, c.d.groups, 5, 20, 1e4, 15, -1.0, 7, 100000, 1e-7, c.ratio);
+        ASSERT_NE(cv.get_index_1se(), cv.get_index_min());
+        for (const bool one_se : {true, false}) {
+            const auto record = cv.get_diagnostics(one_se);
+            const Eigen::Index pick = one_se ? cv.get_index_1se() : cv.get_index_min();
+            EXPECT_EQ(record.grid_index, pick);
+            EXPECT_EQ(record.grid_size, 20);
+            EXPECT_EQ(record.at_grid_edge, pick == 0 || pick == 19);
+            EXPECT_EQ(record.profile_at_edge, c.at_edge);
+            EXPECT_EQ(record.profile_at_support_cap, c.at_cap);
+            EXPECT_EQ(record.dfmax_ratio, c.ratio);
+        }
+    }
+
+    // The last value of a grid is an edge as well, but not where the deviance rules cut the grid short
+    ms::Lambda2CVDiagnostics record;
+    ms::record_grid_pick(record, 9, 10);
+    EXPECT_TRUE(record.at_grid_edge);
+    ms::record_grid_pick(record, 9, 10, /*cut_short=*/true);
+    EXPECT_FALSE(record.at_grid_edge);
+    EXPECT_TRUE(ms::boundary_pick_message(record, "CV_1SE_CCD", 1.0).empty());
 }
 
 TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {

@@ -160,14 +160,15 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  groups itself. */
     std::vector<std::string> group_labels{};
 
-    /** @brief Clustering linkage (R default "single"). */
+    /** @brief Clustering linkage: SINGLE (R default "single"), COMPLETE or AVERAGE. WARD_D2 is refused, also
+     *  beside prior_groups: its merge heights are no coherence distances, so the cut at 1 - corr_max has no
+     *  meaning on them. */
     ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
      *  1 - corr_max (R hc_tree_cut_height, default 0.5). Distances within 2^-32
-     *  of each other (under WARD_D2 their squares) are tied, in the tree and at
-     *  the cut. */
+     *  of each other are tied, in the tree and at the cut. */
     double corr_max = 0.5;
 
     /** @brief L2 penalty, finite; negative = the choice of lambda2_method.
@@ -189,7 +190,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  is refused at construction (they consume the group structure). */
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
-    /** @brief Grid ratio of CV_1SE_CCD (its lambda_min_ratio; R call site: 1e-3). */
+    /** @brief Grid ratio of CV_1SE_CCD in (0, 1): its smallest lambda over its largest one (R call site: 1e-3). */
     double cv_epsilon = 1e-3;
 
     /** @brief Grid size of CV_1SE_CCD (R call site: 100). */
@@ -207,6 +208,12 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  the reference measured 40 as the smallest value reproducing the
      *  100-point picks — cost is U-shaped in this parameter). */
     Eigen::Index cv_n_lambda1 = 40;
+
+    /** @brief CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest
+     *  training fold. A path ends at its first point with more nonzero coefficients than this share. Finite,
+     *  and a value <= 0 switches the cap off. A larger cap allows larger supports and takes longer (default
+     *  0.8, as in the real-valued reference). */
+    double cv_dfmax_ratio = 0.8;
 
     /** @brief Seed for the CV fold permutation; negative = derive from the
      *  selector seed (deterministic when the selector seed is >= 0, hardware
@@ -244,7 +251,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     std::size_t num_groups = 0;
 
     /** @brief Origin of the groups: "prior" when they were supplied, else the
-     *  linkage of the clustering: "single", "complete", "average" or "ward.D2". */
+     *  linkage of the clustering: "single", "complete" or "average". */
     std::string hc_linkage_used;
 
     /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */
@@ -281,10 +288,10 @@ public:
      * a solver_type that does not fit gvs_type, an unknown type of
      * dummy_distribution, a field of the base control that this selector does
      * not read and that is not at its default (see CTRexGVSControl), an
-     * unknown svd_method, a corr_max outside (0, 1), a lambda2 that is not
-     * finite, a size of the lambda2 cross-validation out of range, p < 2
-     * without prior_groups, malformed prior_groups, and group_labels that do
-     * not match the groups.
+     * unknown svd_method, a corr_max outside (0, 1), Ward linkage, a lambda2
+     * that is not finite, a field of the lambda2 cross-validation out of
+     * range, p < 2 without prior_groups, malformed prior_groups, and
+     * group_labels that do not match the groups.
      */
     CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
                      const Eigen::Map<Eigen::VectorXcd>& y,
@@ -326,8 +333,8 @@ public:
 
     /** @brief Health record of the lambda2 CV tuner run (valid after
      *  select(); `ran == false` when no rule ran: lambda2 was supplied or
-     *  is the fixed default). The structural fields are filled by the
-     *  CV_*_IEN_CCD rules only. */
+     *  is the fixed default). select() warns once when the rule returned a
+     *  value from the edge of its search. */
     const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
@@ -361,8 +368,8 @@ private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
      *  constructor, before X is touched. Throws std::invalid_argument with the selector's name: one row first,
      *  then solver_type, dummy_distribution, a field of the base control that is not read, svd_method, corr_max,
-     *  lambda2, a rule of the IEN track on the EN track, a cross-validation size of the rule that will run,
-     *  fewer than two columns to cluster, prior_groups and group_labels. */
+     *  hc_linkage, lambda2, a rule of the IEN track on the EN track, a cross-validation field of the rule that
+     *  will run, fewer than two columns to cluster, prior_groups and group_labels. */
     static void resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
 
     /** @brief Checks the solver against the track, then that dummy_distribution holds a known type, and that the

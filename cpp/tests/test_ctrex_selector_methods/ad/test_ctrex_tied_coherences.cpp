@@ -39,10 +39,9 @@ namespace {
 using Groups = std::vector<std::vector<Eigen::Index>>;
 using Neighborhoods = std::vector<std::vector<std::vector<Eigen::Index>>>;
 
+// The linkages of T-Rex+GVS and T-Rex+DA
 const std::vector<hc::LinkageMethod> all_linkages = {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                     hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WARD_D2};
-const std::vector<hc::LinkageMethod> linkages_of_da = {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                       hc::LinkageMethod::AVERAGE};
+                                                     hc::LinkageMethod::AVERAGE};
 const std::vector<dn::ScalingMode> all_scalings = {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE,
                                                    dn::ScalingMode::NONE};
 
@@ -192,7 +191,7 @@ TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
 TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
-        for (const hc::LinkageMethod linkage : linkages_of_da) {
+        for (const hc::LinkageMethod linkage : all_linkages) {
             for (const bool center : {false, true}) {
                 for (const int kind : {0, 1, 2}) {  // BT, PRIOR_GROUPS, NN
                     if (kind == 2 && linkage != hc::LinkageMethod::SINGLE) { continue; }  // NN reads no linkage

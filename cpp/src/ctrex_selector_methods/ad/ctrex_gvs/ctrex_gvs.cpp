@@ -60,13 +60,24 @@ namespace sd = ctrex_core::sd;
 
 namespace {
 
-/** @brief Returns the name of a linkage, as R's hclust spells it. */
+/** @brief Returns the name of a linkage that the selector takes, as R's hclust spells it. */
 std::string linkage_name(hc::LinkageMethod linkage) {
     switch (linkage) {
         case hc::LinkageMethod::SINGLE:   return "single";
         case hc::LinkageMethod::COMPLETE: return "complete";
         case hc::LinkageMethod::AVERAGE:  return "average";
-        case hc::LinkageMethod::WARD_D2:  return "ward.D2";
+        case hc::LinkageMethod::WARD_D2:  break;  // refused at construction
+    }
+    return "unknown";
+}
+
+/** @brief Returns the name of the lambda2 rule @p method, as the control spells it. */
+std::string rule_name(GVSLambda2Method method) {
+    switch (method) {
+        case GVSLambda2Method::CV_1SE_CCD:     return "CV_1SE_CCD";
+        case GVSLambda2Method::CV_1SE_IEN_CCD: return "CV_1SE_IEN_CCD";
+        case GVSLambda2Method::CV_MIN_IEN_CCD: return "CV_MIN_IEN_CCD";
+        case GVSLambda2Method::AUTO:           break;  // names no rule
     }
     return "unknown";
 }
@@ -271,6 +282,16 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                                     ctrex::cutils::text::number(control.corr_max));
     }
 
+    // The merge heights of WARD_D2 are no coherence distances, so a cut at 1 - corr_max has no meaning on them
+    switch (control.hc_linkage) {
+        case hc::LinkageMethod::SINGLE:
+        case hc::LinkageMethod::COMPLETE:
+        case hc::LinkageMethod::AVERAGE:
+            break;
+        default:
+            throw std::invalid_argument(who + "hc_linkage must be SINGLE, COMPLETE or AVERAGE.");
+    }
+
     // NaN and infinity are neither a value (>= 0) nor the sentinel (< 0)
     if (!fpc::isfinite(control.lambda2)) {
         throw std::invalid_argument(
@@ -288,7 +309,7 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
             "group structure and need gvs_type = IEN.");
     }
 
-    // The sizes of the cross-validation that will choose lambda2, so that
+    // The fields of the cross-validation that will choose lambda2, so that
     // the refusal does not come from a tuner in the middle of select().
     // The fixed default (AUTO) runs none.
     const GVSLambda2Method method = control.lambda2_method;
@@ -310,10 +331,23 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                     ", cv_n_lambda1 = " +
                     std::to_string(control.cv_n_lambda1));
             }
-        } else if (control.cv_n_lambda < 1) {
-            throw std::invalid_argument(
-                who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
-                std::to_string(control.cv_n_lambda));
+            if (!fpc::isfinite(control.cv_dfmax_ratio)) {
+                throw std::invalid_argument(
+                    who + "cv_dfmax_ratio must be finite for the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. A value "
+                    "<= 0 switches the support cap off. Got: cv_dfmax_ratio = " +
+                    ctrex::cutils::text::number(control.cv_dfmax_ratio));
+            }
+        } else {
+            if (control.cv_n_lambda < 1) {
+                throw std::invalid_argument(
+                    who + "cv_n_lambda must be >= 1 for the rule CV_1SE_CCD. Got: cv_n_lambda = " +
+                    std::to_string(control.cv_n_lambda));
+            }
+            if (fpc::isnan(control.cv_epsilon) || control.cv_epsilon <= 0.0 || control.cv_epsilon >= 1.0) {
+                throw std::invalid_argument(
+                    who + "cv_epsilon must be in (0, 1) for the rule CV_1SE_CCD. Got: cv_epsilon = " +
+                    ctrex::cutils::text::number(control.cv_epsilon));
+            }
         }
     }
 
@@ -500,17 +534,18 @@ void CTRexGVSSelector::on_select_begin() {
         // cv_n_lambda2 (NOT cv_n_lambda — the scan is a 2D surface); the nuisance
         // lambda_1 path length is cv_n_lambda1. Warm-started across
         // lambda2 with the glmnet fdev/devmax/dfmax truncation of a
-        // full-data reference scan (cv.glmnet grid-once semantics).
+        // full-data reference scan (cv.glmnet grid-once semantics), whose
+        // support cap follows cv_dfmax_ratio.
         const Eigen::VectorXi& groups0 = gvs_result_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_centered_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
                gvs_control_.cv_n_lambda1, /*lambda1_min_ratio=*/-1.0,
-               resolved_cv_seed_);
-        gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics();
-        const double l2 = (method == GVSLambda2Method::CV_MIN_IEN_CCD)
-            ? cv.get_cv_min()
-            : cv.get_cv_1se();
+               resolved_cv_seed_, /*max_iter=*/100000, /*tol=*/1e-7,
+               gvs_control_.cv_dfmax_ratio);
+        const bool one_se = method == GVSLambda2Method::CV_1SE_IEN_CCD;
+        gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics(one_se);
+        const double l2 = one_se ? cv.get_cv_1se() : cv.get_cv_min();
         gvs_result_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
     } else {
         // A response without variation has no scale: constant by the test of the solvers, or zero
@@ -536,14 +571,20 @@ void CTRexGVSSelector::on_select_begin() {
                /*seed=*/resolved_cv_seed_);
         const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
         gvs_result_.lambda2_used = cv.get_cv_1se() * scale_adjust;
+        const Eigen::Index grid_size = cv.get_lambdas().size();
+        ms::record_grid_pick(gvs_result_.lambda2_cv_diagnostics, cv.get_index_1se(), grid_size,
+                             /*cut_short=*/grid_size < gvs_control_.cv_n_lambda);
     }
 
     // Tuner health record: ran + wall-clock for every rule that ran (the
-    // CV_*_IEN_CCD branch already filled the structural fields).
+    // branches of the rules already filled the other fields).
     if (rule_runs) {
         gvs_result_.lambda2_cv_diagnostics.ran = true;
         gvs_result_.lambda2_cv_diagnostics.seconds = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - tuner_t0).count();
+        const std::string warning = ms::boundary_pick_message(gvs_result_.lambda2_cv_diagnostics, rule_name(method),
+                                                              gvs_result_.lambda2_used);
+        if (!warning.empty()) { CTREX_WARN("CTRexGVSSelector: " << warning); }
     }
 
     if (verbose_) {

@@ -63,7 +63,8 @@
  *      cold path at lambda2 = c_max fall past the cap frontier, in the flat
  *      within-group contrast space that is rank-deficient once
  *      nnz > n_train). `get_diagnostics()` counts the lambda2 whose
- *      profiled optimum landed on a truncation edge.
+ *      profiled optimum landed on a truncation edge, and says whether the
+ *      returned one did.
  *
  *   Held-out MSE (mean squared modulus of the complex residual) is scored at
  *   every (lambda2, lambda1) of the fixed grid and PROFILED over lambda1:
@@ -704,15 +705,21 @@ public:
         return path_lengths_;
     }
 
-    /** @brief The structural half of the tuner health record; `seconds` is
-     *  the caller's to fill (this class does not time itself). Before a fit and
-     *  after one that threw it is the record of no run. */
-    Lambda2CVDiagnostics get_diagnostics() const {
+    /** @brief The tuner health record of one pick: that of get_cv_1se() (default) or, with
+     *  @p one_se = false, that of get_cv_min(). `seconds` is the caller's to fill (this class
+     *  does not time itself). Before a fit and after one that threw it is the record of no run. */
+    Lambda2CVDiagnostics get_diagnostics(bool one_se = true) const {
+        if (!fitted_) { return {}; }
+        const Eigen::Index pick = one_se ? index_1se_ : index_min_;
         Lambda2CVDiagnostics d;
-        d.ran = fitted_;
+        d.ran = true;
         d.num_profile_at_edge = num_profile_at_edge_;
+        d.profile_at_edge = profile_at_edge_[static_cast<std::size_t>(pick)];
+        d.profile_at_support_cap = d.profile_at_edge && stopped_on_cap_[static_cast<std::size_t>(pick)];
         d.support_cap = support_cap_;
+        d.dfmax_ratio = dfmax_ratio_;
         d.low_dimensional = low_dimensional_;
+        record_grid_pick(d, pick, lambdas_.size());
         return d;
     }
 
@@ -820,11 +827,14 @@ private:
         // decides path lengths, but those lengths are consumed by the folds,
         // whose active-set systems become rank-deficient at their own
         // n_train (n_train_min, computed with the checks above).
+
+        // A huge ratio stops at the largest int, the bound of the group ids and so of p
         const Eigen::Index dfmax =
             (dfmax_ratio > 0.0)
                 ? std::max<Eigen::Index>(
                       1, static_cast<Eigen::Index>(
-                             dfmax_ratio * static_cast<double>(n_train_min)))
+                             std::min(dfmax_ratio * static_cast<double>(n_train_min),
+                                      static_cast<double>(std::numeric_limits<int>::max()))))
                 : Eigen::Index{-1};
 
         // LOW-DIMENSIONAL regime: if p <= dfmax the cap is structurally
@@ -832,6 +842,7 @@ private:
         // truncate.
         low_dimensional_ = (dfmax < 0) || (p <= dfmax);
         support_cap_ = dfmax;
+        dfmax_ratio_ = dfmax_ratio;
 
         // lambda1 range: DELIBERATELY NOT glmnet's (n < p ? 1e-2 : 1e-4)
         // rule — lambda1 is profiled out rather than reported, so the deep
@@ -878,6 +889,7 @@ private:
         // lambda2. The folds then evaluate exactly this fixed (ragged) grid
         // — no per-fold stopping decisions, full fold comparability.
         path_lengths_.resize(K2);
+        stopped_on_cap_.assign(static_cast<std::size_t>(K2), false);
         std::vector<Eigen::Index> k1_len(static_cast<std::size_t>(K2), K1);
         {
             MatrixXcd warm_ref;
@@ -888,6 +900,7 @@ private:
                         tol, path_fdev, path_dev_max, dfmax);
                 k1_len[static_cast<std::size_t>(k2)] = ref.get_num_computed();
                 path_lengths_(k2) = static_cast<int>(ref.get_num_computed());
+                stopped_on_cap_[static_cast<std::size_t>(k2)] = ref.is_stopped_on_dfmax();
                 warm_ref = ref.get_coef_std();
             }
         }
@@ -977,6 +990,7 @@ private:
         cv_sem_.resize(K2);
         lambda1_profile_.resize(K2);
         num_profile_at_edge_ = 0;
+        profile_at_edge_.assign(static_cast<std::size_t>(K2), false);
         for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
             Eigen::Index k1_best = 0;
             double best = std::numeric_limits<double>::max();
@@ -990,6 +1004,7 @@ private:
             cv_sem_(k2) = sem_full(k2, k1_best);
             lambda1_profile_(k2) = lambda1s_(k1_best);
             if (k1_best == k1_len[static_cast<std::size_t>(k2)] - 1) {
+                profile_at_edge_[static_cast<std::size_t>(k2)] = true;
                 ++num_profile_at_edge_;
             }
         }
@@ -1033,7 +1048,10 @@ private:
         index_min_ = 0;
         index_1se_ = 0;
         num_profile_at_edge_ = 0;
+        profile_at_edge_.clear();
+        stopped_on_cap_.clear();
         support_cap_ = -1;
+        dfmax_ratio_ = 0.0;
         low_dimensional_ = false;
     }
 
@@ -1063,7 +1081,10 @@ private:
     Eigen::Index index_min_ = 0;
     Eigen::Index index_1se_ = 0;
     Eigen::Index num_profile_at_edge_ = 0;
+    std::vector<bool> profile_at_edge_;  ///< per lambda2: the profiled lambda1 is the last fitted point
+    std::vector<bool> stopped_on_cap_;   ///< per lambda2: the support cap ended the reference path
     Eigen::Index support_cap_ = -1;
+    double dfmax_ratio_ = 0.0;
     bool low_dimensional_ = false;
 };
 

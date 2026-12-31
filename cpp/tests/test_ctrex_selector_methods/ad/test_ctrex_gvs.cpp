@@ -227,7 +227,7 @@ TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
 TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
     for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
         for (auto linkage : {hcl::LinkageMethod::SINGLE,
-                             hcl::LinkageMethod::WARD_D2}) {
+                             hcl::LinkageMethod::COMPLETE}) {
             const auto result = run_gvs(type, linkage);
             const auto hit = groups_hit(result);
 
@@ -286,6 +286,19 @@ TEST_F(CTRexGVSTest, InvalidCorrMaxThrows) {
     }
 }
 
+TEST_F(CTRexGVSTest, WardLinkageIsRefused) {
+    // Its merge heights are no coherence distances, so corr_max has no meaning on them. The linkage is checked
+    // on both tracks and also beside prior_groups, which switch the clustering off.
+    for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.gvs_type = type;
+        ctrl.hc_linkage = hcl::LinkageMethod::WARD_D2;
+        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE."});
+        for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
+        expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE or AVERAGE."});
+    }
+}
+
 TEST_F(CTRexGVSTest, LambdaTwoMustBeFinite) {
     // NaN counted as "not supplied" and started the cross-validation, and
     // infinity ran as a fixed penalty. A value >= 0 is used as it is, a
@@ -309,6 +322,8 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
     // The sizes of the rule that will choose lambda2 are refused with the
     // selector's text at construction, not by a tuner inside select().
     const std::string who = "CTRexGVSSelector: ";
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
     auto control = [](tg::GVSType type, tg::GVSLambda2Method method) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = type;
@@ -336,6 +351,14 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_lambda2 = 100;
         ctrl.cv_n_lambda1 = 0;
         expect_refused(ctrl, {"cv_n_lambda2 = 100, cv_n_lambda1 = 0"});
+        ctrl.cv_n_lambda1 = 40;
+        for (const auto& [ratio, got] : {std::pair{nan, "NaN"}, std::pair{inf, "Inf"}, std::pair{-inf, "-Inf"}}) {
+            ctrl.cv_dfmax_ratio = ratio;
+            expect_refused(ctrl, {who + "cv_dfmax_ratio must be finite for the rules CV_1SE_IEN_CCD and "
+                                        "CV_MIN_IEN_CCD", std::string("cv_dfmax_ratio = ") + got});
+        }
+        ctrl.cv_dfmax_ratio = -1.0;  // the cap is off
+        expect_accepted(ctrl);
     }
 
     // The edges of the fold count, and the sizes that the rule does not read
@@ -346,6 +369,7 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_folds = 2;
         ctrl.cv_n_lambda2 = 0;
         ctrl.cv_n_lambda1 = 0;
+        ctrl.cv_dfmax_ratio = nan;
         expect_accepted(ctrl);
     }
     for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
@@ -369,6 +393,28 @@ TEST_F(CTRexGVSTest, CrossValidationSizesAreCheckedAtConstruction) {
         ctrl.cv_n_lambda = 0;
         ctrl.cv_n_lambda2 = 0;
         ctrl.cv_n_lambda1 = 0;
+        expect_accepted(ctrl);
+    }
+}
+
+TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
+    // cv_epsilon is the smallest lambda of the grid over its largest one. The value 10 would search above the
+    // largest one, and a value that is negative or NaN would stand for another rule of the class.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.gvs_type = type;
+        ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+        for (const auto& [value, got] : {std::pair{10.0, "10"}, std::pair{1.0, "1"}, std::pair{0.0, "0"},
+                                         std::pair{-1.0, "-1"}, std::pair{nan, "NaN"}}) {
+            ctrl.cv_epsilon = value;
+            expect_refused(ctrl, {"CTRexGVSSelector: cv_epsilon must be in (0, 1) for the rule CV_1SE_CCD. Got: "
+                                  "cv_epsilon = " + std::string(got)});
+        }
+        ctrl.lambda2 = 0.1;  // fixed: no cross-validation runs
+        expect_accepted(ctrl);
+        ctrl.lambda2 = -1.0;
+        ctrl.lambda2_method = tg::GVSLambda2Method::AUTO;
         expect_accepted(ctrl);
     }
 }
@@ -600,6 +646,108 @@ TEST_F(CTRexGVSTest, IenetOracleRequiresIENTrackAndFillsDiagnostics) {
         s.select();
         EXPECT_FALSE(s.get_lambda2_cv_diagnostics().ran);
     }
+}
+
+TEST_F(CTRexGVSTest, TheSupportCapOfTheTunerFollowsTheControl) {
+    // cv_dfmax_ratio is the share of the smallest training fold (72 of 80 rows) that caps the supports. A tight
+    // cap ends the path of the pick, which the record and the warning say. The run itself goes on with the pick.
+    const auto run = [&](double ratio, std::vector<std::string>& warnings) {
+        ct::MatrixXcd X = X_;
+        ct::VectorXcd y = y_;
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 2;
+        ctrl.gvs_type = tg::GVSType::IEN;
+        ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_IEN_CCD;
+        ctrl.cv_n_lambda2 = 8;
+        ctrl.cv_n_lambda1 = 8;
+        ctrl.cv_dfmax_ratio = ratio;
+        ctrex::cutils::logging::ScopedWarningCollector collector;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+        s.select();
+        warnings = collector.take();
+        return s.get_lambda2_cv_diagnostics();
+    };
+    std::vector<std::string> warnings;
+    const auto tight = run(0.05, warnings);
+    EXPECT_EQ(tight.dfmax_ratio, 0.05);
+    EXPECT_EQ(tight.support_cap, 3);
+    EXPECT_TRUE(tight.profile_at_edge);
+    EXPECT_TRUE(tight.profile_at_support_cap);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("CTRexGVSSelector: the rule CV_1SE_IEN_CCD returned lambda2 = "), std::string::npos)
+        << warnings[0];
+    EXPECT_NE(warnings[0].find("The support cap of 3 nonzero coefficients ended the path (cv_dfmax_ratio = 0.05)"),
+              std::string::npos) << warnings[0];
+
+    EXPECT_EQ(run(0.8, warnings).support_cap, 57);
+    const auto uncapped = run(0.0, warnings);
+    EXPECT_EQ(uncapped.support_cap, -1);
+    EXPECT_FALSE(uncapped.profile_at_support_cap);
+}
+
+TEST_F(CTRexGVSTest, APickOnTheEdgeOfTheRidgeGridIsRecordedAndWarned) {
+    // The ridge curve of a response that X does not explain is flat, so CV_1SE_CCD returns the first of its
+    // values, for n > p and for p > n. With the response of the fixture the pick lies inside the grid.
+    ct::VectorXcd noise(n_);
+    std::mt19937 gen(91);
+    rnd::Normal normal;
+    for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = fx::draw_complex(normal, gen); }
+
+    const auto run = [&](const ct::VectorXcd& response, Eigen::Index rows, Eigen::Index n_lambda, double epsilon,
+                         std::vector<std::string>& warnings) {
+        ct::MatrixXcd X = X_.topRows(rows);
+        ct::VectorXcd y = response.head(rows);
+        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), rows, p_);
+        Eigen::Map<Eigen::VectorXcd> ym(y.data(), rows);
+        auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+        ctrl.K = 20;
+        ctrl.max_dummy_multiplier = 2;
+        ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
+        ctrl.cv_n_lambda = n_lambda;
+        ctrl.cv_epsilon = epsilon;
+        ctrex::cutils::logging::ScopedWarningCollector collector;
+        tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
+        s.select();
+        warnings = collector.take();
+        return s.get_lambda2_cv_diagnostics();
+    };
+    std::vector<std::string> warnings;
+    for (const Eigen::Index rows : {n_, Eigen::Index{30}}) {
+        SCOPED_TRACE("n = " + std::to_string(rows));
+        const auto edge = run(noise, rows, 50, 1e-3, warnings);
+        EXPECT_TRUE(edge.at_grid_edge);
+        EXPECT_EQ(edge.grid_index, 0);
+        EXPECT_EQ(edge.grid_size, 50);
+        ASSERT_EQ(warnings.size(), 1u);
+        EXPECT_NE(warnings[0].find("CTRexGVSSelector: the rule CV_1SE_CCD returned lambda2 = "), std::string::npos)
+            << warnings[0];
+        EXPECT_NE(warnings[0].find("It is the first of the 50 values of its grid"), std::string::npos) << warnings[0];
+
+        const auto inside = run(y_, rows, 50, 1e-3, warnings);
+        EXPECT_TRUE(inside.ran);
+        EXPECT_FALSE(inside.at_grid_edge);
+        EXPECT_GT(inside.grid_index, 0);
+        EXPECT_LT(inside.grid_index, inside.grid_size - 1);
+        EXPECT_TRUE(warnings.empty());
+    }
+
+    // Without noise the curve falls to the last value. That is an edge on the full grid, and none where the
+    // deviance rules cut the grid short, because the fit is saturated there.
+    const ct::VectorXcd exact = X_.col(0) + X_.col(10) + X_.col(20);
+    const auto full = run(exact, n_, 5, 1e-6, warnings);
+    EXPECT_EQ(full.grid_size, 5);
+    EXPECT_EQ(full.grid_index, 4);
+    EXPECT_TRUE(full.at_grid_edge);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("It is the last of the 5 values of its grid"), std::string::npos) << warnings[0];
+    const auto cut = run(exact, n_, 5, 1e-8, warnings);
+    EXPECT_LT(cut.grid_size, 5);
+    EXPECT_EQ(cut.grid_index, cut.grid_size - 1);
+    EXPECT_FALSE(cut.at_grid_edge);
+    EXPECT_TRUE(warnings.empty());
 }
 
 TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
@@ -970,8 +1118,7 @@ TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
     const std::vector<std::pair<hcl::LinkageMethod, std::string>> linkages = {
         {hcl::LinkageMethod::SINGLE, "single"},
         {hcl::LinkageMethod::COMPLETE, "complete"},
-        {hcl::LinkageMethod::AVERAGE, "average"},
-        {hcl::LinkageMethod::WARD_D2, "ward.D2"}};
+        {hcl::LinkageMethod::AVERAGE, "average"}};
     for (const auto& [linkage, name] : linkages) {
         tg::CTRexGVSResult result;
         run_gvs(tg::GVSType::EN, linkage, &result);
@@ -1075,7 +1222,6 @@ TEST_F(CTRexGVSTest, SurvivesConstantAtom) {
         ctrl.max_dummy_multiplier = 3;
         ctrl.center = center;
         ctrl.gvs_type = tg::GVSType::EN;
-        ctrl.hc_linkage = hcl::LinkageMethod::WARD_D2;
         ctrl.corr_max = 0.5;
         ctrl.lambda2 = 0.1;  // fixed: keep the test off the CV path
         return ctrl;
