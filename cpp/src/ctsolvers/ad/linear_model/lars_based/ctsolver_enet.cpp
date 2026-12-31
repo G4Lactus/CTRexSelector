@@ -43,8 +43,8 @@ CTSolverENET::CTSolverENET(
 )
     : CTSolverLARS(checked_design(X, options.lambda2), D, y, options, "CTENET"),
       lambda2_(options.lambda2),
-      d1_(std::sqrt(options.lambda2)),
-      d2_(1.0 / std::sqrt(1.0 + options.lambda2)) {
+      d1_(std::sqrt(lambda2_on_the_columns(options.lambda2))),
+      d2_(1.0 / std::sqrt(1.0 + lambda2_on_the_columns(options.lambda2))) {
 
     std::size_t p_total = p_original_ + num_dummies_;
 
@@ -228,8 +228,9 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     std::size_t m = actives_.size();
 
     // Elastic-net Hermitian Gram with (1 + lambda2) scaling
-    double d3 = 1.0 + lambda2_;
-    double xtx = (xnew.squaredNorm() + lambda2_) / d3;  // real diagonal
+    const double lambda2 = lambda2_on_the_columns(lambda2_);
+    double d3 = 1.0 + lambda2;
+    double xtx = (xnew.squaredNorm() + lambda2) / d3;  // real diagonal
     double norm_xnew = std::sqrt(xtx);
 
     // First variable case: create a (1,1) matrix (scalar)
@@ -330,7 +331,7 @@ double CTSolverENET::compute_step_size_enet(
 // ============================================================================
 
 double CTSolverENET::correction_factor(std::size_t k) const {
-    return d2_ * (1.0 + lambda2_ / active_squared_norms_[k]);
+    return d2_ * (1.0 + lambda2_on_the_columns(lambda2_) / active_squared_norms_[k]);
 }
 
 
@@ -363,11 +364,11 @@ SparseBetaPath CTSolverENET::get_beta_path() const {
 
 double CTSolverENET::get_alpha() const {
     // Mixing parameter alpha = lambda1 / (lambda1 + lambda2), lambda1 the current level (unset before
-    // the first step)
+    // the first step). Both stand on columns of norm 1: a level grows with the norm of the columns.
     if (!lambda_current_) { return 1.0; }
 
-    double lambda1 = *lambda_current_;
-    double total = lambda1 + lambda2_;
+    const double lambda1 = *lambda_current_ / norm_of_the_columns();
+    const double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)
     if (total < eps_) { return 1.0; }
     return lambda1 / total;

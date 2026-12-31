@@ -45,6 +45,11 @@
  * carry no lambda2 off-diagonal contribution, and the diagonal gains
  * +lambda2.
  *
+ * @note CTSolverOptions::lambda2 is stated for columns of norm 1. In every
+ * formula of this file lambda2 is the one on the columns x_j as the solver
+ * runs on them, CTSolverBase::lambda2_on_the_columns(): the stated value
+ * times n - 1 when the solver scales them under ZSCORE.
+ *
  * @note RSS, R2 and get_residuals() count the n data rows, and Mallows' Cp
  * takes the rule of CTSolverBase::get_cp(). The p_total penalty rows of the
  * augmented residual stay internal. These numbers belong to the fit of the
@@ -55,8 +60,9 @@
  * CT-LARS and CT-IENET do. The level is the modulus that the correlations
  * x_j^H (y - Z b) - lambda2 b_j of the active columns share, with the naive
  * coefficients b. Its unit is that of the columns x_j as the solver runs on
- * them, not of columns divided by sqrt(1 + lambda2), and so the unit of
- * lambda1 beside this lambda2. From the second active variable on the phases
+ * them, not of columns divided by sqrt(1 + lambda2). Under ZSCORE a knot is
+ * sqrt(n - 1) times the one under L2, while get_lambda2() is stated for
+ * columns of norm 1. From the second active variable on the phases
  * of these correlations are in general not those of b, so a knot does not
  * say that b minimizes the criterion there. The current level is kept apart
  * from the knots, for get_alpha().
@@ -99,9 +105,9 @@ protected:
     // ============================================================================
     // Elastic Net specific state variables
     // ============================================================================
-    double lambda2_{0.0}; ///< L2 regularization parameter
-    double d1_{0.0};      ///< Derived parameter: sqrt(lambda2)
-    double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2)
+    double lambda2_{0.0}; ///< L2 regularization parameter as given, for columns of norm 1
+    double d1_{0.0};      ///< Derived parameter: sqrt(lambda2) of lambda2_on_the_columns()
+    double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2) of lambda2_on_the_columns()
     std::optional<double> lambda_current_;  ///< current level in the unit of the knots, unset before a step
 
     /** @brief Squared norms of the active columns as the solver runs on them. They are aligned with actives_ and
@@ -179,16 +185,13 @@ public:
     /** @brief Get the sparse EN-corrected coefficient path, whose columns are those of get_beta(). */
     SparseBetaPath get_beta_path() const override;
 
-    /**
-     * @brief Get elastic net mixing parameter
-     * alpha = lambda1 / (lambda1 + lambda2), with the current level as
-     * lambda1, in the unit of the knots.
-     *
-     * @return Mixing parameter in [0, 1], or 1.0 before the first step and without regularization.
-     */
+    /** @brief Get the elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), with the current level
+     *  as lambda1. Both stand on columns of norm 1, the unit of get_lambda2(), so L2 and ZSCORE return the same
+     *  value.
+     *  @return Mixing parameter in [0, 1], or 1.0 before the first step and without regularization. */
     double get_alpha() const;
 
-    /** @brief Get the ridge parameter. */
+    /** @brief Get the ridge parameter as it was given, for columns of norm 1. */
     double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Refuses every interval: CT-ENET recomputes its correlations in every step and has no Kahan sum to

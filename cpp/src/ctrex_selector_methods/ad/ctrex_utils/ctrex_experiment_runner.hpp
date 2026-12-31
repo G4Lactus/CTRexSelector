@@ -190,6 +190,8 @@ public:
      * rebuilt; call before set_design() (which clears them) so the choice
      * applies to the whole run.
      *
+     * @param params Handed on as they are: lambda2 is the one on the columns of the design, which the selector
+     * converted.
      * @param groups The groups of CTIENET and CTIENET_AUG (SolverConfig::groups), empty for the other solvers.
      */
     void set_solver_spec(solver_dispatch::CTSolverType type,

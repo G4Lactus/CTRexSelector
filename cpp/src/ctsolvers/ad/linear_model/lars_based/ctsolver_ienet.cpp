@@ -66,7 +66,7 @@ CTSolverIENET::CTSolverIENET(
     for (std::size_t j = 0; j < p; ++j) {
         group_size(groups_(static_cast<Eigen::Index>(j))) += 1.0;
     }
-    l2_over_pm_ = lambda2_ * group_size.cwiseInverse();
+    l2_over_pm_ = lambda2_on_the_columns(lambda2_) * group_size.cwiseInverse();
 
     // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M, the most active columns of any path.
     // A path ends with fewer when a group holds no active column, see active_system_is_full().

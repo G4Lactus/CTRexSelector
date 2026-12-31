@@ -90,8 +90,10 @@ struct CTSolverOptions {
     double exch_tie_floor = 0.5;
 
     /** @brief L2 (ridge or group-ridge) penalty weight, finite and >= 0. Read by CTENET, CTENETAug, CTIENET
-     *  and CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. It is relative to the
-     *  columns that the solver runs on: (n - 1) * lambda2 under ZSCORE gives the path of lambda2 under L2. */
+     *  and CTIENETAug. With 0 they follow the path of CT-LARS below the row bound. It is stated for columns of
+     *  norm 1, and whoever scales the columns converts it: a solver with normalize applies it times 1 under L2
+     *  and times n - 1 under ZSCORE. With normalize = false nothing is converted, and the penalty acts relative
+     *  to the squared norm of each column. */
     double lambda2 = 0.1;
 };
 

@@ -409,6 +409,32 @@ TEST(ConstructionChecks, AnInfiniteLambda2OfTheSolverParametersIsRefusedWhereItI
 }
 
 
+/** @brief A finite lambda2 whose product with n - 1 is not finite is refused at construction under ZSCORE, by all
+ *  three selectors under the name of the field that each reads. Under L2 nothing is converted and it is taken. */
+TEST(ConstructionChecks, ALambda2ThatOverflowsUnderZScoreIsRefused) {
+    const Data d;
+    const double large = 1e307;
+    const auto check = [&]<class Kind>(const Kind&) {
+        auto control = valid_control<Kind>();
+        control.solver_params.lambda2 = large;
+        Copy taken(d);
+        EXPECT_NO_THROW((typename Kind::Selector(taken.X_map, taken.y_map, 0.1, control))) << Kind::selector;
+        control.scaling_mode = dn::ScalingMode::ZSCORE;
+        expect_refused<Kind>(
+            d, control, "solver_params.lambda2 must be finite, also times n - 1 under ZSCORE. Got: 1e+307");
+    };
+    check(Plain{});
+    check(DependencyAware{});
+
+    auto grouped = valid_control<Grouped>();
+    grouped.lambda2 = large;
+    Copy taken(d);
+    EXPECT_NO_THROW((tg::CTRexGVSSelector(taken.X_map, taken.y_map, 0.1, grouped)));
+    grouped.scaling_mode = dn::ScalingMode::ZSCORE;
+    expect_refused<Grouped>(d, grouped, "lambda2 must be finite, also times n - 1 under ZSCORE. Got: 1e+307");
+}
+
+
 /** @brief The plain selector and T-Rex+DA refuse a tie band of the solver parameters whose width is negative or
  *  not finite or whose floor lies outside [0, 1), also for a solver that does not read the band. T-Rex+GVS
  *  refuses the same values with its own text, because it does not read the two fields. */

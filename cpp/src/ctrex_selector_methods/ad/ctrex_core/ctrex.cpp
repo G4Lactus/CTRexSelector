@@ -263,6 +263,11 @@ CTRexSelector::CTRexSelector(
             selector_name_ + ": solver_params.lambda2 must be finite. Got: " +
             ctrex::cutils::text::number(solver_lambda2));
     }
+    if (!fpc::isfinite(solver_lambda2 * dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_))) {
+        throw std::invalid_argument(
+            selector_name_ + ": solver_params.lambda2 must be finite, also times n - 1 under ZSCORE. Got: " +
+            ctrex::cutils::text::number(solver_lambda2));
+    }
     const double solver_tol = ctrex_control_.solver_params.tol;
     if (!fpc::isfinite(solver_tol) || solver_tol <= 0.0) {
         throw std::invalid_argument(
@@ -383,9 +388,12 @@ CTRexSelector::CTRexSelector(
     // Under center X, y and the dummy blocks are centered: the solvers then run on data of rank at most
     // n - 1 and count the intercept. Without center they do not, also on an X that the caller centered.
     runner_->set_precentered(ctrex_control_.center);
-    // Route the configured solver type + hyperparameters to every fresh
-    // experiment solver (default CTLARS).
-    runner_->set_solver_spec(ctrex_control_.solver_type, ctrex_control_.solver_params);
+    // Route the configured solver type + hyperparameters to every fresh experiment solver (default CTLARS).
+    // lambda2 is stated for columns of norm 1. The selector scaled the columns, so it converts lambda2, and its
+    // solvers are readers that do not convert it again.
+    sd::CTSolverParams working_params = ctrex_control_.solver_params;
+    working_params.lambda2 *= dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_);
+    runner_->set_solver_spec(ctrex_control_.solver_type, working_params);
 
     // Construction succeeded: keep the buffer claim (released on denormalize).
     claim_guard.armed = false;

@@ -163,7 +163,7 @@ void CTSolverIENETAug::add_group_rows(Eigen::Index n) {
     // into -mean entries, which couple all groups.
     const Eigen::VectorXd sizes = group_sizes();
     const Eigen::Index p = X_aug_owned_.cols();
-    const double sqrt_l2 = std::sqrt(lambda2_);
+    const double sqrt_l2 = std::sqrt(lambda2_on_the_columns(lambda2_));
     for (Eigen::Index j = 0; j < p; ++j) {
         const Eigen::Index m = groups_(j);
         X_aug_owned_(n + m, j) = Scalar(sqrt_l2 / std::sqrt(sizes(m)), 0.0);
@@ -223,7 +223,7 @@ double CTSolverIENETAug::data_row_rss(std::size_t k, const Eigen::VectorXd& size
     for (std::size_t i = 0; i < step.idx.size(); ++i) {
         sigma(groups_(static_cast<Eigen::Index>(step.idx[i] % p_original_))) += step.val[i];
     }
-    return std::max(inner_rss - lambda2_ * (sigma.array().abs2() / sizes.array()).sum(), 0.0);
+    return std::max(inner_rss - lambda2_on_the_columns(lambda2_) * (sigma.array().abs2() / sizes.array()).sum(), 0.0);
 }
 
 // ============================================================================

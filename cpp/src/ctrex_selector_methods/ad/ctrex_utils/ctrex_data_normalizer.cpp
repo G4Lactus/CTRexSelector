@@ -41,14 +41,6 @@ namespace {
 
 namespace fpc = ctrex::cutils::fp_classify;
 
-/** @brief z-score divides by sample SD = ||x_c|| / sqrt(n-1); L2 divides by
- *  the norm itself (factor 1). Falls back to L2 if n < 2. */
-double sd_divisor(Eigen::Index n, ScalingMode mode) {
-    return (mode == ScalingMode::ZSCORE && n > 1)
-        ? std::sqrt(static_cast<double>(n - 1))
-        : 1.0;
-}
-
 /** @brief Returns the first row whose real or imaginary part is not finite,
  *  or -1 when every entry is finite (bit-based test, safe under fast-math). */
 template <typename Column>
@@ -106,6 +98,11 @@ ColumnCheck check_column(const Column& col, bool center) {
 
 static_assert(constant_column_ratio * constant_column_ratio == std::numeric_limits<double>::epsilon(),
               "constant_column_ratio is sqrt(machine epsilon)");
+
+
+double scaled_squared_norm(ScalingMode mode, Eigen::Index n) noexcept {
+    return (mode == ScalingMode::ZSCORE && n > 1) ? static_cast<double>(n - 1) : 1.0;
+}
 
 
 Eigen::Index validate_X(const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
@@ -291,7 +288,7 @@ void normalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
 
     const Eigen::Index p = X.cols();
     const Eigen::Index n = X.rows();
-    const double sd_factor = sd_divisor(n, mode);
+    const double sd_factor = std::sqrt(scaled_squared_norm(mode, n));
 
     // Team of the column pass: the budget, or 1 below the work threshold
     [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
@@ -346,7 +343,7 @@ void normalize_matrix(Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
                      int n_threads) {
     const Eigen::Index p = M.cols();
     const Eigen::Index n = M.rows();
-    const double sd_factor = sd_divisor(n, mode);
+    const double sd_factor = std::sqrt(scaled_squared_norm(mode, n));
 
     // Team of the column pass: the budget, or 1 below the work threshold
     [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(

@@ -61,6 +61,11 @@ enum class CTSolverScalingMode {
 
 // =============================================================================
 
+/** @brief Returns the squared norm that @p mode gives every column with variation in @p n rows, centered or not:
+ *  1 under L2 and n - 1 under ZSCORE (1 for a single row, which ZSCORE scales as L2 does). */
+[[nodiscard]] double scaled_squared_norm(CTSolverScalingMode mode, Eigen::Index n) noexcept;
+
+
 /**
  * @brief Centers and/or normalizes a complex data matrix in-place and reports its columns without variation.
  *

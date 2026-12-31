@@ -77,8 +77,9 @@ inline const char* solver_type_name(CTSolverType t) {
  * reads it and which one refuses a value at construction.
  */
 struct CTSolverParams {
-    /** @brief Ridge or group penalty of the elastic-net solvers (working column scale), ignored by CTLARS
-     *  and CTOMP. The plain selector and T-Rex+DA read it and refuse a value that is negative or not finite.
+    /** @brief Ridge or group penalty of the elastic-net solvers, ignored by CTLARS and CTOMP. In a control it is
+     *  stated for columns of norm 1: the selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it
+     *  is under NONE. The plain selector and T-Rex+DA read it and refuse a value that is negative or not finite.
      *  T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here. */
     double lambda2 = 0.1;
 
@@ -119,6 +120,8 @@ struct SolverConfig {
     ctrex::ctsolvers::ad::CTSolverScalingMode scaling_mode =
         ctrex::ctsolvers::ad::CTSolverScalingMode::L2;
 
+    /** @brief The hyperparameters, handed on as they are. For a reader (normalize = false) lambda2 is the one on
+     *  the columns of X and D, which the caller converted. */
     CTSolverParams hyperparams{};
 
     /** @brief Tie-break seed for the fresh solver, handed on as CTSolverOptions::tie_seed. < 0 (default

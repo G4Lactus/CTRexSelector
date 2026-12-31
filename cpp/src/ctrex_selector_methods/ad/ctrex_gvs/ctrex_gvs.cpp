@@ -301,6 +301,10 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
             "negative value lets lambda2_method choose it. Got: " +
             ctrex::cutils::text::number(control.lambda2));
     }
+    if (control.lambda2 > 0.0 && !fpc::isfinite(control.lambda2 * dn::scaled_squared_norm(control.scaling_mode, n))) {
+        throw std::invalid_argument(who + "lambda2 must be finite, also times n - 1 under ZSCORE. Got: " +
+                                    ctrex::cutils::text::number(control.lambda2));
+    }
 
     // The rules of the IEN geometry consume the group structure, which the EN track does not have in its
     // penalty. They are refused there also beside a lambda2 that is given.
@@ -491,28 +495,11 @@ void CTRexGVSSelector::on_select_begin() {
         cluster_chol_.push_back(llt.matrixL());
     }
 
-    // 3. lambda2: given (working-scale units, see the control parameter
-    //    doc), the fixed default, or a rule with
-    //    seed-deterministic folds. The default and a computed lambda are
-    //    stated on a FIXED column scale and then converted to the working scale: the ridge penalty balances
-    //    against ||x_j||^2, which is 1 under L2 and (n - 1) under ZSCORE, so
-    //    lambda transfers between the scales by the factor (n - 1). With
-    //    that conversion the augmented system [c X; sqrt(lambda2) I] is a
-    //    global scalar multiple across scaling modes, and a LARS path is
-    //    invariant under global column scaling. So L2 and ZSCORE select
-    //    alike, on centered data under center = true. ScalingModeParity and
-    //    TheInformedTrackWithMoreColumnsThanRows in test_ctrex_gvs.cpp pin it.
-    //    Three working-scale cases (CTRexControl::scaling_mode): L2 columns have
-    //    squared norm 1, ZSCORE columns (n - 1); NONE is user-managed under
-    //    the documented unit-L2-commensurate contract and is deliberately
-    //    treated as the L2 standard — NOT lumped with ZSCORE.
-    const double sd2 = static_cast<double>(n_ - 1);
-    bool working_unit_l2 = false;
-    switch (ctrex_control_.scaling_mode) {
-        case dn::ScalingMode::L2:
-        case dn::ScalingMode::NONE:   working_unit_l2 = true;  break;
-        case dn::ScalingMode::ZSCORE: working_unit_l2 = false; break;
-    }
+    // 3. lambda2: given, the fixed default, or the pick of a rule with seed-deterministic folds. Each of them is
+    //    stated for columns of norm 1, and lambda2_used reports it so in every scaling mode. build_design()
+    //    converts it once to the working columns. The system under ZSCORE is then the one under L2 times one
+    //    factor, and a LARS path does not change under it. The tests Lambda2OfASelector and
+    //    CTRexGVSScalingModeParity pin T_stop, the votes and the selection of both tracks in both domains.
 
     // AUTO names no rule: it stands for the fixed default_lambda2. The
     // constructor refuses the IEN-geometry rules on the EN track.
@@ -526,14 +513,13 @@ void CTRexGVSSelector::on_select_begin() {
     if (gvs_control_.lambda2 >= 0.0) {
         gvs_result_.lambda2_used = gvs_control_.lambda2;
     } else if (method == GVSLambda2Method::AUTO) {
-        // The fixed default of both tracks, stated for columns of norm 1
-        gvs_result_.lambda2_used = working_unit_l2 ? default_lambda2 : default_lambda2 * sd2;
+        // The fixed default of both tracks
+        gvs_result_.lambda2_used = default_lambda2;
     } else if (ien_method) {
         // IEN-geometry 2D (lambda2 x lambda_1) CV with lambda_1 profiled
         // out; well-posed in any p/n regime. The tuner standardizes
-        // internally to the solver scale (centered, unit-L2 columns), so its
-        // pick is on the solver scale directly, with only the
-        // ZSCORE working-scale factor. The lambda2 grid size is
+        // internally to centered columns of norm 1, so its pick is stated
+        // for them as it is. The lambda2 grid size is
         // cv_n_lambda2 (NOT cv_n_lambda — the scan is a 2D surface); the nuisance
         // lambda_1 path length is cv_n_lambda1. Warm-started across
         // lambda2 with the glmnet fdev/devmax/dfmax truncation of a
@@ -548,8 +534,7 @@ void CTRexGVSSelector::on_select_begin() {
                gvs_control_.cv_dfmax_ratio);
         const bool one_se = method == GVSLambda2Method::CV_1SE_IEN_CCD;
         gvs_result_.lambda2_cv_diagnostics = cv.get_diagnostics(one_se);
-        const double l2 = one_se ? cv.get_cv_1se() : cv.get_cv_min();
-        gvs_result_.lambda2_used = working_unit_l2 ? l2 : l2 * sd2;
+        gvs_result_.lambda2_used = one_se ? cv.get_cv_1se() : cv.get_cv_min();
     } else {
         // A response without variation has no scale: constant by the test of the solvers, or zero
         ct::VectorXcd deviations = y_centered_;
@@ -564,16 +549,14 @@ void CTRexGVSSelector::on_select_begin() {
         }
 
         // Ridge cross-validation of the response over its scale. Its lambda.1se is the lambda2 of the same
-        // fit on centered columns of norm 1, and no unit of y reaches a limit of the class. The (n - 1)
-        // factor converts to the working scale under ZSCORE.
+        // fit on centered columns of norm 1, and no unit of y reaches a limit of the class.
         const ct::VectorXcd unit_response = deviations / response_scale;
         ms::ElasticNetCV cv;
         cv.fit(*X_, unit_response, /*alpha=*/0.0, gvs_control_.cv_n_folds,
                /*n_lambda=*/gvs_control_.cv_n_lambda,
                /*lambda_min_ratio=*/gvs_control_.cv_epsilon,
                /*seed=*/resolved_cv_seed_);
-        const double scale_adjust = working_unit_l2 ? 1.0 : sd2;
-        gvs_result_.lambda2_used = cv.get_cv_1se() * scale_adjust;
+        gvs_result_.lambda2_used = cv.get_cv_1se();
         const Eigen::Index grid_size = cv.get_lambdas().size();
         ms::record_grid_pick(gvs_result_.lambda2_cv_diagnostics, cv.get_index_1se(), grid_size,
                              /*cut_short=*/grid_size < gvs_control_.cv_n_lambda);
@@ -693,7 +676,11 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     //    run and, on the IEN track, the 0-based contiguous group ids. Spec
     //    BEFORE set_design (which clears the warm-started solvers).
     sd::CTSolverParams params = ctrex_control_.solver_params;
-    params.lambda2 = gvs_result_.lambda2_used;
+    // lambda2_used is stated for columns of norm 1. The penalty acts on a column by its ratio to ||x_j||^2, which
+    // is 1 under L2 and n - 1 under ZSCORE. With this factor the two augmented systems differ by one global
+    // factor, which moves no LARS path, so both modes select alike. NONE converts nothing.
+    // Lambda2OfASelector pins it for both tracks, n >= p and p > n.
+    params.lambda2 = gvs_result_.lambda2_used * dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_);
     ct::VectorXi groups;
     if (gvs_control_.gvs_type == GVSType::IEN) { groups = gvs_result_.assigned_groups; }
     runner_->set_solver_spec(ctrex_control_.solver_type, params, std::move(groups));

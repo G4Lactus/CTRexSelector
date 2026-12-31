@@ -62,6 +62,13 @@ enum class ScalingMode {
 };
 
 
+/** @brief Returns the squared norm that @p mode gives every column in @p n rows, centered or not: 1 under L2 and
+ *  n - 1 under ZSCORE (1 for a single row, which ZSCORE scales as L2 does). A selector multiplies a lambda2, which
+ *  is stated for columns of norm 1, by it. Under NONE it returns 1: the columns are the caller's, and nothing is
+ *  converted. */
+[[nodiscard]] double scaled_squared_norm(ScalingMode mode, Eigen::Index n) noexcept;
+
+
 /**
  * @brief Normalization parameters of X and y (needed to invert the scaling).
  */

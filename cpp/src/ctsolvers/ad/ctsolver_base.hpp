@@ -601,6 +601,18 @@ protected:
      *  and Cp count it. */
     [[nodiscard]] std::size_t intercept_dof() const noexcept { return (intercept_ || precentered_) ? 1 : 0; }
 
+    /** @brief Returns the penalty that acts on the columns as the solver runs on them. lambda2 is stated for columns
+     *  of norm 1, so it is @p lambda2 times the squared norm that the own scaling gives every column: 1 under L2,
+     *  n - 1 under ZSCORE. Without normalize the columns are the caller's, and nothing is converted. It reads
+     *  serialized fields alone, so a loaded solver converts alike.
+     *  @throws std::invalid_argument if the product is not finite. */
+    [[nodiscard]] double lambda2_on_the_columns(double lambda2) const;
+
+    /** @brief Returns the norm that the own scaling gives every column: 1 under L2, sqrt(n - 1) under ZSCORE, and
+     *  1 without normalize, where the columns are the caller's. A level on columns of norm 1 is the level of the
+     *  solver over this norm. */
+    [[nodiscard]] double norm_of_the_columns() const { return std::sqrt(lambda2_on_the_columns(1.0)); }
+
     /** @brief Returns the number of penalty rows that follow the n data rows in r_: 0 here, overridden by a
      *  solver that runs on an augmented system. */
     [[nodiscard]] virtual Eigen::Index num_penalty_rows() const noexcept { return 0; }

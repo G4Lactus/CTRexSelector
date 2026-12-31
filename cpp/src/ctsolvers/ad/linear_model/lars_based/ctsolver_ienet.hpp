@@ -47,6 +47,11 @@
  * p_m; dummy layer li*p + j inherits variable j's group (contract
  * L % p == 0 when lambda2 > 0).
  *
+ * @note CTSolverOptions::lambda2 is stated for columns of norm 1. In the
+ * formulas lambda2 is the one on the columns x_j as the solver runs on them,
+ * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 when
+ * the solver scales them under ZSCORE.
+ *
  * @note get_beta() returns the naive coefficients, without a correction for
  * the group penalty. On orthonormal columns with a whole group active the
  * penalty divides the mean of the group's coefficients by 1 + lambda2 and
@@ -83,11 +88,11 @@ protected:
     // ============================================================================
     // IEN-specific state variables
     // ============================================================================
-    double lambda2_{0.0};              ///< Group-penalty parameter
+    double lambda2_{0.0};              ///< Group-penalty parameter as given, for columns of norm 1
     Eigen::VectorXi groups_;           ///< 0-based contiguous group ids (length p)
     std::size_t M_{0};                 ///< Number of groups
     std::vector<int> group_of_unified_; ///< Group id per column of [X D]
-    Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group
+    Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group, with lambda2_on_the_columns()
     Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums, set in every step
 
 public:
@@ -146,7 +151,7 @@ public:
     // Accessors
     // ============================================================================
 
-    /** @brief Get the group-penalty parameter. */
+    /** @brief Get the group-penalty parameter as it was given, for columns of norm 1. */
     double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */

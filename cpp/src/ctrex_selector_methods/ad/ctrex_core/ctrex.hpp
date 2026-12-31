@@ -177,10 +177,10 @@ struct CTRexControl {
     bool center = false;
 
     /** @brief Column scaling convention applied to X (in place) and to the dummy blocks. Default L2. ZSCORE
-     *  divides by the sample SD instead of the norm: CTLARS and CTOMP select the same under both, and CTENET and
-     *  CTENET_AUG select under ZSCORE with (n - 1) * solver_params.lambda2 as under L2 with solver_params.lambda2.
-     *  NONE leaves the DESIGN columns untouched (user-managed scaling; dummies then follow the unit-L2
-     *  standard). */
+     *  divides by the sample SD instead of the norm, and every solver selects the same under both, up to ties
+     *  that rounding decides. A lambda2 is stated for columns of norm 1, and the selector converts it to the
+     *  columns that it scaled. NONE leaves the DESIGN columns untouched (user-managed scaling; dummies then
+     *  follow the unit-L2 standard) and converts nothing. */
     dn::ScalingMode scaling_mode = dn::ScalingMode::L2;
 
     /** @brief Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain

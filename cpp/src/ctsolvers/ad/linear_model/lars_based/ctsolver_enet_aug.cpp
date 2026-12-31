@@ -71,7 +71,6 @@ CTSolverENETAug::CTSolverENETAug(
 
     // 2. The metadata of the base getters, in the original (p + L) index space
     lambda2_ = lambda2;
-    d2_ = 1.0 / std::sqrt(1.0 + lambda2_);
     p_original_ = static_cast<std::size_t>(X.cols());
     num_dummies_ = static_cast<std::size_t>(D.cols());
     dummy_start_index_ = p_original_;
@@ -81,6 +80,8 @@ CTSolverENETAug::CTSolverENETAug(
     scaling_mode_ = options.scaling_mode;
     verbose_ = options.verbose;
     effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
+    // Behind the flags and the rows, which the conversion reads
+    d2_ = 1.0 / std::sqrt(1.0 + lambda2_on_the_columns(lambda2_));
 
     // 3. Own copies with room for the ridge rows. Their data rows are standardized as CT-ENET does in place.
     const Eigen::Index n = X.rows();
@@ -111,7 +112,7 @@ void CTSolverENETAug::add_ridge_rows(Eigen::Index n) {
     // X_aug = d2 * [X ; d1*I_p ; 0_L] and D_aug = d2 * [D ; 0_p ; d1*I_L], the ridge entries real
     X_aug_owned_.topRows(n) = d2_ * X_aug_owned_.topRows(n);
     D_aug_owned_.topRows(n) = d2_ * D_aug_owned_.topRows(n);
-    const Scalar ridge(d2_ * std::sqrt(lambda2_), 0.0);
+    const Scalar ridge(d2_ * std::sqrt(lambda2_on_the_columns(lambda2_)), 0.0);
     X_aug_owned_.middleRows(n, p).diagonal().setConstant(ridge);
     D_aug_owned_.bottomRows(L).diagonal().setConstant(ridge);
 }
@@ -162,17 +163,19 @@ double CTSolverENETAug::data_row_rss(std::size_t k) const {
     if (lambda2_ == 0.0) { return inner_rss; }
     double theta_sq = 0.0;
     for (const Scalar& theta : inner_->beta_path_sparse_[k].val) { theta_sq += std::norm(theta); }
-    return std::max(inner_rss - lambda2_ / (1.0 + lambda2_) * theta_sq, 0.0);
+    const double lambda2 = lambda2_on_the_columns(lambda2_);
+    return std::max(inner_rss - lambda2 / (1.0 + lambda2) * theta_sq, 0.0);
 }
 
 
 std::vector<double> CTSolverENETAug::correction_factors() const {
     const Eigen::Index n = X_aug_owned_.rows() - num_penalty_rows();
+    const double lambda2 = lambda2_on_the_columns(lambda2_);
     std::vector<double> factors;
     factors.reserve(inner_->actives_.size());
     for (const std::size_t j : inner_->actives_) {
         const double squared_norm = inner_->get_column(j).head(n).squaredNorm() / (d2_ * d2_);
-        factors.push_back(d2_ * (1.0 + lambda2_ / squared_norm));
+        factors.push_back(d2_ * (1.0 + lambda2 / squared_norm));
     }
     return factors;
 }
@@ -244,11 +247,11 @@ double CTSolverENETAug::get_alpha() const {
     if (!inner_ || current_step_ == 0) { return 1.0; }
 
     // r_ mirrors the residual of the inner solver with its ridge rows. The columns of the inner solver hold
-    // d2 * x_j, so its level is divided by d2.
+    // d2 * x_j, so its level is divided by d2, and by the norm of x_j to stand on columns of norm 1.
     const std::vector<std::size_t>& columns = actives_.empty() ? inactives_ : actives_;
     double lambda1 = 0.0;
     for (const std::size_t j : columns) { lambda1 = std::max(lambda1, std::abs(inner_->get_column(j).dot(r_))); }
-    lambda1 /= d2_;
+    lambda1 /= d2_ * norm_of_the_columns();
 
     const double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)

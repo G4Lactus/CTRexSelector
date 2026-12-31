@@ -124,13 +124,14 @@ enum class GVSType {
  * the units of y. It is made for the EN track.
  *
  * The CV_*_IEN_CCD rules run the 2D (lambda2 x lambda_1) CV in the exact
- * IEN solver objective with lambda_1 profiled out and return lambda2 on
- * the solver scale. They read the group structure and need gvs_type = IEN.
+ * IEN solver objective with lambda_1 profiled out and return lambda2 for
+ * centered columns of norm 1. They read the group structure and need
+ * gvs_type = IEN.
  */
 enum class GVSLambda2Method {
     CV_1SE_CCD,      // Ridge CV lambda.1se over the scale of the response (made for the EN track).
-    CV_1SE_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
-    CV_MIN_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
+    CV_1SE_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.1se (IEN only).
+    CV_MIN_IEN_CCD,  // IEN-geometry 2D CCD CV lambda.min (IEN only).
     AUTO             // No rule: the fixed CTRexGVSSelector::default_lambda2 on both tracks.
 };
 
@@ -171,17 +172,10 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  of each other are tied, in the tree and at the cut. */
     double corr_max = 0.5;
 
-    /** @brief L2 penalty, finite; negative = the choice of lambda2_method.
-     *  A fixed value (>= 0) is interpreted in the WORKING column scale
-     *  (CTRexControl::scaling_mode): under ZSCORE the columns have squared norm
-     *  (n - 1) instead of 1, so a value calibrated for unit-L2 columns must
-     *  be multiplied by (n - 1) by the caller if the same effective
-     *  shrinkage is desired. Under NONE the working scale is the unit-L2
-     *  standard (see the ScalingMode::NONE contract; both fixed and
-     *  computed values are treated exactly as under L2). The default and
-     *  every computed value are converted to the working scale
-     *  internally (GVS selection is scaling-mode invariant). 0 switches the
-     *  grouping effect of the solver off. */
+    /** @brief L2 penalty, finite. A negative value leaves the choice to lambda2_method. It is stated for columns of
+     *  norm 1, as the default and the pick of a rule are: the diagonal of the Gram matrix becomes 1 + lambda2 (EN)
+     *  or 1 + lambda2 / p_m in a group of p_m columns (IEN). The selector applies it times 1 under L2, times n - 1
+     *  under ZSCORE, and as it is under NONE. 0 switches the grouping effect of the solver off. */
     double lambda2 = -1.0;
 
     /** @brief Read when lambda2 < 0. The default AUTO stands for the fixed
@@ -236,7 +230,8 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
  */
 struct CTRexGVSResult : ctrex_core::CTRexResult {
     /** @brief lambda2 of the run: the supplied value, the fixed default, or
-     *  the pick of the rule lambda2_method. -1 before a run. */
+     *  the pick of the rule lambda2_method, for columns of norm 1 in every
+     *  scaling mode. -1 before a run. */
     double lambda2_used = -1.0;
 
     /** @brief What the lambda2 tuner did to arrive at lambda2_used
@@ -314,7 +309,7 @@ public:
     /** @brief Returns the penalty of the grouped selection that was applied. */
     GVSType get_gvs_type() const noexcept { return gvs_result_.gvs_type; }
 
-    /** @brief Returns the lambda2 of the run (-1 before a run). */
+    /** @brief Returns the lambda2 of the run, for columns of norm 1 (-1 before a run). */
     double get_lambda2_used() const noexcept { return gvs_result_.lambda2_used; }
 
     /** @brief Returns the number of groups M. */

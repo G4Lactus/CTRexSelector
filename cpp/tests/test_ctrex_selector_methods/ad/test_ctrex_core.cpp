@@ -681,9 +681,9 @@ TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
     EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
 }
 
-/** @brief Under ZSCORE the columns have the squared norm n - 1, so the elastic nets select there with
- *  (n - 1) * lambda2 as they do under L2 with lambda2. CT-LARS and CT-OMP read no lambda2. */
-TEST_F(CTRexCoreTest, TheScalingModeIsAUnitOfLambda2) {
+/** @brief lambda2 is stated for columns of norm 1, so the elastic nets select alike under L2 and under ZSCORE with the
+ *  same value: the selector converts it. CT-LARS and CT-OMP read no lambda2. */
+TEST_F(CTRexCoreTest, TheSameLambda2SelectsAlikeUnderL2AndZScore) {
     using Solver = tc::sd::CTSolverType;
     const auto run = [&](Solver solver, tc::dn::ScalingMode mode, double lambda2) {
         ct::MatrixXcd X = data_.X;
@@ -697,11 +697,10 @@ TEST_F(CTRexCoreTest, TheScalingModeIsAUnitOfLambda2) {
         return tc::CTRexSelector(Xm, ym, 0.2, ctrl).select();
     };
     constexpr double lambda2 = 1.0;
-    const double squared_norm = static_cast<double>(n_ - 1);
     for (const Solver solver : {Solver::CTLARS, Solver::CTOMP, Solver::CTENET, Solver::CTENET_AUG}) {
         SCOPED_TRACE(tc::sd::solver_type_name(solver));
         const tc::CTRexResult l2 = run(solver, tc::dn::ScalingMode::L2, lambda2);
-        const tc::CTRexResult zscore = run(solver, tc::dn::ScalingMode::ZSCORE, squared_norm * lambda2);
+        const tc::CTRexResult zscore = run(solver, tc::dn::ScalingMode::ZSCORE, lambda2);
         EXPECT_GT(l2.selected_indices.size(), 0u);
         EXPECT_EQ(l2.selected_indices, zscore.selected_indices);
         EXPECT_EQ(l2.T_stop, zscore.T_stop);

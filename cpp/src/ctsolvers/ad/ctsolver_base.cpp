@@ -159,6 +159,19 @@ bool CTSolverBase::is_tie_alpha(double alpha) noexcept { return fpc::isfinite(al
 bool CTSolverBase::is_tie_floor(double floor) noexcept { return fpc::isfinite(floor) && floor >= 0.0 && floor < 1.0; }
 
 
+double CTSolverBase::lambda2_on_the_columns(double lambda2) const {
+    if (!normalize_) { return lambda2; }
+    const auto n = static_cast<Eigen::Index>(effective_n_ + intercept_dof());
+    const double converted = lambda2 * su_preproc::scaled_squared_norm(scaling_mode_, n);
+    if (!fpc::isfinite(converted)) {
+        throw std::invalid_argument(concat_msg(
+            message_tag(), ": lambda2 must be finite, also times n - 1 under ZSCORE. Got: lambda2 = ",
+            ctrex::cutils::text::number(lambda2), ", n = ", n));
+    }
+    return converted;
+}
+
+
 int CTSolverBase::threads_for(double work) const noexcept {
     return ctrex::cutils::openmp::threads_for(n_threads_, work);
 }
@@ -558,8 +571,7 @@ void CTSolverBase::refuse_raw_columns() const {
     constexpr double tolerance = 1e-6;
     const std::unordered_set<std::size_t> dropped(dropped_indices_.begin(), dropped_indices_.end());
     const double rows = static_cast<double>(X_->rows());
-    const double unit_norm =
-        (scaling_mode_ == CTSolverScalingMode::ZSCORE && X_->rows() > 1) ? std::sqrt(rows - 1.0) : 1.0;
+    const double unit_norm = std::sqrt(su_preproc::scaled_squared_norm(scaling_mode_, X_->rows()));
 
     const auto refuse = [&](const char* which, const Eigen::Map<Eigen::MatrixXcd>& M, std::size_t first,
                             const Eigen::VectorXcd& means, const Eigen::VectorXd& scales) {

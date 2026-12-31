@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -367,15 +368,15 @@ TYPED_TEST(CTSolverElasticNetUnits, TheKnotsAndAlphaAreInTheUnitOfTheColumns) {
     }
 }
 
-/** @brief The scaling mode is a unit of lambda2: (n - 1) * lambda2 under ZSCORE is the model of lambda2 under L2. The
- *  steps, the coefficients and the intercept agree, and the knots are apart by the factor sqrt(n - 1). */
-TYPED_TEST(CTSolverElasticNetUnits, TheScalingModeIsAUnitOfLambda2) {
+/** @brief lambda2 is stated for columns of norm 1 in both scaling modes, so the same value is the same model. The
+ *  steps, the coefficients, the intercept and alpha agree, and the knots are apart by the factor sqrt(n - 1). */
+TYPED_TEST(CTSolverElasticNetUnits, TheSameLambda2IsTheSameModelInBothScalingModes) {
     for (const Domain& domain : domains) {
         SCOPED_TRACE(domain.name);
         const double squared_norm = static_cast<double>(domain.n - 1);
         const Design d = noisy_design(domain, /*seed=*/31, /*norm=*/1.0);
         OnACopy<TypeParam> l2(d, {.scaling_mode = CTSolverScalingMode::L2, .lambda2 = 0.5});
-        OnACopy<TypeParam> zscore(d, {.scaling_mode = CTSolverScalingMode::ZSCORE, .lambda2 = 0.5 * squared_norm});
+        OnACopy<TypeParam> zscore(d, {.scaling_mode = CTSolverScalingMode::ZSCORE, .lambda2 = 0.5});
         l2.solver.execute_step(/*T_stop=*/5, /*early_stop=*/true);
         zscore.solver.execute_step(/*T_stop=*/5, /*early_stop=*/true);
 
@@ -384,11 +385,23 @@ TYPED_TEST(CTSolverElasticNetUnits, TheScalingModeIsAUnitOfLambda2) {
         const ct::MatrixXcd path_zscore = zscore.solver.get_beta_path().dense();
         EXPECT_LT((path_l2 - path_zscore).norm(), 1e-11 * path_l2.norm());
         EXPECT_LT(std::abs(l2.solver.get_intercept() - zscore.solver.get_intercept()), 1e-11);
+        EXPECT_LT(l2.solver.get_alpha(), 1.0);
+        EXPECT_NEAR(l2.solver.get_alpha(), zscore.solver.get_alpha(), 1e-11);
         const std::vector<double>& knots = l2.solver.get_lambda();
         for (std::size_t k = 0; k < knots.size(); ++k) {
             EXPECT_NEAR(zscore.solver.get_lambda()[k] / std::sqrt(squared_norm), knots[k], 1e-11 * knots[0]) << k;
         }
     }
+}
+
+/** @brief A finite lambda2 whose product with n - 1 is not finite is refused under ZSCORE and taken under L2. */
+TYPED_TEST(CTSolverElasticNetUnits, ALambda2ThatOverflowsOnTheColumnsIsRefused) {
+    const Design d = noisy_design(domains[0], /*seed=*/81, /*norm=*/1.0);
+    const auto build = [&](CTSolverScalingMode mode) {
+        const OnACopy<TypeParam> run(d, {.scaling_mode = mode, .lambda2 = 1e308});
+    };
+    EXPECT_NO_THROW(build(CTSolverScalingMode::L2));
+    EXPECT_THROW(build(CTSolverScalingMode::ZSCORE), std::invalid_argument);
 }
 
 /** @brief A solver that is saved after a first dummy and loaded goes on with the knots, the coefficients and the alpha

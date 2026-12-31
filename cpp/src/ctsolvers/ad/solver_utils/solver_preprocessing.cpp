@@ -32,6 +32,11 @@ constexpr double rounding_unit = 0x1p-53;
 
 // Implementation of preprocessing functions
 
+double scaled_squared_norm(CTSolverScalingMode mode, Eigen::Index n) noexcept {
+    return (mode == CTSolverScalingMode::ZSCORE && n > 1) ? static_cast<double>(n - 1) : 1.0;
+}
+
+
 void preprocess_mat_statistics(
     Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
     bool center,
@@ -53,10 +58,7 @@ void preprocess_mat_statistics(
     // For z-score scaling the column divisor is the magnitude-based sample
     // standard deviation (= L2-norm / sqrt(n - 1)); this factor is identical
     // for every column, so it is computed once. For unit-L2 scaling it is 1.
-    const double sd_factor =
-        (mode == CTSolverScalingMode::ZSCORE && nrows > 1)
-            ? std::sqrt(static_cast<double>(nrows - 1))
-            : 1.0;
+    const double sd_factor = std::sqrt(scaled_squared_norm(mode, nrows));
 
     // Single parallel region to minimize thread-spawning overhead. The column
     // reductions and scalings inside never run on Eigen's own threads (Eigen

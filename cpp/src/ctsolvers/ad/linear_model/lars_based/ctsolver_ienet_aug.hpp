@@ -47,6 +47,11 @@
  * runs on the system as a reader. It leaves out the dropped columns and
  * counts the intercept of centered data (precentered).
  *
+ * CTSolverOptions::lambda2 is stated for columns of norm 1. In the formulas
+ * lambda2 is the one on the standardized copies,
+ * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 under
+ * ZSCORE. The inner solver reads no lambda2, so it is converted once.
+ *
  * At lambda2 = 0 no row is appended: the system is the standardized copy.
  *
  * Without ties every getter returns what the one of CTSolverIENET returns,
@@ -89,7 +94,7 @@ class CTSolverIENETAug : public CTSolverBase {
     // ========================================================================
     // Owned augmented data
     // ========================================================================
-    double lambda2_{0.0};      ///< Group-penalty parameter
+    double lambda2_{0.0};      ///< Group-penalty parameter as given, for columns of norm 1
     Eigen::VectorXi groups_;   ///< 0-based contiguous group id per predictor
     std::size_t M_{0};         ///< Number of groups
 
@@ -212,7 +217,7 @@ public:
      *  CT-LARS, which never reads it). */
     void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
-    /** @brief Get the group-penalty parameter. */
+    /** @brief Get the group-penalty parameter as it was given, for columns of norm 1. */
     double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */

@@ -454,11 +454,10 @@ TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
 
 TEST_F(CTRexGVSTest, ScalingModeParity) {
     // L2 and ZSCORE runs must produce the identical selection for the
-    // default and for the rule CV_1SE_CCD, on both tracks: the default and
-    // every computed lambda2 are converted to the working column scale
-    // (factor n - 1 between the modes), which makes the augmented systems
-    // global scalar multiples of each other, and LARS paths are invariant
-    // under global column scaling.
+    // default and for the rule CV_1SE_CCD, on both tracks: the selector
+    // converts lambda2 to the working columns, which makes the augmented
+    // systems global scalar multiples of each other, and LARS paths are
+    // invariant under global column scaling.
     for (auto method : {tg::GVSLambda2Method::AUTO,
                         tg::GVSLambda2Method::CV_1SE_CCD}) {
         for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
@@ -507,9 +506,8 @@ TEST_F(CTRexGVSTest, ScalingModeParity) {
                 << "method " << static_cast<int>(method)
                 << ", type " << static_cast<int>(type);
 
-            // The working-scale lambdas differ by exactly (n - 1)
-            const double expected = static_cast<double>(n_ - 1);
-            EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected)
+            // Both modes report lambda2 for columns of norm 1
+            EXPECT_NEAR(lambda_z / lambda_l2, 1.0, 1e-9)
                 << "method " << static_cast<int>(method)
                 << ", type " << static_cast<int>(type);
         }
@@ -574,8 +572,8 @@ TEST(CTRexGVSScalingModeParity, TheInformedTrackWithMoreColumnsThanRows) {
 TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
     // ScalingMode::NONE contract (unit-L2-commensurate design): NONE on a
     // pre-unit-L2-normalized copy must select identically to L2 on the raw
-    // design, with lambda2 on the same unit-L2 working scale for the default
-    // and for the rule CV_1SE_CCD: NONE is deliberately NOT lumped with ZSCORE.
+    // design, with the same lambda2 for the default and for the rule
+    // CV_1SE_CCD: under NONE the selector converts nothing.
     ct::MatrixXcd X_unit = X_;
     for (Eigen::Index j = 0; j < p_; ++j) {
         X_unit.col(j) /= X_unit.col(j).norm();
@@ -807,10 +805,9 @@ TEST_F(CTRexGVSTest, APickOnTheEdgeOfTheRidgeGridIsRecordedAndWarned) {
 }
 
 TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
-    // The IEN tuner standardizes internally, so its solver-scale pick is
-    // invariant to the working column scale; the working-scale conversion
-    // (factor n - 1 under ZSCORE) then makes the GVS selection
-    // scaling-mode invariant, exactly as for the EN-shaped oracles.
+    // The IEN tuner standardizes internally, so its pick does not depend on
+    // the working columns. The selector converts it to them (factor n - 1
+    // under ZSCORE), so both modes select alike, as for the default.
     auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 2;
@@ -849,13 +846,12 @@ TEST_F(CTRexGVSTest, IenetOracleScalingModeParity) {
     EXPECT_TRUE((res_l2.selected_var.array() == res_z.selected_var.array())
                     .all());
     EXPECT_EQ(res_l2.T_stop, res_z.T_stop);
-    const double expected = static_cast<double>(n_ - 1);
-    EXPECT_NEAR(lambda_z / lambda_l2, expected, 1e-9 * expected);
+    EXPECT_NEAR(lambda_z / lambda_l2, 1.0, 1e-9);  // both for columns of norm 1
 }
 
 TEST_F(CTRexGVSTest, TheDefaultOfBothTracksIsAFixedLambda2) {
     // Without a value and without a rule both tracks run lambda2 = 3 on columns of norm 1. No cross-validation
-    // runs, the run is bit for bit the one of the value named, and z-scored columns get the value times n - 1.
+    // runs, the run is bit for bit the one of the value named, and the value reported is 3 for z-scored columns too.
     const auto run = [&](tg::GVSType type, tc::dn::ScalingMode scaling, double lambda2) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
@@ -886,7 +882,7 @@ TEST_F(CTRexGVSTest, TheDefaultOfBothTracksIsAFixedLambda2) {
         EXPECT_TRUE((by_default.Phi_mat.array() == by_name.Phi_mat.array()).all());
 
         const tg::CTRexGVSResult zscored = run(type, tc::dn::ScalingMode::ZSCORE, -1.0);
-        EXPECT_EQ(zscored.lambda2_used, fixed * static_cast<double>(n_ - 1));
+        EXPECT_EQ(zscored.lambda2_used, fixed);
         EXPECT_FALSE(zscored.lambda2_cv_diagnostics.ran);
     }
 }

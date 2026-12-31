@@ -40,6 +40,11 @@
  * runs on this (n+p+L)-row system as a reader. It leaves out the dropped
  * columns and counts the intercept of centered data (precentered).
  *
+ * CTSolverOptions::lambda2 is stated for columns of norm 1. In the formulas
+ * lambda2 is the one on the standardized copies,
+ * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 under
+ * ZSCORE. The inner solver reads no lambda2, so it is converted once.
+ *
  * At lambda2 = 0 no row is appended: the system is the standardized copy,
  * and p + L rows of zeros would lift the row bound of the inner solver.
  *
@@ -86,8 +91,8 @@ class CTSolverENETAug : public CTSolverBase {
     // ========================================================================
     // Owned augmented data
     // ========================================================================
-    double lambda2_{0.0};  ///< Ridge parameter
-    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2), the scale of the data rows of the system
+    double lambda2_{0.0};  ///< Ridge parameter as given, for columns of norm 1
+    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) of lambda2_on_the_columns(), the scale of the data rows
 
     Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
     Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
@@ -204,7 +209,8 @@ public:
 
     /** @brief Get elastic net mixing parameter alpha = lambda1 / (lambda1 + lambda2), 1.0 before the first step
      *  and without regularization. lambda1 is the largest correlation modulus of the active columns of the inner
-     *  solver (of the inactive ones when none is active) with its residual, over d2. CTSolverENET::get_alpha()
+     *  solver (of the inactive ones when none is active) with its residual, over d2 and over the norm of the
+     *  columns, so that both parts stand on columns of norm 1. CTSolverENET::get_alpha()
      *  takes it from the step lengths and returns the same value up to rounding at the default tolerance. */
     double get_alpha() const;
 
@@ -227,7 +233,7 @@ public:
      *  CT-LARS, which never reads it). */
     void set_exchangeable_tie(double alpha, double floor = 0.5) override;
 
-    /** @brief Get the ridge parameter. */
+    /** @brief Get the ridge parameter as it was given, for columns of norm 1. */
     double get_lambda2() const noexcept { return lambda2_; }
 
     // ========================================================================
