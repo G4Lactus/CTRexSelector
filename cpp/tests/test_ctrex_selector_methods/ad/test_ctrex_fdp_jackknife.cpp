@@ -91,7 +91,8 @@ Table plain_shares(const fj::ExperimentRecords& records, std::size_t p, std::siz
 }
 
 /** @brief Returns the FDP estimate of the selected variables in plain loops. A step of the history counts with
- *  1 - (expected number of selected nulls) / (what the variables above 0.5 gain in it). */
+ *  1 - (expected number of selected nulls) / (what the variables above 0.5 gain in it). Where that is negative,
+ *  a variable that loses votes gets nothing for them. */
 double plain_estimate(const Table& shares, const std::vector<bool>& selected, const std::vector<bool>& high,
                       std::size_t num_dummies) {
     const std::size_t p = selected.size();
@@ -106,7 +107,8 @@ double plain_estimate(const Table& shares, const std::vector<bool>& selected, co
         }
         if (gain < 1e-9) { continue; }
         const double nulls = (static_cast<double>(p) - average_selected) / static_cast<double>(num_dummies - t);
-        for (std::size_t j = 0; j < p; ++j) { deflated[j] += (1.0 - nulls / gain) * step(j); }
+        const double scale = 1.0 - nulls / gain;
+        for (std::size_t j = 0; j < p; ++j) { deflated[j] += scale * (scale < 0.0 ? std::max(0.0, step(j)) : step(j)); }
     }
     double false_mass = 0.0;
     double count = 0.0;
@@ -351,6 +353,38 @@ TEST(CTRexFdpJackknife, TheDependencyAwareSelectorGivesTheNumbersOfItsDeflation)
             EXPECT_GE(comparison.selections, 1);
             EXPECT_GE(comparison.positive_errors, 1);
         }
+    }
+}
+
+/** @brief At n = 16 paths end within the T-loop, and a variable loses their votes. Counted as evidence, a lost
+ *  vote under a negative scale gives an estimate of 0 or near it and a standard error of up to 2. A number in
+ *  [0, 1] has a standard deviation of at most 1/2. White columns, three of them active, with n = p and p > n. */
+TEST(CTRexFdpJackknife, NoSelectionRestsOnAVoteThatAnEndedPathTookAway) {
+    constexpr Eigen::Index n = 16;
+    constexpr int runs = 100;
+    for (const Eigen::Index p : {16, 60}) {
+        double largest = 0.0;
+        int selections = 0;
+        for (int seed = 0; seed < runs; ++seed) {
+            ct::MatrixXcd X(n, p), noise(n, 1);
+            dg::generate_dummies(X, n, p, static_cast<unsigned>(seed));
+            dg::generate_dummies(noise, n, 1, static_cast<unsigned>(seed) + 100000);
+            ct::VectorXcd y = ct::Scalar(1.0, 1.0) * (X.col(0) + X.col(5) + X.col(10)) + 0.85 * noise.col(0);
+            for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+                ct::MatrixXcd X_run = X;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
+                const Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                auto control = fx::quiet_control<da::CTRexDAControl>(11);
+                control.da_method = method;
+                control.max_dummy_multiplier = 2;
+                da::CTRexDASelector selector(Xm, ym, 0.4, control);
+                const tc::CTRexResult result = selector.select();
+                selections += result.selected_indices.empty() ? 0 : 1;
+                largest = std::max(largest, result.sd_FDP_hat);
+            }
+        }
+        EXPECT_LT(largest, 0.5) << "p = " << p;
+        EXPECT_GE(selections, 10) << "p = " << p;
     }
 }
 

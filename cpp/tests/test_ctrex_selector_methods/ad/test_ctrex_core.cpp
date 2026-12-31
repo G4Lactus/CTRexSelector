@@ -830,11 +830,11 @@ TEST(CTRexFdpTest, PhiPrimeKeepsNegativeValues) {
     EXPECT_NEAR(fdp::compute_FDP_hat(grid, Phi, phi_prime)(0), expected, 1e-12);
 }
 
-TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
-    // Variable 0 drops from 1.0 to 0.6 at T = 2 (a negative increment), while
-    // variable 1 rises to 0.55: the mass above Phi = 0.5 grows by only 0.15
-    // against a larger expected null inflow, so the scale of T = 2 is
-    // negative and their product lifts Phi'(0) above 1 before the cap.
+TEST(CTRexFdpTest, ALostVoteIsNoEvidenceForTheVariable) {
+    // Variable 0 drops from 1.0 to 0.6 at T = 2, as a variable does whose paths
+    // end, while variable 1 rises to 0.55: the mass above Phi = 0.5 grows by
+    // only 0.15 against a larger expected null inflow, so the scale of T = 2 is
+    // negative. The product of the two negatives would lift Phi'(0) above 1.
     ct::MatrixXd phi_T = ct::MatrixXd::Zero(4, 2);
     phi_T(0, 0) = 1.0;
     phi_T(0, 1) = 0.6;
@@ -851,20 +851,43 @@ TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
     ASSERT_LT(scale2, 0.0);
     const double uncapped0 = 1.0 * scale1 + (0.6 - 1.0) * scale2;
     ASSERT_GT(uncapped0, 1.0);
-    EXPECT_EQ(phi_prime(0), 1.0) << "Phi' above 1 is capped at 1";
+    EXPECT_NEAR(phi_prime(0), scale1, 1e-12) << "the lost votes count as zero";
     EXPECT_NEAR(phi_prime(1), 0.55 * scale2, 1e-12) << "Phi' below 0 stays";
     EXPECT_NEAR(phi_prime(2), scale1, 1e-12);
-    EXPECT_LE(phi_prime.maxCoeff(), 1.0);
 
-    // At v = 0.575 variables 0 and 2 are selected. Without the cap the null
-    // mass is (1 - uncapped0) + (1 - scale1) < 0, a negative estimate.
-    ct::VectorXd grid(3);
-    grid << 0.5, 0.575, 0.8;
-    ASSERT_LT((1.0 - uncapped0) + (1.0 - scale1), 0.0);
-    const ct::VectorXd fdp_hat = fdp::compute_FDP_hat(grid, Phi, phi_prime);
-    EXPECT_NEAR(fdp_hat(1), (1.0 - scale1) / 2.0, 1e-12);
-    EXPECT_GE(fdp_hat.minCoeff(), 0.0);
-    EXPECT_LE(fdp_hat.maxCoeff(), 1.0);
+    // At v = 0.575 variables 0 and 2 are selected, and both count 1 - scale1
+    ct::VectorXd grid(1);
+    grid << 0.575;
+    EXPECT_NEAR(fdp::compute_FDP_hat(grid, Phi, phi_prime)(0), 1.0 - scale1, 1e-12);
+}
+
+TEST(CTRexFdpTest, PhiPrimeIsCappedAtOneAndTheEstimateStaysNonNegative) {
+    // The share of variable 0 falls from 1.0 to 0.6 at T = 2, where the scale is
+    // negative, and rises to 1.0 again at T = 3, where it is positive. The votes
+    // that come back count a second time and lift Phi'(0) above 1 before the cap.
+    ct::MatrixXd phi_T(4, 3);
+    phi_T << 1.0, 0.60, 1.00,
+             0.0, 0.42, 0.55,
+             1.0, 1.00, 1.00,
+             0.0, 0.00, 0.00;
+    const ct::VectorXd Phi = phi_T.col(2);
+
+    const ct::VectorXd phi_prime =
+        fdp::compute_Phi_prime(/*p=*/4, /*T_stop=*/3, /*num_dummies=*/40, phi_T, Phi);
+
+    const double scale1 = 1.0 - ((4.0 - 2.0) / 40.0) / 2.0;
+    const double scale2 = 1.0 - ((4.0 - 2.02) / 39.0) / 0.02;
+    const double scale3 = 1.0 - ((4.0 - 2.55) / 38.0) / 0.53;
+    ASSERT_LT(scale2, 0.0);
+    ASSERT_GT(1.0 * scale1 + 0.4 * scale3, 1.0);
+    EXPECT_EQ(phi_prime(0), 1.0) << "Phi' above 1 is capped at 1";
+    EXPECT_NEAR(phi_prime(1), 0.42 * scale2 + 0.13 * scale3, 1e-10);
+    EXPECT_NEAR(phi_prime(2), scale1, 1e-12);
+
+    // At v = 0.8 variables 0 and 2 are selected, and variable 0 counts 0
+    ct::VectorXd grid(1);
+    grid << 0.8;
+    EXPECT_NEAR(fdp::compute_FDP_hat(grid, Phi, phi_prime)(0), (1.0 - scale1) / 2.0, 1e-12);
 }
 
 // Shares of a table of vote counts as the experiment runner writes them: count / K, one division each
@@ -969,7 +992,9 @@ TEST(CTRexFdpTest, ASmallIncrementAboveTheRoundingBoundCounts) {
     const double scale2 = 1.0 - ((5.0 - phi_T.col(1).sum()) / 7.0) / increment;
     ASSERT_LT(scale2, -1e9);
     for (Eigen::Index j = 0; j < 5; ++j) {
-        const double expected = std::min(1.0, phi_T(j, 0) * scale1 + (phi_T(j, 1) - phi_T(j, 0)) * scale2);
+        // The lost vote of variable 1 counts as zero under the negative scale
+        const double gained = std::max(0.0, phi_T(j, 1) - phi_T(j, 0));
+        const double expected = std::min(1.0, phi_T(j, 0) * scale1 + gained * scale2);
         EXPECT_NEAR(phi_prime(j), expected, 1e-9 * (1.0 + std::abs(expected))) << "variable " << j;
     }
     EXPECT_LT(phi_prime(3), -1e8) << "the step T = 2 has a scale";
@@ -1028,6 +1053,8 @@ TEST(CTRexFdpTest, PhiPrimeAgreesWithTheEstimateFromTheVoteCounts) {
     const std::array<int, 5> moves = {-1, 0, 0, 1, 2};
     int moved_without_increment = 0;   // steps where votes moved and the mass above 0.5 kept its count
     int with_residue = 0;              // of these, the steps whose two sums differ by more than epsilon
+    int lost_under_a_negative_scale = 0;   // lost votes that count as zero
+    int lost_under_a_positive_scale = 0;   // lost votes that count as they are
     for (int table = 0; table < 2000; ++table) {
         const int K = experiments[rnd::uniform_index(engine, 3)];
         const auto p = static_cast<Eigen::Index>(5 + rnd::uniform_index(engine, 26));
@@ -1069,8 +1096,11 @@ TEST(CTRexFdpTest, PhiPrimeAgreesWithTheEstimateFromTheVoteCounts) {
                                   (static_cast<double>(increment) / K);
             }
             for (Eigen::Index j = 0; j < p; ++j) {
-                const int last = t > 0 ? votes(j, t - 1) : 0;
-                expected(j) += static_cast<double>(votes(j, t) - last) / K * scale;
+                const int change = votes(j, t) - (t > 0 ? votes(j, t - 1) : 0);
+                lost_under_a_negative_scale += scale < 0.0 && change < 0 ? 1 : 0;
+                lost_under_a_positive_scale += scale > 0.0 && change < 0 ? 1 : 0;
+                if (scale < 0.0 && change < 0) { continue; }   // a lost vote is no evidence
+                expected(j) += static_cast<double>(change) / K * scale;
             }
         }
         expected = expected.cwiseMin(1.0).eval();
@@ -1082,6 +1112,10 @@ TEST(CTRexFdpTest, PhiPrimeAgreesWithTheEstimateFromTheVoteCounts) {
     // The tables hold the case of the rule: 467 such steps, 88 of them with a residue
     EXPECT_GE(moved_without_increment, 200);
     EXPECT_GE(with_residue, 40);
+    // Both sides of the rule for a lost vote are in the tables: 16,328 lost votes under a negative scale, which
+    // count as zero, and 1,992 under a positive one, which count as they are
+    EXPECT_GE(lost_under_a_negative_scale, 8000);
+    EXPECT_GE(lost_under_a_positive_scale, 1000);
 }
 
 TEST(CTRexFdpTest, FdpHatIsClampedToTheUnitInterval) {

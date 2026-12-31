@@ -47,6 +47,9 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * a scale where its increment is above the rounding bound of its two sums,
  * and the scale zero elsewhere (deviation from Phi_prime_fun.R, which tests
  * the increment against machine epsilon).
+ * A path that ended has no vote, so a variable can lose votes from one step to
+ * the next. The term of a lost vote never raises Phi_prime: under a negative
+ * scale it counts as zero.
  *
  * @param p Number of original variables.
  * @param T_stop Current number of allowed dummies (columns of phi_T_mat).
@@ -118,8 +121,14 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
         }
     }
 
+    // A lost vote times a negative scale would count as evidence for the variable, up to an estimated FDP of
+    // 0. It counts as zero, which can only raise FDP_hat. A history without a lost vote is not changed.
+    for (Eigen::Index t = 0; t < T_stop; ++t) {
+        if (phi_scale(t) < 0.0) { phi_diff.col(t) = phi_diff.col(t).cwiseMax(0.0); }
+    }
+
     // Upper clamp only (Phi' > 1 -> 1), a deviation from R and the T-Rex
-    // paper: a negative increment times a negative scale can exceed 1, and
+    // paper: a share that falls and rises again can be counted twice, and
     // 1 - Phi' < 0 would book negative false-discovery mass. The clamp can only
     // raise FDP_hat (conservative). Phi' < 0 stays, as in the paper and R.
     return (phi_diff * phi_scale).cwiseMin(1.0);
