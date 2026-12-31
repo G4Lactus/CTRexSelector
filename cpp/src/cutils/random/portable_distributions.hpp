@@ -28,12 +28,13 @@
  * - shuffle(): Fisher-Yates over uniform_index().
  *
  * The integer paths are bit-exact everywhere. The real-valued paths agree
- * across platforms up to the last-ulp behavior of the platform's std::log
+ * across platforms up to the last bits: those of the platform's std::log
  * (and of std::cos / std::sin where a caller applies them to a uniform
- * phase); products and sums are written as separate statements so that no
- * compiler contracts them into FMAs. Seeded sequences are therefore the
- * SAME NUMBERS to ~1e-16 on every platform, not structurally different
- * sequences.
+ * phase), and those of a product and a sum that a compiler fuses into one
+ * FMA. They stand in separate statements, which is enough for a compiler
+ * that contracts within a statement alone. GCC fuses across statements on a
+ * target with FMA. Seeded sequences are therefore the SAME NUMBERS to
+ * ~1e-16 on every platform, not structurally different sequences.
  *
  * Works with any engine whose min() is 0 and whose max() is 2^32 - 1 or
  * 2^64 - 1 (std::mt19937, std::mt19937_64).
@@ -149,8 +150,8 @@ inline double uniform01(Engine& g) {
 /**
  * @brief Returns a uniform double in [a, b) as a + (b - a) * uniform01().
  *
- * @details The product and the sum are separate statements so that no
- * compiler contracts them into one FMA (which rounds differently).
+ * @details The product and the sum are separate statements, see the head of
+ * this file.
  *
  * @param g Random engine.
  * @param a Lower bound (inclusive).
@@ -258,8 +259,8 @@ private:
  *
  * @details Draws (v1, v2) uniform in (-1, 1)^2 until 0 < s = v1^2 + v2^2 < 1,
  * then returns (v1, v2) * sqrt(-2 log(s) / s). The squares and their sum
- * are separate statements (no FMA contraction); std::log is the only libm
- * call, std::sqrt is IEEE-exact.
+ * are separate statements (see the head of this file). std::log is the only
+ * libm call, std::sqrt is IEEE-exact.
  *
  * @param g Random engine.
  *

@@ -109,6 +109,8 @@ struct SolverConfig {
     Eigen::Map<Eigen::MatrixXcd>& D;
     Eigen::Map<Eigen::VectorXcd>& y;
 
+    /** @brief The flags of CTSolverOptions. The runner leaves normalize, intercept, verbose and scaling_mode as
+     *  they are here: the selector standardizes the data itself, and its solvers are readers. */
     bool normalize = false;
     bool intercept = false;
 

@@ -739,11 +739,11 @@ class GVSType:
         ...
 class GVSLambda2Method:
     """
-    Rule for lambda2 where the control gives no value (lambda2 < 0). Every rule returns lambda2 for centered columns of norm 1. The CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They cross-validate the informed elastic-net criterion by coordinate descent, over a grid of lambda2 and with the best lambda1 for each value.
+    Rule for lambda2 where the control gives no value (lambda2 < 0). Every rule returns lambda2 for columns of norm 1, and it fits an intercept exactly when center is set. The CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They cross-validate the informed elastic-net criterion by coordinate descent, over a grid of lambda2 and with the best lambda1 for each value. Their picks follow the units of y.
 
     Members:
 
-      CV_1SE_CCD : One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
+      CV_1SE_CCD : One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
 
       CV_1SE_IEN_CCD : One-standard-error value of the informed elastic net (IEN only).
 
@@ -758,7 +758,7 @@ class GVSLambda2Method:
 
     CV_1SE_CCD: typing.ClassVar[GVSLambda2Method]
     """
-    One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
+    One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
     """
 
     CV_1SE_IEN_CCD: typing.ClassVar[GVSLambda2Method]
@@ -843,7 +843,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def cv_n_folds(self) -> int:
         """
-        Folds of every lambda2 rule, in [2, n] (default 10).
+        Folds of every lambda2 rule, in [2, n] (default 10). The smallest training fold needs 2 rows, so 2 folds need n >= 4.
         """
     @cv_n_folds.setter
     def cv_n_folds(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -851,7 +851,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def cv_n_lambda(self) -> int:
         """
-        Grid size of CV_1SE_CCD (default 100).
+        Grid size of CV_1SE_CCD, at least 2 (default 100).
         """
     @cv_n_lambda.setter
     def cv_n_lambda(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -859,7 +859,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def cv_n_lambda1(self) -> int:
         """
-        CV_*_IEN_CCD only: nuisance lambda_1 path length (default 40, profiled out).
+        CV_*_IEN_CCD only: nuisance lambda_1 path length, at least 2 (default 40, profiled out).
         """
     @cv_n_lambda1.setter
     def cv_n_lambda1(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -867,7 +867,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def cv_n_lambda2(self) -> int:
         """
-        CV_*_IEN_CCD only: lambda2 grid size of the 2D scan (default 100).
+        CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, at least 2 (default 100).
         """
     @cv_n_lambda2.setter
     def cv_n_lambda2(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -875,7 +875,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def cv_seed(self) -> int:
         """
-        Seed for the CV fold permutation. Negative (default -1) = derived from the selector seed.
+        Seed for the CV fold permutation. Negative (default -1) = derived from the selector seed. A rule reads only the low 32 bits of either seed, so 5 and 5 + 2**32 give the same folds.
         """
     @cv_seed.setter
     def cv_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -964,6 +964,11 @@ class Lambda2CVDiagnostics:
     def low_dimensional(self) -> bool:
         """
         p <= support_cap, or no cap: the cap cannot bind.
+        """
+    @property
+    def num_nonconverged(self) -> int:
+        """
+        Number of fits of the cross-validation that stopped at the limit of the sweeps without convergence (0 = healthy).
         """
     @property
     def num_profile_at_edge(self) -> int:
@@ -1065,7 +1070,7 @@ class CTRexGVSSelector(CTRexSelector):
         """
     def get_lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
         """
-        Health record of the lambda2 CV tuner run. Every rule fills ran, seconds, grid_index, grid_size and at_grid_edge, and the CV_*_IEN_CCD rules alone fill the other fields.
+        Health record of the lambda2 CV tuner run. Every rule fills ran, seconds, grid_index, grid_size, at_grid_edge and num_nonconverged, and the CV_*_IEN_CCD rules alone fill the other fields.
         """
     def get_lambda2_used(self) -> float:
         """
@@ -1177,7 +1182,7 @@ class CTRexDAControl(CTRexControl):
     @property
     def hc_grid_length(self) -> int:
         """
-        Number of rho-grid points for BT/NN/PRIOR_GROUPS, in [1, p]. 0 (default) -> min(20, p). With one point BT and PRIOR_GROUPS select no variable without a proportional column.
+        Number of rho-grid points, in [2, p] for BT and PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> min(20, p). One point is refused for BT and PRIOR_GROUPS, because a variable without a proportional column is then never selected.
         """
     @hc_grid_length.setter
     def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -1193,7 +1198,7 @@ class CTRexDAControl(CTRexControl):
     @property
     def prior_groups(self) -> list[list[int]]:
         """
-        Prior group labels (L levels x p, non-negative). Non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods. Reading the field returns a copy, so a change needs an assignment.
+        Prior group labels (L levels x p, non-negative). Non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods. Without a group of two columns nothing is selected, and select() warns. Reading the field returns a copy, so a change needs an assignment.
         """
     @prior_groups.setter
     def prior_groups(self, arg0: collections.abc.Sequence[collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]]) -> None:
@@ -1247,7 +1252,7 @@ class CTRexDAResult(CTRexResult):
         """
 class CTRexDASelector(CTRexSelector):
     """
-    Dependency-aware Complex T-Rex selector: deflates each variable's selection frequency by a penalty derived from its correlated neighbors.
+    Dependency-aware Complex T-Rex selector: deflates each variable's selection frequency by a penalty derived from its correlated neighbors. NN can exceed a small target on groups of columns at a correlation of about 0.8 with one active variable per group and weak signals, with CT-LARS as well as with CT-OMP (mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = 60, p = 150, 100 data sets each).
     """
     def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, da_control: CTRexDAControl = ...) -> None:
         """
@@ -1333,7 +1338,7 @@ Complex terminating orthogonal matching pursuit, a step-wise solver.
 
 CV_1SE_CCD: GVSLambda2Method
 """
-One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
+One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
 """
 
 CV_1SE_IEN_CCD: GVSLambda2Method

@@ -129,7 +129,9 @@ their own.
   within the groups and without independent predictors these three methods can
   exceed the target FDR (evidence from the real-valued reference). On a chain of
   columns whose correlation decays with their distance, for which `AR1` is made,
-  `BT` and `NN` can exceed a small target as well.
+  `BT` and `NN` can exceed a small target as well. `NN` can also exceed it on groups at a
+  correlation of about 0.8 with weak signals. With $n = 60$, $p = 150$ and a target of 0.1 its mean FDP
+  over 100 complex-valued data sets is 0.18 with CT-LARS and 0.21 with CT-OMP.
   CT-OMP picks the same member of a correlated group in most experiments, and the penalty then has no spread of votes to
   read. A `CTRexDAControl` therefore sets the exchangeable tie band of CT-OMP to 0.25, which draws one of the members
   that the data cannot tell apart, and `solver_params.exch_tie_alpha = 0` switches it off. The default solver CT-LARS
@@ -164,15 +166,16 @@ signal-to-noise ratio is 2, and the target FDR is 0.2.
 | 1,000,000   | 0.152   | 0.841   | 0.001    | 0.136    |
 
 Three rules of `GVSLambda2Method` are options that choose `lambda2` from the data. `CV_1SE_CCD` cross-validates a ridge
-regression of the response on `X` and takes its one-standard-error value. The response is centered and divided by its
-root mean square first, so the rule does not depend on the units of `y`. It is made for the EN track. `CV_1SE_IEN_CCD`
-and `CV_MIN_IEN_CCD` run on the IEN track alone. They cross-validate the criterion of the informed elastic net over a
-grid of `lambda2`, with the best second penalty for each value, and take the one-standard-error value and the minimum.
-There `cv_dfmax_ratio` caps the number of nonzero coefficients as a share of the rows of the smallest training fold.
+regression of the response on `X` and takes its one-standard-error value. The response is divided by its root mean
+square first, so the rule does not depend on the units of `y`. It is made for the EN track. `CV_1SE_IEN_CCD` and
+`CV_MIN_IEN_CCD` run on the IEN track alone. They cross-validate the criterion of the informed elastic net over a grid
+of `lambda2`, with the best second penalty for each value, and take the one-standard-error value and the minimum. Their
+picks follow the units of `y`. There `cv_dfmax_ratio` caps the number of nonzero coefficients as a share of the rows of
+the smallest training fold. Every rule fits an intercept exactly when `center = true`, as the solver does.
 
 `get_lambda2_cv_diagnostics()` returns the record of a rule that ran, which says where the value lies on the grid of the
 rule. `select()` warns when the value comes from an edge of the search, because it is then no optimum of the
-cross-validation, and uses it as it is.
+cross-validation, and uses it as it is. It also warns when fits of the cross-validation stopped without convergence.
 
 ### Settings
 
@@ -219,12 +222,12 @@ one of this table.
 | `lambda2`        | -1       | penalty for columns of norm 1, a negative value leaves it to `lambda2_method`  |
 | `lambda2_method` | `AUTO`   | rule for `lambda2`, `AUTO` names none and stands for the fixed value 3         |
 | `cv_epsilon`     | 0.001    | smallest value of the grid of `CV_1SE_CCD` over the largest one, in $(0, 1)$   |
-| `cv_n_lambda`    | 100      | number of values on the grid of `CV_1SE_CCD`                                   |
-| `cv_n_folds`     | 10       | folds of the cross-validation of every rule                                    |
-| `cv_n_lambda2`   | 100      | number of values of `lambda2` in `CV_1SE_IEN_CCD` and `CV_MIN_IEN_CCD`         |
-| `cv_n_lambda1`   | 40       | number of values of the second penalty in these two rules                      |
+| `cv_n_lambda`    | 100      | number of values on the grid of `CV_1SE_CCD`, at least 2                       |
+| `cv_n_folds`     | 10       | folds of the cross-validation of every rule, 2 folds need 4 rows               |
+| `cv_n_lambda2`   | 100      | number of values of `lambda2` in the two IEN rules, at least 2                 |
+| `cv_n_lambda1`   | 40       | number of values of the second penalty in these two rules, at least 2          |
 | `cv_dfmax_ratio` | 0.8      | cap of the nonzero coefficients in these two rules, 0 or less for none         |
-| `cv_seed`        | -1       | seed of the folds, a negative one derives it from `seed`                       |
+| `cv_seed`        | -1       | seed of the folds by its low 32 bits, a negative one derives it from `seed`    |
 | `svd_method`     | `JACOBI` | algorithm of the decomposition behind the [cluster dummies](#cluster-dummies)  |
 
 A `CTRexDAControl` adds these fields.
@@ -235,7 +238,7 @@ A `CTRexDAControl` adds these fields.
 | `corr_coef`      | estimated | correlation of neighboring columns for `AR1`, in $[-1, 1]$                 |
 | `rho_thresh_da`  | 0.02      | smallest correlation inside the window of `AR1`, in $[0, 1)$               |
 | `hc_linkage`     | `SINGLE`  | linkage of the clustering of `BT` and `PRIOR_GROUPS`                       |
-| `hc_grid_length` | 0         | number of values of $\rho$ for the other three methods, 0 is $\min(20, p)$ |
+| `hc_grid_length` | 0         | values of $\rho$ for `BT`, `NN` and `PRIOR_GROUPS`, 0 is $\min(20, p)$     |
 | `prior_groups`   | empty     | group labels of the $p$ columns, one list per level                        |
 
 ### Results
@@ -287,7 +290,8 @@ next table.
 | `CTRexDAResult`  | `R_array_bt`             | number of selected variables, one matrix per $\rho$           |
 
 With `BT`, `NN` and `PRIOR_GROUPS` the fields `FDP_hat_mat`, `Phi_mat` and `Phi_prime` belong to the $\rho$ at 75% of
-the grid, and `R_mat` belongs to the $\rho$ of the selected cell.
+the grid, and `R_mat` belongs to the $\rho$ of the selected cell. `BT` and `PRIOR_GROUPS` need at least two values of
+$\rho$, because the one value would be 1, where no variable has a neighbor and nothing can be selected.
 
 ### Calibration
 
@@ -519,19 +523,15 @@ share forms no group.
 
 ### Ties of the coherence
 
-Coherences that are equal in exact arithmetic, as those of the neighbors on a
-uniform steering grid, differ in their last bits with the scaling mode and the
-build. The grouped selector and the methods `BT`, `PRIOR_GROUPS` and `NN`
-therefore take two coherence distances within $2^{-32}$ of each other as tied.
-Among tied pairs the one with the smaller column indices merges first, all
-merges of a tied level get one height, and a cut takes them together or not at
-all. The method
-`NN` reads its thresholds with the same tolerance. The groups then do not follow
-the last bit of a distance. The rule does not make a uniform grid a good case
-for `BT` and `PRIOR_GROUPS`. With single linkage all merges have one height
-there. Under `BT` all columns then form one group, under `PRIOR_GROUPS` every
-prior group stays whole, and the selection can be empty. `select()` warns when
-this happens.
+Coherences that are equal in exact arithmetic, as those of the neighbors on a uniform steering grid, differ in their
+last bits with the scaling mode and the build. The grouped selector and the methods `BT`, `PRIOR_GROUPS` and `NN`
+therefore take two coherence distances within $2^{-32}$ of each other as tied. Among tied pairs the one with the smaller
+column indices merges first, all merges of a tied level get one height, and a cut takes them together or not at all. The
+method `NN` reads its thresholds with the same tolerance. The groups then do not follow the last bit of a distance. The
+rule does not make a uniform grid a good case for `BT` and `PRIOR_GROUPS`. With single linkage all merges have one
+height there. Under `BT` all columns then form one group, under `PRIOR_GROUPS` every prior group stays whole, and the
+selection can be empty. `select()` warns when this happens. It also warns when no group of `prior_groups` holds two
+columns, because no variable has a neighbor then and nothing is selected.
 
 ### Matched dummies
 
@@ -634,15 +634,15 @@ of 3. With clusters, `LLoopStrategy::SKIPL` can exceed it as well.
 
 ### Checks of the input
 
-Before anything is written to `X`, the constructor refuses with
-`std::invalid_argument` an empty `X`, a `y` of another length, a non-finite
-entry of `X` or `y` (real or imaginary part), a target FDR that is not a number
-or lies outside [0, 1], and a dead column of `X`. A dead column is a zero
-column, a column whose squared norm underflows or overflows, and under
+Before anything is written to `X`, the constructor refuses with `std::invalid_argument` an empty `X`, a `y` of another
+length, a non-finite entry of `X` or `y` (real or imaginary part), a target FDR that is not a number between 0 and 1,
+and a dead column of `X`. A dead column is a zero column, a column whose squared norm underflows or overflows, and under
 centering a constant column, whose centered norm is at most $\sqrt{\epsilon}$ times its raw norm, with the machine
-epsilon $\epsilon$. The test holds no absolute tolerance, so it does
-not depend on the units of the data. Non-finite correlation input throws before
-it can reach the clustering.
+epsilon $\epsilon$. The test holds no absolute tolerance, so it does not depend on the units of the data. Non-finite
+correlation input throws before it can reach the clustering. A constant column that the caller centered is no exact zero
+but the rounding that is left of it. Without `center = true` the constructor warns when the norm of a column is at most
+$2^{-26}$ times the median norm, because such a rest runs as a column of the design and takes up an offset of `y`. A
+column in units that are that much smaller gets the warning as well and needs nothing under `L2` and `ZSCORE`.
 
 ### Seeds
 
@@ -679,7 +679,9 @@ learning methods take the default budget of the library, which starts at one thr
   data as complex numbers with zero imaginary parts.
 * The L-loop strategies are `SKIPL`, `STANDARD` and `HCONCAT` only.
 * There is no solver family by coordinate descent, no Tikhonov selector, no variant for screening or biobanks, no
-  sparse principal component analysis and no memory mapping.
+  sparse principal component analysis and no memory mapping. A solver does not report its memory, no check of the
+  memory precedes a $p \times p$ matrix, the elastic net has no engine for little memory, and there are no information
+  criteria of a selection.
 * A selector keeps the solvers of its experiments in memory between the steps. A solver that runs on its own can be
   saved to a file and loaded again.
 * Dynamic tree cut is intentionally not supported (fixed-height cut only).

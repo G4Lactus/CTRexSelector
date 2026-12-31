@@ -264,9 +264,9 @@ TEST(ConstructionChecks, AWrongDerivedOptionStopsInFrontOfADesignThatIsRefused) 
 }
 
 
-/** @brief A selector that was built still resolves its control as before: prior groups set the method of
+/** @brief A selector that was built resolves its control: prior groups set the method of
  *  T-Rex+DA, and a grid length of 0 stands for min(20, p). */
-TEST(ConstructionChecks, ADerivedSelectorStillResolvesItsControl) {
+TEST(ConstructionChecks, ADerivedSelectorResolvesItsControl) {
     const Data d;
     {
         Copy c(d);

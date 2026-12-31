@@ -30,12 +30,12 @@ class SyntheticCCGConfig:
     def beta_value(self, arg0: complex | typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
-    def noise_power(self) -> float:
+    def noise_power(self) -> float | None:
         """
-        Explicit noise power (used when set_snr is False).
+        Noise power E[|z|^2], finite and >= 0, or None (default). With a value it sets the noise, and snr_linear is not read. A model without a signal has no SNR and needs a value.
         """
     @noise_power.setter
-    def noise_power(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def noise_power(self, arg0: typing.SupportsFloat | typing.SupportsIndex | None) -> None:
         ...
     @property
     def sd_xi(self) -> float:
@@ -54,17 +54,9 @@ class SyntheticCCGConfig:
     def sd_xr(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
-    def set_snr(self) -> bool:
-        """
-        Derive noise power from the target SNR. A model without a signal has no SNR and needs False.
-        """
-    @set_snr.setter
-    def set_snr(self, arg0: bool) -> None:
-        ...
-    @property
     def snr_linear(self) -> float:
         """
-        Target linear SNR (used when set_snr is True).
+        Target linear SNR, which sets the noise when noise_power is None.
         """
     @snr_linear.setter
     def snr_linear(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -86,12 +78,12 @@ class SyntheticCCGData:
     @property
     def noise_power(self) -> float:
         """
-        Noise power used.
+        Noise power of the model, the variance E[|z|^2] with which the noise is drawn.
         """
     @property
     def snr_linear(self) -> float:
         """
-        Realized linear SNR.
+        Linear SNR of the model, the power of y_true over noise_power. The noise as drawn has another power, so the SNR of the sample differs from it.
         """
     @property
     def support(self) -> list[int]:

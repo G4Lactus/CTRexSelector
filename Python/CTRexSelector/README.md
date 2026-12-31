@@ -36,12 +36,11 @@ defaults and the behaviour of the C++ library. It exposes:
   (`generate_dummies`, `generate_matched_dummies` with `circularity_quotients`) and
   the thread budget of the library.
 
-Two parts of the C++ library are not exposed, which are the files of a solver
-(`save()` and `load()`) and the informed elastic net by coordinate descent. The
-package also builds the core without a library of the Basic Linear Algebra
-Subprograms (BLAS). The [README of the C++ library](../../README.md#settings) lists
-every field of the controls, the results and `CTSolverOptions` in tables, and the
-names are the same here.
+Two parts of the C++ library are not exposed, which are the files of a solver (`save()` and `load()`) and the informed
+elastic net by coordinate descent. The package also builds the core without a library of the Basic Linear Algebra
+Subprograms (BLAS). The [README of the C++
+library](https://github.com/G4Lactus/CTRexSelector/blob/main/README.md#settings) lists every field of the controls, the
+results and `CTSolverOptions` in tables, and the names are the same here.
 
 ## Data
 
@@ -137,6 +136,12 @@ The circularity quotient of a column says how far it is from a proper complex on
 dummy with the quotient of a column of `X` enters on equal terms with it, and for a
 real-valued `X` these dummies are real-valued.
 
+## Warnings
+
+The warnings of the library go to the standard error of the process and its progress lines to the standard output. They
+do not go to the module `warnings`, so Python cannot catch or filter them. `verbose = False` in a control switches the
+progress lines off.
+
 ## Threads
 
 Every thread setting starts at 1, so a default run is serial. With
@@ -190,4 +195,5 @@ pip wheel . -w dist --no-deps
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](https://github.com/G4Lactus/CTRexSelector/blob/main/LICENSE). The file
+`third_party/NOTICE.txt` names the libraries that a wheel contains.

@@ -809,7 +809,7 @@ CTRexResult CTRexSelector::select() {
         // Stagnation check (AUTO already resolved by solver family in the
         // constructor)
         bool stagnation_break = false;
-        if (ctrex_control_.tloop_stagnation_stop.value_or(false) && T_stop > 1) {
+        if (ctrex_control_.tloop_stagnation_stop.value_or(false)) {
             if (num_selected <= prev_num_selected) {
                 ++stagnant_iterations;
                 if (stagnant_iterations >= ctrex_control_.tloop_max_stagnant_steps) {

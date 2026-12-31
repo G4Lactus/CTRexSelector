@@ -43,8 +43,8 @@ inline void set_warnings_enabled(bool enabled) noexcept {
 
 /**
  * @brief Switches the warning stream off for a scope, when asked to, and restores the former state at
- *        the end of the scope or at restore(). A caller that gave a warning itself uses it, so the same
- *        message does not appear twice.
+ *        the end of the scope or at restore(). It is meant for a caller that gives the warning itself, so
+ *        that no message appears twice.
  */
 class ScopedWarningsOff {
 public:
@@ -155,7 +155,7 @@ inline bool in_parallel_region() noexcept {
 #endif
 }
 
-/** @brief The progress lines of CTREX_INFO: the receiver that a binding installs, and the lines from inside
+/** @brief The progress lines of CTREX_INFO: the receiver that a binding can install, and the lines from inside
  *  a parallel region that wait for the calling thread. A binding writes in its own language, which a worker
  *  thread must not call, so such a line waits until the calling thread writes again or the binding ends its
  *  call with flush_info(). */
@@ -215,7 +215,7 @@ inline void write_info_line(const std::string& line) {
  *  receiver. */
 inline bool holds_worker_lines() noexcept { return InfoChannel::instance().receiver() != nullptr; }
 
-/** @brief Writes the lines that wait, on the calling thread. A binding calls it after each call. */
+/** @brief Writes the lines that wait, on the calling thread. A binding with a receiver calls it after each call. */
 inline void flush_info() {
     for (const std::string& line : InfoChannel::instance().take()) { write_info_line(line); }
 }
