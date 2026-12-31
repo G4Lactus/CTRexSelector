@@ -7,36 +7,45 @@
             "description": "Debug build with lowercase directory name",
             "binaryDir": "${sourceDir}/build/debug",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CMAKE_BUILD_TYPE": "Debug"
             }
         },
         {
             "name": "release",
             "displayName": "Release",
-            "description": "Release build with lowercase directory name",
+            "description": "Release build with lowercase directory name (portable, no -march=native)",
             "binaryDir": "${sourceDir}/build/release",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CTREX_PORTABLE_BUILD": "ON"
+            }
+        },
+        {
+            "name": "release-native",
+            "displayName": "Release (tuned to this machine)",
+            "description": "Release build with -march=native on every target. It cannot be installed.",
+            "binaryDir": "${sourceDir}/build/release-native",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
                 "CTREX_PORTABLE_BUILD": "OFF"
             }
         },
         {
             "name": "release-libs",
             "displayName": "Release (libraries only, no demos)",
-            "description": "Release build used for packaging and installation (portable, no -march=native)",
+            "description": "Release build used for installation (portable, no -march=native)",
             "binaryDir": "${sourceDir}/build/release-portable",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "CTREX_PORTABLE_BUILD": "ON"
+                "CTREX_PORTABLE_BUILD": "ON",
+                "CTREX_BUILD_TESTS": "OFF",
+                "CTREX_BUILD_DEMOS": "OFF"
             }
         },
         {
             "name": "local-install",
             "displayName": "Release (install to project-local install/)",
-            "description": "Same as release-libs but pre-sets install prefix to ${sourceDir}/install for cmake --install",
+            "description": "release-libs with the install prefix ${sourceDir}/install",
             "inherits": "release-libs",
             "cacheVariables": {
                 "CMAKE_INSTALL_PREFIX": "${sourceDir}/install"
@@ -45,18 +54,18 @@
         {
             "name": "vcpkg-release",
             "displayName": "Release with vcpkg dependencies",
-            "description": "Release build (no demos) using vcpkg toolchain to auto-install dependencies. Requires VCPKG_ROOT to be set.",
+            "description": "Release build without demos, dependencies from vcpkg (needs VCPKG_ROOT)",
             "binaryDir": "${sourceDir}/build/vcpkg-release",
             "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+                "CTREX_BUILD_DEMOS": "OFF"
             }
         },
         {
             "name": "asan-ubsan",
             "displayName": "Debug + ASan/UBSan",
-            "description": "Debug build with Address and Undefined Behavior sanitizers. Requires Homebrew LLVM (not Apple Clang).",
+            "description": "Debug build with ASan and UBSan (needs Homebrew LLVM, not Apple Clang)",
             "inherits": "debug",
             "binaryDir": "${sourceDir}/build/asan-ubsan",
             "cacheVariables": {
@@ -68,7 +77,7 @@
         {
             "name": "tidy",
             "displayName": "Debug + clang-tidy",
-            "description": "Debug build with clang-tidy static analysis running during compilation. Requires Homebrew LLVM.",
+            "description": "Debug build with clang-tidy during the compilation (needs Homebrew LLVM)",
             "inherits": "debug",
             "binaryDir": "${sourceDir}/build/tidy",
             "cacheVariables": {
@@ -80,37 +89,50 @@
         {
             "name": "debug-build",
             "displayName": "Debug Build",
-            "configurePreset": "debug"
+            "configurePreset": "debug",
+            "configuration": "Debug"
         },
         {
             "name": "release-build",
             "displayName": "Release Build",
-            "configurePreset": "release"
+            "configurePreset": "release",
+            "configuration": "Release"
+        },
+        {
+            "name": "release-native-build",
+            "displayName": "Release Build (tuned to this machine)",
+            "configurePreset": "release-native",
+            "configuration": "Release"
         },
         {
             "name": "release-build-libs",
             "displayName": "Release Build (libraries only, no demos)",
-            "configurePreset": "release-libs"
+            "configurePreset": "release-libs",
+            "configuration": "Release"
         },
         {
             "name": "local-install-build",
             "displayName": "Release Build (local install)",
-            "configurePreset": "local-install"
+            "configurePreset": "local-install",
+            "configuration": "Release"
         },
         {
             "name": "vcpkg-release-build",
             "displayName": "Release Build (vcpkg)",
-            "configurePreset": "vcpkg-release"
+            "configurePreset": "vcpkg-release",
+            "configuration": "Release"
         },
         {
             "name": "asan-ubsan-build",
             "displayName": "ASan/UBSan Build",
-            "configurePreset": "asan-ubsan"
+            "configurePreset": "asan-ubsan",
+            "configuration": "Debug"
         },
         {
             "name": "tidy-build",
             "displayName": "Clang-Tidy Build",
-            "configurePreset": "tidy"
+            "configurePreset": "tidy",
+            "configuration": "Debug"
         }
     ],
     "workflowPresets": [

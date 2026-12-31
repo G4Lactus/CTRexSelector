@@ -5,23 +5,33 @@
 include(CMakeFindDependencyMacro)
 
 # ── Required dependencies (must match root CMakeLists.txt) ──────────────────
-find_dependency(Eigen3    REQUIRED NO_MODULE)
-find_dependency(OpenMP    REQUIRED)
-find_dependency(cereal    REQUIRED)
+# find_dependency() hands the REQUIRED and the QUIET of the consumer on. A missing
+# dependency ends this file, so an optional find_package(CTRexSelector) stays optional.
+find_dependency(Eigen3 5 NO_MODULE)
+find_dependency(cereal)
 
-# BLAS/LAPACK: mirror the Accelerate → OpenBLAS fallback logic
-if(APPLE)
-    set(BLA_VENDOR Apple)
-    find_dependency(BLAS)
-    find_dependency(LAPACK)
-    if(NOT BLAS_FOUND)
-        set(BLA_VENDOR OpenBLAS)
-        find_dependency(BLAS  REQUIRED)
-        find_dependency(LAPACK REQUIRED)
+# ── Dependencies of the build of the library ────────────────────────────────
+# OpenMP and a BLAS are asked for only when the library was built with them.
+# A consumer can read the two variables.
+set(CTRexSelector_WITH_OPENMP @CTREX_WITH_OPENMP@)
+set(CTRexSelector_WITH_BLAS @CTREX_USE_BLAS@)
+if(CTRexSelector_WITH_OPENMP)
+    if(MSVC AND NOT DEFINED OpenMP_RUNTIME_MSVC)
+        # The runtime of the build: OpenMP 2.0 refuses the unsigned loop indices of the headers
+        set(OpenMP_RUNTIME_MSVC "llvm")
     endif()
-else()
-    find_dependency(BLAS  REQUIRED)
-    find_dependency(LAPACK REQUIRED)
+    find_dependency(OpenMP COMPONENTS CXX)
+endif()
+if(CTRexSelector_WITH_BLAS)
+    if(BLA_VENDOR OR DEFINED ENV{BLA_VENDOR})
+        # The consumer names the vendor
+        find_dependency(BLAS)
+    else()
+        # The vendor of the build of the library
+        set(BLA_VENDOR "@BLA_VENDOR@")
+        find_dependency(BLAS)
+        unset(BLA_VENDOR)
+    endif()
 endif()
 
 # ── Pull in exported targets ────────────────────────────────────────────────

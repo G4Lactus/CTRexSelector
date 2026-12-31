@@ -2,6 +2,8 @@ name: C++ Tests
 
 on:
   push:
+    # Branches alone: a path filter does not apply to a tag, whose push would start a run
+    branches: ['**']
     paths:
       - 'cpp/**'
       - '.github/workflows/cpp-tests.yml'
@@ -9,6 +11,7 @@ on:
     paths:
       - 'cpp/**'
       - '.github/workflows/cpp-tests.yml'
+  workflow_dispatch:
 
 jobs:
   test:
@@ -23,21 +26,26 @@ jobs:
       - uses: actions/checkout@v7
 
       # -----------------------------------------------------------------------
-      # Ubuntu: all C++ dependencies via apt. No Boost (CTRexSelector dropped
-      # it); OpenBLAS/LAPACK back Eigen because CTREX_USE_BLAS_LAPACK defaults
-      # to ON off-Windows.
+      # Ubuntu: the C++ dependencies via apt, except Eigen. Ubuntu 24.04 packages
+      # Eigen 3.4.0 and the library requires Eigen 5, so Eigen is installed from
+      # its release, as in python-wheels.yml. Its optional BLAS/LAPACK builds are
+      # off, or the install step looks for libraries that were never built.
+      # OpenBLAS backs Eigen because CTREX_USE_BLAS defaults to ON
+      # off-Windows. No Boost.
       # -----------------------------------------------------------------------
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libeigen3-dev \
             libcereal-dev \
             libgtest-dev \
             libomp-dev \
-            libopenblas-dev \
-            liblapack-dev
+            libopenblas-dev
+          curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz | tar xz -C /tmp
+          cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
+            -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          sudo cmake --install /tmp/eigen-build
 
       # -----------------------------------------------------------------------
       # macOS: Homebrew; Homebrew LLVM for OpenMP (Apple Clang ships none).
@@ -86,9 +94,11 @@ jobs:
       - name: Stage LLVM OpenMP runtime (Windows)
         if: runner.os == 'Windows'
         run: |
-          $dll = Get-Item "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\*OpenMP*\libomp140*.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $pattern = "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\*OpenMP*\libomp140*.dll"
+          $dll = Get-Item $pattern -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dll) {
-            $dll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter "libomp140.x86_64.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+            $dll = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse `
+              -Filter "libomp140.x86_64.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
           }
           if (-not $dll) { throw "libomp140.x86_64.dll not found in the Visual Studio installation" }
           Write-Host "Found OpenMP runtime: $($dll.FullName)"
@@ -102,16 +112,20 @@ jobs:
           cmake -S cpp -B cpp/build/ci
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           -DCTREX_PORTABLE_BUILD=ON
-          -DCTREX_USE_BLAS_LAPACK=OFF
+          -DCTREX_USE_BLAS=OFF
 
       # -----------------------------------------------------------------------
       # Build + Test
       # -----------------------------------------------------------------------
       # --config / -C Release: needed for the multi-config VS generator on
       # Windows; harmless no-ops for the single-config Makefile builds
+
+      # --parallel without a count hands GNU make an unlimited -j, which starts
+      # every test unit at once and exhausts the memory of the hosted runner (3
+      # to 4 cores, 7 to 16 GB). One compile job per core bounds the peak.
       - name: Build
         if: runner.os != 'Windows'
-        run: cmake --build cpp/build/ci --config Release --parallel
+        run: cmake --build cpp/build/ci --config Release --parallel "$(getconf _NPROCESSORS_ONLN)"
 
       # Windows: MSBuild interleaves parallel output, so on failure extract the
       # actual error lines and surface them as ::error:: annotations
@@ -121,12 +135,86 @@ jobs:
           cmake --build cpp/build/ci --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            $hits = Select-String -Path build.log -Pattern 'error [A-Z]+[0-9]+|Error running|CMake Error|0xc[0-9a-f]{7}' | Select-Object -First 10
+            $pattern = 'error [A-Z]+[0-9]+|Error running|CMake Error|0xc[0-9a-f]{7}'
+            $hits = Select-String -Path build.log -Pattern $pattern | Select-Object -First 10
             foreach ($h in $hits) { Write-Host "::error::$($h.Line.Trim())" }
             Write-Host "`n===== ERROR CONTEXT ====="
-            Select-String -Path build.log -Pattern 'error [A-Z]+[0-9]+|Error running|CMake Error' -Context 3,15 | Out-String | Write-Host
+            Select-String -Path build.log -Pattern 'error [A-Z]+[0-9]+|Error running|CMake Error' -Context 3,15 |
+              Out-String | Write-Host
             exit $code
           }
 
       - name: Test
-        run: ctest --test-dir cpp/build/ci -C Release --output-on-failure
+        run: ctest --test-dir cpp/build/ci -C Release --output-on-failure --no-tests=error
+
+      # An install into a scratch folder and consumers that find the package there.
+      # The script expects a generator with one configuration, so Windows is left
+      # out.
+      - name: Install smoke test
+        if: runner.os != 'Windows'
+        run: bash cpp/tests/install_smoke/run_install_smoke.sh cpp/build/ci
+
+      # Each public header alone in a source file of its own, so that a missing
+      # include shows. One leg is enough: GCC with libstdc++ is the pair that the
+      # development on macOS (Clang with libc++) does not cover.
+      - name: Compile every public header alone (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S cpp -B cpp/build/ci -DCMAKE_VERIFY_INTERFACE_HEADER_SETS=ON
+          cmake --build cpp/build/ci --target all_verify_interface_header_sets \
+            --parallel "$(getconf _NPROCESSORS_ONLN)"
+
+  # ---------------------------------------------------------------------------
+  # The single-threaded library: CTREX_WITH_OPENMP=OFF compiles the stubs of
+  # utils_openmp.hpp. Tests that need several threads skip themselves.
+  # ---------------------------------------------------------------------------
+  test-no-openmp:
+    name: ubuntu-24.04 (no OpenMP)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Eigen from its release, as in the test matrix
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libcereal-dev \
+            libgtest-dev \
+            libopenblas-dev
+          curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz | tar xz -C /tmp
+          cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
+            -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          sudo cmake --install /tmp/eigen-build
+
+      - name: Configure
+        run: |
+          cmake -S cpp -B cpp/build/ci-no-openmp \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCTREX_PORTABLE_BUILD=ON \
+            -DCTREX_WITH_OPENMP=OFF
+
+      # The switch has to reach every target
+      - name: Check that no target compiles with OpenMP
+        run: |
+          test -s cpp/build/ci-no-openmp/compile_commands.json \
+            || { echo "::error::compile_commands.json is missing, the check has nothing to read"; exit 1; }
+          if grep -q -e '-fopenmp' cpp/build/ci-no-openmp/compile_commands.json; then
+            echo "::error::CTREX_WITH_OPENMP=OFF, but a target still compiles with -fopenmp"
+            exit 1
+          fi
+
+      # One compile job per core, see the Build step of the test matrix
+      - name: Build
+        run: cmake --build cpp/build/ci-no-openmp --parallel "$(getconf _NPROCESSORS_ONLN)"
+
+      - name: Test
+        run: ctest --test-dir cpp/build/ci-no-openmp --output-on-failure --no-tests=error
+
+      # The package of a single-threaded build asks for no OpenMP: the consumer
+      # configures with OpenMP disabled
+      - name: Install smoke test without OpenMP
+        env:
+          CTREX_SMOKE_CONSUMER_ARGS: -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON
+        run: bash cpp/tests/install_smoke/run_install_smoke.sh cpp/build/ci-no-openmp

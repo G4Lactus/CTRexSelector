@@ -55,14 +55,21 @@ endif()
 # ============================================================================
 # User-configurable options
 # ============================================================================
-# On Windows there is no system BLAS/LAPACK to find (Accelerate/OpenBLAS), so
+# On Windows there is no system BLAS to find (Accelerate/OpenBLAS), so
 # default to Eigen's built-in backends there.
 if(WIN32)
-    option(CTREX_USE_BLAS_LAPACK "Use BLAS/LAPACK backends for Eigen" OFF)
+    option(CTREX_USE_BLAS "Use a BLAS backend for Eigen" OFF)
 else()
-    option(CTREX_USE_BLAS_LAPACK "Use BLAS/LAPACK backends for Eigen" ON)
+    option(CTREX_USE_BLAS "Use a BLAS backend for Eigen" ON)
 endif()
-option(CTREX_PORTABLE_BUILD "Disable -march=native for portable/wheel builds. Set ON when building for PyPI or CI." OFF)
+option(CTREX_PORTABLE_BUILD "Build without -march=native (MSVC: /arch:AVX2). OFF tunes every target of the build \
+tree to this machine, and such a build cannot be installed." ON)
+option(CTREX_WITH_OPENMP "Build with OpenMP. OFF gives the single-threaded library." ON)
+if(NOT CTREX_PORTABLE_BUILD)
+    # A consumer that is compiled without the flag frees the matrices of such a library at a wrong address
+    install(CODE "message(FATAL_ERROR \"CTRexSelector: this build is tuned to this machine \
+(CTREX_PORTABLE_BUILD=OFF) and cannot be installed. Configure with -DCTREX_PORTABLE_BUILD=ON.\")")
+endif()
 
 # Shared per-target compiler flags (GCC/Clang vs MSVC)
 include(cmake/CTRexCompilerOptions.cmake)
@@ -80,49 +87,70 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Find packages with priority order
 # ============================================================================
 
-# OpenMP (required)
-# Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`
-if(APPLE)
-    if(NOT DEFINED HOMEBREW_LLVM_PREFIX)
-        set(HOMEBREW_LLVM_PREFIX "/opt/homebrew/opt/llvm")
+# OpenMP (required, unless CTREX_WITH_OPENMP=OFF asks for the single-threaded library)
+if(CTREX_WITH_OPENMP)
+    # Pin libomp to the stable Homebrew symlink — survives future `brew upgrade llvm`.
+    # An entry that the caller sets (-DOpenMP_libomp_LIBRARY=...) stays.
+    # Only for the Clang of Homebrew: Apple's Clang refuses the flag -fopenmp=libomp.
+    if(APPLE)
+        if(NOT DEFINED HOMEBREW_LLVM_PREFIX)
+            set(HOMEBREW_LLVM_PREFIX "/opt/homebrew/opt/llvm")
+        endif()
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND EXISTS "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib")
+            if(NOT DEFINED OpenMP_CXX_FLAGS)
+                set(OpenMP_CXX_FLAGS   "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
+            endif()
+            if(NOT DEFINED OpenMP_CXX_LIB_NAMES)
+                set(OpenMP_CXX_LIB_NAMES "libomp")
+            endif()
+            set(OpenMP_libomp_LIBRARY  "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib"
+                CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink")
+        endif()
     endif()
-    set(OpenMP_CXX_FLAGS       "-fopenmp=libomp -I${HOMEBREW_LLVM_PREFIX}/include")
-    set(OpenMP_CXX_LIB_NAMES   "libomp")
-    set(OpenMP_libomp_LIBRARY  "${HOMEBREW_LLVM_PREFIX}/lib/libomp.dylib"
-        CACHE FILEPATH "libomp path - pinned to stable Homebrew symlink" FORCE)
-endif()
-if(MSVC)
-    if(CMAKE_VERSION VERSION_LESS 3.30)
-        message(FATAL_ERROR "MSVC builds need CMake >= 3.30 (OpenMP_RUNTIME_MSVC support)")
+    if(MSVC)
+        if(CMAKE_VERSION VERSION_LESS 3.30)
+            message(FATAL_ERROR "MSVC builds need CMake >= 3.30 (OpenMP_RUNTIME_MSVC support)")
+        endif()
+        # MSVC's default OpenMP 2.0 rejects the unsigned loop indices used in the
+        # solvers (error C3016); the LLVM runtime (-openmp:llvm) supports them.
+        set(OpenMP_RUNTIME_MSVC "llvm")
     endif()
-    # MSVC's default OpenMP 2.0 rejects the unsigned loop indices used in the
-    # solvers (error C3016); the LLVM runtime (-openmp:llvm) supports them.
-    set(OpenMP_RUNTIME_MSVC "llvm")
+    find_package(OpenMP COMPONENTS CXX)
+    if(NOT OpenMP_CXX_FOUND)
+        message(FATAL_ERROR "CTRexSelector: no OpenMP runtime for ${CMAKE_CXX_COMPILER}. Install one (macOS: "
+                            "brew install llvm libomp), or configure with -DCTREX_WITH_OPENMP=OFF for the "
+                            "single-threaded library.")
+    endif()
+elseif(MSVC)
+    # Without OpenMP every `#pragma omp` is an unknown pragma and would warn once
+    add_compile_options(/wd4068)
+else()
+    add_compile_options(-Wno-unknown-pragmas)
 endif()
-find_package(OpenMP REQUIRED)
 
-# Eigen3 (required)
-find_package(Eigen3 REQUIRED NO_MODULE)
+# Eigen 5 (required). One version component accepts every 5.x release.
+find_package(Eigen3 5 REQUIRED NO_MODULE)
 
 # Cereal (required for serialization)
 find_package(cereal REQUIRED)
 
 # NOTE: Unlike the real-valued TRexSelector reference project, no Boost is
-# required here: Boost.Interprocess served the (dropped) memory-mapping
-# machinery and std::<random> covers the complex-valued dummy generation.
+# required here: there is no memory mapping, and the dummies are drawn from
+# std::mt19937 with the portable transforms of cutils/random.
 
-if(CTREX_USE_BLAS_LAPACK)
-    # BLAS/LAPACK with priority order
-    # Priority: Accelerate > OpenBLAS > Reference BLAS
-    set(BLA_VENDOR Apple)  # Try Apple Accelerate first (fastest on macOS)
-    find_package(BLAS)
-    find_package(LAPACK)
-
-    if(NOT BLAS_FOUND)
-        # Fallback to OpenBLAS
-        set(BLA_VENDOR OpenBLAS)
+if(CTREX_USE_BLAS)
+    if(BLA_VENDOR OR DEFINED ENV{BLA_VENDOR})
+        # The caller names the vendor, and another one is no replacement for it
+        # Homebrew's OpenBLAS loads the libomp of Homebrew, so OpenMP_libomp_LIBRARY has to name that one too
         find_package(BLAS REQUIRED)
-        find_package(LAPACK REQUIRED)
+    else()
+        # Priority: Accelerate (fastest on macOS) > OpenBLAS
+        set(BLA_VENDOR Apple)
+        find_package(BLAS)
+        if(NOT BLAS_FOUND)
+            set(BLA_VENDOR OpenBLAS)
+            find_package(BLAS REQUIRED)
+        endif()
     endif()
 endif()
 
@@ -143,48 +171,30 @@ message(STATUS "  - Path: ${CMAKE_CXX_COMPILER}")
 message(STATUS "")
 message(STATUS "Libraries:")
 # Eigen version
-if(Eigen3_FOUND)
-    message(STATUS "  - Eigen3: ${Eigen3_VERSION}")
-else()
-    message(STATUS "  - Eigen3: NOT FOUND")
-endif()
+message(STATUS "  - Eigen3: ${Eigen3_VERSION}")
 #
 # Cereal version
-if(cereal_FOUND)
-    if(cereal_VERSION)
-        message(STATUS "  - Cereal: ${cereal_VERSION}")
-    else()
-        message(STATUS "  - Cereal: Found (version unknown)")
-    endif()
+if(cereal_VERSION)
+    message(STATUS "  - Cereal: ${cereal_VERSION}")
 else()
-    message(STATUS "  - Cereal: Manual path (/opt/homebrew/opt/cereal)")
+    message(STATUS "  - Cereal: Found (version unknown)")
 endif()
 #
 # OpenMP version
-if(OpenMP_FOUND)
-    if(OpenMP_CXX_VERSION)
-        message(STATUS "  - OpenMP: ${OpenMP_CXX_VERSION}")
-    else()
-        message(STATUS "  - OpenMP: Found (version unknown)")
-    endif()
+if(CTREX_WITH_OPENMP)
+    message(STATUS "  - OpenMP: ${OpenMP_CXX_VERSION}")
     message(STATUS "    * Flags: ${OpenMP_CXX_FLAGS}")
     message(STATUS "    * Libraries: ${OpenMP_CXX_LIBRARIES}")
 else()
-    message(STATUS "  - OpenMP: NOT FOUND")
+    message(STATUS "  - OpenMP: switched off, the library is single-threaded")
 endif()
 #
-# BLAS/LAPACK
-if(BLAS_FOUND)
+# BLAS
+if(CTREX_USE_BLAS)
     message(STATUS "  - BLAS Vendor: ${BLA_VENDOR}")
     message(STATUS "    * Libraries: ${BLAS_LIBRARIES}")
 else()
-    message(STATUS "  - BLAS: NOT FOUND")
-endif()
-#
-if(LAPACK_FOUND)
-    message(STATUS "  - LAPACK: ${LAPACK_LIBRARIES}")
-else()
-    message(STATUS "  - LAPACK: NOT FOUND")
+    message(STATUS "  - BLAS: switched off, Eigen runs its own routines")
 endif()
 message(STATUS "")
 message(STATUS "Output Directories:")
@@ -197,21 +207,39 @@ message(STATUS "==============================================")
 # ============================================================================
 # Include directories for headers (.hpp files)
 # ============================================================================
-include_directories(
-    ${PROJECT_SOURCE_DIR}/include
-    ${PROJECT_SOURCE_DIR}/src
-)
+include_directories(${PROJECT_SOURCE_DIR}/src)
 
-# Add Cereal include if not found as package
-if(NOT cereal_FOUND)
-    include_directories(/opt/homebrew/opt/cereal/include)
-endif()
+
+# ============================================================================
+# Install layout
+# ============================================================================
+# The headers go into a folder of their own, include/CTRexSelector, and the
+# exported targets hand it to a consumer. An install only copies files, so a
+# header that was renamed since the last install would stay. The folder is
+# therefore emptied first, when the stamp shows that this project wrote it.
+include(GNUInstallDirs)   # gives portable CMAKE_INSTALL_LIBDIR / INCLUDEDIR
+set(CTREX_INSTALL_INCLUDE_ROOT "${CMAKE_INSTALL_INCLUDEDIR}/CTRexSelector")
+set(install_stamp "${CMAKE_CURRENT_BINARY_DIR}/CTRexSelector.install-stamp")
+file(WRITE "${install_stamp}" "Headers of CTRexSelector ${PROJECT_VERSION}. Every install empties this folder.\n")
+install(CODE "set(header_folder \"${CTREX_INSTALL_INCLUDE_ROOT}\")")
+install(CODE [[
+    cmake_path(ABSOLUTE_PATH header_folder BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+    string(PREPEND header_folder "$ENV{DESTDIR}")
+    if(EXISTS "${header_folder}")
+        if(NOT EXISTS "${header_folder}/CTRexSelector.install-stamp")
+            message(FATAL_ERROR "CTRexSelector: ${header_folder} holds no CTRexSelector.install-stamp, so this "
+                                "project did not write it. Remove or rename the folder by hand.")
+        endif()
+        file(REMOVE_RECURSE "${header_folder}")
+    endif()
+]])
+install(FILES "${install_stamp}" DESTINATION "${CTREX_INSTALL_INCLUDE_ROOT}")
+install(FILES ../LICENSE ../README.md DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 
 
 # ============================================================================
 # Add subdirectories with build targets (.cpp files)
 # ============================================================================
-include(CTest)
 enable_testing()
 option(CTREX_BUILD_TESTS "Build C++ test executables" ON)
 option(CTREX_BUILD_DEMOS "Build demo executables" ON)
@@ -228,7 +256,6 @@ endif()
 # Package Configuration  (enables find_package(CTRexSelector))
 # ============================================================================
 include(CMakePackageConfigHelpers)
-include(GNUInstallDirs)   # gives portable CMAKE_INSTALL_LIBDIR / INCLUDEDIR
 
 # 1. Generate CTRexSelectorConfig.cmake from the .in template
 configure_package_config_file(
@@ -258,42 +285,11 @@ install(EXPORT CTRexSelectorTargets
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CTRexSelector
 )
 
-
-# ============================================================================
-# CPack (source + binary packaging)
-# ============================================================================
-if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-    set(CPACK_PACKAGE_NAME                 "CTRexSelector")
-    set(CPACK_PACKAGE_VENDOR               "Robust Data Science Group - TU Darmstadt")
-    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY  "C++ Complex-Valued T-Rex Selector for FDR-controlled variable selection in high-dimensional complex-valued regression")
-    set(CPACK_PACKAGE_VERSION              ${PROJECT_VERSION})
-    set(CPACK_PACKAGE_VERSION_MAJOR        ${PROJECT_VERSION_MAJOR})
-    set(CPACK_PACKAGE_VERSION_MINOR        ${PROJECT_VERSION_MINOR})
-    set(CPACK_PACKAGE_VERSION_PATCH        ${PROJECT_VERSION_PATCH})
-    set(CPACK_RESOURCE_FILE_LICENSE        "${PROJECT_SOURCE_DIR}/../LICENSE")
-    set(CPACK_RESOURCE_FILE_README         "${PROJECT_SOURCE_DIR}/../README.md")
-
-    # Binary package  (cmake --build <dir> --target package)
-    # Produces CTRexSelector-<version>-<system>.tar.gz and .zip
-    # Contains: compiled libs, headers, CMake package config files
-    set(CPACK_GENERATOR "TGZ;ZIP")
-
-    # Source package  (cmake --build <dir> --target package_source)
-    # Contains: src/, cmake/, CMakeLists.txt, CMakePresets.json, LICENSE, README.md
-    # Excludes: build artefacts, simulation outputs, R/Python tooling, notes
-    set(CPACK_SOURCE_GENERATOR          "TGZ;ZIP")
-    set(CPACK_SOURCE_PACKAGE_FILE_NAME  "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}-src")
-    set(CPACK_SOURCE_IGNORE_FILES
-        "/\\.git/"
-        "/build/"
-        "/install/"
-        "/simulations/"
-        "/R/"
-        "/Python/"
-        "/notes/"
-        "/tests/"
-        "\\.DS_Store"
-    )
-
-    include(CPack)
-endif()
+# 5. An installed header keeps the time of its source, which can be older than the
+#    objects of a consumer. With the time of the install the consumer compiles anew.
+install(CODE [[
+    file(GLOB_RECURSE installed_headers "${header_folder}/*.hpp")
+    foreach(header IN LISTS installed_headers)
+        file(TOUCH_NOCREATE "${header}")
+    endforeach()
+]])

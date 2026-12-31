@@ -7,56 +7,359 @@ import ctrex_selector._core.ml_methods
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AR1', 'AUTO', 'BT', 'BTSelectionMode', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTLASSO', 'CTOMP', 'CTRexControlParameter', 'CTRexDAControlParameter', 'CTRexDASelector', 'CTRexGVSControlParameter', 'CTRexGVSSelector', 'CTRexSelector', 'DAMethod', 'DASelectionResult', 'DummyDistribution', 'ENSolverType', 'EQUI', 'EnetCCD_1SE', 'EnetCCD_min', 'FeasibleOnly', 'GVSInfo', 'GVSType', 'HCONCAT', 'IENSolverType', 'IenetCCD_1SE', 'IenetCCD_min', 'L2', 'LLoopStrategy', 'Lambda2CVDiagnostics', 'LambdaSelectionMethod', 'NN', 'NONE', 'PRIOR_GROUPS', 'RFaithful', 'RidgeCV_1SE', 'SKIPL', 'STANDARD', 'ScalingMode', 'SelectionResult', 'SolverHyperparameters', 'SolverTypeForCTRex', 'ZSCORE', 'cEN', 'cIEN']
-class BTSelectionMode:
+__all__: list[str] = ['AR1', 'AUTO', 'AUTO_ESTIMATE_CORRELATION', 'BT', 'CTENET', 'CTENET_AUG', 'CTIENET', 'CTIENET_AUG', 'CTLARS', 'CTOMP', 'CTRexControl', 'CTRexDAControl', 'CTRexDAResult', 'CTRexDASelector', 'CTRexGVSControl', 'CTRexGVSResult', 'CTRexGVSSelector', 'CTRexResult', 'CTRexSelector', 'CTSolverParams', 'CTSolverType', 'CV_1SE_CCD', 'CV_1SE_IEN_CCD', 'CV_MIN_IEN_CCD', 'DAMethod', 'DummyDistribution', 'EN', 'GVSLambda2Method', 'GVSType', 'HCONCAT', 'IEN', 'L2', 'LLoopStrategy', 'Lambda2CVDiagnostics', 'NN', 'NONE', 'NO_RHO_THRESH', 'PRIOR_GROUPS', 'SKIPL', 'STANDARD', 'ScalingMode', 'ZSCORE']
+class ScalingMode:
     """
-    Cell-selection policy for BT-style 3-D selection.
-    
+    Column scaling convention applied to X (in place) and to the dummy blocks, after the optional centering.
+
     Members:
-    
-      FeasibleOnly : FDR-safe: winners restricted to FDP-feasible cells (default).
-    
-      RFaithful : Reproduces the R reference whole-array scan.
+
+      L2 : Divide each column by its L2 norm (default).
+
+      ZSCORE : Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
+
+      NONE : Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
     """
-    FeasibleOnly: typing.ClassVar[BTSelectionMode]  # value = <BTSelectionMode.FeasibleOnly: 0>
-    RFaithful: typing.ClassVar[BTSelectionMode]  # value = <BTSelectionMode.RFaithful: 1>
-    __members__: typing.ClassVar[dict[str, BTSelectionMode]]  # value = {'FeasibleOnly': <BTSelectionMode.FeasibleOnly: 0>, 'RFaithful': <BTSelectionMode.RFaithful: 1>}
-    def __eq__(self, other: typing.Any) -> bool:
+    L2: typing.ClassVar[ScalingMode]
+    """
+    Divide each column by its L2 norm (default).
+    """
+
+    NONE: typing.ClassVar[ScalingMode]
+    """
+    Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
+    """
+
+    ZSCORE: typing.ClassVar[ScalingMode]
+    """
+    Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
+    """
+
+    __members__: typing.ClassVar[dict[str, ScalingMode]]
+    @typing.overload
+    def __eq__(self, other: ScalingMode, /) -> bool:
         ...
-    def __getstate__(self) -> int:
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
         ...
-    def __hash__(self) -> int:
+    def __getstate__(self, /) -> int:
         ...
-    def __index__(self) -> int:
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
         ...
     def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
-    def __int__(self) -> int:
+    def __int__(self, /) -> int:
         ...
-    def __ne__(self, other: typing.Any) -> bool:
+    @typing.overload
+    def __ne__(self, other: ScalingMode, /) -> bool:
         ...
-    def __repr__(self) -> str:
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
         ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def __repr__(self, /) -> str:
         ...
-    def __str__(self) -> str:
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def name(self) -> str:
+    def name(self, /) -> str:
         ...
     @property
     def value(self) -> int:
         ...
-class CTRexControlParameter:
+class LLoopStrategy:
+    """
+    Strategy of the L-loop (dummy-count calibration).
+
+    Members:
+
+      SKIPL : Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
+
+      STANDARD : Fresh dummies at each L iteration (default).
+
+      HCONCAT : Horizontally expand the dummy matrices (reuses earlier draws).
+    """
+    HCONCAT: typing.ClassVar[LLoopStrategy]
+    """
+    Horizontally expand the dummy matrices (reuses earlier draws).
+    """
+
+    SKIPL: typing.ClassVar[LLoopStrategy]
+    """
+    Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
+    """
+
+    STANDARD: typing.ClassVar[LLoopStrategy]
+    """
+    Fresh dummies at each L iteration (default).
+    """
+
+    __members__: typing.ClassVar[dict[str, LLoopStrategy]]
+    @typing.overload
+    def __eq__(self, other: LLoopStrategy, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: LLoopStrategy, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
+        ...
+    @property
+    def name(self, /) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class DummyDistribution:
+    """
+    The kind of the dummies that a selector draws (default MATCHED).
+    """
+    class Type:
+        """
+        Dummy distribution type enumeration.
+
+        Members:
+
+          MATCHED : Each dummy holds the circularity quotient of a column of X exactly and is random otherwise. In T-Rex+GVS a Gaussian draw with the covariance and the pseudo-covariance of the cluster.
+
+          COMPLEX_GAUSSIAN : Proper (circularly-symmetric) complex Gaussian CN(0, 1), whatever X is. In T-Rex+GVS a proper draw with the covariance of the cluster.
+        """
+        COMPLEX_GAUSSIAN: typing.ClassVar[DummyDistribution.Type]
+        """
+        Proper (circularly-symmetric) complex Gaussian CN(0, 1), whatever X is. In T-Rex+GVS a proper draw with the covariance of the cluster.
+        """
+
+        MATCHED: typing.ClassVar[DummyDistribution.Type]
+        """
+        Each dummy holds the circularity quotient of a column of X exactly and is random otherwise. In T-Rex+GVS a Gaussian draw with the covariance and the pseudo-covariance of the cluster.
+        """
+
+        __members__: typing.ClassVar[dict[str, DummyDistribution.Type]]
+        @typing.overload
+        def __eq__(self, other: DummyDistribution.Type, /) -> bool:
+            ...
+        @typing.overload
+        def __eq__(self, other: typing.Any, /) -> bool:
+            ...
+        def __getstate__(self, /) -> int:
+            ...
+        def __hash__(self, /) -> int:
+            ...
+        def __index__(self, /) -> int:
+            ...
+        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __int__(self, /) -> int:
+            ...
+        @typing.overload
+        def __ne__(self, other: DummyDistribution.Type, /) -> bool:
+            ...
+        @typing.overload
+        def __ne__(self, other: typing.Any, /) -> bool:
+            ...
+        def __repr__(self, /) -> str:
+            ...
+        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+            ...
+        def __str__(self, /) -> str:
+            ...
+        @property
+        def name(self, /) -> str:
+            ...
+        @property
+        def value(self) -> int:
+            ...
+    @staticmethod
+    def complex_gaussian() -> DummyDistribution:
+        """
+        The proper complex Gaussian type: CN(0, 1) dummies, whatever X is.
+        """
+    @staticmethod
+    def matched() -> DummyDistribution:
+        """
+        The matched type: a dummy follows a column of X, and in T-Rex+GVS its cluster.
+        """
+    @typing.overload
+    def __init__(self) -> None:
+        """
+        The default, MATCHED.
+        """
+    @typing.overload
+    def __init__(self, type: DummyDistribution.Type) -> None:
+        ...
+    def get_type(self) -> DummyDistribution.Type:
+        """
+        Distribution type.
+        """
+    @property
+    def type(self) -> DummyDistribution.Type:
+        """
+        Distribution type (default MATCHED).
+        """
+    @type.setter
+    def type(self, arg0: DummyDistribution.Type) -> None:
+        ...
+class CTSolverType:
+    """
+    Solver used for the K random experiments.
+
+    Members:
+
+      CTLARS : Complex terminating LARS (default of the plain selector and of T-Rex+DA).
+
+      CTENET : CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
+
+      CTENET_AUG : The cross-check of CTENET: CT-LARS on the row-augmented system.
+
+      CTIENET : CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
+
+      CTIENET_AUG : The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
+
+      CTOMP : Complex terminating orthogonal matching pursuit, a step-wise solver.
+    """
+    CTENET: typing.ClassVar[CTSolverType]
+    """
+    CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
+    """
+
+    CTENET_AUG: typing.ClassVar[CTSolverType]
+    """
+    The cross-check of CTENET: CT-LARS on the row-augmented system.
+    """
+
+    CTIENET: typing.ClassVar[CTSolverType]
+    """
+    CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
+    """
+
+    CTIENET_AUG: typing.ClassVar[CTSolverType]
+    """
+    The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
+    """
+
+    CTLARS: typing.ClassVar[CTSolverType]
+    """
+    Complex terminating LARS (default of the plain selector and of T-Rex+DA).
+    """
+
+    CTOMP: typing.ClassVar[CTSolverType]
+    """
+    Complex terminating orthogonal matching pursuit, a step-wise solver.
+    """
+
+    __members__: typing.ClassVar[dict[str, CTSolverType]]
+    @typing.overload
+    def __eq__(self, other: CTSolverType, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: CTSolverType, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
+        ...
+    @property
+    def name(self, /) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class CTSolverParams:
+    """
+    Solver-specific hyperparameters travelling alongside the type.
+    """
+    def __init__(self, **kwargs: typing.Any) -> None:
+        """
+        Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
+
+        Fields: exch_tie_alpha, exch_tie_floor, lambda2, tol.
+        """
+    @property
+    def exch_tie_alpha(self) -> float:
+        """
+        Width of the exchangeable-tie band of CTOMP, finite and >= 0 (default 0 = off). A CTRexDAControl starts at 0.25, and a caller who replaces its solver_params as a whole sets 0 again. The other solvers do not read it. T-Rex+GVS refuses any value but the default.
+        """
+    @exch_tie_alpha.setter
+    def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def exch_tie_floor(self) -> float:
+        """
+        Minimum |correlation| of an exchangeable-tie candidate, in [0, 1) (default 0.5), read when exch_tie_alpha > 0. T-Rex+GVS refuses any value but the default.
+        """
+    @exch_tie_floor.setter
+    def exch_tie_floor(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def lambda2(self) -> float:
+        """
+        Ridge or group penalty of the elastic-net solvers, >= 0 (default 0.1), stated for columns of norm 1. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here.
+        """
+    @lambda2.setter
+    def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def tol(self) -> float:
+        """
+        Numerical tolerance of the solver, positive and finite (default machine epsilon).
+        """
+    @tol.setter
+    def tol(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+class CTRexControl:
     """
     Control parameters of the Complex T-Rex selector.
     """
-    def __init__(self) -> None:
-        ...
+    def __init__(self, **kwargs: typing.Any) -> None:
+        """
+        Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
+
+        Fields: K, center, dummy_distribution, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, scaling_mode, seed, solver_params, solver_type, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
+        """
     @property
     def K(self) -> int:
         """
-        Number of random experiments (default 20).
+        Number of random experiments (default 20, at least 2).
         """
     @K.setter
     def K(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -64,7 +367,7 @@ class CTRexControlParameter:
     @property
     def center(self) -> bool:
         """
-        Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model has a complex intercept to absorb. X and y only — white dummy blocks are ALWAYS centered (reference convention).
+        Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model contains a complex intercept. A dummy keeps the share of its mean that the columns of X show, 0 under center.
         """
     @center.setter
     def center(self, arg0: bool) -> None:
@@ -72,18 +375,10 @@ class CTRexControlParameter:
     @property
     def dummy_distribution(self) -> DummyDistribution:
         """
-        Complex dummy distribution.
+        Kind of the dummies. MATCHED (default) gives each dummy the circularity quotient of a column of X. COMPLEX_GAUSSIAN is the proper complex Gaussian dummy of the published selector. It holds the target FDR for proper columns and can exceed it for others.
         """
     @dummy_distribution.setter
     def dummy_distribution(self, arg0: DummyDistribution) -> None:
-        ...
-    @property
-    def eps(self) -> float:
-        """
-        Numerical zero threshold.
-        """
-    @eps.setter
-    def eps(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
     def lloop_strategy(self) -> LLoopStrategy:
@@ -96,23 +391,39 @@ class CTRexControlParameter:
     @property
     def max_dummy_multiplier(self) -> int:
         """
-        Maximum dummy multiplier (default 10).
+        Maximum dummy multiplier (default 10, at least 1).
         """
     @max_dummy_multiplier.setter
     def max_dummy_multiplier(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
-    def opt_threshold(self) -> float:
+    def max_inner_threads(self) -> int:
         """
-        L-loop FDP voting level (default 0.75).
+        Thread budget of the solvers and of the column passes of the selector (default 1, at least 1).
         """
-    @opt_threshold.setter
-    def opt_threshold(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    @max_inner_threads.setter
+    def max_inner_threads(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def max_outer_threads(self) -> int:
+        """
+        Threads of the parallel K-loop (default 1, at least 1), capped at K. Not read while parallel_rnd_experiments is False.
+        """
+    @max_outer_threads.setter
+    def max_outer_threads(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def opt_thresh(self) -> float:
+        """
+        Voting level of the L-loop FDP check, in [0, 1] (default 0.75).
+        """
+    @opt_thresh.setter
+    def opt_thresh(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
     def parallel_rnd_experiments(self) -> bool:
         """
-        Run the K experiments OpenMP-parallel.
+        Run the K random experiments in parallel (default False: in sequence). It takes effect with max_outer_threads above 1.
         """
     @parallel_rnd_experiments.setter
     def parallel_rnd_experiments(self, arg0: bool) -> None:
@@ -120,31 +431,39 @@ class CTRexControlParameter:
     @property
     def scaling_mode(self) -> ScalingMode:
         """
-        Column scaling convention (default L2; ZSCORE = unit-SD; NONE = user-managed with a unit-L2 contract — see the ScalingMode.NONE doc). L2 and ZSCORE give identical selections for the plain CTRex; NONE on a unit-L2 design equals L2.
+        Scaling of the columns of X (in place) and of the dummies (default L2). Every solver selects the same under L2 and ZSCORE, up to ties that rounding decides. A lambda2 is stated for columns of norm 1, and the selector converts it to the columns that it scaled. NONE leaves the scale to the caller and converts nothing, see ScalingMode.NONE.
         """
     @scaling_mode.setter
     def scaling_mode(self, arg0: ScalingMode) -> None:
         ...
     @property
-    def solver_params(self) -> SolverHyperparameters:
+    def seed(self) -> int:
         """
-        Solver hyperparameters (lambda2, tie-break, ...).
+        Seed of the dummy generation, 64 bits wide. A seed >= 0 makes the run reproducible, a negative seed (default -1) draws from the hardware entropy source.
         """
-    @solver_params.setter
-    def solver_params(self, arg0: SolverHyperparameters) -> None:
+    @seed.setter
+    def seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
     @property
-    def solver_type(self) -> SolverTypeForCTRex:
+    def solver_params(self) -> CTSolverParams:
         """
-        Solver used for the K random experiments (default CTLARS).
+        Solver hyperparameters.
+        """
+    @solver_params.setter
+    def solver_params(self, arg0: CTSolverParams) -> None:
+        ...
+    @property
+    def solver_type(self) -> CTSolverType:
+        """
+        Solver of the K random experiments (default CTLARS, in a CTRexGVSControl CTENET). The plain selector and T-Rex+DA refuse CTIENET and CTIENET_AUG, which need groups.
         """
     @solver_type.setter
-    def solver_type(self, arg0: SolverTypeForCTRex) -> None:
+    def solver_type(self, arg0: CTSolverType) -> None:
         ...
     @property
     def tloop_max_stagnant_steps(self) -> int:
         """
-        Consecutive non-increasing iterations before the stagnation stop fires (default 5).
+        Consecutive non-increasing T-loop iterations before the stagnation stop fires (default 5, at least 1).
         """
     @tloop_max_stagnant_steps.setter
     def tloop_max_stagnant_steps(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
@@ -152,7 +471,7 @@ class CTRexControlParameter:
     @property
     def tloop_stagnation_stop(self) -> bool | None:
         """
-        T-loop stagnation stop; None = AUTO by solver family (ON for greedy solvers).
+        T-loop stagnation stop. None (default) = AUTO by solver family: on for greedy solvers (CTOMP), off for the path solvers.
         """
     @tloop_stagnation_stop.setter
     def tloop_stagnation_stop(self, arg0: bool | None) -> None:
@@ -160,704 +479,62 @@ class CTRexControlParameter:
     @property
     def use_max_T_stop(self) -> bool:
         """
-        Cap T_stop at min(num_dummies, ceil(n/2)).
+        Cap T_stop at min(num_dummies, ceil(n / 2)) (default True).
         """
     @use_max_T_stop.setter
     def use_max_T_stop(self, arg0: bool) -> None:
         ...
-class CTRexDAControlParameter:
+    @property
+    def verbose(self) -> bool:
+        """
+        Verbose progress output (default True).
+        """
+    @verbose.setter
+    def verbose(self, arg0: bool) -> None:
+        ...
+class CTRexResult:
     """
-    Control parameters of the dependency-aware selector (the nested base control is supplied separately at construction).
-    """
-    def __init__(self) -> None:
-        ...
-    @property
-    def bt_selection_mode(self) -> BTSelectionMode:
-        """
-        BT cell-selection policy (default FeasibleOnly).
-        """
-    @bt_selection_mode.setter
-    def bt_selection_mode(self, arg0: BTSelectionMode) -> None:
-        ...
-    @property
-    def cor_coef(self) -> float:
-        """
-        AR1/EQUI correlation; -2.0 = auto-estimate.
-        """
-    @cor_coef.setter
-    def cor_coef(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def hc_grid_length(self) -> int:
-        """
-        Rho-grid points for BT/NN/PRIOR_GROUPS (0 -> min(20, p)).
-        """
-    @hc_grid_length.setter
-    def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
-        """
-        BT clustering linkage (default Single).
-        """
-    @hc_linkage.setter
-    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
-        ...
-    @property
-    def method(self) -> DAMethod:
-        """
-        Neighbor-definition method (default BT; ignored if prior_groups is set).
-        """
-    @method.setter
-    def method(self, arg0: DAMethod) -> None:
-        ...
-    @property
-    def prior_groups(self) -> list[list[int]]:
-        """
-        Prior group labels (L levels x p, non-negative); non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods.
-        """
-    @prior_groups.setter
-    def prior_groups(self, arg0: collections.abc.Sequence[collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]]) -> None:
-        ...
-    @property
-    def rho_thr_DA(self) -> float:
-        """
-        Skip threshold (EQUI) / AR1 window input.
-        """
-    @rho_thr_DA.setter
-    def rho_thr_DA(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
-        ...
-class CTRexDASelector(CTRexSelector):
-    """
-    Dependency-aware Complex T-Rex selector: deflates each variable's selection frequency by a penalty derived from its correlated neighbors.
-    """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], tFDR: typing.SupportsFloat | typing.SupportsIndex = 0.1, da_control: CTRexDAControlParameter = ..., ctrex_control: CTRexControlParameter = ..., seed: typing.SupportsInt | typing.SupportsIndex = -1, verbose: bool = True) -> None:
-        ...
-    def getDAResult(self) -> DASelectionResult:
-        """
-        Dependency-aware selection result (valid after select()).
-        """
-class CTRexGVSControlParameter:
-    """
-    Control parameters of the GVS Complex T-Rex selector (the nested base control is supplied separately at construction).
-    """
-    def __init__(self) -> None:
-        ...
-    @property
-    def aug_use_lars_inner(self) -> bool:
-        """
-        AUG wrappers: pure CT-LARS inner solver.
-        """
-    @aug_use_lars_inner.setter
-    def aug_use_lars_inner(self, arg0: bool) -> None:
-        ...
-    @property
-    def corr_max(self) -> float:
-        """
-        Tree cut at height 1 - corr_max (default 0.5).
-        """
-    @corr_max.setter
-    def corr_max(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_L(self) -> int:
-        """
-        Ridge CV grid density (default 100).
-        """
-    @cv_L.setter
-    def cv_L(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_epsilon(self) -> float:
-        """
-        Ridge CV grid ratio (default 1e-3).
-        """
-    @cv_epsilon.setter
-    def cv_epsilon(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_n_lambda1(self) -> int:
-        """
-        IenetCCD_* only: nuisance lambda_1 path length (default 40; profiled out).
-        """
-    @cv_n_lambda1.setter
-    def cv_n_lambda1(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_n_lambda2(self) -> int:
-        """
-        IenetCCD_* only: lambda_2 grid size of the 2D scan (default 100; warm-started, sublinear cost).
-        """
-    @cv_n_lambda2.setter
-    def cv_n_lambda2(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_nfolds(self) -> int:
-        """
-        Ridge CV folds (default 10).
-        """
-    @cv_nfolds.setter
-    def cv_nfolds(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def cv_seed(self) -> int:
-        """
-        Seed for the CV fold permutation; negative = derive from the selector seed.
-        """
-    @cv_seed.setter
-    def cv_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def en_solver(self) -> ENSolverType:
-        """
-        cEN solver realization (default native CTENET).
-        """
-    @en_solver.setter
-    def en_solver(self, arg0: ENSolverType) -> None:
-        ...
-    @property
-    def gvs_type(self) -> GVSType:
-        """
-        Penalty flavor (default cEN).
-        """
-    @gvs_type.setter
-    def gvs_type(self, arg0: GVSType) -> None:
-        ...
-    @property
-    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
-        """
-        Clustering linkage (default Single).
-        """
-    @hc_linkage.setter
-    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
-        ...
-    @property
-    def ien_solver(self) -> IENSolverType:
-        """
-        cIEN solver realization (default CTIENET_AUG).
-        """
-    @ien_solver.setter
-    def ien_solver(self, arg0: IENSolverType) -> None:
-        ...
-    @property
-    def lambda_2(self) -> float:
-        """
-        L2 penalty; negative = auto via the lambda oracle.
-        """
-    @lambda_2.setter
-    def lambda_2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
-        ...
-    @property
-    def lambda_method(self) -> LambdaSelectionMethod:
-        """
-        Oracle used when lambda_2 < 0 (default AUTO: cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE).
-        """
-    @lambda_method.setter
-    def lambda_method(self, arg0: LambdaSelectionMethod) -> None:
-        ...
-    @property
-    def prior_groups(self) -> list[int]:
-        """
-        Optional flat prior cluster labels (length p, 0-based contiguous); empty = auto-cluster (HAC).
-        """
-    @prior_groups.setter
-    def prior_groups(self, arg0: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
-        ...
-class CTRexGVSSelector(CTRexSelector):
-    """
-    Complex T-Rex selector with grouped variable selection (coherence clustering + cEN/cIEN row augmentation).
-    """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], tFDR: typing.SupportsFloat | typing.SupportsIndex = 0.1, gvs_control: CTRexGVSControlParameter = ..., ctrex_control: CTRexControlParameter = ..., seed: typing.SupportsInt | typing.SupportsIndex = -1, verbose: bool = True) -> None:
-        ...
-    def getGVSInfo(self) -> GVSInfo:
-        """
-        GVS diagnostics (lambda_2 used, clusters).
-        """
-    def getLambda2CVDiagnostics(self) -> Lambda2CVDiagnostics:
-        """
-        Health record of the lambda_2 CV tuner run (structural fields filled by the IenetCCD_* oracles only).
-        """
-class CTRexSelector:
-    """
-    Complex T-Rex selector: FDR-controlled variable selection for high-dimensional complex-valued linear regression. X is accessed zero-copy: normalized IN PLACE at construction and restored to the original values at the end of select() (or when the selector is garbage-collected). Constructing a second live selector on the same buffer raises. y is copied and centered internally.
-    """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]", "flags.writeable"], tFDR: typing.SupportsFloat | typing.SupportsIndex = 0.1, ctrl: CTRexControlParameter = ..., seed: typing.SupportsInt | typing.SupportsIndex = -1, verbose: bool = True) -> None:
-        ...
-    def select(self) -> SelectionResult:
-        """
-        Run the full selection (L-loop, T-loop, voting); returns a SelectionResult. Releases the GIL so the C++ OpenMP parallelism can run.
-        """
-class DAMethod:
-    """
-    Neighbor-definition method for the dependency-aware deflation.
-    
-    Members:
-    
-      AR1 : Windowed deflation over ordered predictors (AR(1) model).
-    
-      EQUI : Global equicorrelation (all-vs-all).
-    
-      BT : Binary-tree dendrogram cut over a rho grid.
-    
-      NN : Nearest-neighbor correlation threshold sweep.
-    
-      PRIOR_GROUPS : User-supplied group labels per hierarchy level.
-    """
-    AR1: typing.ClassVar[DAMethod]  # value = <DAMethod.AR1: 0>
-    BT: typing.ClassVar[DAMethod]  # value = <DAMethod.BT: 2>
-    EQUI: typing.ClassVar[DAMethod]  # value = <DAMethod.EQUI: 1>
-    NN: typing.ClassVar[DAMethod]  # value = <DAMethod.NN: 3>
-    PRIOR_GROUPS: typing.ClassVar[DAMethod]  # value = <DAMethod.PRIOR_GROUPS: 4>
-    __members__: typing.ClassVar[dict[str, DAMethod]]  # value = {'AR1': <DAMethod.AR1: 0>, 'EQUI': <DAMethod.EQUI: 1>, 'BT': <DAMethod.BT: 2>, 'NN': <DAMethod.NN: 3>, 'PRIOR_GROUPS': <DAMethod.PRIOR_GROUPS: 4>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class DASelectionResult(SelectionResult):
-    """
-    Dependency-aware selection result (widens SelectionResult).
+    Result of the Complex T-Rex selection.
     """
     @property
-    def cor_coef(self) -> float:
+    def FDP_hat_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
         """
-        Correlation coefficient used (AR1/EQUI).
-        """
-    @property
-    def fdp_hat_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
-        """
-        Per-rho estimated FDP arrays (BT-style only).
+        Estimated FDP per (T, V) cell (T_stop x V_len).
         """
     @property
-    def method(self) -> DAMethod:
+    def Phi_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
         """
-        Neighbor-definition method used.
-        """
-    @property
-    def phi_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
-        """
-        Per-rho relative-occurrence arrays (BT-style only).
+        Relative occurrences per T (T_stop x p).
         """
     @property
-    def r_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+    def Phi_prime(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         """
-        Per-rho selection-count arrays (BT-style only).
-        """
-    @property
-    def rho_grid(self) -> list[float]:
-        """
-        Rho calibration grid (empty for AR1/EQUI).
+        Deflated occurrences at the final T (p): capped at 1 from above, negative values kept. For T_stop > 1 this is not the step of the selection, which is taken at T_star < T_stop.
         """
     @property
-    def rho_thresh(self) -> float:
+    def R_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
         """
-        Winning rho threshold (correlation coefficient for AR1/EQUI).
-        """
-class DummyDistribution:
-    """
-    Complex dummy-variable distribution configuration.
-    """
-    class Type:
-        """
-        Dummy distribution type enumeration.
-        
-        Members:
-        
-          ComplexGaussian : Circularly-symmetric complex Gaussian CN(0, 1).
-        
-          ComplexCircularUniform : Unit-modulus uniform phase exp(i U(0, 2 pi)).
-        """
-        ComplexCircularUniform: typing.ClassVar[DummyDistribution.Type]  # value = <Type.ComplexCircularUniform: 1>
-        ComplexGaussian: typing.ClassVar[DummyDistribution.Type]  # value = <Type.ComplexGaussian: 0>
-        __members__: typing.ClassVar[dict[str, DummyDistribution.Type]]  # value = {'ComplexGaussian': <Type.ComplexGaussian: 0>, 'ComplexCircularUniform': <Type.ComplexCircularUniform: 1>}
-        def __eq__(self, other: typing.Any) -> bool:
-            ...
-        def __getstate__(self) -> int:
-            ...
-        def __hash__(self) -> int:
-            ...
-        def __index__(self) -> int:
-            ...
-        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __int__(self) -> int:
-            ...
-        def __ne__(self, other: typing.Any) -> bool:
-            ...
-        def __repr__(self) -> str:
-            ...
-        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __str__(self) -> str:
-            ...
-        @property
-        def name(self) -> str:
-            ...
-        @property
-        def value(self) -> int:
-            ...
-    @staticmethod
-    def ComplexCircularUniform() -> DummyDistribution:
-        """
-        exp(i U(0, 2 pi)) dummies (R 'Complex Circular Uniform').
-        """
-    @staticmethod
-    def ComplexGaussian() -> DummyDistribution:
-        """
-        CN(0, 1) dummies (R 'Complex Gaussian').
-        """
-    @typing.overload
-    def __init__(self) -> None:
-        ...
-    @typing.overload
-    def __init__(self, type: DummyDistribution.Type) -> None:
-        ...
-    def get_type(self) -> DummyDistribution.Type:
-        ...
-class ENSolverType:
-    """
-    Solver realizing the cEN penalty.
-    
-    Members:
-    
-      CTENET : Native Gram-modification CT-LARS-EN (default).
-    
-      CTENET_AUG : Row-augmented wrapper (inner CT-LASSO).
-    """
-    CTENET: typing.ClassVar[ENSolverType]  # value = <ENSolverType.CTENET: 0>
-    CTENET_AUG: typing.ClassVar[ENSolverType]  # value = <ENSolverType.CTENET_AUG: 1>
-    __members__: typing.ClassVar[dict[str, ENSolverType]]  # value = {'CTENET': <ENSolverType.CTENET: 0>, 'CTENET_AUG': <ENSolverType.CTENET_AUG: 1>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class GVSInfo:
-    """
-    GVS diagnostics (valid after select()).
-    """
-    @property
-    def cluster_labels(self) -> list[int]:
-        """
-        Per-variable cluster labels in [1, max_clusters].
+        Number of selected variables per (T, V) cell. It has T_stop - 1 rows when T_stop > 1, because the selection leaves the final T out, else one row.
         """
     @property
-    def cluster_sizes(self) -> list[int]:
+    def T_star(self) -> int:
         """
-        Cluster sizes (cluster order).
+        Stopping time of the selection: the selected variables are those whose relative occurrence at T_star dummies exceeds v_thresh. 0 when no (T, V) cell is feasible.
         """
-    @property
-    def lambda2_used(self) -> float:
-        """
-        L2 penalty actually used (given or CV-selected).
-        """
-    @property
-    def max_clusters(self) -> int:
-        """
-        Number of clusters at the cut.
-        """
-class GVSType:
-    """
-    GVS penalty flavor.
-    
-    Members:
-    
-      cEN : Complex Elastic Net (ridge penalty in the solver).
-    
-      cIEN : Complex Informed Elastic Net (group penalty in the solver).
-    """
-    __members__: typing.ClassVar[dict[str, GVSType]]  # value = {'cEN': <GVSType.cEN: 0>, 'cIEN': <GVSType.cIEN: 1>}
-    cEN: typing.ClassVar[GVSType]  # value = <GVSType.cEN: 0>
-    cIEN: typing.ClassVar[GVSType]  # value = <GVSType.cIEN: 1>
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class IENSolverType:
-    """
-    Solver realizing the cIEN penalty.
-    
-    Members:
-    
-      CTIENET : Native pathwise CT-LARS-IEN.
-    
-      CTIENET_AUG : Theorem-1 group-augmented wrapper (default).
-    """
-    CTIENET: typing.ClassVar[IENSolverType]  # value = <IENSolverType.CTIENET: 0>
-    CTIENET_AUG: typing.ClassVar[IENSolverType]  # value = <IENSolverType.CTIENET_AUG: 1>
-    __members__: typing.ClassVar[dict[str, IENSolverType]]  # value = {'CTIENET': <IENSolverType.CTIENET: 0>, 'CTIENET_AUG': <IENSolverType.CTIENET_AUG: 1>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class LLoopStrategy:
-    """
-    Strategy of the L-loop (dummy-count calibration).
-    
-    Members:
-    
-      SKIPL : Skip the L-loop: fixed dummies = max_dummy_multiplier * p.
-    
-      STANDARD : Fresh dummies at each L iteration (R reference).
-    
-      HCONCAT : Horizontally expand the dummy matrices (reuses draws).
-    """
-    HCONCAT: typing.ClassVar[LLoopStrategy]  # value = <LLoopStrategy.HCONCAT: 2>
-    SKIPL: typing.ClassVar[LLoopStrategy]  # value = <LLoopStrategy.SKIPL: 0>
-    STANDARD: typing.ClassVar[LLoopStrategy]  # value = <LLoopStrategy.STANDARD: 1>
-    __members__: typing.ClassVar[dict[str, LLoopStrategy]]  # value = {'SKIPL': <LLoopStrategy.SKIPL: 0>, 'STANDARD': <LLoopStrategy.STANDARD: 1>, 'HCONCAT': <LLoopStrategy.HCONCAT: 2>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class Lambda2CVDiagnostics:
-    """
-    Health record of one lambda_2 CV tuner run.
-    """
-    @property
-    def low_dimensional(self) -> bool:
-        """
-        p <= support_cap: the cap cannot bind.
-        """
-    @property
-    def n_profile_at_edge(self) -> int:
-        """
-        lambda_2 values whose profiled lambda_1 optimum landed on a truncation edge (0 = healthy).
-        """
-    @property
-    def ran(self) -> bool:
-        """
-        A CV tuner ran (False: lambda_2 was user-supplied).
-        """
-    @property
-    def seconds(self) -> float:
-        """
-        Wall-clock seconds spent resolving lambda_2.
-        """
-    @property
-    def support_cap(self) -> int:
-        """
-        Support cap (glmnet dfmax) applied, or -1.
-        """
-class LambdaSelectionMethod:
-    """
-    Oracle for the auto-selected L2 penalty lambda_2. The EN-shaped oracles calibrate in the identity-ridge geometry — wrong for the cIEN track; the IenetCCD_* oracles run the IEN-geometry 2D CV. Prefer the 1SE rules (prediction-CV is biased toward small lambda_2; *_min can pin to the grid edge).
-    
-    Members:
-    
-      RidgeCV_1SE : Legacy complex ridge CV lambda_1se (R CTrex quirk 1SE band; kept for parity).
-    
-      EnetCCD_1SE : Complex glmnet-CCD ridge CV lambda.1se, LARS-scaled by p/2.
-    
-      EnetCCD_min : Complex glmnet-CCD ridge CV lambda.min, LARS-scaled by p/2.
-    
-      IenetCCD_1SE : IEN-geometry 2D CCD CV lambda.1se on the solver scale (cIEN only; recommended for the cIEN track).
-    
-      IenetCCD_min : IEN-geometry 2D CCD CV lambda.min on the solver scale (cIEN only).
-    
-      AUTO : Track default (the control default): cEN -> EnetCCD_1SE, cIEN -> IenetCCD_1SE.
-    """
-    AUTO: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.AUTO: 5>
-    EnetCCD_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.EnetCCD_1SE: 1>
-    EnetCCD_min: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
-    IenetCCD_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.IenetCCD_1SE: 3>
-    IenetCCD_min: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.IenetCCD_min: 4>
-    RidgeCV_1SE: typing.ClassVar[LambdaSelectionMethod]  # value = <LambdaSelectionMethod.RidgeCV_1SE: 0>
-    __members__: typing.ClassVar[dict[str, LambdaSelectionMethod]]  # value = {'RidgeCV_1SE': <LambdaSelectionMethod.RidgeCV_1SE: 0>, 'EnetCCD_1SE': <LambdaSelectionMethod.EnetCCD_1SE: 1>, 'EnetCCD_min': <LambdaSelectionMethod.EnetCCD_min: 2>, 'IenetCCD_1SE': <LambdaSelectionMethod.IenetCCD_1SE: 3>, 'IenetCCD_min': <LambdaSelectionMethod.IenetCCD_min: 4>, 'AUTO': <LambdaSelectionMethod.AUTO: 5>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class ScalingMode:
-    """
-    Column scaling convention applied to X (in place) and to the dummy blocks.
-    
-    Members:
-    
-      L2 : Unit-L2 columns (default).
-    
-      ZSCORE : Unit-SD columns.
-    
-      NONE : Leave the design columns untouched (user-managed scaling). Contract: the design should be unit-L2-commensurate — the dummy blocks follow the unit-L2 standard, and a warning fires when column norms stray far from 1 (z-scored data should use ZSCORE instead).
-    """
-    L2: typing.ClassVar[ScalingMode]  # value = <ScalingMode.L2: 0>
-    NONE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.NONE: 2>
-    ZSCORE: typing.ClassVar[ScalingMode]  # value = <ScalingMode.ZSCORE: 1>
-    __members__: typing.ClassVar[dict[str, ScalingMode]]  # value = {'L2': <ScalingMode.L2: 0>, 'ZSCORE': <ScalingMode.ZSCORE: 1>, 'NONE': <ScalingMode.NONE: 2>}
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class SelectionResult:
-    """
-    Return value of CTRexSelector.select().
-    """
     @property
     def T_stop(self) -> int:
         """
-        Final T_stop reached by the T-loop.
+        Final T_stop reached by the T-loop. The selection is taken at T_star.
         """
     @property
-    def dummy_factor_L(self) -> int:
+    def dummy_multiplier_L(self) -> int:
         """
         Calibrated dummy factor L (num_dummies / p).
         """
     @property
-    def fdp_hat_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+    def mean_FDP_hat(self) -> float:
         """
-        Estimated FDP per (T, V) cell.
+        Mean of the jackknife pseudo-values of the FDP estimate of the selection, cut to [0, 1]. It only shows the bias of the estimate and is no better one. The estimate stays the estimated FDP of the selected cell (T_star, v_thresh). 0 before a run and for an empty selection.
         """
     @property
     def num_dummies(self) -> int:
@@ -865,19 +542,14 @@ class SelectionResult:
         Calibrated number of dummies.
         """
     @property
-    def phi_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+    def sd_FDP_hat(self) -> float:
         """
-        Relative occurrences per T (T_stop x p).
-        """
-    @property
-    def phi_prime(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
-        """
-        Deflated occurrences at the final T (p).
+        Standard error of the FDP estimate of the selection, from the jackknife over the K random experiments. It describes the influence of the dummies and carries no confidence level. 0 before a run and for an empty selection.
         """
     @property
-    def r_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+    def selected_indices(self) -> list[int]:
         """
-        Number of selected variables per (T, V) cell.
+        0-based indices of the selected variables, ascending.
         """
     @property
     def selected_var(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
@@ -887,146 +559,846 @@ class SelectionResult:
     @property
     def v_thresh(self) -> float:
         """
-        Winning voting threshold.
+        Winning voting threshold, exactly 1.0 when no (T, V) cell is feasible.
         """
     @property
     def voting_grid(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         """
+        Voting grid of the T-Rex paper: (K + 2i) / (2K) for i = 0, 1, ... while below 1.
+        """
+class CTRexSelector:
+    """
+    Complex T-Rex selector: FDR-controlled variable selection for high-dimensional complex-valued linear regression. X is accessed zero-copy: normalized IN PLACE at construction and restored to its original values up to rounding at the end of select(), by restore(), or when the selector is garbage-collected. Constructing a second live selector on the same buffer raises. y is copied, and the copy is centered only under CTRexControl.center.
+    """
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, ctrex_control: CTRexControl = ...) -> None:
+        """
+        Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied. A derived control belongs to its own selector and raises TypeError.
+        """
+    def can_select(self) -> bool:
+        """
+        Whether select() can still run: True before a run, False after select() and after restore().
+        """
+    def get_FDP_hat_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        """
+        Estimated FDP per (T, V) cell.
+        """
+    def get_K(self) -> int:
+        """
+        Number of random experiments.
+        """
+    def get_Phi_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        """
+        Relative occurrences per T.
+        """
+    def get_Phi_prime(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Deflated occurrences at the final T.
+        """
+    def get_R_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        """
+        Number of selected variables per (T, V) cell.
+        """
+    def get_T_star(self) -> int:
+        """
+        Stopping time of the selection (CTRexResult.T_star).
+        """
+    def get_T_stop(self) -> int:
+        """
+        Final T_stop of the T-loop.
+        """
+    def get_X_means(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Column means removed from X (p, zero without centering).
+        """
+    def get_X_scales(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Column scales divided out of X (p, one under ScalingMode.NONE).
+        """
+    def get_dummy_multiplier_L(self) -> int:
+        """
+        Calibrated dummy factor L (num_dummies / p).
+        """
+    def get_max_dummy_multiplier(self) -> int:
+        """
+        Maximum dummy multiplier.
+        """
+    def get_mean_FDP_hat(self) -> float:
+        """
+        Mean of the jackknife pseudo-values of the FDP estimate, which only shows its bias (CTRexResult.mean_FDP_hat).
+        """
+    def get_num_dummies(self) -> int:
+        """
+        Calibrated number of dummies.
+        """
+    def get_num_selected(self) -> int:
+        """
+        Number of selected variables.
+        """
+    def get_result(self) -> CTRexResult:
+        """
+        The result of the run, as select() returned it. Before select() the matrices are empty and T_stop, T_star and v_thresh are 0.
+        """
+    def get_sd_FDP_hat(self) -> float:
+        """
+        Standard error of the FDP estimate of the selection (CTRexResult.sd_FDP_hat).
+        """
+    def get_selected_indices(self) -> list[int]:
+        """
+        0-based indices of the selected variables, ascending.
+        """
+    def get_selected_var(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
+        """
+        0/1 selection indicator (CTRexResult.selected_var).
+        """
+    def get_tFDR(self) -> float:
+        """
+        Target FDR level.
+        """
+    def get_tloop_stagnation_stop(self) -> bool:
+        """
+        The resolved stagnation-stop setting (AUTO already replaced by the default of the solver family).
+        """
+    def get_use_max_T_stop(self) -> bool:
+        """
+        Whether T_stop is capped at min(num_dummies, ceil(n / 2)).
+        """
+    def get_v_thresh(self) -> float:
+        """
+        Winning voting threshold.
+        """
+    def get_voting_grid(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
         Voting grid.
         """
-class SolverHyperparameters:
+    def get_y_mean(self) -> complex:
+        """
+        Mean removed from y (zero without centering).
+        """
+    def restore(self) -> None:
+        """
+        Give X back before select(): undo the in-place normalization and release the buffer claim. Idempotent, and a no-op after select(). A restored selector cannot run.
+        """
+    def select(self) -> CTRexResult:
+        """
+        Run the full selection (L-loop, T-loop, voting) and return a CTRexResult. A selector runs once: a second call raises, and so does a call after restore(). Releases the GIL so the C++ OpenMP parallelism can run. No other thread may use the selector during the run.
+        """
+class GVSType:
     """
-    Solver-specific hyperparameters travelling with the type.
+    GVS penalty flavor. CTRexGVSControl.solver_type names the solver of the track.
+
+    Members:
+
+      EN : Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG.
+
+      IEN : Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG.
     """
-    def __init__(self) -> None:
+    EN: typing.ClassVar[GVSType]
+    """
+    Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG.
+    """
+
+    IEN: typing.ClassVar[GVSType]
+    """
+    Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG.
+    """
+
+    __members__: typing.ClassVar[dict[str, GVSType]]
+    @typing.overload
+    def __eq__(self, other: GVSType, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: GVSType, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def exch_tie_alpha(self) -> float:
-        """
-        Exchangeable tie-break band width (greedy solvers under CT-Rex DA; recommended 0.25 there; 0 = off).
-        """
-    @exch_tie_alpha.setter
-    def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def name(self, /) -> str:
         ...
     @property
-    def exch_tie_floor(self) -> float:
-        """
-        Minimum |correlation| for exchangeable ties.
-        """
-    @exch_tie_floor.setter
-    def exch_tie_floor(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def value(self) -> int:
+        ...
+class GVSLambda2Method:
+    """
+    Rule for lambda2 where the control gives no value (lambda2 < 0). Every rule returns lambda2 for columns of norm 1, and it fits an intercept exactly when center is set. The CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They cross-validate the informed elastic-net criterion by coordinate descent, over a grid of lambda2 and with the best lambda1 for each value. Their picks follow the units of y.
+
+    Members:
+
+      CV_1SE_CCD : One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
+
+      CV_1SE_IEN_CCD : One-standard-error value of the informed elastic net (IEN only).
+
+      CV_MIN_IEN_CCD : Value of the smallest error of the informed elastic net (IEN only).
+
+      AUTO : No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
+    """
+    AUTO: typing.ClassVar[GVSLambda2Method]
+    """
+    No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
+    """
+
+    CV_1SE_CCD: typing.ClassVar[GVSLambda2Method]
+    """
+    One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
+    """
+
+    CV_1SE_IEN_CCD: typing.ClassVar[GVSLambda2Method]
+    """
+    One-standard-error value of the informed elastic net (IEN only).
+    """
+
+    CV_MIN_IEN_CCD: typing.ClassVar[GVSLambda2Method]
+    """
+    Value of the smallest error of the informed elastic net (IEN only).
+    """
+
+    __members__: typing.ClassVar[dict[str, GVSLambda2Method]]
+    @typing.overload
+    def __eq__(self, other: GVSLambda2Method, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: GVSLambda2Method, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def groups(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
+    def name(self, /) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class CTRexGVSControl(CTRexControl):
+    """
+    Control of T-Rex+GVS: the fields of CTRexControl and the GVS ones. solver_type names the solver: CTENET (default) or CTENET_AUG with EN, CTIENET (which the default CTENET stands for) or CTIENET_AUG with IEN. Any other solver is refused.
+    """
+    def __init__(self, **kwargs: typing.Any) -> None:
         """
-        Group assignment for CTIENET/CTIENET_AUG (0-based contiguous, length p; GVS supplies it).
+        Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
+
+        Fields: K, center, corr_max, cv_dfmax_ratio, cv_epsilon, cv_n_folds, cv_n_lambda, cv_n_lambda1, cv_n_lambda2, cv_seed, dummy_distribution, group_labels, gvs_type, hc_linkage, lambda2, lambda2_method, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, scaling_mode, seed, solver_params, solver_type, svd_method, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
         """
-    @groups.setter
-    def groups(self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[m, 1]"]) -> None:
+    @property
+    def corr_max(self) -> float:
+        """
+        Correlation threshold in (0, 1): the tree is cut at height 1 - corr_max (default 0.5).
+        """
+    @corr_max.setter
+    def corr_max(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_dfmax_ratio(self) -> float:
+        """
+        CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest training fold, finite (default 0.8). A path ends at its first point with more nonzero coefficients. A value <= 0 switches the cap off, and a larger one takes longer.
+        """
+    @cv_dfmax_ratio.setter
+    def cv_dfmax_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_epsilon(self) -> float:
+        """
+        Grid ratio of CV_1SE_CCD, its smallest lambda over its largest one (default 1e-3). A value outside (0, 1) is refused at construction when this rule runs.
+        """
+    @cv_epsilon.setter
+    def cv_epsilon(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_n_folds(self) -> int:
+        """
+        Folds of every lambda2 rule, in [2, n] (default 10). The smallest training fold needs 2 rows, so 2 folds need n >= 4.
+        """
+    @cv_n_folds.setter
+    def cv_n_folds(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_n_lambda(self) -> int:
+        """
+        Grid size of CV_1SE_CCD, at least 2 (default 100).
+        """
+    @cv_n_lambda.setter
+    def cv_n_lambda(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_n_lambda1(self) -> int:
+        """
+        CV_*_IEN_CCD only: nuisance lambda_1 path length, at least 2 (default 40, profiled out).
+        """
+    @cv_n_lambda1.setter
+    def cv_n_lambda1(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_n_lambda2(self) -> int:
+        """
+        CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, at least 2 (default 100).
+        """
+    @cv_n_lambda2.setter
+    def cv_n_lambda2(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def cv_seed(self) -> int:
+        """
+        Seed for the CV fold permutation. Negative (default -1) = derived from the selector seed. A rule reads only the low 32 bits of either seed, so 5 and 5 + 2**32 give the same folds.
+        """
+    @cv_seed.setter
+    def cv_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def group_labels(self) -> list[str]:
+        """
+        Optional names of the groups of prior_groups, one per group. Refused without prior_groups.
+        """
+    @group_labels.setter
+    def group_labels(self, arg0: collections.abc.Sequence[str]) -> None:
+        ...
+    @property
+    def gvs_type(self) -> GVSType:
+        """
+        Penalty flavor (default EN).
+        """
+    @gvs_type.setter
+    def gvs_type(self, arg0: GVSType) -> None:
+        ...
+    @property
+    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
+        """
+        Clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused at construction, also beside prior_groups, because its merge heights are no coherence distances.
+        """
+    @hc_linkage.setter
+    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
         ...
     @property
     def lambda2(self) -> float:
         """
-        Ridge / group penalty (EN/IEN families; working column scale).
+        L2 penalty, stated for columns of norm 1, as the default and the pick of a rule are. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. Negative (default -1) = the choice of lambda2_method. 0 switches the grouping effect of the solver off.
         """
     @lambda2.setter
     def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
-    def tol(self) -> float:
+    def lambda2_method(self) -> GVSLambda2Method:
         """
-        Numerical tolerance forwarded to the solver.
+        Read when lambda2 < 0. AUTO (default) stands for the fixed CTRexGVSSelector.default_lambda2 on both tracks, and every other value names a cross-validation rule. A CV_*_IEN_CCD rule with gvs_type = EN is refused at construction.
         """
-    @tol.setter
-    def tol(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    @lambda2_method.setter
+    def lambda2_method(self, arg0: GVSLambda2Method) -> None:
         ...
     @property
-    def use_lars_inner(self) -> bool:
+    def prior_groups(self) -> list[int]:
         """
-        AUG wrappers: pure CT-LARS inner solver.
+        Optional prior cluster assignment (length p, ids from 0 to M - 1 without gaps). Empty (default) = auto-clustering (HAC). Reading the field returns a copy, so a change needs an assignment.
         """
-    @use_lars_inner.setter
-    def use_lars_inner(self, arg0: bool) -> None:
+    @prior_groups.setter
+    def prior_groups(self, arg0: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
         ...
-class SolverTypeForCTRex:
+    @property
+    def svd_method(self) -> ctrex_selector._core.ml_methods.SVDMethod:
+        """
+        Algorithm of the SVD behind the factor of a MATCHED cluster with fewer than n / 2 members (default JACOBI). DIVIDE_AND_CONQUER is faster from about 20 members on. COMPLEX_GAUSSIAN does not read the field.
+        """
+    @svd_method.setter
+    def svd_method(self, arg0: ctrex_selector._core.ml_methods.SVDMethod) -> None:
+        ...
+class Lambda2CVDiagnostics:
     """
-    Solver used for the K random experiments.
-    
+    What a lambda2 CV tuner did.
+    """
+    @property
+    def at_grid_edge(self) -> bool:
+        """
+        The returned lambda2 is the first or the last value of the grid, so it is an edge of the search and no optimum of the cross-validation. The last value of a grid that CV_1SE_CCD cut short does not count.
+        """
+    @property
+    def dfmax_ratio(self) -> float:
+        """
+        The cv_dfmax_ratio behind support_cap. 0 when no CV_*_IEN_CCD rule ran.
+        """
+    @property
+    def grid_index(self) -> int:
+        """
+        0-based index of the returned lambda2 on the grid of the tuner, which descends for CV_1SE_CCD and ascends for the CV_*_IEN_CCD rules. 0 beside a grid_size of 0 when no tuner ran.
+        """
+    @property
+    def grid_size(self) -> int:
+        """
+        Number of lambda2 values on the grid of the tuner (0: no tuner ran).
+        """
+    @property
+    def low_dimensional(self) -> bool:
+        """
+        p <= support_cap, or no cap: the cap cannot bind.
+        """
+    @property
+    def num_nonconverged(self) -> int:
+        """
+        Number of fits of the cross-validation that stopped at the limit of the sweeps without convergence (0 = healthy).
+        """
+    @property
+    def num_profile_at_edge(self) -> int:
+        """
+        Number of lambda2 values whose profiled lambda_1 optimum landed on a truncation edge (0 = healthy).
+        """
+    @property
+    def profile_at_edge(self) -> bool:
+        """
+        The profiled lambda_1 optimum of the returned lambda2 is the last fitted point of its lambda_1 path.
+        """
+    @property
+    def profile_at_support_cap(self) -> bool:
+        """
+        profile_at_edge, and the support cap ended that path. A larger cv_dfmax_ratio moves this edge.
+        """
+    @property
+    def ran(self) -> bool:
+        """
+        A CV tuner ran (False: lambda2 came from the caller or is a fixed default).
+        """
+    @property
+    def seconds(self) -> float:
+        """
+        Wall-clock seconds spent resolving lambda2.
+        """
+    @property
+    def support_cap(self) -> int:
+        """
+        Support cap (glmnet dfmax) applied, or -1 when disabled.
+        """
+class CTRexGVSResult(CTRexResult):
+    """
+    Result of the GVS Complex T-Rex selection: the fields of CTRexResult and the grouping and lambda2 of the run.
+    """
+    @property
+    def assigned_groups(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
+        """
+        0-based group id per variable (length p).
+        """
+    @property
+    def group_labels(self) -> list[str]:
+        """
+        Names of the groups, as supplied (empty when none were).
+        """
+    @property
+    def gvs_type(self) -> GVSType:
+        """
+        Penalty of the grouped selection that was applied.
+        """
+    @property
+    def hc_linkage_used(self) -> str:
+        """
+        Origin of the groups: 'prior' when they were supplied, else the linkage: 'single', 'complete', 'average' or 'mcquitty' (WPGMA).
+        """
+    @property
+    def lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
+        """
+        What the lambda2 tuner did to arrive at lambda2_used.
+        """
+    @property
+    def lambda2_used(self) -> float:
+        """
+        lambda2 of the run: the supplied value, the fixed default, or the pick of the rule lambda2_method, for columns of norm 1 in every scaling mode. -1 before a run.
+        """
+    @property
+    def num_groups(self) -> int:
+        """
+        Number of groups M, supplied or found by the clustering.
+        """
+class CTRexGVSSelector(CTRexSelector):
+    """
+    Complex T-Rex selector with grouped variable selection (coherence clustering or prior groups, cluster dummies, and the EN or IEN penalty in the solver).
+    """
+    default_lambda2: typing.ClassVar[float] = 3.0
+    """
+    lambda2 where the control gives no value and no rule, on both tracks and for columns of norm 1.
+    """
+
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, gvs_control: CTRexGVSControl = ...) -> None:
+        """
+        Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied.
+        """
+    def get_assigned_groups(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[m, 1]"]:
+        """
+        0-based group id per variable.
+        """
+    def get_group_labels(self) -> list[str]:
+        """
+        Names of the groups, as supplied.
+        """
+    def get_gvs_type(self) -> GVSType:
+        """
+        Penalty of the grouped selection that was applied.
+        """
+    def get_hc_linkage_used(self) -> str:
+        """
+        Origin of the groups: 'prior' or the name of the linkage.
+        """
+    def get_lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
+        """
+        Health record of the lambda2 CV tuner run. Every rule fills ran, seconds, grid_index, grid_size, at_grid_edge and num_nonconverged, and the CV_*_IEN_CCD rules alone fill the other fields.
+        """
+    def get_lambda2_used(self) -> float:
+        """
+        lambda2 of the run, for columns of norm 1 (-1 before a run).
+        """
+    def get_num_groups(self) -> int:
+        """
+        Number of groups M.
+        """
+    def get_result(self) -> CTRexGVSResult:
+        """
+        The result of the run, as select() returned it and widened by the GVS fields. Before select() it holds the defaults.
+        """
+class DAMethod:
+    """
+    Neighbor-definition method for the dependency-aware deflation.
+
     Members:
-    
-      CTLARS : Complex terminating LARS (default).
-    
-      CTLASSO : Complex terminating LASSO (modulus-minimum drops).
-    
-      CTENET : Native Gram-modification complex elastic net.
-    
-      CTENET_AUG : Row-augmented complex elastic net.
-    
-      CTIENET : Native pathwise complex informed EN (GVS-only).
-    
-      CTIENET_AUG : Group-augmented complex informed EN (GVS-only).
-    
-      CTOMP : Complex terminating orthogonal matching pursuit.
+
+      AR1 : Windowed deflation over ordered predictors (AR(1) model).
+
+      BT : Binary-tree dendrogram cut over a rho grid (default).
+
+      NN : Nearest-neighbor correlation threshold sweep.
+
+      PRIOR_GROUPS : Constrained sub-clustering within user-supplied groups.
     """
-    CTENET: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTENET: 2>
-    CTENET_AUG: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTENET_AUG: 3>
-    CTIENET: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTIENET: 4>
-    CTIENET_AUG: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTIENET_AUG: 5>
-    CTLARS: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTLARS: 0>
-    CTLASSO: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTLASSO: 1>
-    CTOMP: typing.ClassVar[SolverTypeForCTRex]  # value = <SolverTypeForCTRex.CTOMP: 6>
-    __members__: typing.ClassVar[dict[str, SolverTypeForCTRex]]  # value = {'CTLARS': <SolverTypeForCTRex.CTLARS: 0>, 'CTLASSO': <SolverTypeForCTRex.CTLASSO: 1>, 'CTENET': <SolverTypeForCTRex.CTENET: 2>, 'CTENET_AUG': <SolverTypeForCTRex.CTENET_AUG: 3>, 'CTIENET': <SolverTypeForCTRex.CTIENET: 4>, 'CTIENET_AUG': <SolverTypeForCTRex.CTIENET_AUG: 5>, 'CTOMP': <SolverTypeForCTRex.CTOMP: 6>}
-    def __eq__(self, other: typing.Any) -> bool:
+    AR1: typing.ClassVar[DAMethod]
+    """
+    Windowed deflation over ordered predictors (AR(1) model).
+    """
+
+    BT: typing.ClassVar[DAMethod]
+    """
+    Binary-tree dendrogram cut over a rho grid (default).
+    """
+
+    NN: typing.ClassVar[DAMethod]
+    """
+    Nearest-neighbor correlation threshold sweep.
+    """
+
+    PRIOR_GROUPS: typing.ClassVar[DAMethod]
+    """
+    Constrained sub-clustering within user-supplied groups.
+    """
+
+    __members__: typing.ClassVar[dict[str, DAMethod]]
+    @typing.overload
+    def __eq__(self, other: DAMethod, /) -> bool:
         ...
-    def __getstate__(self) -> int:
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
         ...
-    def __hash__(self) -> int:
+    def __getstate__(self, /) -> int:
         ...
-    def __index__(self) -> int:
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
         ...
     def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
         ...
-    def __int__(self) -> int:
+    def __int__(self, /) -> int:
         ...
-    def __ne__(self, other: typing.Any) -> bool:
+    @typing.overload
+    def __ne__(self, other: DAMethod, /) -> bool:
         ...
-    def __repr__(self) -> str:
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
         ...
-    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def __repr__(self, /) -> str:
         ...
-    def __str__(self) -> str:
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
         ...
     @property
-    def name(self) -> str:
+    def name(self, /) -> str:
         ...
     @property
     def value(self) -> int:
         ...
-AR1: DAMethod  # value = <DAMethod.AR1: 0>
-AUTO: LambdaSelectionMethod  # value = <LambdaSelectionMethod.AUTO: 5>
-BT: DAMethod  # value = <DAMethod.BT: 2>
-CTENET: ENSolverType  # value = <ENSolverType.CTENET: 0>
-CTENET_AUG: ENSolverType  # value = <ENSolverType.CTENET_AUG: 1>
-CTIENET: IENSolverType  # value = <IENSolverType.CTIENET: 0>
-CTIENET_AUG: IENSolverType  # value = <IENSolverType.CTIENET_AUG: 1>
-CTLARS: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTLARS: 0>
-CTLASSO: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTLASSO: 1>
-CTOMP: SolverTypeForCTRex  # value = <SolverTypeForCTRex.CTOMP: 6>
-EQUI: DAMethod  # value = <DAMethod.EQUI: 1>
-EnetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_1SE: 1>
-EnetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.EnetCCD_min: 2>
-FeasibleOnly: BTSelectionMode  # value = <BTSelectionMode.FeasibleOnly: 0>
-HCONCAT: LLoopStrategy  # value = <LLoopStrategy.HCONCAT: 2>
-IenetCCD_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.IenetCCD_1SE: 3>
-IenetCCD_min: LambdaSelectionMethod  # value = <LambdaSelectionMethod.IenetCCD_min: 4>
-L2: ScalingMode  # value = <ScalingMode.L2: 0>
-NN: DAMethod  # value = <DAMethod.NN: 3>
-NONE: ScalingMode  # value = <ScalingMode.NONE: 2>
-PRIOR_GROUPS: DAMethod  # value = <DAMethod.PRIOR_GROUPS: 4>
-RFaithful: BTSelectionMode  # value = <BTSelectionMode.RFaithful: 1>
-RidgeCV_1SE: LambdaSelectionMethod  # value = <LambdaSelectionMethod.RidgeCV_1SE: 0>
-SKIPL: LLoopStrategy  # value = <LLoopStrategy.SKIPL: 0>
-STANDARD: LLoopStrategy  # value = <LLoopStrategy.STANDARD: 1>
-ZSCORE: ScalingMode  # value = <ScalingMode.ZSCORE: 1>
-cEN: GVSType  # value = <GVSType.cEN: 0>
-cIEN: GVSType  # value = <GVSType.cIEN: 1>
+class CTRexDAControl(CTRexControl):
+    """
+    Control of the dependency-aware selector: the fields of CTRexControl and the dependency-aware ones. A fresh control has solver_params.exch_tie_alpha = 0.25, the tie band of CTOMP. A caller who replaces solver_params as a whole switches the band off again.
+    """
+    def __init__(self, **kwargs: typing.Any) -> None:
+        """
+        Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
+
+        Fields: K, center, corr_coef, da_method, dummy_distribution, hc_grid_length, hc_linkage, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, rho_thresh_da, scaling_mode, seed, solver_params, solver_type, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
+        """
+    @property
+    def corr_coef(self) -> float:
+        """
+        AR1: correlation coefficient of neighboring columns in [-1, 1], of which the magnitude counts. AUTO_ESTIMATE_CORRELATION (default) requests the estimate, the mean modulus of the coherence of neighboring columns.
+        """
+    @corr_coef.setter
+    def corr_coef(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def da_method(self) -> DAMethod:
+        """
+        Neighbor-definition method (default BT). PRIOR_GROUPS replaces it if prior_groups is set.
+        """
+    @da_method.setter
+    def da_method(self, arg0: DAMethod) -> None:
+        ...
+    @property
+    def hc_grid_length(self) -> int:
+        """
+        Number of rho-grid points, in [2, p] for BT and PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> min(20, p). One point is refused for BT and PRIOR_GROUPS, because a variable without a proportional column is then never selected.
+        """
+    @hc_grid_length.setter
+    def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
+        """
+        BT/PRIOR_GROUPS clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.
+        """
+    @hc_linkage.setter
+    def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
+        ...
+    @property
+    def prior_groups(self) -> list[list[int]]:
+        """
+        Prior group labels (L levels x p, non-negative). Non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods. Without a group of two columns nothing is selected, and select() warns. Reading the field returns a copy, so a change needs an assignment.
+        """
+    @prior_groups.setter
+    def prior_groups(self, arg0: collections.abc.Sequence[collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]]) -> None:
+        ...
+    @property
+    def rho_thresh_da(self) -> float:
+        """
+        Correlation threshold that sets the window of AR1, in [0, 1) (default 0.02). The other methods do not read it and refuse a value outside [0, 1].
+        """
+    @rho_thresh_da.setter
+    def rho_thresh_da(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+class CTRexDAResult(CTRexResult):
+    """
+    Result of the dependency-aware selection: the fields of CTRexResult and the dependency-aware ones. mean_FDP_hat and sd_FDP_hat belong to the deflated estimate of the selected cell.
+    """
+    @property
+    def FDP_hat_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        Per-rho estimated FDP arrays (BT, NN and PRIOR_GROUPS).
+        """
+    @property
+    def Phi_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        Per-rho relative-occurrence arrays (BT, NN and PRIOR_GROUPS).
+        """
+    @property
+    def R_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        Per-rho selection-count arrays (BT, NN and PRIOR_GROUPS).
+        """
+    @property
+    def corr_coef_used(self) -> float:
+        """
+        Correlation coefficient of AR1, as supplied or estimated. 0 for the other methods.
+        """
+    @property
+    def da_method_used(self) -> DAMethod:
+        """
+        Dependency-aware method of the run.
+        """
+    @property
+    def rho_grid(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Grid of correlation thresholds, ascending (empty for AR1).
+        """
+    @property
+    def rho_thresh(self) -> float:
+        """
+        Correlation threshold of the selected cell of the grid (BT, NN and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1, when no cell meets the target, and before a run.
+        """
+class CTRexDASelector(CTRexSelector):
+    """
+    Dependency-aware Complex T-Rex selector: deflates each variable's selection frequency by a penalty derived from its correlated neighbors. NN can exceed a small target on groups of columns at a correlation of about 0.8 with one active variable per group and weak signals, with CT-LARS as well as with CT-OMP (mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = 60, p = 150, 100 data sets each).
+    """
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, da_control: CTRexDAControl = ...) -> None:
+        """
+        Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied.
+        """
+    def get_FDP_hat_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        FDP estimates of BT, NN and PRIOR_GROUPS, one matrix per threshold.
+        """
+    def get_Phi_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        Deflated relative occurrences of BT, NN and PRIOR_GROUPS, one matrix per threshold.
+        """
+    def get_R_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
+        """
+        Numbers of selected variables of BT, NN and PRIOR_GROUPS, one matrix per threshold.
+        """
+    def get_corr_coef_used(self) -> float:
+        """
+        Correlation coefficient of AR1 (0 for the other methods).
+        """
+    def get_da_method_used(self) -> DAMethod:
+        """
+        Dependency-aware method of the run.
+        """
+    def get_result(self) -> CTRexDAResult:
+        """
+        The result of the run, as select() returned it and widened by the dependency-aware fields. Before select() it holds the defaults.
+        """
+    def get_rho_grid(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Grid of correlation thresholds (empty for AR1).
+        """
+    def get_rho_thresh(self) -> float:
+        """
+        Correlation threshold of the selected cell, or NO_RHO_THRESH without one.
+        """
+AR1: DAMethod
+"""
+Windowed deflation over ordered predictors (AR(1) model).
+"""
+
+AUTO: GVSLambda2Method
+"""
+No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
+"""
+
+AUTO_ESTIMATE_CORRELATION: float = -2.0
+BT: DAMethod
+"""
+Binary-tree dendrogram cut over a rho grid (default).
+"""
+
+CTENET: CTSolverType
+"""
+CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
+"""
+
+CTENET_AUG: CTSolverType
+"""
+The cross-check of CTENET: CT-LARS on the row-augmented system.
+"""
+
+CTIENET: CTSolverType
+"""
+CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
+"""
+
+CTIENET_AUG: CTSolverType
+"""
+The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
+"""
+
+CTLARS: CTSolverType
+"""
+Complex terminating LARS (default of the plain selector and of T-Rex+DA).
+"""
+
+CTOMP: CTSolverType
+"""
+Complex terminating orthogonal matching pursuit, a step-wise solver.
+"""
+
+CV_1SE_CCD: GVSLambda2Method
+"""
+One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is divided by its root mean square first, so the rule does not depend on the units of y.
+"""
+
+CV_1SE_IEN_CCD: GVSLambda2Method
+"""
+One-standard-error value of the informed elastic net (IEN only).
+"""
+
+CV_MIN_IEN_CCD: GVSLambda2Method
+"""
+Value of the smallest error of the informed elastic net (IEN only).
+"""
+
+EN: GVSType
+"""
+Complex Elastic Net, ridge penalty in CTENET (default) or in its cross-check CTENET_AUG.
+"""
+
+HCONCAT: LLoopStrategy
+"""
+Horizontally expand the dummy matrices (reuses earlier draws).
+"""
+
+IEN: GVSType
+"""
+Complex Informed Elastic Net, group penalty in CTIENET (default) or in its cross-check CTIENET_AUG.
+"""
+
+L2: ScalingMode
+"""
+Divide each column by its L2 norm (default).
+"""
+
+NN: DAMethod
+"""
+Nearest-neighbor correlation threshold sweep.
+"""
+
+NONE: ScalingMode
+"""
+Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
+"""
+
+NO_RHO_THRESH: float = -2.0
+PRIOR_GROUPS: DAMethod
+"""
+Constrained sub-clustering within user-supplied groups.
+"""
+
+SKIPL: LLoopStrategy
+"""
+Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
+"""
+
+STANDARD: LLoopStrategy
+"""
+Fresh dummies at each L iteration (default).
+"""
+
+ZSCORE: ScalingMode
+"""
+Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
+"""
+

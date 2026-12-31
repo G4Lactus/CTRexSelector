@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from ..._core.ctsolvers.omp_based import CTOMP_Solver
+from ..._core.ctsolvers.omp_based import CTSolverOMP
 
-__all__ = ["CTOMP_Solver"]
+__all__ = ["CTSolverOMP"]

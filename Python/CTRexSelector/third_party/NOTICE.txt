@@ -1,0 +1,41 @@
+Third-party software in the wheels of CTRexSelector
+===================================================
+
+CTRexSelector itself is licensed under GPL-3.0-or-later, see LICENSE. A wheel also contains the software below under
+the licenses named here. The texts stand in the folders beside this file.
+
+Compiled into the extension module, on every platform
+-----------------------------------------------------
+
+Eigen
+    Source:   https://gitlab.com/libeigen/eigen
+    License:  MPL-2.0, some files under BSD or Apache-2.0
+    Texts:    eigen/COPYING.README, eigen/COPYING.MPL2, eigen/COPYING.BSD, eigen/COPYING.APACHE
+    The files are used without a change.
+
+cereal
+    Source:   https://github.com/USCiLab/cereal
+    License:  BSD-3-Clause
+    Text:     cereal/LICENSE
+
+pybind11
+    Source:   https://github.com/pybind/pybind11
+    License:  BSD-3-Clause
+    Text:     pybind11/LICENSE
+
+Bundled beside the extension module, by platform
+------------------------------------------------
+
+GNU OpenMP runtime (libgomp), Linux
+    Source:   https://gcc.gnu.org
+    License:  GPL-3.0-or-later with the GCC Runtime Library Exception 3.1
+    Texts:    LICENSE of CTRexSelector for the GPL, libgomp/COPYING.RUNTIME for the exception
+
+LLVM OpenMP runtime (libomp), macOS and Windows
+    Source:   https://github.com/llvm/llvm-project
+    License:  Apache-2.0 with LLVM Exceptions
+    Text:     llvm-openmp/LICENSE.TXT
+    The library of the Windows wheel is the one that Microsoft builds and ships with Visual Studio.
+
+Microsoft Visual C++ runtime (msvcp140.dll), Windows
+    Distributed under the terms of Microsoft for the redistributable files of Visual Studio.

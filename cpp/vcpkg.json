@@ -1,15 +1,10 @@
 {
     "name": "ctrex-selector",
-    "version": "0.1.0",
-    "description": "Complex-Valued T-Rex Selector for FDR-controlled variable selection in high-dimensional complex-valued regression",
+    "description": "Complex-Valued T-Rex Selector for FDR-controlled variable selection in high-dimensional regression",
     "license": "GPL-3.0-or-later",
     "dependencies": [
         "eigen3",
         "cereal",
-        {
-            "name": "libomp",
-            "platform": "osx"
-        },
         "gtest"
     ]
 }

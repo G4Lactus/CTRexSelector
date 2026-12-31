@@ -1,0 +1,200 @@
+// ============================================================================
+// ctsolver_omp.cpp
+// ============================================================================
+/**
+ * @file ctsolver_omp.cpp
+ *
+ * @brief Implementation of the Complex Terminating Orthogonal Matching
+ * Pursuit (CT-OMP) solver.
+ */
+// ============================================================================
+
+// std includes
+#include <algorithm>
+#include <stdexcept>
+
+// ctsolvers includes
+#include <ctsolvers/ad/linear_model/omp_based/ctsolver_omp.hpp>
+
+// utils includes
+#include <cutils/openmp/utils_openmp.hpp>
+
+// ============================================================================
+
+// Embedded into ctrex::ctsolvers::ad::linear_model::omp_based namespace
+namespace ctrex::ctsolvers::ad::linear_model::omp_based {
+
+// ============================================================================
+// Constructor Implementation
+// ============================================================================
+
+CTSolverOMP::CTSolverOMP(
+    Eigen::Map<Eigen::MatrixXcd>& X,
+    Eigen::Map<Eigen::MatrixXcd>& D,
+    Eigen::Map<Eigen::VectorXcd>& y,
+    const CTSolverOptions& options)
+    : CTSolverBase(X, D, y, options) {
+
+    // 1. A writer centers (intercept_) and scales (normalize_) X and D in place and centers its own copy of y,
+    //    a reader runs as given
+    if (normalize_ || intercept_) { preprocess(); }
+    initialize_inactives();
+
+    // 2. State limits
+    std::size_t p_tot = p_original_ + num_dummies_;
+    max_actives_ = std::min(p_tot - dropped_indices_.size(), effective_n_);
+
+    log_info(concat_msg(
+            solver_type_to_string(), " sequence\n",
+            "  Samples (n): ", X.rows(), "\n",
+            "  Features (p): ", p_tot, " (", p_original_, " real + ",
+            num_dummies_, " dummies)\n"
+    ));
+
+    // 3. Initialize state
+    r_ = y_;
+    init_beta_path_storage();
+
+    double rss = y_.squaredNorm();
+    rss_.emplace_back(rss);
+    r2_.emplace_back(0.0);
+    dof_.emplace_back(intercept_dof());
+
+    // 4. Initial correlations (c_j = x_j^H y). No Kahan compensation —
+    // OMP recomputes correlations from the exact residual every step.
+    initialize_correlations();
+}
+
+CTSolverOMP::CTSolverOMP() : CTSolverBase() {}
+
+
+// ============================================================================
+// Core Algorithm Implementation
+// ============================================================================
+
+void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
+    validate_connected();
+    // Eigen's own products run on one thread for the whole step, the regions of the solver take its budget
+    const EigenThreadBudgetGuard one_eigen_thread(1);
+
+    while (!inactives_.empty() &&
+           actives_.size() < effective_n_ &&
+           (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
+
+        // ========================================================
+        // STEP 1: Max correlation modulus among inactives
+        // ========================================================
+        auto [Cmax, new_vars] = find_tied_max_correlations();
+        if (new_vars.empty() || path_at_its_end(Cmax)) {
+            log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
+            break;
+        }
+        prune_tied_dummies(new_vars, T_stop, early_stop);
+        apply_exchangeable_tie_break(new_vars);
+        // NOTE: unlike the LARS family, no resize(1) — OMP admits all
+        // eps-tied candidates in one step.
+
+        // ========================================================
+        // STEP 2: Active set update
+        // ========================================================
+        actions_.emplace_back(update_active_set(new_vars));
+
+        // ========================================================
+        // STEP 3: Beta path and residuals
+        // ========================================================
+        current_step_++;
+        update_beta_path();
+        update_residuals();
+
+        double rss = r_.squaredNorm();
+        rss_.push_back(rss);
+        r2_.push_back(1.0 - rss / rss_[0]);
+        dof_.push_back(actives_.size() + intercept_dof());
+
+        // ========================================================
+        // STEP 4: Correlations update
+        // ========================================================
+        update_correlations();
+    }
+}
+
+// ============================================================================
+// Math Helpers (routed via get_column)
+// ============================================================================
+
+void CTSolverOMP::update_correlations() {
+    refresh_inactive_correlations();
+}
+
+
+std::vector<int> CTSolverOMP::update_active_set(
+    const std::vector<std::size_t>& new_vars) {
+    std::vector<int> actions_this_step;
+
+    for (auto j_new : new_vars) {
+        // update_R never mutates R_. The rank stays where it was when it refuses the column
+        // (CTLARS pattern; the reference TOMP's R_ backup is unnecessary here).
+        Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
+
+        if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
+            dropped_indices_.push_back(j_new);
+            actions_this_step.push_back(action_drop(j_new));
+            std::erase(inactives_, j_new);
+            log_warning(concat_msg("variable ", j_new, " (0-based) is collinear with the active set and was refused."));
+        } else {
+            R_ = new_R;
+            actives_.push_back(j_new);
+            actions_this_step.push_back(action_add(j_new));
+            std::erase(inactives_, j_new);
+            if (j_new >= dummy_start_index_) num_active_dummies_++;
+        }
+    }
+    return actions_this_step;
+}
+
+
+void CTSolverOMP::update_beta_path() {
+    std::size_t k = actives_.size();
+    Eigen::VectorXcd b(static_cast<Eigen::Index>(k));
+    for (std::size_t i = 0; i < k; ++i) {
+        // b_i = x_i^H y (Eigen dot conjugates the left factor)
+        b(static_cast<Eigen::Index>(i)) = get_column(actives_[i]).dot(y_);
+    }
+
+    // Hermitian normal equations (X_A^H X_A) beta = X_A^H y via
+    // R^H (R beta) = b — the exact complex least-squares refit.
+    Eigen::VectorXcd u = backsolve_adjoint(R_, b);
+    Eigen::VectorXcd beta_A = backsolve(R_, u);
+
+    // Full OLS refit: the step's support IS the active set.
+    set_running_beta(actives_, beta_A);
+    record_beta_step();
+}
+
+
+void CTSolverOMP::update_residuals() {
+    r_ = y_;
+    std::size_t k = actives_.size();
+
+    for (std::size_t i = 0; i < k; ++i) {
+        std::size_t j = actives_[i];
+        r_ -= get_column(j) * running_beta(j);
+    }
+}
+
+
+// ============================================================================
+// Serialization
+// ============================================================================
+
+void CTSolverOMP::save(const std::string& filename) const { save_impl(*this, filename); }
+
+
+CTSolverOMP CTSolverOMP::load(const std::string& filename,
+                                Eigen::Map<Eigen::MatrixXcd>& X,
+                                Eigen::Map<Eigen::MatrixXcd>& D) {
+    return load_impl<CTSolverOMP>(filename, X, D);
+}
+
+// ============================================================================
+} /* End of namespace ctrex::ctsolvers::ad::linear_model::omp_based */

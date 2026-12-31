@@ -12,21 +12,18 @@
 #              Math per Graff et al. (LARS4DMD, Algorithm 2); architecture per
 #              the real-valued TRexSelector TLARS solver (rank-1 Hermitian
 #              Cholesky updates, Kahan-compensated correlations).
-#   - CTLASSO: Complex Terminating LASSO (CT-LASSO). CT-LARS plus the
-#              complex modulus-minimum drop rule (LASSO modification with
-#              cycling; drop machinery hosted in the CT-LARS layer).
-#   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Native CT-LARS-EN
-#              with the Hermitian Gram modification (X^H X + l2 I)/(1+l2),
-#              augmented residual, and the shared drop machinery.
+#   - CTENET:  Complex Terminating Elastic Net (CT-ENET). Complex LARS on
+#              the ridge-augmented system, native form with the Hermitian
+#              Gram modification (X^H X + l2 I)/(1+l2). Variables only enter.
 #   - CTENETAug:  CT-ENET via row augmentation (wrapper over an inner
-#              CT-LASSO on d2*[X; d1*I]); machine-precision equivalent to
-#              the native CTENET.
+#              CT-LARS on d2*[X; d1*I]); its coefficient path equals the
+#              one of the native CTENET to machine precision.
 #   - CTIENET: Complex Terminating Informed Elastic Net (native pathwise
 #              CT-LARS-IEN; group penalty absorbed into Gram/correlations
 #              via complex sigma_m/tau_m group sums).
 #   - CTIENETAug: Complex Informed Elastic Net via the Theorem-1
-#              group-block augmentation [X; B] (wrapper over CT-LASSO);
-#              machine-precision equivalent to the native CTIENET.
+#              group-block augmentation [X; B] (wrapper over CT-LARS); its
+#              coefficient path equals the one of the native CTIENET.
 #
 #   OMP (Orthogonal Matching Pursuit) based solvers:
 #   - CTOMP:   Complex Terminating OMP. Greedy selection by |x^H r|,
@@ -36,9 +33,11 @@
 # Organization:
 # -------------
 # src/ctsolvers/
-# |-- linear_model/
-#     |-- lars_based/
-# |-- solver_utils/
+# |-- ad/
+#     |-- linear_model/
+#         |-- lars_based/
+#         |-- omp_based/
+#     |-- solver_utils/
 # ==============================================================================
 
 
@@ -46,15 +45,14 @@
 # 1. Library Target
 # ==============================================================================
 add_library(ctrex_ctsolvers STATIC
-    "ctsolver_base.cpp"
-    "solver_utils/solver_preprocessing.cpp"
-    "linear_model/lars_based/ctlars_solver.cpp"
-    "linear_model/lars_based/ctlasso_solver.cpp"
-    "linear_model/lars_based/ctenet_solver.cpp"
-    "linear_model/lars_based/ctenet_aug_solver.cpp"
-    "linear_model/lars_based/ctienet_solver.cpp"
-    "linear_model/lars_based/ctienet_aug_solver.cpp"
-    "linear_model/omp_based/ctomp_solver.cpp"
+    "ad/ctsolver_base.cpp"
+    "ad/solver_utils/solver_preprocessing.cpp"
+    "ad/linear_model/lars_based/ctsolver_lars.cpp"
+    "ad/linear_model/lars_based/ctsolver_enet.cpp"
+    "ad/linear_model/lars_based/ctsolver_enet_aug.cpp"
+    "ad/linear_model/lars_based/ctsolver_ienet.cpp"
+    "ad/linear_model/lars_based/ctsolver_ienet_aug.cpp"
+    "ad/linear_model/omp_based/ctsolver_omp.cpp"
 )
 
 # Set target alias for consistent naming
@@ -67,11 +65,10 @@ add_library(ctrex::ctsolvers ALIAS ctrex_ctsolvers)
 # ==============================================================================
 target_include_directories(ctrex_ctsolvers PUBLIC
     # Build-tree (dev)
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>      # Public API headers
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>          # Internal headers
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
     # Install-tree (user)
-    $<INSTALL_INTERFACE:include>                        # Installed headers
+    $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
 )
 # ==============================================================================
 
@@ -81,26 +78,8 @@ target_include_directories(ctrex_ctsolvers PUBLIC
 # ==============================================================================
 target_link_libraries(ctrex_ctsolvers
     PUBLIC
-        # Unified Utils Library (provides datagen, serialization, etc.)
-        ctrex::ctrex_utils
-
-        # Explicit Redundancy
-        Eigen3::Eigen                   # Core linear algebra
-        cereal::cereal                  # Serialization
-        OpenMP::OpenMP_CXX              # Parallel computing
+        ctrex::cutils                   # Brings Eigen, cereal, OpenMP and the BLAS
 )
-
-# BLAS/LAPACK imported targets exist only when CTREX_USE_BLAS_LAPACK is ON.
-# Python and portable/no-BLAS builds disable them, so link conditionally to
-# avoid referencing targets (BLAS::BLAS / LAPACK::LAPACK) that were never
-# created by find_package.
-if(CTREX_USE_BLAS_LAPACK)
-    target_link_libraries(ctrex_ctsolvers
-        PRIVATE
-            BLAS::BLAS                  # BLAS backend (imported target)
-            LAPACK::LAPACK              # LAPACK backend (imported target)
-    )
-endif()
 # ==============================================================================
 
 
@@ -112,8 +91,8 @@ target_compile_features(ctrex_ctsolvers PUBLIC cxx_std_20)
 
 target_compile_definitions(ctrex_ctsolvers PUBLIC
     # Only route Eigen through an external BLAS when it is available;
-    # CTREX_USE_BLAS_LAPACK=OFF (Python/portable builds) keeps Eigen self-contained.
-    $<$<BOOL:${CTREX_USE_BLAS_LAPACK}>:EIGEN_USE_BLAS>
+    # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
+    $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
 )
 
 ctrex_set_compile_options(ctrex_ctsolvers)
@@ -127,21 +106,21 @@ target_sources(ctrex_ctsolvers PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
-        $<INSTALL_INTERFACE:include>
+        $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/ctsolvers.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/ctsolver_base.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/lm_ctsolvers.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/solver_utils/solver_preprocessing.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlars_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctlasso_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctenet_aug_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/lars_based/ctienet_aug_solver.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/omp_based.hpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/linear_model/omp_based/ctomp_solver.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_base.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/ctsolver_options.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/solver_utils/solver_preprocessing.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_lars.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_enet_aug.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_ienet.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/lars_based/ctsolver_ienet_aug.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/omp_based.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/ad/linear_model/omp_based/ctsolver_omp.hpp
 )
 # ==============================================================================
 
@@ -154,10 +133,10 @@ target_sources(ctrex_ctsolvers PUBLIC
 install(TARGETS ctrex_ctsolvers
     EXPORT   CTRexSelectorTargets
     ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # static .a
-    LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # shared .so (future)
+    LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}          # shared .so
     RUNTIME  DESTINATION ${CMAKE_INSTALL_BINDIR}          # executables
     FILE_SET HEADERS                                      # installs all FILE_SET headers
-             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}      # preserves subfolder structure
+             DESTINATION ${CTREX_INSTALL_INCLUDE_ROOT}    # preserves subfolder structure
 )
 
 # ==============================================================================
