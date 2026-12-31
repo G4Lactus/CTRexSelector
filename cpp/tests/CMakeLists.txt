@@ -22,9 +22,6 @@ function(add_ctrex_test TEST_NAME)
             ctrex::ctrex_selector_methods
     )
     target_compile_features(${TEST_NAME} PRIVATE cxx_std_20)
-    # R-exported reference fixtures (tests/fixtures/data)
-    target_compile_definitions(${TEST_NAME} PRIVATE
-        CTREX_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/data")
     # Default DISCOVERY_TIMEOUT of 5s is flaky under saturated parallel builds
     # and on slow CI runners; PRE_TEST moves discovery from build time to
     # ctest time, so a saturated build machine cannot fail discovery at all.
@@ -84,12 +81,12 @@ add_ctrex_test(test_ctsolvers_pairs test_ctsolvers/ad/test_ctsolvers_pairs.cpp)
 add_ctrex_test(test_ctsolvers_buffer_guard test_ctsolvers/ad/test_ctsolvers_buffer_guard.cpp)
 add_ctrex_test(test_ctsolvers_thread_budget test_ctsolvers/ad/test_ctsolvers_thread_budget.cpp)
 
-# 5. R-reference fixture tests
-add_ctrex_test(test_cml_methods_r_fixtures test_cml_methods/test_cml_methods_r_fixtures.cpp)
-add_ctrex_test(test_ctsolvers_ctlars_r_fixtures test_ctsolvers/ad/test_ctsolvers_ctlars_r_fixtures.cpp)
+# 5. Add tests that compute the expected result a second time from its definition
+add_ctrex_test(test_cml_methods_definitions test_cml_methods/test_cml_methods_definitions.cpp)
+add_ctrex_test(test_ctsolvers_ctlars_definition test_ctsolvers/ad/test_ctsolvers_ctlars_definition.cpp)
+add_ctrex_test(test_ctrex_fdp_definition test_ctrex_selector_methods/ad/test_ctrex_fdp_definition.cpp)
 
 # 6. Add tests for CTRex Selector Methods
-add_ctrex_test(test_ctrex_fdp_r_fixtures test_ctrex_selector_methods/ad/test_ctrex_fdp_r_fixtures.cpp)
 add_ctrex_test(test_ctrex_core test_ctrex_selector_methods/ad/test_ctrex_core.cpp)
 add_ctrex_test(test_ctrex_matched_dummies test_ctrex_selector_methods/ad/test_ctrex_matched_dummies.cpp)
 add_ctrex_test(test_ctrex_experiment_runner test_ctrex_selector_methods/ad/test_ctrex_experiment_runner.cpp)

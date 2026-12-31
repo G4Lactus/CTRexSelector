@@ -4,8 +4,8 @@
 Usage: python3 tools/check_line_length.py [PATH ...]
 
 A PATH is relative to the root of the repository, and without one every tracked file is read. Exempt are the
-generated type stubs (.pyi), the license texts, the exported test data (.csv), binary files, and the rows of
-Markdown tables, which cannot break. The exit status is 1 when a line is reported.
+generated type stubs (.pyi), the license texts, binary files, and the rows of Markdown tables, which cannot
+break. The exit status is 1 when a line is reported.
 """
 import pathlib
 import subprocess
@@ -24,7 +24,7 @@ def tracked_files(paths):
 
 def is_exempt(name):
     """Return whether the ruler leaves a whole file out."""
-    return name.endswith((".pyi", ".csv")) or pathlib.PurePosixPath(name).name == "LICENSE"
+    return name.endswith(".pyi") or pathlib.PurePosixPath(name).name == "LICENSE"
 
 
 def long_lines(name):
