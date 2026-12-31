@@ -23,8 +23,21 @@ def test_metrics_index_based():
     assert metrics.recall([0], [0, 1, 2, 3]) == 0.25
 
 
+def test_f1():
+    assert metrics.f1([0, 1, 2, 7, 9], [0, 1, 4]) == 0.5  # 2 * 2 / (5 + 3)
+    assert metrics.f1([3], [0]) == 0.0
+
+
+@pytest.mark.parametrize("selected, support", [([0, 1, 2, 7, 9], [0, 1, 4]), ([], [0]), ([3], [])])
+def test_summary_holds_the_numbers_of_the_functions(selected, support):
+    summary = metrics.summary(selected, support)
+    assert isinstance(summary, metrics.MetricsSummary)
+    for name in ("true_positives", "false_positives", "false_negatives", "fdp", "tpp", "precision", "f1"):
+        assert getattr(summary, name) == getattr(metrics, name)(selected, support), name
+
+
 def test_metrics_of_empty_sets():
-    for metric in (metrics.fdp, metrics.tpp, metrics.precision, metrics.recall):
+    for metric in (metrics.fdp, metrics.tpp, metrics.precision, metrics.recall, metrics.f1):
         assert metric([], [0]) == 0.0
     assert metrics.fdp([3], []) == 1.0  # every selection is false
     assert metrics.tpp([3], []) == 0.0

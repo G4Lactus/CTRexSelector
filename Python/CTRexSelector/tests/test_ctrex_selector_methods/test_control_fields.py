@@ -18,7 +18,7 @@ def _numeric_fields(obj):
 
 @pytest.mark.parametrize("bound_class, count", [
     (cx.CTRexControl, 7),
-    (cx.CTRexGVSControl, 15),
+    (cx.CTRexGVSControl, 16),
     (cx.CTRexDAControl, 10),
     (cx.CTSolverParams, 4),
     (CTSolverOptions, 6),
@@ -67,21 +67,45 @@ def test_refusal_names_the_solver_parameter(signal_data, field, value):
         cx.CTRexSelector(X, y, 0.2, control)
 
 
+@pytest.mark.parametrize("selector_class, control_class", [
+    (cx.CTRexSelector, cx.CTRexControl),
+    (cx.CTRexGVSSelector, cx.CTRexGVSControl),
+    (cx.CTRexDASelector, cx.CTRexDAControl),
+])
+def test_lambda2_that_overflows_on_the_columns_is_refused(signal_data, selector_class, control_class):
+    # 1e308 is finite, and times n - 1 = 59 it is not. T-Rex+GVS has a lambda2 of its own.
+    X, y, _, _, _ = signal_data
+    X_f = np.asfortranarray(X)
+    X_before = X_f.copy()
+    control = control_class(scaling_mode=cx.ScalingMode.ZSCORE)
+    params = control if control_class is cx.CTRexGVSControl else control.solver_params
+    params.lambda2 = 1e308
+    with pytest.raises(ValueError, match="lambda2 must be finite, also times n - 1 under ZSCORE"):
+        selector_class(X_f, y, 0.2, control)
+    assert np.array_equal(X_f, X_before)  # refused at construction, before X is touched
+    control.scaling_mode = cx.ScalingMode.L2  # times 1 it stays finite
+    selector_class(X_f, y, 0.2, control)
+
+
 @pytest.mark.parametrize("gvs_type, rule, field, value", [
     (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_n_lambda", 0),
     (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_n_folds", 1),
+    (cx.GVSType.EN, cx.GVSLambda2Method.CV_1SE_CCD, "cv_epsilon", 1.5),
     (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda2", 0),
     (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_n_lambda1", 0),
+    (cx.GVSType.IEN, cx.GVSLambda2Method.CV_1SE_IEN_CCD, "cv_dfmax_ratio", float("inf")),
 ])
-def test_refusal_names_the_cv_size(signal_data, gvs_type, rule, field, value):
-    # These sizes are checked for the rule that will run
+def test_refusal_names_the_cv_setting(signal_data, gvs_type, rule, field, value):
+    # These settings are checked for the rule that will run
     X, y, _, _, _ = signal_data
     control = cx.CTRexGVSControl()
     control.gvs_type = gvs_type
     control.lambda2_method = rule
     setattr(control, field, value)
-    with pytest.raises(ValueError, match=rf"\b{field} = {value}\b"):
+    with pytest.raises(ValueError, match=rf"(?i)\b{field} = {value}\b"):
         cx.CTRexGVSSelector(X, y, 0.2, control)
+    control.lambda2_method = cx.GVSLambda2Method.AUTO  # no rule runs, so no setting is read
+    cx.CTRexGVSSelector(X, y, 0.2, control)
 
 
 def test_flags_of_the_solver_options():

@@ -54,6 +54,33 @@ inline void bind_metrics_module(py::module& m) {
                      "True positives over the active variables, 0 without an "
                      "active variable.");
 
+    py::class_<metrics::MetricsSummary>(m, "MetricsSummary",
+            "The counts and the rates of a selection against the true support. "
+            "The recall is left out, because it is the same number as tpp.")
+        .def_readonly("true_positives", &metrics::MetricsSummary::true_positives,
+                      "Number of selected variables that are active.")
+        .def_readonly("false_positives", &metrics::MetricsSummary::false_positives,
+                      "Number of selected variables that are not active.")
+        .def_readonly("false_negatives", &metrics::MetricsSummary::false_negatives,
+                      "Number of active variables that are not selected.")
+        .def_readonly("fdp", &metrics::MetricsSummary::fdp,
+                      "False discovery proportion, the number of fdp().")
+        .def_readonly("tpp", &metrics::MetricsSummary::tpp,
+                      "True positive proportion, the number of tpp().")
+        .def_readonly("precision", &metrics::MetricsSummary::precision,
+                      "The number of precision().")
+        .def_readonly("f1", &metrics::MetricsSummary::f1,
+                      "F1 score, the number of f1().");
+
+    def_index_metric("summary", &metrics::summary,
+                     "All counts and rates of a selection in one pass over it, "
+                     "as a MetricsSummary. Every field has the value of the "
+                     "function of its name.");
+    def_index_metric("f1", &metrics::f1,
+                     "F1 score, the harmonic mean of the precision and the "
+                     "recall: 2 * true positives / (selected + active "
+                     "variables), 0 when no selected variable is active.");
+
     // ------------------------------------------------------------------
     // From coefficient vectors
     // ------------------------------------------------------------------

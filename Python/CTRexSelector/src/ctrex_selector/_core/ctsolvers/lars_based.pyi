@@ -32,7 +32,7 @@ class CTSolverLARS:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """
@@ -90,7 +90,7 @@ class CTSolverLARS:
         """
     def get_lambda(self) -> list[float]:
         """
-        Level at the start of every step: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on (regularization sequence).
+        Level at the start of every step, the knots of the path: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on. Under ZSCORE it is sqrt(n - 1) times the one under L2.
         """
     def get_num_active_dummies(self) -> int:
         """
@@ -164,7 +164,7 @@ class CTSolverLARS:
         """
 class CTSolverENET:
     """
-    Native complex terminating elastic net (CT-ENET): complex LARS on the ridge-augmented system by a modification of the Gram matrix. The coefficients are the naive ones times 1 + lambda2 / ||x_j||^2, x_j the column that the solver runs on.
+    CT-ENET, a heuristic in the style of the elastic net, realized as a ridge-modified CT-LARS path. Variables only enter. It is no solver of the elastic-net criterion. The lambda2 penalty pulls strongly correlated variables, whether they are active or null. So a group of them that mixes actives and nulls cannot work. The coefficients are the naive ones times 1 + lambda2 when the solver scales its columns, and times 1 + lambda2 / ||x_j||^2 with normalize = False.
     """
     correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
@@ -186,7 +186,7 @@ class CTSolverENET:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """
@@ -206,7 +206,7 @@ class CTSolverENET:
         """
     def get_alpha(self) -> float:
         """
-        EN mixing parameter lambda1 / (lambda1 + lambda2), lambda1 the current level in the unit of get_lambda().
+        Level / (level + lambda2) with the current level, both for columns of norm 1, so L2 and ZSCORE give the same number. The level is the lambda1 of the elastic-net criterion only while one variable is active. 1 before the first step and without a penalty.
         """
     def get_beta(self, step: typing.SupportsInt | typing.SupportsIndex = -1) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
         """
@@ -248,11 +248,11 @@ class CTSolverENET:
         """
     def get_lambda(self) -> list[float]:
         """
-        Level at the start of every step: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on (regularization sequence).
+        Level at the start of every step, the knots of the path: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on. Under ZSCORE it is sqrt(n - 1) times the one under L2.
         """
     def get_lambda2(self) -> float:
         """
-        Ridge parameter.
+        Ridge parameter as it was given, for columns of norm 1.
         """
     def get_num_active_dummies(self) -> int:
         """
@@ -326,7 +326,7 @@ class CTSolverENET:
         """
 class CTSolverENETAug:
     """
-    Row-augmented complex elastic net (inner CT-LARS on the ridge-augmented system), the cross-check of CTSolverENET. It works on copies of its own and never writes X or D.
+    The cross-check of CTSolverENET: CT-LARS on the ridge-augmented system. Its numbers are those of CTSolverENET up to rounding at the default tolerance. It works on copies of its own and never writes X or D.
     """
     correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
@@ -348,7 +348,7 @@ class CTSolverENETAug:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """
@@ -368,7 +368,7 @@ class CTSolverENETAug:
         """
     def get_alpha(self) -> float:
         """
-        EN mixing parameter lambda1 / (lambda1 + lambda2), lambda1 the current level in the unit of get_lambda().
+        Level / (level + lambda2) with the current level, both for columns of norm 1, so L2 and ZSCORE give the same number. The level is the lambda1 of the elastic-net criterion only while one variable is active. 1 before the first step and without a penalty.
         """
     def get_beta(self, step: typing.SupportsInt | typing.SupportsIndex = -1) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
         """
@@ -410,11 +410,11 @@ class CTSolverENETAug:
         """
     def get_lambda(self) -> list[float]:
         """
-        Level at the start of every step: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on (regularization sequence).
+        Level at the start of every step, the knots of the path: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on. Under ZSCORE it is sqrt(n - 1) times the one under L2.
         """
     def get_lambda2(self) -> float:
         """
-        Ridge parameter of the augmentation.
+        Ridge parameter as it was given, for columns of norm 1.
         """
     def get_num_active_dummies(self) -> int:
         """
@@ -488,7 +488,7 @@ class CTSolverENETAug:
         """
 class CTSolverIENET:
     """
-    Native pathwise complex informed elastic net (CT-IENET, group penalty (l2/2) sum_m |1_m^H beta|^2 / p_m). The coefficients are the naive ones, without a correction for the penalty.
+    CT-IENET, a heuristic in the style of the informed elastic net, realized as a CT-LARS path with the group penalty (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m. Variables only enter. The penalty acts on the mean of the coefficients of a group. Where they are alike, it penalizes the direction that carries the signal, so the informed elastic net loses power on such groups. It is kept as the published method. The coefficients are the naive ones, without a correction for the penalty.
     """
     correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
@@ -510,7 +510,7 @@ class CTSolverIENET:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """
@@ -572,11 +572,11 @@ class CTSolverIENET:
         """
     def get_lambda(self) -> list[float]:
         """
-        Level at the start of every step: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on (regularization sequence).
+        Level at the start of every step, the knots of the path: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on. Under ZSCORE it is sqrt(n - 1) times the one under L2.
         """
     def get_lambda2(self) -> float:
         """
-        Group-penalty parameter.
+        Group-penalty parameter as it was given, for columns of norm 1.
         """
     def get_num_active_dummies(self) -> int:
         """
@@ -654,7 +654,7 @@ class CTSolverIENET:
         """
 class CTSolverIENETAug:
     """
-    Group-augmented complex informed elastic net (inner CT-LARS on [X; B], B(m,j) = sqrt(l2)/sqrt(p_m)), the cross-check of CTSolverIENET. It works on copies of its own and never writes X or D.
+    The cross-check of CTSolverIENET: CT-LARS on the group-augmented system [X; B] with B(m, j) = sqrt(lambda2 / p_m) for j in group m. Its numbers are those of CTSolverIENET up to rounding, without ties. It works on copies of its own and never writes X or D.
     """
     correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
@@ -676,7 +676,7 @@ class CTSolverIENETAug:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """
@@ -738,11 +738,11 @@ class CTSolverIENETAug:
         """
     def get_lambda(self) -> list[float]:
         """
-        Level at the start of every step: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on (regularization sequence).
+        Level at the start of every step, the knots of the path: the modulus that the correlations of the active columns share, in the unit of the columns that the solver runs on. Under ZSCORE it is sqrt(n - 1) times the one under L2.
         """
     def get_lambda2(self) -> float:
         """
-        Group-penalty parameter.
+        Group-penalty parameter as it was given, for columns of norm 1.
         """
     def get_num_active_dummies(self) -> int:
         """

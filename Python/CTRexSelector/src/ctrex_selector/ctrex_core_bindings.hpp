@@ -114,22 +114,28 @@ inline void bind_ctrex_core(py::module& m) {
         .value("L2", tc::dn::ScalingMode::L2,
                "Divide each column by its L2 norm (default).")
         .value("ZSCORE", tc::dn::ScalingMode::ZSCORE,
-               "Divide each column by its L2 norm over sqrt(n - 1), the "
-               "sample SD of a centered column.")
+               "Divide each column by its L2 norm over sqrt(n - 1), so its "
+               "squared norm is n - 1. This is the sample SD of a centered "
+               "column.")
         .value("NONE", tc::dn::ScalingMode::NONE,
-               "Leave the design columns untouched (user-managed scaling). "
-               "Contract: the design should be unit-L2-commensurate, because "
-               "the dummy blocks follow the unit-L2 standard. A warning "
-               "is given when column norms stray far from 1 (z-scored data "
-               "should use ZSCORE instead).")
+               "Leave the scale of the columns to the caller. With center they "
+               "are still centered. The plain selector and T-Rex+DA give their "
+               "dummies the norm 1, so the columns of X should have the norm 1 "
+               "as well. The cluster dummies of T-Rex+GVS follow the norms of "
+               "the columns of X. A lambda2 is not converted, so it fits "
+               "columns of norm 1. A warning is given when a norm lies outside "
+               "[0.25, 4].")
         .export_values();
 
     py::enum_<tc::LLoopStrategy>(m, "LLoopStrategy",
             "Strategy of the L-loop (dummy-count calibration).")
         .value("SKIPL", tc::LLoopStrategy::SKIPL,
-               "Skip the L-loop: fixed dummies = max_dummy_multiplier * p.")
+               "Skip the L-loop: fixed dummies = max_dummy_multiplier * p. "
+               "With a multiplier of 10 or more, a path solver and no "
+               "stagnation stop it can exceed the target FDR, and the "
+               "selector warns.")
         .value("STANDARD", tc::LLoopStrategy::STANDARD,
-               "Fresh dummies at each L iteration (default, R reference).")
+               "Fresh dummies at each L iteration (default).")
         .value("HCONCAT", tc::LLoopStrategy::HCONCAT,
                "Horizontally expand the dummy matrices (reuses earlier draws).")
         .export_values();
@@ -155,7 +161,8 @@ inline void bind_ctrex_core(py::module& m) {
                     "The matched type: a dummy follows a column of X, and in "
                     "T-Rex+GVS its cluster.")
         .def_static("complex_gaussian", &dg::DummyDistribution::complex_gaussian,
-                    "CN(0, 1) dummies (R 'Complex Gaussian').")
+                    "The proper complex Gaussian type: CN(0, 1) dummies, "
+                    "whatever X is.")
         .def_readwrite("type", &dg::DummyDistribution::type,
                        "Distribution type (default MATCHED).")
         .def("get_type", &dg::DummyDistribution::get_type,
@@ -172,33 +179,42 @@ inline void bind_ctrex_core(py::module& m) {
                "Complex terminating LARS (default of the plain selector and "
                "of T-Rex+DA).")
         .value("CTENET", sd::CTSolverType::CTENET,
-               "Native Gram-modification complex elastic net (default of "
-               "T-Rex+GVS).")
+               "CT-ENET, a heuristic in the style of the elastic net: a "
+               "ridge-modified CT-LARS path (default of T-Rex+GVS).")
         .value("CTENET_AUG", sd::CTSolverType::CTENET_AUG,
-               "Row-augmented complex elastic net (inner CT-LARS).")
+               "The cross-check of CTENET: CT-LARS on the row-augmented "
+               "system.")
         .value("CTIENET", sd::CTSolverType::CTIENET,
-               "Native pathwise complex informed EN (T-Rex+GVS only).")
+               "CT-IENET, a heuristic in the style of the informed elastic "
+               "net: a CT-LARS path with the group penalty (T-Rex+GVS only).")
         .value("CTIENET_AUG", sd::CTSolverType::CTIENET_AUG,
-               "Group-augmented complex informed EN (T-Rex+GVS only).")
+               "The cross-check of CTIENET: CT-LARS on the group-augmented "
+               "system (T-Rex+GVS only).")
         .value("CTOMP", sd::CTSolverType::CTOMP,
-               "Complex terminating orthogonal matching pursuit.")
+               "Complex terminating orthogonal matching pursuit, a step-wise "
+               "solver.")
         .export_values();
 
     py::class_<sd::CTSolverParams> params(m, "CTSolverParams",
             "Solver-specific hyperparameters travelling alongside the type.");
     params
         .def_readwrite("lambda2", &sd::CTSolverParams::lambda2,
-                       "Ridge or group penalty of the elastic-net solvers "
-                       "(working column scale, default 0.1). T-Rex+GVS reads "
-                       "the lambda2 of its own control and refuses any value "
-                       "but the default here.")
+                       "Ridge or group penalty of the elastic-net solvers, >= 0 "
+                       "(default 0.1), stated for columns of norm 1. The "
+                       "selector applies it times 1 under L2, times n - 1 "
+                       "under ZSCORE, and as it is under NONE. A value that is "
+                       "not finite, also after this product, is refused at "
+                       "construction. T-Rex+GVS reads the lambda2 of its own "
+                       "control and refuses any value but the default here.")
         .def_readwrite("tol", &sd::CTSolverParams::tol,
                        "Numerical tolerance of the solver, positive and "
                        "finite (default machine epsilon).")
         .def_readwrite("exch_tie_alpha", &sd::CTSolverParams::exch_tie_alpha,
                        "Width of the exchangeable-tie band of CTOMP, finite "
-                       "and >= 0 (default 0 = off, recommended for T-Rex+DA: "
-                       "0.25). T-Rex+GVS refuses any value but the default.")
+                       "and >= 0 (default 0 = off). A CTRexDAControl starts "
+                       "at 0.25, and a caller who replaces its solver_params "
+                       "as a whole sets 0 again. The other solvers do not "
+                       "read it. T-Rex+GVS refuses any value but the default.")
         .def_readwrite("exch_tie_floor", &sd::CTSolverParams::exch_tie_floor,
                        "Minimum |correlation| of an exchangeable-tie "
                        "candidate, in [0, 1) (default 0.5), read when "
@@ -255,13 +271,13 @@ inline void bind_ctrex_core(py::module& m) {
                        "intercept. A dummy keeps the share of its mean that "
                        "the columns of X show, 0 under center.")
         .def_readwrite("scaling_mode", &tc::CTRexControl::scaling_mode,
-                       "Column scaling convention (default L2). ZSCORE divides "
-                       "by the sample SD instead of the norm: CTLARS and CTOMP "
-                       "select the same under both, and CTENET and CTENET_AUG "
-                       "select under ZSCORE with (n - 1) * "
-                       "solver_params.lambda2 as under L2 with "
-                       "solver_params.lambda2. NONE leaves the design columns "
-                       "untouched, see ScalingMode.NONE.")
+                       "Scaling of the columns of X (in place) and of the "
+                       "dummies (default L2). Every solver selects the same "
+                       "under L2 and ZSCORE, up to ties that rounding decides. "
+                       "A lambda2 is stated for columns of norm 1, and the "
+                       "selector converts it to the columns that it scaled. "
+                       "NONE leaves the scale to the caller and converts "
+                       "nothing, see ScalingMode.NONE.")
         .def_readwrite("solver_type", &tc::CTRexControl::solver_type,
                        "Solver of the K random experiments (default CTLARS, "
                        "in a CTRexGVSControl CTENET). The plain selector and "
@@ -325,7 +341,19 @@ inline void bind_ctrex_core(py::module& m) {
                       "T_star < T_stop.")
         .def_readonly("voting_grid", &tc::CTRexResult::voting_grid,
                       "Voting grid of the T-Rex paper: (K + 2i) / (2K) for "
-                      "i = 0, 1, ... while below 1.");
+                      "i = 0, 1, ... while below 1.")
+        .def_readonly("mean_FDP_hat", &tc::CTRexResult::mean_FDP_hat,
+                      "Mean of the jackknife pseudo-values of the FDP estimate "
+                      "of the selection, cut to [0, 1]. It only shows the bias "
+                      "of the estimate and is no better one. The estimate "
+                      "stays the estimated FDP of the selected cell (T_star, "
+                      "v_thresh). 0 before a run and for an empty selection.")
+        .def_readonly("sd_FDP_hat", &tc::CTRexResult::sd_FDP_hat,
+                      "Standard error of the FDP estimate of the selection, "
+                      "from the jackknife over the K random experiments. It "
+                      "describes the influence of the dummies and carries no "
+                      "confidence level. 0 before a run and for an empty "
+                      "selection.");
 
     // ------------------------------------------------------------------
     // Selector
@@ -419,7 +447,14 @@ inline void bind_ctrex_core(py::module& m) {
         .def("get_R_mat", core_getter<Wrapper, &Core::get_R_mat>(),
              "Number of selected variables per (T, V) cell.")
         .def("get_Phi_prime", core_getter<Wrapper, &Core::get_Phi_prime>(),
-             "Deflated occurrences at the final T.");
+             "Deflated occurrences at the final T.")
+        .def("get_mean_FDP_hat",
+             core_getter<Wrapper, &Core::get_mean_FDP_hat>(),
+             "Mean of the jackknife pseudo-values of the FDP estimate, which "
+             "only shows its bias (CTRexResult.mean_FDP_hat).")
+        .def("get_sd_FDP_hat", core_getter<Wrapper, &Core::get_sd_FDP_hat>(),
+             "Standard error of the FDP estimate of the selection "
+             "(CTRexResult.sd_FDP_hat).");
 }
 
 #endif /* CTREX_PYTHON_CTREX_CORE_BINDINGS_HPP */

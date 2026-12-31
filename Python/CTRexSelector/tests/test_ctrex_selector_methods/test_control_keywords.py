@@ -65,10 +65,12 @@ GVS = BASE | {
     "cv_n_folds": 10,
     "cv_n_lambda2": 100,
     "cv_n_lambda1": 40,
+    "cv_dfmax_ratio": 0.8,
     "cv_seed": -1,
     "svd_method": SVDMethod.JACOBI,
 }
 DA = BASE | {
+    "solver_params": PARAMS | {"exch_tie_alpha": 0.25},  # the tie band of CTOMP is on
     "da_method": cx.DAMethod.BT,
     "corr_coef": -2.0,
     "rho_thresh_da": 0.02,
@@ -111,6 +113,7 @@ OTHER_GVS = OTHER_BASE | {
     "cv_n_folds": 5,
     "cv_n_lambda2": 20,
     "cv_n_lambda1": 15,
+    "cv_dfmax_ratio": 0.4,
     "cv_seed": 9,
     "svd_method": SVDMethod.DIVIDE_AND_CONQUER,
 }
@@ -196,6 +199,15 @@ def test_keyword_solver_params():
     assert _state(control) == BASE | {"solver_params": PARAMS | {"tol": 1e-9}}
     params.tol = 1e-3  # the control holds a copy
     assert control.solver_params.tol == 1e-9
+
+
+def test_replaced_solver_params_switch_the_tie_band_of_da_off():
+    replaced = cx.CTRexDAControl(solver_params=cx.CTSolverParams(tol=1e-9))
+    assert _state(replaced) == DA | {"solver_params": PARAMS | {"tol": 1e-9}}
+    # One field that is set in place leaves the band on
+    changed = cx.CTRexDAControl()
+    changed.solver_params.tol = 1e-9
+    assert _state(changed) == DA | {"solver_params": PARAMS | {"tol": 1e-9, "exch_tie_alpha": 0.25}}
 
 
 def test_several_keywords_and_a_later_assignment():

@@ -212,6 +212,19 @@ class CTRexSelector:
         """Number of selected variables per (T, V) cell."""
         return self._selector.get_R_mat()
 
+    @property
+    def mean_FDP_hat(self) -> float:
+        """Mean of the jackknife pseudo-values of the FDP estimate of the
+        selection. It only shows the bias of the estimate and is no better
+        one."""
+        return self._selector.get_mean_FDP_hat()
+
+    @property
+    def sd_FDP_hat(self) -> float:
+        """Standard error of the FDP estimate of the selection, from the
+        jackknife over the K random experiments."""
+        return self._selector.get_sd_FDP_hat()
+
 
 class CTRexGVSSelector(CTRexSelector):
     """Complex T-Rex selector with grouped variable selection (EN/IEN).
@@ -225,8 +238,9 @@ class CTRexGVSSelector(CTRexSelector):
         level. A fresh control names the solver ``CTSolverType.CTENET``.
     """
 
-    default_lambda2_en: float = PyCTRexGVSSelector.default_lambda2_en
-    """lambda2 of the EN track where the control gives no value and no rule."""
+    default_lambda2: float = PyCTRexGVSSelector.default_lambda2
+    """lambda2 of both tracks where the control gives no value and no rule, for
+    columns of norm 1."""
 
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float,
                  gvs_control: CTRexGVSControl | None = None):
@@ -255,7 +269,8 @@ class CTRexGVSSelector(CTRexSelector):
 
     @property
     def lambda2_used(self) -> float:
-        """lambda2 of the run (-1 before a run)."""
+        """lambda2 of the run, for columns of norm 1 in every scaling mode (-1
+        before a run)."""
         return self._selector.get_lambda2_used()
 
     @property
@@ -283,9 +298,10 @@ class CTRexGVSSelector(CTRexSelector):
         """Health record of the lambda2 CV tuner run.
 
         ``ran`` is False when no rule ran: lambda2 was supplied or is the
-        fixed default of the EN track. The structural fields
-        (num_profile_at_edge, support_cap, low_dimensional) are filled by the
-        CV_*_IEN_CCD rules only.
+        fixed default. Every rule fills ``ran``, ``seconds``, ``grid_index``,
+        ``grid_size`` and ``at_grid_edge``, and the CV_*_IEN_CCD rules alone
+        fill the other fields. A pick from the edge of the search is used as
+        it is, and ``select()`` warns.
         """
         return self._selector.get_lambda2_cv_diagnostics()
 
@@ -299,7 +315,9 @@ class CTRexDASelector(CTRexSelector):
         As for ``CTRexSelector``.
     da_control : CTRexDAControl, optional
         The control: the fields of ``CTRexControl`` and the dependency-aware
-        ones, on one level.
+        ones, on one level. A fresh control sets
+        ``solver_params.exch_tie_alpha`` to 0.25, and replacing
+        ``solver_params`` as a whole switches this tie band off again.
     """
 
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float,

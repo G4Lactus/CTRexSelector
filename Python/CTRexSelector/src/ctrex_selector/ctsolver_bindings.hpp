@@ -82,9 +82,11 @@ void bind_common_solver_defs(py::class_<PySolverWrap<SolverT>>& cls) {
             [](W& w, std::size_t T_stop, bool early_stop) { w.core().execute_step(T_stop, early_stop); },
             py::arg("T_stop") = 0, py::arg("early_stop") = true,
             py::call_guard<py::gil_scoped_release>(),
-            "Compute or continue the path, stopping after T_stop dummies "
-            "entered (0 = full path). No other thread may use the solver "
-            "during the run.")
+            "Run the solver, or continue an earlier run, until T_stop dummies "
+            "are active. With T_stop = 0 or early_stop = False it runs until "
+            "the active set is full, no column is left or the active columns "
+            "fit the response. No other thread may use the solver during the "
+            "run.")
         .def("restore", core_getter<W, &Base::restore>(),
              "Undo the in-place standardization of the held arrays, the "
              "attributes X and D. An array that was converted at the "
@@ -257,9 +259,10 @@ py::class_<PySolverWrap<SolverT>> bind_groups_solver(py::module& m, const char* 
 template <typename SolverT>
 void bind_get_lambda(py::class_<PySolverWrap<SolverT>>& cls) {
     cls.def("get_lambda", ctrex_py::core_getter<PySolverWrap<SolverT>, &SolverT::get_lambda>(),
-            "Level at the start of every step: the modulus that the "
-            "correlations of the active columns share, in the unit of the "
-            "columns that the solver runs on (regularization sequence).");
+            "Level at the start of every step, the knots of the path: the "
+            "modulus that the correlations of the active columns share, in the "
+            "unit of the columns that the solver runs on. Under ZSCORE it is "
+            "sqrt(n - 1) times the one under L2.");
 }
 
 
@@ -272,8 +275,9 @@ inline void bind_ctsolvers_module(py::module& m) {
         .value("L2", ts::CTSolverScalingMode::L2,
                "Divide the columns by their L2 norm (default).")
         .value("ZSCORE", ts::CTSolverScalingMode::ZSCORE,
-               "Divide the columns by their L2 norm over sqrt(n - 1), the "
-               "sample SD of a centered column.")
+               "Divide the columns by their L2 norm over sqrt(n - 1), so their "
+               "squared norm is n - 1. This is the sample SD of a centered "
+               "column.")
         .export_values();
 
     py::class_<ts::CTSolverOptions> options(m, "CTSolverOptions",
@@ -316,9 +320,13 @@ inline void bind_ctsolvers_module(py::module& m) {
         .def_readwrite("lambda2", &ts::CTSolverOptions::lambda2,
                        "L2 (ridge or group-ridge) penalty weight, finite and "
                        ">= 0 (default 0.1). Read by the elastic nets. It is "
-                       "relative to the columns that the solver runs on: "
-                       "(n - 1) * lambda2 under ZSCORE gives the path of "
-                       "lambda2 under L2.");
+                       "stated for columns of norm 1, and whoever scales the "
+                       "columns converts it: a solver with normalize applies "
+                       "it times 1 under L2 and times n - 1 under ZSCORE, and "
+                       "refuses it when the product is not finite. With "
+                       "normalize = False nothing is converted, and the "
+                       "penalty acts relative to the squared norm of each "
+                       "column.");
     ctrex_py::def_keyword_init<ts::CTSolverOptions>(options, "CTSolverOptions");
 
     // ------------------------------------------------------------------------
@@ -338,47 +346,60 @@ inline void bind_ctsolvers_module(py::module& m) {
     bind_get_lambda<lars::CTSolverLARS>(ctlars);
 
     auto ctenet = bind_solver<lars::CTSolverENET>(m_lars, "CTSolverENET",
-        "Native complex terminating elastic net (CT-ENET): complex LARS on "
-        "the ridge-augmented system by a modification of the Gram matrix. "
-        "The coefficients are the naive ones times 1 + lambda2 / ||x_j||^2, "
-        "x_j the column that the solver runs on.");
+        "CT-ENET, a heuristic in the style of the elastic net, realized as a "
+        "ridge-modified CT-LARS path. Variables only enter. It is no solver of "
+        "the elastic-net criterion. The lambda2 penalty pulls strongly "
+        "correlated variables, whether they are active or null. So a group of "
+        "them that mixes actives and nulls cannot work. The coefficients are "
+        "the naive ones times 1 + lambda2 when the solver scales its columns, "
+        "and times 1 + lambda2 / ||x_j||^2 with normalize = False.");
     bind_get_lambda<lars::CTSolverENET>(ctenet);
+    // Both elastic nets return the same number up to rounding
+    const char* alpha_doc =
+        "Level / (level + lambda2) with the current level, both for columns of "
+        "norm 1, so L2 and ZSCORE give the same number. The level is the "
+        "lambda1 of the elastic-net criterion only while one variable is "
+        "active. 1 before the first step and without a penalty.";
     ctenet.def("get_alpha", core_getter<PySolverWrap<lars::CTSolverENET>, &lars::CTSolverENET::get_alpha>(),
-               "EN mixing parameter lambda1 / (lambda1 + lambda2), lambda1 "
-               "the current level in the unit of get_lambda().")
+               alpha_doc)
           .def("get_lambda2", core_getter<PySolverWrap<lars::CTSolverENET>, &lars::CTSolverENET::get_lambda2>(),
-               "Ridge parameter.");
+               "Ridge parameter as it was given, for columns of norm 1.");
 
     auto ctenet_aug = bind_solver<lars::CTSolverENETAug>(m_lars, "CTSolverENETAug",
-        "Row-augmented complex elastic net (inner CT-LARS on the "
-        "ridge-augmented system), the cross-check of CTSolverENET. It works "
-        "on copies of its own and never writes X or D.");
+        "The cross-check of CTSolverENET: CT-LARS on the ridge-augmented "
+        "system. Its numbers are those of CTSolverENET up to rounding at the "
+        "default tolerance. It works on copies of its own and never writes X "
+        "or D.");
     bind_get_lambda<lars::CTSolverENETAug>(ctenet_aug);
     ctenet_aug.def("get_alpha",
                    core_getter<PySolverWrap<lars::CTSolverENETAug>, &lars::CTSolverENETAug::get_alpha>(),
-                   "EN mixing parameter lambda1 / (lambda1 + lambda2), lambda1 "
-                   "the current level in the unit of get_lambda().")
+                   alpha_doc)
               .def("get_lambda2",
                    core_getter<PySolverWrap<lars::CTSolverENETAug>, &lars::CTSolverENETAug::get_lambda2>(),
-                   "Ridge parameter of the augmentation.");
+                   "Ridge parameter as it was given, for columns of norm 1.");
 
     auto ctienet = bind_groups_solver<lars::CTSolverIENET>(m_lars, "CTSolverIENET",
-        "Native pathwise complex informed elastic net (CT-IENET, group "
-        "penalty (l2/2) sum_m |1_m^H beta|^2 / p_m). The coefficients are the "
-        "naive ones, without a correction for the penalty.");
+        "CT-IENET, a heuristic in the style of the informed elastic net, "
+        "realized as a CT-LARS path with the group penalty (lambda2 / 2) "
+        "sum_m |1_m^H beta|^2 / p_m. Variables only enter. The penalty acts on "
+        "the mean of the coefficients of a group. Where they are alike, it "
+        "penalizes the direction that carries the signal, so the informed "
+        "elastic net loses power on such groups. It is kept as the published "
+        "method. The coefficients are the naive ones, without a correction for "
+        "the penalty.");
     bind_get_lambda<lars::CTSolverIENET>(ctienet);
     ctienet.def("get_lambda2", core_getter<PySolverWrap<lars::CTSolverIENET>, &lars::CTSolverIENET::get_lambda2>(),
-                "Group-penalty parameter.");
+                "Group-penalty parameter as it was given, for columns of norm 1.");
 
     auto ctienet_aug = bind_groups_solver<lars::CTSolverIENETAug>(m_lars, "CTSolverIENETAug",
-        "Group-augmented complex informed elastic net (inner CT-LARS on "
-        "[X; B], B(m,j) = sqrt(l2)/sqrt(p_m)), the cross-check of "
-        "CTSolverIENET. It works on copies of its own and never writes X or "
-        "D.");
+        "The cross-check of CTSolverIENET: CT-LARS on the group-augmented "
+        "system [X; B] with B(m, j) = sqrt(lambda2 / p_m) for j in group m. "
+        "Its numbers are those of CTSolverIENET up to rounding, without ties. "
+        "It works on copies of its own and never writes X or D.");
     bind_get_lambda<lars::CTSolverIENETAug>(ctienet_aug);
     ctienet_aug.def("get_lambda2",
                     core_getter<PySolverWrap<lars::CTSolverIENETAug>, &lars::CTSolverIENETAug::get_lambda2>(),
-                    "Group-penalty parameter.");
+                    "Group-penalty parameter as it was given, for columns of norm 1.");
 
     // ------------------------------------------------------------------------
     // OMP-based solvers
@@ -387,9 +408,11 @@ inline void bind_ctsolvers_module(py::module& m) {
                                        "OMP-based terminating solvers");
 
     bind_solver<omp::CTSolverOMP>(m_omp, "CTSolverOMP",
-        "Complex terminating orthogonal matching pursuit (CT-OMP): greedy "
-        "selection by |x^H r|, full complex least-squares refit per step, "
-        "and support for the exchangeable tie-break.");
+        "Complex terminating orthogonal matching pursuit (CT-OMP), a step-wise "
+        "solver without a continuous path that can be stopped after any step. "
+        "The column with the largest |x^H r| joins, and the coefficients are "
+        "refit by complex least squares in every step. It supports the "
+        "exchangeable tie-break.");
 }
 
 #endif /* CTREX_PYTHON_CTSOLVER_BINDINGS_HPP */

@@ -57,7 +57,7 @@ inline void bind_utils_module(py::module& m) {
     namespace openmp = ctrex::cutils::openmp;
 
     // ------------------------------------------------------------------
-    // Synthetic complex regression data (WCCCG, generate_ccg_data.R port)
+    // Synthetic complex regression data (white circular complex Gaussian X, WCCCG)
     // ------------------------------------------------------------------
     py::class_<datagen::SyntheticCCGConfig>(m, "SyntheticCCGConfig",
             "Configuration of the synthetic WCCCG regression generator.")
@@ -100,8 +100,9 @@ inline void bind_utils_module(py::module& m) {
     m.def("generate_ccg_data", &datagen::generate_ccg_data,
           py::arg("n"), py::arg("p"), py::arg("seed"),
           py::arg("config") = datagen::SyntheticCCGConfig(),
-          "Generate a synthetic complex-valued sparse regression problem "
-          "(port of ctlars::generate_ccg_data).");
+          "Generate a synthetic complex-valued sparse regression problem: a "
+          "complex Gaussian X, equal coefficients on a random support and "
+          "proper complex Gaussian noise.");
 
     // ------------------------------------------------------------------
     // Complex dummy generation

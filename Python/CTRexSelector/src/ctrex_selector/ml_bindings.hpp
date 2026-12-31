@@ -63,10 +63,10 @@ inline void bind_ml_methods(py::module& m) {
               return py::make_tuple(X_scaled, stds);
           },
           py::arg("X"), py::arg("eps") = ct::epsilon,
-          "Standardize the columns of a copy (R scale_x semantics: center, "
-          "divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, "
-          "column_stds). X_scaled is a complex128 array, also for a real X, "
-          "and X itself is never written.");
+          "Standardize the columns of a copy (center, divide by "
+          "sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). "
+          "X_scaled is a complex128 array, also for a real X, and X itself is "
+          "never written.");
 
     m.def("center_y",
           [](const ComplexArray& y) {
@@ -85,8 +85,8 @@ inline void bind_ml_methods(py::module& m) {
     m.def("hermitian_second_moment",
           [](const ComplexArray& X) { return stats::hermitian_second_moment(matrix_map(X, "X")); },
           py::arg("X"),
-          "UNCENTERED Hermitian second moment X^H X / (n-1) (R complex_cov "
-          "quirk, deliberate).");
+          "Hermitian second moment X^H X / (n-1) of X as it is, without "
+          "centering. complex_covariance() centers the columns.");
     m.def("complex_covariance",
           [](const ComplexArray& X) { return stats::complex_covariance(matrix_map(X, "X")); },
           py::arg("X"),
@@ -98,8 +98,7 @@ inline void bind_ml_methods(py::module& m) {
     m.def("corr_distance_matrix",
           [](const ComplexArray& X) { return stats::corr_distance_matrix(matrix_map(X, "X")); },
           py::arg("X"),
-          "Coherence distance 1 - |rho| from the uncentered Hermitian moment "
-          "(R complex_corr_dist).");
+          "Coherence distance 1 - |rho| from the uncentered Hermitian moment.");
 
     // ------------------------------------------------------------------
     // Hierarchical clustering (R hclust / cutree compatible)
@@ -109,6 +108,9 @@ inline void bind_ml_methods(py::module& m) {
         .value("SINGLE", hac::LinkageMethod::SINGLE, "R 'single'.")
         .value("COMPLETE", hac::LinkageMethod::COMPLETE, "R 'complete'.")
         .value("AVERAGE", hac::LinkageMethod::AVERAGE, "R 'average'.")
+        .value("WPGMA", hac::LinkageMethod::WPGMA,
+               "R 'mcquitty': the distance to a merged cluster is the mean of "
+               "the distances to its two parts, whatever their sizes.")
         .value("WARD_D2", hac::LinkageMethod::WARD_D2, "R 'ward.D2'.")
         .export_values();
 

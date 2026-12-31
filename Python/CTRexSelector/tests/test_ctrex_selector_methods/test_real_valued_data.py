@@ -41,6 +41,7 @@ def _run(selector_class, control_class, X, y, **fields):
 def _assert_same_run(a, b):
     assert a.selected_indices == b.selected_indices
     assert (a.T_stop, a.T_star, a.num_dummies, a.v_thresh) == (b.T_stop, b.T_star, b.num_dummies, b.v_thresh)
+    assert (a.mean_FDP_hat, a.sd_FDP_hat) == (b.mean_FDP_hat, b.sd_FDP_hat)
     assert np.array_equal(a.Phi_mat, b.Phi_mat)
     assert np.array_equal(a.FDP_hat_mat, b.FDP_hat_mat)
 

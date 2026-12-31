@@ -114,7 +114,7 @@ def circularity_quotients(X: typing.Annotated[numpy.typing.ArrayLike, numpy.comp
     """
 def generate_ccg_data(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, seed: typing.SupportsInt | typing.SupportsIndex, config: SyntheticCCGConfig = ...) -> SyntheticCCGData:
     """
-    Generate a synthetic complex-valued sparse regression problem (port of ctlars::generate_ccg_data).
+    Generate a synthetic complex-valued sparse regression problem: a complex Gaussian X, equal coefficients on a random support and proper complex Gaussian noise.
     """
 def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, dist: ctrex_selector._core.ctrex_selector_methods.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """

@@ -74,7 +74,10 @@ inline void bind_ctrex_da(py::module& m) {
     // ------------------------------------------------------------------
     py::class_<da::CTRexDAControl, tc::CTRexControl> control(m, "CTRexDAControl",
             "Control of the dependency-aware selector: the fields of "
-            "CTRexControl and the dependency-aware ones.");
+            "CTRexControl and the dependency-aware ones. A fresh control has "
+            "solver_params.exch_tie_alpha = 0.25, the tie band of CTOMP. A "
+            "caller who replaces solver_params as a whole switches the band "
+            "off again.");
     control
         .def_readwrite("da_method", &da::CTRexDAControl::da_method,
                        "Neighbor-definition method (default BT). PRIOR_GROUPS "
@@ -91,7 +94,7 @@ inline void bind_ctrex_da(py::module& m) {
                        "and refuse a value outside [0, 1].")
         .def_readwrite("hc_linkage", &da::CTRexDAControl::hc_linkage,
                        "BT/PRIOR_GROUPS clustering linkage: SINGLE (default), "
-                       "COMPLETE or AVERAGE. WARD_D2 is refused.")
+                       "COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.")
         .def_readwrite("hc_grid_length", &da::CTRexDAControl::hc_grid_length,
                        "Number of rho-grid points for BT/NN/PRIOR_GROUPS, in "
                        "[1, p]. 0 (default) -> min(20, p). With one point BT "
@@ -107,7 +110,8 @@ inline void bind_ctrex_da(py::module& m) {
 
     py::class_<da::CTRexDAResult, tc::CTRexResult>(m, "CTRexDAResult",
             "Result of the dependency-aware selection: the fields of "
-            "CTRexResult and the dependency-aware ones.")
+            "CTRexResult and the dependency-aware ones. mean_FDP_hat and "
+            "sd_FDP_hat belong to the deflated estimate of the selected cell.")
         .def_readonly("rho_thresh", &da::CTRexDAResult::rho_thresh,
                       "Correlation threshold of the selected cell of the grid "
                       "(BT, NN and PRIOR_GROUPS). NO_RHO_THRESH (-2) for AR1, "

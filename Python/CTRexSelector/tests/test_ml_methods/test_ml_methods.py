@@ -55,6 +55,16 @@ def test_hclust_and_cutree(X):
     assert sum(len(c) for c in clusters) == X.shape[1]
 
 
+def test_hclust_wpgma_weighs_both_parts_of_a_cluster_equally():
+    # The last object meets {0, 1, 2}, merged from {0, 1} and {2}, at the distances 0.6, 0.6 and 0.9
+    D = np.array([[0.0, 0.1, 0.2, 0.6],
+                  [0.1, 0.0, 0.2, 0.6],
+                  [0.2, 0.2, 0.0, 0.9],
+                  [0.6, 0.6, 0.9, 0.0]])
+    for method, last in ((ml.LinkageMethod.WPGMA, (0.6 + 0.9) / 2), (ml.LinkageMethod.AVERAGE, (0.6 + 0.6 + 0.9) / 3)):
+        assert [m.distance for m in ml.hclust(D, method)] == pytest.approx([0.1, 0.2, last], rel=1e-14)
+
+
 def test_hclust_tie_tolerance():
     # Two pairs whose distances differ by 1e-12: a level of its own each, one level under the tolerance
     D = np.array([[0.0, 0.3, 0.9, 0.9],

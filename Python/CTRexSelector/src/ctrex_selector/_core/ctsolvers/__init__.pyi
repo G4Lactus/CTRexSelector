@@ -14,7 +14,7 @@ class CTSolverScalingMode:
 
       L2 : Divide the columns by their L2 norm (default).
 
-      ZSCORE : Divide the columns by their L2 norm over sqrt(n - 1), the sample SD of a centered column.
+      ZSCORE : Divide the columns by their L2 norm over sqrt(n - 1), so their squared norm is n - 1. This is the sample SD of a centered column.
     """
     L2: typing.ClassVar[CTSolverScalingMode]
     """
@@ -23,7 +23,7 @@ class CTSolverScalingMode:
 
     ZSCORE: typing.ClassVar[CTSolverScalingMode]
     """
-    Divide the columns by their L2 norm over sqrt(n - 1), the sample SD of a centered column.
+    Divide the columns by their L2 norm over sqrt(n - 1), so their squared norm is n - 1. This is the sample SD of a centered column.
     """
 
     __members__: typing.ClassVar[dict[str, CTSolverScalingMode]]
@@ -102,7 +102,7 @@ class CTSolverOptions:
     @property
     def lambda2(self) -> float:
         """
-        L2 (ridge or group-ridge) penalty weight, finite and >= 0 (default 0.1). Read by the elastic nets. It is relative to the columns that the solver runs on: (n - 1) * lambda2 under ZSCORE gives the path of lambda2 under L2.
+        L2 (ridge or group-ridge) penalty weight, finite and >= 0 (default 0.1). Read by the elastic nets. It is stated for columns of norm 1, and whoever scales the columns converts it: a solver with normalize applies it times 1 under L2 and times n - 1 under ZSCORE, and refuses it when the product is not finite. With normalize = False nothing is converted, and the penalty acts relative to the squared norm of each column.
         """
     @lambda2.setter
     def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -170,6 +170,6 @@ Divide the columns by their L2 norm (default).
 
 ZSCORE: CTSolverScalingMode
 """
-Divide the columns by their L2 norm over sqrt(n - 1), the sample SD of a centered column.
+Divide the columns by their L2 norm over sqrt(n - 1), so their squared norm is n - 1. This is the sample SD of a centered column.
 """
 

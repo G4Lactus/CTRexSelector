@@ -184,7 +184,7 @@ def _orthogonal_problem(rng):
     {"normalize": True, "scaling_mode": CTSolverScalingMode.ZSCORE},
 ], ids=["not scaled", "L2", "ZSCORE"])
 def test_ctenet_undoes_the_shrinkage_on_orthogonal_columns(rng, solver_class, fields):
-    # The correction 1 + lambda2 / ||x_j||^2 takes the norm of the column that the solver runs on
+    # The correction takes lambda2 and the norm of the column as the solver runs on it
     x, d, y, beta = _orthogonal_problem(rng)
     s = _run(solver_class(x, d, y, CTSolverOptions(intercept=False, lambda2=0.7, **fields)))
     assert np.allclose(s.get_beta()[:4], beta, rtol=0.0, atol=1e-12)
@@ -199,13 +199,44 @@ def test_first_knot_is_the_largest_correlation(problem, solver_class):
     assert s.get_lambda()[0] == pytest.approx(np.max(np.abs(z.conj().T @ y)), rel=1e-12)
 
 
-def test_ctenet_lambda2_is_relative_to_the_scaled_columns(problem):
-    x, d, y, _ = problem
-    l2 = _run(CTSolverENET(x.copy("F"), d.copy("F"), y, CTSolverOptions(lambda2=0.5)))
-    zscore = _run(CTSolverENET(x.copy("F"), d.copy("F"), y,
-                               CTSolverOptions(lambda2=0.5 * (N - 1), scaling_mode=CTSolverScalingMode.ZSCORE)))
+def _in_both_modes(solver_class, problem, lambda2):
+    """The solver under L2 and under ZSCORE, each on arrays of its own and with the same lambda2."""
+    x, d, y, groups = problem
+    groups = [groups] if solver_class in (CTSolverIENET, CTSolverIENETAug) else []
+    return [solver_class(x.copy("F"), d.copy("F"), y, *groups, CTSolverOptions(lambda2=lambda2, scaling_mode=mode))
+            for mode in (CTSolverScalingMode.L2, CTSolverScalingMode.ZSCORE)]
+
+
+@pytest.mark.parametrize("solver_class", [CTSolverENET, CTSolverENETAug, CTSolverIENET, CTSolverIENETAug])
+def test_lambda2_means_the_same_in_both_scaling_modes(problem, solver_class):
+    # lambda2 is stated for columns of norm 1, and a solver that scales its columns converts it
+    l2, zscore = [_run(solver) for solver in _in_both_modes(solver_class, problem, 0.5)]
+    assert l2.get_lambda2() == zscore.get_lambda2() == 0.5
     assert l2.get_actions() == zscore.get_actions()
     assert np.allclose(l2.get_beta_path(), zscore.get_beta_path(), rtol=0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("solver_class", [CTSolverENET, CTSolverENETAug])
+def test_alpha_is_one_number_in_both_scaling_modes(problem, solver_class):
+    # The current level is the next knot, which is sqrt(n - 1) times larger under ZSCORE
+    alphas = []
+    for solver, norm in zip(_in_both_modes(solver_class, problem, 0.5), (1.0, np.sqrt(N - 1))):
+        assert solver.get_alpha() == 1.0  # before the first step
+        solver.execute_step(T_stop=1)
+        alphas.append(solver.get_alpha())
+        steps = solver.get_num_steps()
+        solver.execute_step(T_stop=2)
+        level = solver.get_lambda()[steps] / norm
+        assert alphas[-1] == pytest.approx(level / (level + 0.5), rel=1e-12)
+    assert alphas[0] == pytest.approx(alphas[1], rel=1e-12)
+    assert 0.0 < alphas[0] < 1.0
+
+
+def test_lambda2_that_overflows_on_the_columns_is_refused(problem):
+    # 1e308 is finite, and 79 times 1e308 is not
+    for solver_class in (CTSolverENET, CTSolverENETAug, CTSolverIENET, CTSolverIENETAug):
+        with pytest.raises(ValueError, match="lambda2 must be finite, also times n - 1 under ZSCORE"):
+            _in_both_modes(solver_class, problem, 1e308)
 
 
 def test_tie_seed_takes_32_bits(problem):

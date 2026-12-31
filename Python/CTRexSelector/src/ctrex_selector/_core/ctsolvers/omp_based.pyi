@@ -9,7 +9,7 @@ import typing
 __all__: list[str] = ['CTSolverOMP']
 class CTSolverOMP:
     """
-    Complex terminating orthogonal matching pursuit (CT-OMP): greedy selection by |x^H r|, full complex least-squares refit per step, and support for the exchangeable tie-break.
+    Complex terminating orthogonal matching pursuit (CT-OMP), a step-wise solver without a continuous path that can be stopped after any step. The column with the largest |x^H r| joins, and the coefficients are refit by complex least squares in every step. It supports the exchangeable tie-break.
     """
     correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
@@ -31,7 +31,7 @@ class CTSolverOMP:
         """
     def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
         """
-        Compute or continue the path, stopping after T_stop dummies entered (0 = full path). No other thread may use the solver during the run.
+        Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
     def get_actions(self) -> list[list[int]]:
         """

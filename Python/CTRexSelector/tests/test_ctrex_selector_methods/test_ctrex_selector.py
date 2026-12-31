@@ -99,6 +99,24 @@ def test_properties_consistent(signal_data, fast_control):
         assert np.array_equal(getattr(selector.get_result(), name), getattr(result, name)), name
 
 
+@pytest.mark.parametrize("selector_class, control_class, fields", [
+    (cx.CTRexSelector, cx.CTRexControl, {}),
+    (cx.CTRexGVSSelector, cx.CTRexGVSControl, {}),
+    (cx.CTRexDASelector, cx.CTRexDAControl, {"da_method": cx.DAMethod.AR1}),
+], ids=["plain", "GVS", "DA-AR1"])
+def test_jackknife_of_the_fdp_estimate(signal_data, selector_class, control_class, fields):
+    X, y, _, _, _ = signal_data
+    control = control_class(seed=11, verbose=False, max_dummy_multiplier=2, **fields)
+    selector = selector_class(X, y, 0.2, control)
+    assert (selector.mean_FDP_hat, selector.sd_FDP_hat) == (0.0, 0.0)  # before a run
+    result = selector.select()
+    # The mean lies near the estimate of the selected cell, and the standard error is far below both
+    estimate = result.FDP_hat_mat[result.T_star - 1, list(result.voting_grid).index(result.v_thresh)]
+    assert result.mean_FDP_hat == pytest.approx(estimate, rel=0.05)
+    assert 0.0 < result.sd_FDP_hat < 0.5 * estimate
+    assert (selector.mean_FDP_hat, selector.sd_FDP_hat) == (result.mean_FDP_hat, result.sd_FDP_hat)
+
+
 def test_settings_and_normalization_getters(signal_data, fast_control):
     X, y, _, p, _ = signal_data
     selector = cx.CTRexSelector(X, y, 0.2, fast_control)
@@ -254,18 +272,21 @@ def test_seed_of_the_control_fixes_the_run(signal_data, fast_control):
     assert not np.array_equal(first.Phi_prime, other.Phi_prime)
 
 
-def test_scaling_modes_select_identically(signal_data, fast_control):
-    # Uniform column rescaling leaves the LARS path order invariant, so both
-    # modes must produce the same selection for the plain CTRex.
+@pytest.mark.parametrize("solver_type", [cx.CTSolverType.CTLARS, cx.CTSolverType.CTENET])
+def test_scaling_modes_select_identically(signal_data, fast_control, solver_type):
+    # One factor on all columns moves no path, and the selector converts lambda2 to the columns that it scaled
     X, y, n, _, _ = signal_data
     norms = np.linalg.norm(X, axis=0)
-    selections = []
+    fast_control.solver_type = solver_type
+    fast_control.solver_params.lambda2 = 3.0
+    results = []
     for mode, scales in ((cx.ScalingMode.L2, norms), (cx.ScalingMode.ZSCORE, norms / np.sqrt(n - 1))):
         fast_control.scaling_mode = mode
         selector = cx.CTRexSelector(X, y, 0.2, fast_control)
         assert np.allclose(selector.X_scales, scales)
-        selections.append(selector.select().selected_var)
-    assert np.array_equal(*selections)
+        results.append(selector.select())
+    assert results[0].selected_indices == results[1].selected_indices != []
+    assert np.array_equal(results[0].Phi_mat, results[1].Phi_mat)
 
 
 def test_lloop_strategies(signal_data, fast_control):

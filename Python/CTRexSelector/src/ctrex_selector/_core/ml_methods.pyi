@@ -6,7 +6,7 @@ import collections.abc
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AVERAGE', 'COMPLETE', 'DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'LinkageMethod', 'MergeStep', 'PCA', 'PCAResult', 'Ridge', 'SINGLE', 'SVD', 'SVDMethod', 'SVDResult', 'WARD_D2', 'center_y', 'clusters_from_labels', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'cut_tree_by_height', 'hclust', 'hermitian_second_moment', 'scale_x']
+__all__: list[str] = ['AVERAGE', 'COMPLETE', 'DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'LinkageMethod', 'MergeStep', 'PCA', 'PCAResult', 'Ridge', 'SINGLE', 'SVD', 'SVDMethod', 'SVDResult', 'WARD_D2', 'WPGMA', 'center_y', 'clusters_from_labels', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'cut_tree_by_height', 'hclust', 'hermitian_second_moment', 'scale_x']
 class LinkageMethod:
     """
     Agglomeration linkage (R hclust method names).
@@ -18,6 +18,8 @@ class LinkageMethod:
       COMPLETE : R 'complete'.
 
       AVERAGE : R 'average'.
+
+      WPGMA : R 'mcquitty': the distance to a merged cluster is the mean of the distances to its two parts, whatever their sizes.
 
       WARD_D2 : R 'ward.D2'.
     """
@@ -39,6 +41,11 @@ class LinkageMethod:
     WARD_D2: typing.ClassVar[LinkageMethod]
     """
     R 'ward.D2'.
+    """
+
+    WPGMA: typing.ClassVar[LinkageMethod]
+    """
+    R 'mcquitty': the distance to a merged cluster is the mean of the distances to its two parts, whatever their sizes.
     """
 
     __members__: typing.ClassVar[dict[str, LinkageMethod]]
@@ -308,7 +315,7 @@ def complex_covariance(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex
     """
 def corr_distance_matrix(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
     """
-    Coherence distance 1 - |rho| from the uncentered Hermitian moment (R complex_corr_dist).
+    Coherence distance 1 - |rho| from the uncentered Hermitian moment.
     """
 def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], p: typing.SupportsInt | typing.SupportsIndex, h: typing.SupportsFloat | typing.SupportsIndex, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[int]:
     """
@@ -320,11 +327,11 @@ def hclust(dist: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]",
     """
 def hermitian_second_moment(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
-    UNCENTERED Hermitian second moment X^H X / (n-1) (R complex_cov quirk, deliberate).
+    Hermitian second moment X^H X / (n-1) of X as it is, without centering. complex_covariance() centers the columns.
     """
 def scale_x(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
     """
-    Standardize the columns of a copy (R scale_x semantics: center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). X_scaled is a complex128 array, also for a real X, and X itself is never written.
+    Standardize the columns of a copy (center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). X_scaled is a complex128 array, also for a real X, and X itself is never written.
     """
 AVERAGE: LinkageMethod
 """
@@ -354,5 +361,10 @@ R 'single'.
 WARD_D2: LinkageMethod
 """
 R 'ward.D2'.
+"""
+
+WPGMA: LinkageMethod
+"""
+R 'mcquitty': the distance to a merged cluster is the mean of the distances to its two parts, whatever their sizes.
 """
 

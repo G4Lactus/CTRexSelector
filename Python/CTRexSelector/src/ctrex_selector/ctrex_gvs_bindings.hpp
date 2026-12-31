@@ -68,18 +68,25 @@ inline void bind_ctrex_gvs(py::module& m) {
 
     py::enum_<tg::GVSLambda2Method>(m, "GVSLambda2Method",
             "Rule for lambda2 where the control gives no value (lambda2 < 0). "
-            "The CV_*_IEN_CCD rules read the group structure and need "
-            "gvs_type = IEN.")
+            "Every rule returns lambda2 for centered columns of norm 1. The "
+            "CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They "
+            "cross-validate the informed elastic-net criterion by coordinate "
+            "descent, over a grid of lambda2 and with the best lambda1 for "
+            "each value.")
         .value("CV_1SE_CCD", tg::GVSLambda2Method::CV_1SE_CCD,
-               "Ridge CV lambda.1se over the scale of the response (made for "
-               "the EN track).")
+               "One-standard-error value of a ridge regression of the response "
+               "on X (made for the EN track). The response is centered and "
+               "divided by its root mean square first, so the rule does not "
+               "depend on the units of y.")
         .value("CV_1SE_IEN_CCD", tg::GVSLambda2Method::CV_1SE_IEN_CCD,
-               "IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).")
+               "One-standard-error value of the informed elastic net (IEN "
+               "only).")
         .value("CV_MIN_IEN_CCD", tg::GVSLambda2Method::CV_MIN_IEN_CCD,
-               "IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).")
+               "Value of the smallest error of the informed elastic net (IEN "
+               "only).")
         .value("AUTO", tg::GVSLambda2Method::AUTO,
-               "Track default: EN -> the fixed "
-               "CTRexGVSSelector.default_lambda2_en, IEN -> CV_1SE_IEN_CCD.")
+               "No rule: the fixed CTRexGVSSelector.default_lambda2 on both "
+               "tracks (default).")
         .export_values();
 
     // The enums LinkageMethod and SVDMethod of the control are bound in ml_methods.
@@ -104,21 +111,31 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "Optional names of the groups of prior_groups, one per "
                        "group. Refused without prior_groups.")
         .def_readwrite("hc_linkage", &tg::CTRexGVSControl::hc_linkage,
-                       "Clustering linkage (default SINGLE).")
+                       "Clustering linkage: SINGLE (default), COMPLETE, "
+                       "AVERAGE or WPGMA. WARD_D2 is refused at construction, "
+                       "also beside prior_groups, because its merge heights "
+                       "are no coherence distances.")
         .def_readwrite("corr_max", &tg::CTRexGVSControl::corr_max,
                        "Correlation threshold in (0, 1): the tree is cut at "
                        "height 1 - corr_max (default 0.5).")
         .def_readwrite("lambda2", &tg::CTRexGVSControl::lambda2,
-                       "L2 penalty, finite. Negative (default -1) = the "
-                       "default of the track by lambda2_method. A value >= 0 "
-                       "is read in the working column scale of scaling_mode, "
-                       "and 0 switches the grouping effect of the solver off.")
+                       "L2 penalty, stated for columns of norm 1, as the "
+                       "default and the pick of a rule are. The selector "
+                       "applies it times 1 under L2, times n - 1 under ZSCORE, "
+                       "and as it is under NONE. A value that is not finite, "
+                       "also after this product, is refused at construction. "
+                       "Negative (default -1) = the choice of lambda2_method. "
+                       "0 switches the grouping effect of the solver off.")
         .def_readwrite("lambda2_method", &tg::CTRexGVSControl::lambda2_method,
-                       "Rule read when lambda2 < 0 (default AUTO). A "
+                       "Read when lambda2 < 0. AUTO (default) stands for the "
+                       "fixed CTRexGVSSelector.default_lambda2 on both tracks, "
+                       "and every other value names a cross-validation rule. A "
                        "CV_*_IEN_CCD rule with gvs_type = EN is refused at "
                        "construction.")
         .def_readwrite("cv_epsilon", &tg::CTRexGVSControl::cv_epsilon,
-                       "Grid ratio of CV_1SE_CCD (default 1e-3).")
+                       "Grid ratio of CV_1SE_CCD, its smallest lambda over its "
+                       "largest one (default 1e-3). A value outside (0, 1) is "
+                       "refused at construction when this rule runs.")
         .def_readwrite("cv_n_lambda", &tg::CTRexGVSControl::cv_n_lambda,
                        "Grid size of CV_1SE_CCD (default 100).")
         .def_readwrite("cv_n_folds", &tg::CTRexGVSControl::cv_n_folds,
@@ -129,6 +146,12 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def_readwrite("cv_n_lambda1", &tg::CTRexGVSControl::cv_n_lambda1,
                        "CV_*_IEN_CCD only: nuisance lambda_1 path length "
                        "(default 40, profiled out).")
+        .def_readwrite("cv_dfmax_ratio", &tg::CTRexGVSControl::cv_dfmax_ratio,
+                       "CV_*_IEN_CCD only: support cap of the lambda_1 paths "
+                       "as a share of the rows of the smallest training fold, "
+                       "finite (default 0.8). A path ends at its first point "
+                       "with more nonzero coefficients. A value <= 0 switches "
+                       "the cap off, and a larger one takes longer.")
         .def_readwrite("cv_seed", &tg::CTRexGVSControl::cv_seed,
                        "Seed for the CV fold permutation. Negative (default "
                        "-1) = derived from the selector seed.")
@@ -146,13 +169,38 @@ inline void bind_ctrex_gvs(py::module& m) {
                       "is a fixed default).")
         .def_readonly("seconds", &ml_ms::Lambda2CVDiagnostics::seconds,
                       "Wall-clock seconds spent resolving lambda2.")
+        .def_readonly("grid_index", &ml_ms::Lambda2CVDiagnostics::grid_index,
+                      "0-based index of the returned lambda2 on the grid of "
+                      "the tuner, which descends for CV_1SE_CCD and ascends "
+                      "for the CV_*_IEN_CCD rules. 0 beside a grid_size of 0 "
+                      "when no tuner ran.")
+        .def_readonly("grid_size", &ml_ms::Lambda2CVDiagnostics::grid_size,
+                      "Number of lambda2 values on the grid of the tuner (0: "
+                      "no tuner ran).")
+        .def_readonly("at_grid_edge",
+                      &ml_ms::Lambda2CVDiagnostics::at_grid_edge,
+                      "The returned lambda2 is the first or the last value of "
+                      "the grid, so it is an edge of the search and no optimum "
+                      "of the cross-validation. The last value of a grid that "
+                      "CV_1SE_CCD cut short does not count.")
         .def_readonly("num_profile_at_edge",
                       &ml_ms::Lambda2CVDiagnostics::num_profile_at_edge,
                       "Number of lambda2 values whose profiled lambda_1 "
                       "optimum landed on a truncation edge (0 = healthy).")
+        .def_readonly("profile_at_edge",
+                      &ml_ms::Lambda2CVDiagnostics::profile_at_edge,
+                      "The profiled lambda_1 optimum of the returned lambda2 "
+                      "is the last fitted point of its lambda_1 path.")
+        .def_readonly("profile_at_support_cap",
+                      &ml_ms::Lambda2CVDiagnostics::profile_at_support_cap,
+                      "profile_at_edge, and the support cap ended that path. "
+                      "A larger cv_dfmax_ratio moves this edge.")
         .def_readonly("support_cap", &ml_ms::Lambda2CVDiagnostics::support_cap,
                       "Support cap (glmnet dfmax) applied, or -1 when "
                       "disabled.")
+        .def_readonly("dfmax_ratio", &ml_ms::Lambda2CVDiagnostics::dfmax_ratio,
+                      "The cv_dfmax_ratio behind support_cap. 0 when no "
+                      "CV_*_IEN_CCD rule ran.")
         .def_readonly("low_dimensional",
                       &ml_ms::Lambda2CVDiagnostics::low_dimensional,
                       "p <= support_cap, or no cap: the cap cannot bind.");
@@ -162,8 +210,9 @@ inline void bind_ctrex_gvs(py::module& m) {
             "CTRexResult and the grouping and lambda2 of the run.")
         .def_readonly("lambda2_used", &tg::CTRexGVSResult::lambda2_used,
                       "lambda2 of the run: the supplied value, the fixed "
-                      "default of the EN track, or the pick of the rule "
-                      "lambda2_method. -1 before a run.")
+                      "default, or the pick of the rule lambda2_method, for "
+                      "columns of norm 1 in every scaling mode. -1 before a "
+                      "run.")
         .def_readonly("lambda2_cv_diagnostics",
                       &tg::CTRexGVSResult::lambda2_cv_diagnostics,
                       "What the lambda2 tuner did to arrive at lambda2_used.")
@@ -175,7 +224,7 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def_readonly("hc_linkage_used", &tg::CTRexGVSResult::hc_linkage_used,
                       "Origin of the groups: 'prior' when they were supplied, "
                       "else the linkage: 'single', 'complete', 'average' or "
-                      "'ward.D2'.")
+                      "'mcquitty' (WPGMA).")
         .def_readonly("assigned_groups", &tg::CTRexGVSResult::assigned_groups,
                       "0-based group id per variable (length p).")
         .def_readonly("group_labels", &tg::CTRexGVSResult::group_labels,
@@ -200,9 +249,9 @@ inline void bind_ctrex_gvs(py::module& m) {
              py::keep_alive<1, 2>(),
              "Construct the selector on X (n x p) and y (n) at the target FDR "
              "level tFDR in [0, 1]. The control is copied.")
-        .def_readonly_static("default_lambda2_en", &Core::default_lambda2_en,
-                             "lambda2 of the EN track where the control gives "
-                             "no value and no rule, for columns of norm 1.")
+        .def_readonly_static("default_lambda2", &Core::default_lambda2,
+                             "lambda2 where the control gives no value and no "
+                             "rule, on both tracks and for columns of norm 1.")
         .def("get_result", core_getter<Wrapper, &Core::get_result>(),
              "The result of the run, as select() returned it and widened by "
              "the GVS fields. Before select() it holds the defaults.")
@@ -210,7 +259,7 @@ inline void bind_ctrex_gvs(py::module& m) {
              "Penalty of the grouped selection that was applied.")
         .def("get_lambda2_used",
              core_getter<Wrapper, &Core::get_lambda2_used>(),
-             "lambda2 of the run (-1 before a run).")
+             "lambda2 of the run, for columns of norm 1 (-1 before a run).")
         .def("get_num_groups", core_getter<Wrapper, &Core::get_num_groups>(),
              "Number of groups M.")
         .def("get_hc_linkage_used",
@@ -224,8 +273,9 @@ inline void bind_ctrex_gvs(py::module& m) {
              "Names of the groups, as supplied.")
         .def("get_lambda2_cv_diagnostics",
              core_getter<Wrapper, &Core::get_lambda2_cv_diagnostics>(),
-             "Health record of the lambda2 CV tuner run. The structural "
-             "fields are filled by the CV_*_IEN_CCD rules only.");
+             "Health record of the lambda2 CV tuner run. Every rule fills "
+             "ran, seconds, grid_index, grid_size and at_grid_edge, and the "
+             "CV_*_IEN_CCD rules alone fill the other fields.");
 }
 
 #endif /* CTREX_PYTHON_CTREX_GVS_BINDINGS_HPP */

@@ -16,9 +16,9 @@ class ScalingMode:
 
       L2 : Divide each column by its L2 norm (default).
 
-      ZSCORE : Divide each column by its L2 norm over sqrt(n - 1), the sample SD of a centered column.
+      ZSCORE : Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
 
-      NONE : Leave the design columns untouched (user-managed scaling). Contract: the design should be unit-L2-commensurate, because the dummy blocks follow the unit-L2 standard. A warning is given when column norms stray far from 1 (z-scored data should use ZSCORE instead).
+      NONE : Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
     """
     L2: typing.ClassVar[ScalingMode]
     """
@@ -27,12 +27,12 @@ class ScalingMode:
 
     NONE: typing.ClassVar[ScalingMode]
     """
-    Leave the design columns untouched (user-managed scaling). Contract: the design should be unit-L2-commensurate, because the dummy blocks follow the unit-L2 standard. A warning is given when column norms stray far from 1 (z-scored data should use ZSCORE instead).
+    Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
     """
 
     ZSCORE: typing.ClassVar[ScalingMode]
     """
-    Divide each column by its L2 norm over sqrt(n - 1), the sample SD of a centered column.
+    Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
     """
 
     __members__: typing.ClassVar[dict[str, ScalingMode]]
@@ -76,9 +76,9 @@ class LLoopStrategy:
 
     Members:
 
-      SKIPL : Skip the L-loop: fixed dummies = max_dummy_multiplier * p.
+      SKIPL : Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
 
-      STANDARD : Fresh dummies at each L iteration (default, R reference).
+      STANDARD : Fresh dummies at each L iteration (default).
 
       HCONCAT : Horizontally expand the dummy matrices (reuses earlier draws).
     """
@@ -89,12 +89,12 @@ class LLoopStrategy:
 
     SKIPL: typing.ClassVar[LLoopStrategy]
     """
-    Skip the L-loop: fixed dummies = max_dummy_multiplier * p.
+    Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
     """
 
     STANDARD: typing.ClassVar[LLoopStrategy]
     """
-    Fresh dummies at each L iteration (default, R reference).
+    Fresh dummies at each L iteration (default).
     """
 
     __members__: typing.ClassVar[dict[str, LLoopStrategy]]
@@ -194,7 +194,7 @@ class DummyDistribution:
     @staticmethod
     def complex_gaussian() -> DummyDistribution:
         """
-        CN(0, 1) dummies (R 'Complex Gaussian').
+        The proper complex Gaussian type: CN(0, 1) dummies, whatever X is.
         """
     @staticmethod
     def matched() -> DummyDistribution:
@@ -229,34 +229,34 @@ class CTSolverType:
 
       CTLARS : Complex terminating LARS (default of the plain selector and of T-Rex+DA).
 
-      CTENET : Native Gram-modification complex elastic net (default of T-Rex+GVS).
+      CTENET : CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
 
-      CTENET_AUG : Row-augmented complex elastic net (inner CT-LARS).
+      CTENET_AUG : The cross-check of CTENET: CT-LARS on the row-augmented system.
 
-      CTIENET : Native pathwise complex informed EN (T-Rex+GVS only).
+      CTIENET : CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
 
-      CTIENET_AUG : Group-augmented complex informed EN (T-Rex+GVS only).
+      CTIENET_AUG : The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
 
-      CTOMP : Complex terminating orthogonal matching pursuit.
+      CTOMP : Complex terminating orthogonal matching pursuit, a step-wise solver.
     """
     CTENET: typing.ClassVar[CTSolverType]
     """
-    Native Gram-modification complex elastic net (default of T-Rex+GVS).
+    CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
     """
 
     CTENET_AUG: typing.ClassVar[CTSolverType]
     """
-    Row-augmented complex elastic net (inner CT-LARS).
+    The cross-check of CTENET: CT-LARS on the row-augmented system.
     """
 
     CTIENET: typing.ClassVar[CTSolverType]
     """
-    Native pathwise complex informed EN (T-Rex+GVS only).
+    CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
     """
 
     CTIENET_AUG: typing.ClassVar[CTSolverType]
     """
-    Group-augmented complex informed EN (T-Rex+GVS only).
+    The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
     """
 
     CTLARS: typing.ClassVar[CTSolverType]
@@ -266,7 +266,7 @@ class CTSolverType:
 
     CTOMP: typing.ClassVar[CTSolverType]
     """
-    Complex terminating orthogonal matching pursuit.
+    Complex terminating orthogonal matching pursuit, a step-wise solver.
     """
 
     __members__: typing.ClassVar[dict[str, CTSolverType]]
@@ -317,7 +317,7 @@ class CTSolverParams:
     @property
     def exch_tie_alpha(self) -> float:
         """
-        Width of the exchangeable-tie band of CTOMP, finite and >= 0 (default 0 = off, recommended for T-Rex+DA: 0.25). T-Rex+GVS refuses any value but the default.
+        Width of the exchangeable-tie band of CTOMP, finite and >= 0 (default 0 = off). A CTRexDAControl starts at 0.25, and a caller who replaces its solver_params as a whole sets 0 again. The other solvers do not read it. T-Rex+GVS refuses any value but the default.
         """
     @exch_tie_alpha.setter
     def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -333,7 +333,7 @@ class CTSolverParams:
     @property
     def lambda2(self) -> float:
         """
-        Ridge or group penalty of the elastic-net solvers (working column scale, default 0.1). T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here.
+        Ridge or group penalty of the elastic-net solvers, >= 0 (default 0.1), stated for columns of norm 1. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here.
         """
     @lambda2.setter
     def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -431,7 +431,7 @@ class CTRexControl:
     @property
     def scaling_mode(self) -> ScalingMode:
         """
-        Column scaling convention (default L2). ZSCORE divides by the sample SD instead of the norm: CTLARS and CTOMP select the same under both, and CTENET and CTENET_AUG select under ZSCORE with (n - 1) * solver_params.lambda2 as under L2 with solver_params.lambda2. NONE leaves the design columns untouched, see ScalingMode.NONE.
+        Scaling of the columns of X (in place) and of the dummies (default L2). Every solver selects the same under L2 and ZSCORE, up to ties that rounding decides. A lambda2 is stated for columns of norm 1, and the selector converts it to the columns that it scaled. NONE leaves the scale to the caller and converts nothing, see ScalingMode.NONE.
         """
     @scaling_mode.setter
     def scaling_mode(self, arg0: ScalingMode) -> None:
@@ -532,9 +532,19 @@ class CTRexResult:
         Calibrated dummy factor L (num_dummies / p).
         """
     @property
+    def mean_FDP_hat(self) -> float:
+        """
+        Mean of the jackknife pseudo-values of the FDP estimate of the selection, cut to [0, 1]. It only shows the bias of the estimate and is no better one. The estimate stays the estimated FDP of the selected cell (T_star, v_thresh). 0 before a run and for an empty selection.
+        """
+    @property
     def num_dummies(self) -> int:
         """
         Calibrated number of dummies.
+        """
+    @property
+    def sd_FDP_hat(self) -> float:
+        """
+        Standard error of the FDP estimate of the selection, from the jackknife over the K random experiments. It describes the influence of the dummies and carries no confidence level. 0 before a run and for an empty selection.
         """
     @property
     def selected_indices(self) -> list[int]:
@@ -612,6 +622,10 @@ class CTRexSelector:
         """
         Maximum dummy multiplier.
         """
+    def get_mean_FDP_hat(self) -> float:
+        """
+        Mean of the jackknife pseudo-values of the FDP estimate, which only shows its bias (CTRexResult.mean_FDP_hat).
+        """
     def get_num_dummies(self) -> int:
         """
         Calibrated number of dummies.
@@ -623,6 +637,10 @@ class CTRexSelector:
     def get_result(self) -> CTRexResult:
         """
         The result of the run, as select() returned it. Before select() the matrices are empty and T_stop, T_star and v_thresh are 0.
+        """
+    def get_sd_FDP_hat(self) -> float:
+        """
+        Standard error of the FDP estimate of the selection (CTRexResult.sd_FDP_hat).
         """
     def get_selected_indices(self) -> list[int]:
         """
@@ -721,36 +739,36 @@ class GVSType:
         ...
 class GVSLambda2Method:
     """
-    Rule for lambda2 where the control gives no value (lambda2 < 0). The CV_*_IEN_CCD rules read the group structure and need gvs_type = IEN.
+    Rule for lambda2 where the control gives no value (lambda2 < 0). Every rule returns lambda2 for centered columns of norm 1. The CV_*_IEN_CCD rules read the groups and need gvs_type = IEN. They cross-validate the informed elastic-net criterion by coordinate descent, over a grid of lambda2 and with the best lambda1 for each value.
 
     Members:
 
-      CV_1SE_CCD : Ridge CV lambda.1se over the scale of the response (made for the EN track).
+      CV_1SE_CCD : One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
 
-      CV_1SE_IEN_CCD : IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
+      CV_1SE_IEN_CCD : One-standard-error value of the informed elastic net (IEN only).
 
-      CV_MIN_IEN_CCD : IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
+      CV_MIN_IEN_CCD : Value of the smallest error of the informed elastic net (IEN only).
 
-      AUTO : Track default: EN -> the fixed CTRexGVSSelector.default_lambda2_en, IEN -> CV_1SE_IEN_CCD.
+      AUTO : No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
     """
     AUTO: typing.ClassVar[GVSLambda2Method]
     """
-    Track default: EN -> the fixed CTRexGVSSelector.default_lambda2_en, IEN -> CV_1SE_IEN_CCD.
+    No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
     """
 
     CV_1SE_CCD: typing.ClassVar[GVSLambda2Method]
     """
-    Ridge CV lambda.1se over the scale of the response (made for the EN track).
+    One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
     """
 
     CV_1SE_IEN_CCD: typing.ClassVar[GVSLambda2Method]
     """
-    IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
+    One-standard-error value of the informed elastic net (IEN only).
     """
 
     CV_MIN_IEN_CCD: typing.ClassVar[GVSLambda2Method]
     """
-    IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
+    Value of the smallest error of the informed elastic net (IEN only).
     """
 
     __members__: typing.ClassVar[dict[str, GVSLambda2Method]]
@@ -796,7 +814,7 @@ class CTRexGVSControl(CTRexControl):
         """
         Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
 
-        Fields: K, center, corr_max, cv_epsilon, cv_n_folds, cv_n_lambda, cv_n_lambda1, cv_n_lambda2, cv_seed, dummy_distribution, group_labels, gvs_type, hc_linkage, lambda2, lambda2_method, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, scaling_mode, seed, solver_params, solver_type, svd_method, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
+        Fields: K, center, corr_max, cv_dfmax_ratio, cv_epsilon, cv_n_folds, cv_n_lambda, cv_n_lambda1, cv_n_lambda2, cv_seed, dummy_distribution, group_labels, gvs_type, hc_linkage, lambda2, lambda2_method, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, scaling_mode, seed, solver_params, solver_type, svd_method, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
         """
     @property
     def corr_max(self) -> float:
@@ -807,9 +825,17 @@ class CTRexGVSControl(CTRexControl):
     def corr_max(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
+    def cv_dfmax_ratio(self) -> float:
+        """
+        CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest training fold, finite (default 0.8). A path ends at its first point with more nonzero coefficients. A value <= 0 switches the cap off, and a larger one takes longer.
+        """
+    @cv_dfmax_ratio.setter
+    def cv_dfmax_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
+    @property
     def cv_epsilon(self) -> float:
         """
-        Grid ratio of CV_1SE_CCD (default 1e-3).
+        Grid ratio of CV_1SE_CCD, its smallest lambda over its largest one (default 1e-3). A value outside (0, 1) is refused at construction when this rule runs.
         """
     @cv_epsilon.setter
     def cv_epsilon(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -873,7 +899,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
-        Clustering linkage (default SINGLE).
+        Clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused at construction, also beside prior_groups, because its merge heights are no coherence distances.
         """
     @hc_linkage.setter
     def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
@@ -881,7 +907,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def lambda2(self) -> float:
         """
-        L2 penalty, finite. Negative (default -1) = the default of the track by lambda2_method. A value >= 0 is read in the working column scale of scaling_mode, and 0 switches the grouping effect of the solver off.
+        L2 penalty, stated for columns of norm 1, as the default and the pick of a rule are. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. Negative (default -1) = the choice of lambda2_method. 0 switches the grouping effect of the solver off.
         """
     @lambda2.setter
     def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
@@ -889,7 +915,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def lambda2_method(self) -> GVSLambda2Method:
         """
-        Rule read when lambda2 < 0 (default AUTO). A CV_*_IEN_CCD rule with gvs_type = EN is refused at construction.
+        Read when lambda2 < 0. AUTO (default) stands for the fixed CTRexGVSSelector.default_lambda2 on both tracks, and every other value names a cross-validation rule. A CV_*_IEN_CCD rule with gvs_type = EN is refused at construction.
         """
     @lambda2_method.setter
     def lambda2_method(self, arg0: GVSLambda2Method) -> None:
@@ -915,6 +941,26 @@ class Lambda2CVDiagnostics:
     What a lambda2 CV tuner did.
     """
     @property
+    def at_grid_edge(self) -> bool:
+        """
+        The returned lambda2 is the first or the last value of the grid, so it is an edge of the search and no optimum of the cross-validation. The last value of a grid that CV_1SE_CCD cut short does not count.
+        """
+    @property
+    def dfmax_ratio(self) -> float:
+        """
+        The cv_dfmax_ratio behind support_cap. 0 when no CV_*_IEN_CCD rule ran.
+        """
+    @property
+    def grid_index(self) -> int:
+        """
+        0-based index of the returned lambda2 on the grid of the tuner, which descends for CV_1SE_CCD and ascends for the CV_*_IEN_CCD rules. 0 beside a grid_size of 0 when no tuner ran.
+        """
+    @property
+    def grid_size(self) -> int:
+        """
+        Number of lambda2 values on the grid of the tuner (0: no tuner ran).
+        """
+    @property
     def low_dimensional(self) -> bool:
         """
         p <= support_cap, or no cap: the cap cannot bind.
@@ -923,6 +969,16 @@ class Lambda2CVDiagnostics:
     def num_profile_at_edge(self) -> int:
         """
         Number of lambda2 values whose profiled lambda_1 optimum landed on a truncation edge (0 = healthy).
+        """
+    @property
+    def profile_at_edge(self) -> bool:
+        """
+        The profiled lambda_1 optimum of the returned lambda2 is the last fitted point of its lambda_1 path.
+        """
+    @property
+    def profile_at_support_cap(self) -> bool:
+        """
+        profile_at_edge, and the support cap ended that path. A larger cv_dfmax_ratio moves this edge.
         """
     @property
     def ran(self) -> bool:
@@ -961,7 +1017,7 @@ class CTRexGVSResult(CTRexResult):
     @property
     def hc_linkage_used(self) -> str:
         """
-        Origin of the groups: 'prior' when they were supplied, else the linkage: 'single', 'complete', 'average' or 'ward.D2'.
+        Origin of the groups: 'prior' when they were supplied, else the linkage: 'single', 'complete', 'average' or 'mcquitty' (WPGMA).
         """
     @property
     def lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
@@ -971,7 +1027,7 @@ class CTRexGVSResult(CTRexResult):
     @property
     def lambda2_used(self) -> float:
         """
-        lambda2 of the run: the supplied value, the fixed default of the EN track, or the pick of the rule lambda2_method. -1 before a run.
+        lambda2 of the run: the supplied value, the fixed default, or the pick of the rule lambda2_method, for columns of norm 1 in every scaling mode. -1 before a run.
         """
     @property
     def num_groups(self) -> int:
@@ -982,9 +1038,9 @@ class CTRexGVSSelector(CTRexSelector):
     """
     Complex T-Rex selector with grouped variable selection (coherence clustering or prior groups, cluster dummies, and the EN or IEN penalty in the solver).
     """
-    default_lambda2_en: typing.ClassVar[float] = 3.0
+    default_lambda2: typing.ClassVar[float] = 3.0
     """
-    lambda2 of the EN track where the control gives no value and no rule, for columns of norm 1.
+    lambda2 where the control gives no value and no rule, on both tracks and for columns of norm 1.
     """
 
     def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, gvs_control: CTRexGVSControl = ...) -> None:
@@ -1009,11 +1065,11 @@ class CTRexGVSSelector(CTRexSelector):
         """
     def get_lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
         """
-        Health record of the lambda2 CV tuner run. The structural fields are filled by the CV_*_IEN_CCD rules only.
+        Health record of the lambda2 CV tuner run. Every rule fills ran, seconds, grid_index, grid_size and at_grid_edge, and the CV_*_IEN_CCD rules alone fill the other fields.
         """
     def get_lambda2_used(self) -> float:
         """
-        lambda2 of the run (-1 before a run).
+        lambda2 of the run, for columns of norm 1 (-1 before a run).
         """
     def get_num_groups(self) -> int:
         """
@@ -1094,7 +1150,7 @@ class DAMethod:
         ...
 class CTRexDAControl(CTRexControl):
     """
-    Control of the dependency-aware selector: the fields of CTRexControl and the dependency-aware ones.
+    Control of the dependency-aware selector: the fields of CTRexControl and the dependency-aware ones. A fresh control has solver_params.exch_tie_alpha = 0.25, the tie band of CTOMP. A caller who replaces solver_params as a whole switches the band off again.
     """
     def __init__(self, **kwargs: typing.Any) -> None:
         """
@@ -1129,7 +1185,7 @@ class CTRexDAControl(CTRexControl):
     @property
     def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
-        BT/PRIOR_GROUPS clustering linkage: SINGLE (default), COMPLETE or AVERAGE. WARD_D2 is refused.
+        BT/PRIOR_GROUPS clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.
         """
     @hc_linkage.setter
     def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
@@ -1152,7 +1208,7 @@ class CTRexDAControl(CTRexControl):
         ...
 class CTRexDAResult(CTRexResult):
     """
-    Result of the dependency-aware selection: the fields of CTRexResult and the dependency-aware ones.
+    Result of the dependency-aware selection: the fields of CTRexResult and the dependency-aware ones. mean_FDP_hat and sd_FDP_hat belong to the deflated estimate of the selected cell.
     """
     @property
     def FDP_hat_array_bt(self) -> list[typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]]:
@@ -1236,7 +1292,7 @@ Windowed deflation over ordered predictors (AR(1) model).
 
 AUTO: GVSLambda2Method
 """
-Track default: EN -> the fixed CTRexGVSSelector.default_lambda2_en, IEN -> CV_1SE_IEN_CCD.
+No rule: the fixed CTRexGVSSelector.default_lambda2 on both tracks (default).
 """
 
 AUTO_ESTIMATE_CORRELATION: float = -2.0
@@ -1247,22 +1303,22 @@ Binary-tree dendrogram cut over a rho grid (default).
 
 CTENET: CTSolverType
 """
-Native Gram-modification complex elastic net (default of T-Rex+GVS).
+CT-ENET, a heuristic in the style of the elastic net: a ridge-modified CT-LARS path (default of T-Rex+GVS).
 """
 
 CTENET_AUG: CTSolverType
 """
-Row-augmented complex elastic net (inner CT-LARS).
+The cross-check of CTENET: CT-LARS on the row-augmented system.
 """
 
 CTIENET: CTSolverType
 """
-Native pathwise complex informed EN (T-Rex+GVS only).
+CT-IENET, a heuristic in the style of the informed elastic net: a CT-LARS path with the group penalty (T-Rex+GVS only).
 """
 
 CTIENET_AUG: CTSolverType
 """
-Group-augmented complex informed EN (T-Rex+GVS only).
+The cross-check of CTIENET: CT-LARS on the group-augmented system (T-Rex+GVS only).
 """
 
 CTLARS: CTSolverType
@@ -1272,22 +1328,22 @@ Complex terminating LARS (default of the plain selector and of T-Rex+DA).
 
 CTOMP: CTSolverType
 """
-Complex terminating orthogonal matching pursuit.
+Complex terminating orthogonal matching pursuit, a step-wise solver.
 """
 
 CV_1SE_CCD: GVSLambda2Method
 """
-Ridge CV lambda.1se over the scale of the response (made for the EN track).
+One-standard-error value of a ridge regression of the response on X (made for the EN track). The response is centered and divided by its root mean square first, so the rule does not depend on the units of y.
 """
 
 CV_1SE_IEN_CCD: GVSLambda2Method
 """
-IEN-geometry 2D CCD CV lambda.1se, solver scale (IEN only).
+One-standard-error value of the informed elastic net (IEN only).
 """
 
 CV_MIN_IEN_CCD: GVSLambda2Method
 """
-IEN-geometry 2D CCD CV lambda.min, solver scale (IEN only).
+Value of the smallest error of the informed elastic net (IEN only).
 """
 
 EN: GVSType
@@ -1317,7 +1373,7 @@ Nearest-neighbor correlation threshold sweep.
 
 NONE: ScalingMode
 """
-Leave the design columns untouched (user-managed scaling). Contract: the design should be unit-L2-commensurate, because the dummy blocks follow the unit-L2 standard. A warning is given when column norms stray far from 1 (z-scored data should use ZSCORE instead).
+Leave the scale of the columns to the caller. With center they are still centered. The plain selector and T-Rex+DA give their dummies the norm 1, so the columns of X should have the norm 1 as well. The cluster dummies of T-Rex+GVS follow the norms of the columns of X. A lambda2 is not converted, so it fits columns of norm 1. A warning is given when a norm lies outside [0.25, 4].
 """
 
 NO_RHO_THRESH: float = -2.0
@@ -1328,16 +1384,16 @@ Constrained sub-clustering within user-supplied groups.
 
 SKIPL: LLoopStrategy
 """
-Skip the L-loop: fixed dummies = max_dummy_multiplier * p.
+Skip the L-loop: fixed dummies = max_dummy_multiplier * p. With a multiplier of 10 or more, a path solver and no stagnation stop it can exceed the target FDR, and the selector warns.
 """
 
 STANDARD: LLoopStrategy
 """
-Fresh dummies at each L iteration (default, R reference).
+Fresh dummies at each L iteration (default).
 """
 
 ZSCORE: ScalingMode
 """
-Divide each column by its L2 norm over sqrt(n - 1), the sample SD of a centered column.
+Divide each column by its L2 norm over sqrt(n - 1), so its squared norm is n - 1. This is the sample SD of a centered column.
 """
 

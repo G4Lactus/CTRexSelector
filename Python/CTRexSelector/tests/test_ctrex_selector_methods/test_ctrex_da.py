@@ -114,6 +114,17 @@ def test_da_validation_raises(grouped_data, fast_da_control):
         cx.CTRexDASelector(X, y, 0.2, fast_da_control)
 
 
+def test_da_takes_wpgma_linkage(grouped_data, fast_da_control):
+    # The rho grid comes from the merge heights, which differ from those of average linkage
+    X, y, _, p, _ = grouped_data
+    grids = []
+    for linkage in (LinkageMethod.AVERAGE, LinkageMethod.WPGMA):
+        fast_da_control.hc_linkage = linkage
+        grids.append(cx.CTRexDASelector(X, y, 0.2, fast_da_control).select().rho_grid)
+    assert len(grids[0]) == len(grids[1]) == min(20, p)
+    assert np.max(np.abs(grids[0] - grids[1])) > 1e-6
+
+
 def test_da_refuses_ward_linkage(grouped_data, fast_da_control):
     X, y, _, _, _ = grouped_data
     fast_da_control.hc_linkage = LinkageMethod.WARD_D2
