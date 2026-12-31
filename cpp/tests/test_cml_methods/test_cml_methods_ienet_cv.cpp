@@ -254,6 +254,31 @@ TEST(InformedElasticNetTest, AFitThatThrowsClearsItsWarmStart) {
     EXPECT_TRUE((en.get_coef_std().array() == solution.array()).all());
 }
 
+// predict() refuses a design with another number of columns than the fit, with both counts, also before a fit.
+TEST(InformedElasticNetTest, PredictRefusesAnotherNumberOfColumns) {
+    const auto d = make_grouped_data(40, 3, 4, 56);
+    const ct::VectorXd grid = ct::VectorXd::LinSpaced(4, 2.0, 0.5);
+    const auto refusal_of = [](const ms::InformedElasticNet& en, const ct::MatrixXcd& X_new) -> std::string {
+        try {
+            en.predict(X_new);
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no std::invalid_argument)";
+    };
+    const std::string text =
+        "InformedElasticNet: predict(): X_new must have one column per coefficient of the fit. Got: ";
+
+    ms::InformedElasticNet en;
+    EXPECT_EQ(refusal_of(en, d.X), text + "12 columns and 0 coefficients.");
+    en.fit(d.X, d.y, 0.9, d.groups, grid);
+    EXPECT_EQ(refusal_of(en, d.X.leftCols(11)), text + "11 columns and 12 coefficients.");
+    EXPECT_EQ(refusal_of(en, random_complex(5, 13, 57)), text + "13 columns and 12 coefficients.");
+    const ct::MatrixXcd predictions = en.predict(d.X.topRows(7));
+    EXPECT_EQ(predictions.rows(), 7);
+    EXPECT_EQ(predictions.cols(), en.get_coef().cols());
+}
+
 TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     const auto d = make_grouped_data(30, 3, 3, 77);
     ct::MatrixXcd Xs;

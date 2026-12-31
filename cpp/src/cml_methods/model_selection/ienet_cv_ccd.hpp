@@ -242,8 +242,15 @@ public:
      *  rather than on a deviance rule or the end of the grid. */
     bool is_stopped_on_dfmax() const noexcept { return stopped_on_dfmax_; }
 
-    /** @brief Predictions for new data: (X_new * beta).colwise() + a0. */
+    /** @brief Predictions for new data: (X_new * beta).colwise() + a0.
+     *  @throws std::invalid_argument if X_new has another number of columns than the fit, also before a fit. */
     MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
+        // a release build has no size assertion of Eigen, so a product of other sizes reads outside beta_
+        if (X_new.cols() != beta_.rows()) {
+            throw std::invalid_argument(
+                "InformedElasticNet: predict(): X_new must have one column per coefficient of the fit. Got: " +
+                std::to_string(X_new.cols()) + " columns and " + std::to_string(beta_.rows()) + " coefficients.");
+        }
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         return (X_new * beta_).rowwise() + a0_.transpose();

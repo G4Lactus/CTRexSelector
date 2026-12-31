@@ -335,6 +335,33 @@ TEST(ElasticNetTest, ARefitWithoutASweepLeavesTheEarlierFit) {
 }
 
 // ---------------------------------------------------------------------------
+// predict() refuses a design with another number of columns than the fit, with
+// both counts, also before a first fit.
+// ---------------------------------------------------------------------------
+TEST(ElasticNetTest, PredictRefusesAnotherNumberOfColumns) {
+    const ct::MatrixXcd X = random_complex(30, 6, 611);
+    const ct::VectorXcd y = X.col(2) + 0.3 * random_complex(30, 1, 612).col(0);
+    const auto refusal_of = [](const ms::ElasticNet& en, const ct::MatrixXcd& X_new) -> std::string {
+        try {
+            en.predict(X_new);
+        } catch (const std::invalid_argument& e) {
+            return e.what();
+        }
+        return "(no std::invalid_argument)";
+    };
+    const std::string text = "ElasticNet: predict(): X_new must have one column per coefficient of the fit. Got: ";
+
+    ms::ElasticNet en;
+    EXPECT_EQ(refusal_of(en, X), text + "6 columns and 0 coefficients.");
+    en.fit(X, y, 1.0, 20);
+    EXPECT_EQ(refusal_of(en, X.leftCols(4)), text + "4 columns and 6 coefficients.");
+    EXPECT_EQ(refusal_of(en, random_complex(5, 9, 613)), text + "9 columns and 6 coefficients.");
+    const ct::MatrixXcd predictions = en.predict(X.topRows(7));
+    EXPECT_EQ(predictions.rows(), 7);
+    EXPECT_EQ(predictions.cols(), en.get_coef().cols());
+}
+
+// ---------------------------------------------------------------------------
 // The ridge solver refuses a NaN lambda.
 // ---------------------------------------------------------------------------
 TEST(RidgeTest, RefusesANaNLambda) {
