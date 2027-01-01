@@ -91,6 +91,14 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         }
         prune_tied_dummies(new_vars, T_stop, early_stop);
         apply_exchangeable_tie_break(new_vars);
+        draw_among_copies(new_vars);
+        // The other copies are refused beside the drawn one in this step, so that the drop set names them
+        for (std::size_t i = 0, drawn = new_vars.size(); i < drawn; ++i) {
+            if (new_vars[i] >= dummy_start_index_) { continue; }
+            for (const std::size_t copy : exact_copies_of(new_vars[i])) {
+                if (copy != new_vars[i]) { new_vars.push_back(copy); }
+            }
+        }
         // NOTE: unlike the LARS family, no resize(1) — OMP admits all
         // eps-tied candidates in one step.
 

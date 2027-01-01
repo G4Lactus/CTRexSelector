@@ -531,8 +531,9 @@ public:
 
     /** @brief The tie tolerance of the path solvers, no option: an inactive column whose correlation modulus lies
      *  within 2^-32 of the level, relative to it, is tied. The step then has the length 0, and the column joins
-     *  in the next step. So the order in which tied columns join does not change the path. CT-OMP does not read
-     *  it: it admits the columns within tol of the largest correlation in one step. */
+     *  in the next step. So the order in which tied columns join does not change the path. Of exact copies one
+     *  joins without a penalty and the others are refused, see draw_among_copies(). CT-OMP admits the columns
+     *  within tol of the largest correlation in one step. */
     static constexpr double correlation_tie_tolerance = 0x1p-32;
 
     /** @brief Return the number of active variables at the current step. */
@@ -1072,13 +1073,29 @@ protected:
      * inactive real predictor is exchangeable with the top candidate
      * (|corr| >= exch_tie_floor_ and gap within the noise band), new_vars
      * is replaced by a single uniformly drawn member of the tie set. Uses
-     * rng_, so user-seeded runs remain reproducible via set_tie_seed().
+     * rng_, so user-seeded runs remain reproducible via set_tie_seed(). The exact
+     * copies of the top candidate stay out, draw_among_copies() draws them.
      *
      * Call AFTER prune_tied_dummies() and BEFORE the active-set update.
      *
      * @param new_vars Step additions proposed by find_tied_max_correlations().
      */
     void apply_exchangeable_tie_break(std::vector<std::size_t>& new_vars);
+
+    /** @brief Returns the inactive original variable @p j and its exact copies, ascending. A copy is an inactive
+     *  original variable of the same length, also with another phase, that the rank test depends_on_the_actives()
+     *  refuses beside it, so also one in single precision. */
+    std::vector<std::size_t> exact_copies_of(std::size_t j) const;
+
+    /**
+     * @brief Replaces every original variable of new_vars that has exact copies by one uniformly drawn copy.
+     * @details The last bits would pick the same copy in every random experiment. Without a copy nothing is drawn
+     * from rng_, see exact_copies_of().
+     *
+     * The last rule on new_vars, BEFORE the active-set update, in CT-LARS and CT-OMP, which admit one copy, and in
+     * the elastic nets at lambda2 = 0. With a penalty CT-ENET admits all copies, and CT-IENET one or two of a group.
+     */
+    void draw_among_copies(std::vector<std::size_t>& new_vars);
 
     // ==========================================================================
     // Logging utilities

@@ -1038,10 +1038,12 @@ Design design_with_a_near_copy() {
     return d;
 }
 
-/** @brief The options of a run on design_with_a_near_copy(). */
+/** @brief The options of a run on design_with_a_near_copy(). At this tolerance the near copy counts as an exact one,
+ *  and the tie seed draws column 0, so column 1 is the refused one. */
 CTSolverOptions options_of_the_near_copy(double lambda2) {
     CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, lambda2);
     options.tol = tolerance_of_the_near_copy;
+    options.tie_seed = 3;
     return options;
 }
 
@@ -1079,6 +1081,48 @@ TYPED_TEST(CTSolverPairs, TheRefusalsOfTheInnerSolverFollowTheDropsOfTheWrapper)
         check.template operator()<typename TypeParam::Native>(lambda2);
         check.template operator()<typename TypeParam::Wrapper>(lambda2);
     }
+}
+
+/** @brief Without a penalty the native solver, its wrapper and the loaded forms of both draw one of two exact copies
+ *  as CT-LARS does. With a penalty none of them draws, so the tie seed changes nothing. */
+TYPED_TEST(CTSolverPairs, AnExactCopyIsDrawnWithoutAPenaltyAlone) {
+    const lg::ScopedWarningsOff quiet(true);
+    Design design = design_with_a_near_copy();
+    design.X.col(1) = design.X.col(0);
+    const TemporaryFile file;
+    const auto options_at = [](double lambda2, int tie_seed) {
+        CTSolverOptions options = options_of(/*normalize=*/true, /*intercept=*/true, lambda2);
+        options.tie_seed = tie_seed;
+        return options;
+    };
+    const auto actions_of = [](auto& solver) {
+        solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+        return solver.get_actions();
+    };
+    const auto check = [&]<typename T>(const CTSolverOptions& options, const std::vector<std::vector<int>>& expected) {
+        SCOPED_TRACE(tag_of<T>() + ", " + describe(options) + ", tie seed " + std::to_string(options.tie_seed));
+        Problem c(design);
+        const auto solver = make_solver<T>(c, options);
+        solver->save(file.path());
+        T loaded = T::load(file.path(), c.X_map, c.D_map);
+        EXPECT_EQ(actions_of(loaded), expected) << "after load()";
+        EXPECT_EQ(actions_of(*solver), expected);
+    };
+    Problem r(design);
+    const auto with_a_penalty = actions_of(*make_solver<typename TypeParam::Native>(r, options_at(0.5, 0)));
+
+    std::set<int> first_picks;
+    for (int tie_seed = 0; tie_seed < 16; ++tie_seed) {
+        Problem c(design);
+        lars::CTSolverLARS plain(c.X_map, c.D_map, c.y_map, options_at(0.0, tie_seed));
+        const auto of_lars = actions_of(plain);
+        first_picks.insert(of_lars.at(0).at(0));
+        check.template operator()<typename TypeParam::Native>(options_at(0.0, tie_seed), of_lars);
+        check.template operator()<typename TypeParam::Wrapper>(options_at(0.0, tie_seed), of_lars);
+        check.template operator()<typename TypeParam::Native>(options_at(0.5, tie_seed), with_a_penalty);
+        check.template operator()<typename TypeParam::Wrapper>(options_at(0.5, tie_seed), with_a_penalty);
+    }
+    EXPECT_EQ(first_picks, (std::set<int>{1, 2}));
 }
 
 /** @brief set_tolerance() reaches the wrapper and its inner solver, also through the base class: a tolerance far

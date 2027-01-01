@@ -131,6 +131,44 @@ void warn_of_one_merge_height(const std::vector<double>& heights, double toleran
                   "Below rho = 1 " << groups << ", and the selection can be empty.");
 }
 
+/** @brief Coherence from which on two columns are near copies: X and y can then hardly tell which one is active. */
+constexpr double near_copy_coherence = 0.99;
+
+/** @brief The number of pairs of near copies, and the numbers in X of the first pair. */
+struct NearCopies {
+    std::size_t pairs = 0;
+    Eigen::Index first = 0;
+    Eigen::Index second = 0;
+};
+
+/** @brief Adds the near copies among the columns behind @p dist to @p found.
+ *  @param dist Their coherence distances 1 - |rho_jk|.
+ *  @param cols Their numbers in X, empty when @p dist holds every column of X. */
+void count_near_copies(const ct::MatrixXd& dist, const std::vector<Eigen::Index>& cols, NearCopies& found) {
+    const auto number_in_X = [&cols](Eigen::Index c) { return cols.empty() ? c : cols[static_cast<std::size_t>(c)]; };
+    for (Eigen::Index k = 1; k < dist.cols(); ++k) {
+        for (Eigen::Index j = 0; j < k; ++j) {
+            if (dist(j, k) > 1.0 - near_copy_coherence) { continue; }
+            if (found.pairs == 0) {
+                found.first = number_in_X(j);
+                found.second = number_in_X(k);
+            }
+            ++found.pairs;
+        }
+    }
+}
+
+/** @brief Warns when X holds near copies. */
+void warn_of_near_copies(const NearCopies& found) {
+    if (found.pairs == 0) { return; }
+    CTREX_WARN("CTRexDASelector: X holds " << found.pairs << (found.pairs == 1 ? " pair" : " pairs")
+               << " of columns with a coherence of at least " << ctrex::cutils::text::number(near_copy_coherence)
+               << (found.pairs == 1 ? " (columns " : " (the first: columns ") << found.first << " and "
+               << found.second << ", 0-based). X and y can hardly tell which column of such a pair is active, so the "
+                  "selection can name the wrong one and exceed the target FDR, or name none. The usual causes are a "
+                  "duplicated column and a steering dictionary whose grid is finer than the array can resolve.");
+}
+
 }  // namespace
 
 // ============================================================================
@@ -353,6 +391,9 @@ void CTRexDASelector::setup_da_bt() {
 
     // Coherence clustering of the columns of the working design, which the solvers see
     const ct::MatrixXd dist = coherence_distance_matrix();
+    NearCopies near_copies;
+    count_near_copies(dist, {}, near_copies);
+    warn_of_near_copies(near_copies);
     const std::vector<hac::MergeStep> merges = hac::hclust(dist, da_control_.hc_linkage, coherence_tie_tolerance);
 
     // Merge heights are ascending: p - 1 merges and the rho = 1 anchor give p
@@ -400,6 +441,9 @@ void CTRexDASelector::setup_da_nn() {
     // |rho_jk| = 1 - d_jk is the one of the centered columns under CTRexControl::center. A coherence within
     // the tie tolerance of a threshold reaches it.
     const ct::MatrixXd dist = coherence_distance_matrix();
+    NearCopies near_copies;
+    count_near_copies(dist, {}, near_copies);
+    warn_of_near_copies(near_copies);
     gr_j_list_.assign(static_cast<std::size_t>(p_),
                       std::vector<std::vector<Eigen::Index>>(rho_grid_len_));
 
@@ -468,13 +512,18 @@ void CTRexDASelector::setup_da_prior_groups() {
     std::vector<std::vector<hac::MergeStep>> merges(num_groups);
     std::vector<double> pooled_heights;
     pooled_heights.reserve(static_cast<std::size_t>(p));
+    NearCopies near_copies;
     for (std::size_t g = 0; g < num_groups; ++g) {
         if (constraint_groups[g].size() < 2) { continue; }
-        merges[g] = cluster_columns(constraint_groups[g]);
+        // The coherence of a pair depends on its two columns alone, so clustering the subset is exact
+        const ct::MatrixXd dist = coherence_distance_matrix(constraint_groups[g]);
+        count_near_copies(dist, constraint_groups[g], near_copies);
+        merges[g] = hac::hclust(dist, da_control_.hc_linkage, coherence_tie_tolerance);
         for (const auto& m : merges[g]) {
             pooled_heights.push_back(m.distance);
         }
     }
+    warn_of_near_copies(near_copies);
     std::sort(pooled_heights.begin(), pooled_heights.end());
     if (pooled_heights.empty()) {
         CTREX_WARN("CTRexDASelector: da_method = PRIOR_GROUPS: no group of prior_groups holds two columns"
@@ -529,14 +578,6 @@ void CTRexDASelector::setup_da_prior_groups() {
                    << rho_grid_len_ << ", rho_grid in ["
                    << rho_grid_.front() << ", " << rho_grid_.back() << "]");
     }
-}
-
-
-std::vector<hac::MergeStep> CTRexDASelector::cluster_columns(
-    const std::vector<Eigen::Index>& cols) const {
-    // Subset coherence of the working design. The coherence of a pair depends on its two columns alone,
-    // so clustering the subset is exact.
-    return hac::hclust(coherence_distance_matrix(cols), da_control_.hc_linkage, coherence_tie_tolerance);
 }
 
 

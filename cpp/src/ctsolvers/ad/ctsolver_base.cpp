@@ -818,9 +818,11 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
     const double sig = r_.norm() /
         std::sqrt(static_cast<double>(std::max<Eigen::Index>(r_.size(), 1)));
 
+    // An exact copy has a band of about 0, where rounding decides, so draw_among_copies() alone draws it
+    const std::vector<std::size_t> copies = exact_copies_of(jstar);
     std::vector<std::size_t> tie_set{jstar};
     for (std::size_t k : inactives_) {
-        if (k == jstar || k >= dummy_start_index_) { continue; }
+        if (k >= dummy_start_index_ || std::ranges::find(copies, k) != copies.end()) { continue; }
         const auto xk = get_column(k);
         const double nk2   = xk.squaredNorm();
         const double dot   = std::abs(xj.dot(xk));  // |x_j^H x_k|, modulus
@@ -840,6 +842,43 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
     const std::size_t pick =
         ctrex::cutils::random::uniform_index(rng_, tie_set.size());
     new_vars.assign(1, tie_set[pick]);
+}
+
+
+std::vector<std::size_t> CTSolverBase::exact_copies_of(std::size_t j) const {
+    const auto x_j = get_column(j);
+    const double xtx = x_j.squaredNorm();
+    const double level = std::abs(correlations_(static_cast<Eigen::Index>(j)));
+    // The correlations of two copies of one length differ by at most this much, so few columns need a product
+    const double spread = std::sqrt(2.0 * std::max(eps_, rank_tolerance_floor) * xtx) * r_.norm();
+
+    std::vector<std::size_t> copies;
+    for (const std::size_t k : inactives_) {
+        if (k >= dummy_start_index_) { continue; }
+        if (k != j) {
+            if (std::abs(std::abs(correlations_(static_cast<Eigen::Index>(k))) - level) > spread) { continue; }
+            const auto x_k = get_column(k);
+            if (!depends_on_the_actives(xtx - std::norm(x_k.dot(x_j)) / x_k.squaredNorm(), xtx, eps_)) { continue; }
+        }
+        copies.push_back(k);
+    }
+    return copies;
+}
+
+
+void CTSolverBase::draw_among_copies(std::vector<std::size_t>& new_vars) {
+    std::vector<std::size_t> drawn;
+    std::vector<std::size_t> settled;
+    for (const std::size_t j : new_vars) {
+        if (j >= dummy_start_index_) { drawn.push_back(j); continue; }
+        if (std::ranges::find(settled, j) != settled.end()) { continue; }
+
+        const std::vector<std::size_t> copies = exact_copies_of(j);
+        if (copies.size() <= 1) { drawn.push_back(j); continue; }
+        drawn.push_back(copies[ctrex::cutils::random::uniform_index(rng_, copies.size())]);
+        settled.insert(settled.end(), copies.begin(), copies.end());
+    }
+    new_vars = std::move(drawn);
 }
 
 

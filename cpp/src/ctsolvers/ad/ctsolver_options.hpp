@@ -76,11 +76,11 @@ struct CTSolverOptions {
      *  its first step. No other step length reads the tolerance. */
     double tol = std::numeric_limits<double>::epsilon();
 
-    /** @brief Seed of the tie-break engine (the shuffle of tied dummies, the exchangeable-tie draw).
-     *  0 (default) to 2^32 - 1: a fixed seed, so a run repeats also where exact ties occur. < 0: seeded from
-     *  std::random_device. A larger seed is refused. Solvers that run as repeated experiments need a tie seed
-     *  each, as a selector gives them: with one seed for all of them, every experiment draws the same member
-     *  of a tie. */
+    /** @brief Seed of the tie-break engine (the shuffle of tied dummies, the exchangeable-tie draw and the draw
+     *  among exact copies). 0 (default) to 2^32 - 1: a fixed seed, so a run repeats also where exact ties occur.
+     *  < 0: seeded from std::random_device. A larger seed is refused. Solvers that run as repeated experiments
+     *  need a tie seed each, as a selector gives them: with one seed for all of them, every experiment draws the
+     *  same member of a tie. */
     long long tie_seed = 0;
 
     /** @brief Width of the exchangeable-tie band of the greedy solvers, in units of the pairwise

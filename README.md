@@ -103,6 +103,8 @@ their own.
   solver, which `solver_type` names on both tracks. The linkage is single, complete, average or the weighted pair group
   method with arithmetic mean (WPGMA). Ward linkage is refused, because its heights are not coherence distances and
   `corr_max` has no meaning on them.
+  Single linkage joins columns through a chain of coherent neighbors, so the default `corr_max` of 0.5 puts all 180
+  columns of a steering dictionary with 64 sensors and a grid of one degree into one group.
   The track of the elastic net (EN) is the default and the one to use. It runs the native solver of the complex
   terminating elastic net (CT-ENet, `CTENET`, the default) or its row-augmented wrapper (`CTENET_AUG`). The track of the
   informed elastic net (IEN) is the published method. It runs the native pathwise CT-IENet
@@ -135,10 +137,16 @@ their own.
   CT-OMP picks the same member of a correlated group in most experiments, and the penalty then has no spread of votes to
   read. A `CTRexDAControl` therefore sets the exchangeable tie band of CT-OMP to 0.25, which draws one of the members
   that the data cannot tell apart, and `solver_params.exch_tie_alpha = 0` switches it off. The default solver CT-LARS
-  does not read the band. The band was measured for `BT` in proper complex data with groups of 5 columns at a coherence
-  of 0.9, a target of 0.1 and 200 data sets. With $n = 100$ and $p = 300$ the mean FDP is 0.19 without the band and
-  0.06 with it, while the share of the active variables that are found falls from 0.72 to 0.53. With $n = 300$ and
-  $p = 100$ the target holds either way.
+  does not read the band. Of exact copies of a column, also with another phase, both solvers draw one in every
+  experiment, with and without the band. The copies of an active column then share the votes and usually none of them
+  is selected, because the data cannot tell which one is active. For two columns with a coherence of about 0.99 and
+  more that are no exact copies, the data can hardly tell it either, and the wrong one can be selected. `BT`, `NN` and
+  `PRIOR_GROUPS` warn about such a pair. The usual causes are a duplicated column and a steering dictionary whose grid
+  is finer than the array can resolve.
+  The band was measured for `BT` in proper complex data with groups of 5 columns at a coherence of 0.9, a target of 0.1
+  and 200 data sets. With $n = 100$ and $p = 300$ the mean FDP is 0.19 without the band and 0.06 with it, while the
+  share of the active variables that are found falls from 0.72 to 0.53. With $n = 300$ and $p = 100$ the target holds
+  either way.
   Deflation/FDP/selection math is real, only the correlation estimation is
   complex. Ward linkage is rejected here as well (its heights are not coherence
   distances).
@@ -347,8 +355,9 @@ correctly. It works in the complex plane as in the real one.
 A step, a knot and a tie mean different things for CT-LARS and for CT-OMP. In CT-LARS, CT-ENet and CT-IENet one column
 is admitted or refused per step. When another column is tied with the one that joins, this step has the length 0, and
 the tied column joins in the next step at the same knot. So candidates whose correlation moduli are tied within
-$2^{-32}$ all join at one knot, and the order of tied columns does not change the path. CT-OMP has no continuous path
-and so no knots. It admits the columns that are tied within the tolerance of the solver in the same step.
+$2^{-32}$ all join at one knot, and the order of tied columns does not change the path. Exact copies are the exception.
+Without a penalty one of them joins by a draw, and the others are refused. CT-OMP has no continuous path and so no
+knots. It admits the columns that are tied within the tolerance of the solver in the same step.
 
 In every solver a column that depends on the active ones is refused by a rank test with a floor of $10^{-12}$. The
 numbers $2^{-32}$ and $10^{-12}$ are constants of the library and no options.

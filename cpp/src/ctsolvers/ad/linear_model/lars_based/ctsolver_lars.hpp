@@ -123,6 +123,10 @@ protected:
     friend class CTSolverENETAug;
     friend class CTSolverIENETAug;
 
+    /** @brief Whether the rows of a penalty in the system admit exact copies, so that none is drawn. A wrapper sets it
+     *  on its inner solver. It is no part of a saved state, so the wrapper sets it again after a load. */
+    bool penalty_admits_copies_{false};
+
 public:
 
     // ============================================================================

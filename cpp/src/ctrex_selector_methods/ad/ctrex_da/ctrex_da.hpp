@@ -52,6 +52,16 @@
  * CT-OMP: mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = 60,
  * p = 150, 100 data sets each.
  *
+ * Near copies: for two columns with a coherence near 1, X and y hardly tell which
+ * one is active, and so a selector hardly can. BT, NN and PRIOR_GROUPS warn when
+ * two columns have a coherence of at least 0.99, PRIOR_GROUPS inside its groups
+ * alone, and AR1 does not look. Exact copies share the votes, because CT-LARS and
+ * CT-OMP draw one of them in every experiment, and usually none is selected. Mean
+ * FDP of BT with CT-LARS at the coherences 0.95 / 0.99 / 0.999, 5 pairs with one
+ * active variable each, coefficient 1, noise variance 2, target 0.2, 200 data sets:
+ * 0.02 / 0.17 / 0.39 with n = 150, p = 500 and 0.02 / 0.06 / 0.33 with n = 300,
+ * p = 100.
+ *
  * Tie band of CTOMP: a greedy solver picks the same member of a correlated group
  * in most experiments, which takes away the spread of the votes that the penalty
  * reads. A CTRexDAControl therefore sets solver_params.exch_tie_alpha = 0.25, and
@@ -352,11 +362,6 @@ protected:
     /** @brief PRIOR_GROUPS: the clustering inside each supplied group, the rho grid of all merges and the
      *  neighbors per rho. */
     void setup_da_prior_groups();
-
-    /** @brief HAC (correlation distance, configured linkage) on a column
-     *  subset of X; merge steps refer to LOCAL indices 0..cols.size()-1. */
-    std::vector<ctrex::cml_methods::clustering::hierarchical::MergeStep>
-    cluster_columns(const std::vector<Eigen::Index>& cols) const;
 
     // ==========================================================================
     // Deflation (protected for probe-based testing)

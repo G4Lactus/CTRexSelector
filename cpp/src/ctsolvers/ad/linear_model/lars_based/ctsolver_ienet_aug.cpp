@@ -188,6 +188,7 @@ void CTSolverIENETAug::build_inner_solver(const CTSolverOptions& options) {
     MapVecXcd y_map(y_aug_owned_.data(), y_aug_owned_.size());
     // The constructor with a tag and a drop set is protected, so std::make_unique cannot call it
     inner_.reset(new CTSolverLARS(X_map, D_map, y_map, inner_options, solver_type_to_string(), dropped_indices_));
+    inner_->penalty_admits_copies_ = lambda2_ > 0.0;
     inner_->num_group_rows_ = num_penalty_rows();
 }
 
@@ -303,6 +304,7 @@ void CTSolverIENETAug::connect_loaded_state(const CTSolverIENETAug& target) {
     }
     // The tag is no part of the file. It comes first, so that every text of the inner solver carries it.
     hand_over_message_tag(*inner_, solver_type_to_string());
+    inner_->penalty_admits_copies_ = lambda2_ > 0.0;
 
     check_loaded_standardization();
     if (!fpc::isfinite(lambda2_) || lambda2_ < 0.0) { throw misfit("lambda2_"); }

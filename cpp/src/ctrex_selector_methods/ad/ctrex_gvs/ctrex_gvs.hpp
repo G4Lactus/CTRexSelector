@@ -172,8 +172,9 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
         ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
-     *  1 - corr_max (default 0.5). Distances within 2^-32
-     *  of each other are tied, in the tree and at the cut. */
+     *  1 - corr_max (default 0.5). Distances within 2^-32 of each other are tied, in the tree and at the cut.
+     *  Single linkage joins all columns when neighbors are coherent by corr_max or more throughout, as on a
+     *  steering dictionary with a fine grid. */
     double corr_max = 0.5;
 
     /** @brief L2 penalty, finite. A negative value leaves the choice to lambda2_method. It is stated for columns of

@@ -159,6 +159,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // One column is admitted or refused per step. When another column is tied with the one that joins,
         // this step has the length 0, and the tied column joins in the next step at the same knot.
         if (new_vars.size() > 1) { new_vars.resize(1); }
+        if (!penalty_admits_copies_) { draw_among_copies(new_vars); }
 
         // Increment step counter and record lambdas
         current_step_++;

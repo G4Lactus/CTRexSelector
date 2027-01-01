@@ -127,6 +127,29 @@ TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
     }
 }
 
+/** @brief With a penalty the elastic nets draw no copy: with an exact copy in the group of an active variable, four
+ *  solvers follow the same path under every tie seed. */
+TEST_F(AugWrapperTest, TheElasticNetsDrawNoExactCopy) {
+    X_.col(1) = X_.col(0);
+    X_.col(2) = std::polar(1.0, 0.7) * X_.col(0);
+    y_ = X_.col(0) + X_.col(1) + X_.col(2) + 0.5 * y_;
+
+    const auto run = [&](auto&& solver) {
+        solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
+        return solver.get_actions();
+    };
+    const auto all = [&](long long seed) {
+        const CTSolverOptions options{.normalize = false, .intercept = false, .tie_seed = seed, .lambda2 = 0.5};
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
+        return std::vector{run(lars::CTSolverENET(Xm, Dm, ym, options)),
+                           run(lars::CTSolverENETAug(Xm, Dm, ym, options)),
+                           run(lars::CTSolverIENET(Xm, Dm, ym, groups_, options)),
+                           run(lars::CTSolverIENETAug(Xm, Dm, ym, groups_, options))};
+    };
+    const auto reference = all(0);
+    for (long long seed = 1; seed <= 16; ++seed) { EXPECT_EQ(all(seed), reference) << "tie seed " << seed; }
+}
+
 /** @brief At lambda2 = 0 no row is appended, so both wrappers follow the path of CT-LARS on the data. */
 TEST_F(AugWrapperTest, AtLambda2ZeroTheWrappersFollowCTLARS) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();

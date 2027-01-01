@@ -165,6 +165,8 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // One column is admitted or refused per step, while the real-valued TIENET adds tied ones together.
         // A tied column joins in the next step at the same knot, and this step has the length 0.
         if (new_vars.size() > 1) { new_vars.resize(1); }
+        // A penalty admits copies, and without one the path is the one of CT-LARS
+        if (lambda2_ == 0.0) { draw_among_copies(new_vars); }
 
         // ========================================================
         // STEP 2: Increment step counter and record lambda

@@ -2,9 +2,14 @@
 
 #include <array>
 #include <complex>
+#include <cstdint>
 #include <cstring>
 #include <limits>
+#include <numbers>
+#include <random>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <cutils/datageneration/utils_datagen.hpp>
@@ -12,13 +17,18 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+
+#include "../../support/complex_draws.hpp"
 
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace datagen = ctrex::cutils::datageneration::datagen;
 namespace dg = ctrex::cutils::datageneration::dummygen;
 namespace scaler = ctrex::cml_methods::scaler_methods;
 namespace ct = ctrex::cutils::types;
+namespace rnd = ctrex::cutils::random;
+namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
 
@@ -578,5 +588,100 @@ TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
 }
 
 #endif  // EIGEN_USE_BLAS
+
+// ---------------------------------------------------------------------------
+// Exact copies: which of them joins is drawn from the tie seed
+// ---------------------------------------------------------------------------
+struct TieProblem {
+    ct::MatrixXcd X, D;
+    ct::VectorXcd y;
+};
+
+/** @brief A response of column 0 and noise. The first @p copies columns after it are column 0 with other phases and
+ *  lengths. @p real_valued leaves the signs as the only phases. */
+TieProblem tie_problem(Eigen::Index n, Eigen::Index p, Eigen::Index copies, std::uint64_t seed, bool real_valued) {
+    std::mt19937_64 gen(seed);
+    rnd::Normal normal;
+    const auto drawn = [&](Eigen::Index cols) {
+        ct::MatrixXcd M(n, cols);
+        for (ct::Scalar& entry : M.reshaped()) {
+            entry = real_valued ? ct::Scalar(normal(gen), 0.0) : fx::draw_complex(normal, gen);
+        }
+        return M;
+    };
+    TieProblem problem{drawn(p), drawn(5), drawn(1).col(0)};
+    for (Eigen::Index c = 1; c <= copies; ++c) {
+        const double length = 0.5 + 0.01 * static_cast<double>(seed);
+        const double angle = static_cast<double>(seed) + static_cast<double>(c);
+        problem.X.col(c) = (real_valued ? ct::Scalar(-length, 0.0) : std::polar(length, angle)) * problem.X.col(0);
+    }
+    problem.y += 3.0 * problem.X.col(0);
+    return problem;
+}
+
+lars::CTSolverLARS run_ctlars(TieProblem& problem, long long tie_seed,
+                              ctrex::ctsolvers::ad::CTSolverScalingMode scaling =
+                                  ctrex::ctsolvers::ad::CTSolverScalingMode::L2) {
+    Eigen::Map<Eigen::MatrixXcd> Xm(problem.X.data(), problem.X.rows(), problem.X.cols());
+    Eigen::Map<Eigen::MatrixXcd> Dm(problem.D.data(), problem.D.rows(), problem.D.cols());
+    Eigen::Map<Eigen::VectorXcd> ym(problem.y.data(), problem.y.size());
+    lars::CTSolverLARS solver(Xm, Dm, ym, {.scaling_mode = scaling, .tie_seed = tie_seed});
+    solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+    return solver;
+}
+
+/** @brief Each of three exact copies joins under some tie seed, and the others never become active. This holds for
+ *  copies that were rounded to single precision as well, whose correlations differ by more than the tie tolerance. */
+TEST(CTLARSTies, EveryExactCopyOfTheJoiningColumnCanBeDrawn) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
+        for (const bool real_valued : {false, true}) {
+            for (std::uint64_t set = 1; set <= 40; ++set) {
+                std::set<int> picks;
+                for (long long seed = 1; seed <= 64; ++seed) {
+                    TieProblem problem = tie_problem(n, p, /*copies=*/2, set, real_valued);
+                    if (set % 2 == 0) {
+                        problem.X = problem.X.cast<std::complex<float>>().cast<ct::Scalar>().eval();
+                    }
+                    const auto solver = run_ctlars(problem, seed);
+                    picks.insert(solver.get_actions().at(0).begin(), solver.get_actions().at(0).end());
+                    EXPECT_EQ((solver.get_beta().head(3).array().abs() > 0.0).count(), 1);
+                }
+                EXPECT_EQ(picks, (std::set<int>{1, 2, 3}))
+                    << "n = " << n << ", p = " << p << ", real " << real_valued << ", data set " << set;
+            }
+        }
+    }
+}
+
+/** @brief Two columns of coherence 0.5 with the same share in y are tied and no copies. Under ZSCORE the columns have
+ *  the squared norm n - 1, so the coherence is not the modulus of their inner product. */
+TEST(CTLARSTies, TiedColumnsThatAreNoCopiesAreNotDrawn) {
+    constexpr Eigen::Index n = 16;
+    TieProblem problem = tie_problem(n, /*p=*/2, /*copies=*/0, /*seed=*/1, /*real_valued=*/false);
+    ct::MatrixXcd waves(n, 3);
+    for (Eigen::Index j = 0; j < 3; ++j) {
+        for (Eigen::Index i = 0; i < n; ++i) {
+            waves(i, j) = std::polar(1.0, 2.0 * std::numbers::pi * static_cast<double>((j + 1) * i) / n);
+        }
+    }
+    problem.X = waves.leftCols(2).colwise() + waves.col(2);
+    problem.y = waves.col(0) + waves.col(1);
+    const auto solver = run_ctlars(problem, /*tie_seed=*/1, ctrex::ctsolvers::ad::CTSolverScalingMode::ZSCORE);
+    EXPECT_TRUE(solver.get_rng() == std::mt19937(1u));
+}
+
+TEST(CTLARSTies, WithoutAnExactCopyNothingIsDrawn) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
+        for (std::uint64_t set = 1; set <= 20; ++set) {
+            TieProblem first = tie_problem(n, p, /*copies=*/0, set, /*real_valued=*/false);
+            TieProblem second = first;
+            const auto one = run_ctlars(first, /*tie_seed=*/1);
+            const auto other = run_ctlars(second, /*tie_seed=*/2);
+            EXPECT_TRUE(one.get_rng() == std::mt19937(1u)) << "n = " << n << ", data set " << set;
+            EXPECT_EQ(one.get_actions(), other.get_actions());
+            EXPECT_TRUE(one.get_beta_path().dense() == other.get_beta_path().dense());
+        }
+    }
+}
 
 } /* End of namespace ctrex::test::ctsolvers */

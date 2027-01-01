@@ -8,6 +8,7 @@
 #include <random>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -227,15 +228,11 @@ TEST_F(CTOMPTest, PathInvariants) {
 
 TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
-    // Column 1 = phase rotation of column 0 plus a tiny perturbation that is
-    // orthogonal to BOTH column 0 and the constant vector. The pair is then
-    // exchangeable with a small but robustly POSITIVE ranking-noise scale
-    // (band = alpha * sig * sqrt(n0^2 + n1^2 - 2|x_0^H x_1|) ~ 3e-8), while
-    // the modulus gap of the two correlations with the centered y = x_0
-    // stays at delta^2 level (~3e-14 << band): z ⟂ x_0 keeps |x_1^H y|
-    // phase-exact, z ⟂ 1 keeps the centering of y out of it. An EXACT
-    // rotation would put the band itself at rounding level, and
-    // gap <= band would become a platform-dependent coin flip.
+    // Column 1 = phase rotation of column 0 plus a small perturbation that is
+    // orthogonal to BOTH column 0 and the constant vector. The gap of the two
+    // correlations with y = x_0 is of the order delta^2 = 1e-6, below the band
+    // of the order delta and above the tolerance of an exact copy, which is the
+    // case of AnExactCopyIsDrawnWithAndWithoutTheTieBand.
     {
         const ct::VectorXcd u1 =
             ct::VectorXcd::Constant(n_, ct::Scalar(1.0, 0.0)) /
@@ -246,7 +243,7 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
         z -= u1 * u1.dot(z);
         z -= u2 * u2.dot(z);
         z /= z.norm();
-        X_.col(1) = X_.col(0) * std::exp(ct::Scalar(0.0, 0.7)) + 1e-6 * z;
+        X_.col(1) = X_.col(0) * std::exp(ct::Scalar(0.0, 0.7)) + 1e-3 * z;
     }
     // y aligned with the pair so it is the top pick
     y_ = X_.col(0);
@@ -279,6 +276,78 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     det2.execute_step(1, true);
     EXPECT_EQ(det1.get_actions()[0][0], det2.get_actions()[0][0])
         << "alpha = 0 must be deterministic";
+}
+
+/** @brief An exact copy of the top pick, with another phase and length, is tied with it whatever the last bits of
+ *  the two correlations and the width of the band are, on more rows than columns and on more columns than rows.
+ *  The other copy is refused in the same step. Every third data set is rounded to single precision. */
+TEST_F(CTOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
+        for (std::uint64_t set = 1; set <= 60; ++set) {
+            std::mt19937_64 gen(set);
+            rnd::Normal normal;
+            const auto fill = [&](ct::MatrixXcd& M) {
+                for (ct::Scalar& entry : M.reshaped()) { entry = fx::draw_complex(normal, gen); }
+            };
+            ct::MatrixXcd X(n, p), D(n, 5), noise(n, 1);
+            fill(X);
+            fill(D);
+            fill(noise);
+            X.col(1) = std::polar(0.5 + 0.01 * static_cast<double>(set), static_cast<double>(set)) * X.col(0);
+            if (set % 3 == 0) { X = X.cast<std::complex<float>>().cast<ct::Scalar>().eval(); }
+            ct::VectorXcd y = 3.0 * X.col(0) + noise.col(0);
+
+            std::set<int> picks;
+            for (int seed = 1; seed <= 32; ++seed) {
+                ct::MatrixXcd X_run = X, D_run = D;
+                ct::VectorXcd y_run = y;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D.cols());
+                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                const double alpha = set % 2 == 0 ? 0.25 : 0.0;
+                omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = alpha});
+                solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+                const std::vector<int> first = solver.get_actions()[0];
+                picks.insert(first.at(0));
+                EXPECT_EQ(first, (first[0] == 1 ? std::vector<int>{1, -2} : std::vector<int>{2, -1}));
+                EXPECT_EQ(solver.get_dropped_indices().size(), 1u) << "the other copy is refused and named";
+            }
+            EXPECT_EQ(picks, (std::set<int>{1, 2})) << "n = " << n << ", p = " << p << ", data set " << set;
+        }
+    }
+}
+
+/** @brief The same problem with its rows in the reverse order and all numbers times 3 differs by rounding alone. The
+ *  tie band must not let that rounding decide whether an exact copy of the top pick counts, so both draw the same. */
+TEST_F(CTOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
+        for (std::uint64_t set = 1; set <= 30; ++set) {
+            std::mt19937_64 gen(set);
+            rnd::Normal normal;
+            const auto draw = [&](Eigen::Index columns) {
+                ct::MatrixXcd M(n, columns);
+                for (ct::Scalar& entry : M.reshaped()) { entry = fx::draw_complex(normal, gen); }
+                return M;
+            };
+            ct::MatrixXcd X = draw(p);
+            const ct::MatrixXcd D = draw(5);
+            X.col(1) = std::polar(1.0, static_cast<double>(set)) * X.col(0);
+            X.col(2) = X.col(0) + 0.3 * X.col(2);  // within the band, no copy
+            const ct::VectorXcd y = 3.0 * X.col(0) + draw(1).col(0);
+
+            const auto actions = [&](ct::MatrixXcd X_run, ct::MatrixXcd D_run, ct::VectorXcd y_run, int seed) {
+                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D_run.cols());
+                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = 0.25});
+                solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
+                return solver.get_actions();
+            };
+            for (int seed = 1; seed <= 8; ++seed) {
+                EXPECT_EQ(actions(X, D, y, seed),
+                          actions(3.0 * X.colwise().reverse(), 3.0 * D.colwise().reverse(), 3.0 * y.reverse(), seed))
+                    << "n = " << n << ", p = " << p << ", data set " << set << ", tie seed " << seed;
+            }
+        }
+    }
 }
 
 /** @brief The runner-up lies 0.008 below the top pick, and the two correlate by 0.6. The tie band takes it where

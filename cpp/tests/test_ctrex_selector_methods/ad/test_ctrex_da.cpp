@@ -1696,6 +1696,70 @@ TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
     }
 }
 
+/** @brief BT, NN and PRIOR_GROUPS warn once about the columns of X with a coherence of at least 0.99 and name the first
+ *  pair by its numbers in X. A pair below that, a pair in two prior groups, and AR1 give no warning. */
+TEST(NearCopiesOfAColumn, TheFirstPairIsNamedOnce) {
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{80, 20}, {30, 60}}) {
+        ct::MatrixXcd X(n, p), noise(n, 1);
+        dg::generate_dummies(X, n, p, 51);
+        dg::generate_dummies(noise, n, 1, 52);
+        const ct::VectorXcd y = 3.0 * X.col(1) + noise.col(0);
+
+        // Column k becomes column j with another phase and the coherence rho
+        const auto pair_up = [&X](Eigen::Index j, Eigen::Index k, double rho) {
+            const ct::VectorXcd a = X.col(j).normalized();
+            const ct::VectorXcd b = (X.col(k) - a * a.dot(X.col(k))).normalized();
+            X.col(k) = ct::Scalar(0.6, 0.8) * (rho * a + std::sqrt(1.0 - rho * rho) * b);
+        };
+        const auto warnings = [&, n = n, p = p](da::DAMethod method, std::vector<Eigen::Index> groups = {}) {
+            auto ctrl = fx::quiet_control<da::CTRexDAControl>(/*seed=*/5);
+            ctrl.da_method = method;
+            if (!groups.empty()) { ctrl.prior_groups = {std::move(groups)}; }
+            ct::MatrixXcd X_run = X;
+            ct::VectorXcd y_run = y;
+            Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
+            Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+            ctrex::cutils::logging::ScopedWarningCollector collector;
+            da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+            (void)selector.select();
+            std::vector<std::string> found;
+            for (const std::string& text : collector.take()) {
+                if (text.find("a coherence of at least 0.99") != std::string::npos) { found.push_back(text); }
+            }
+            return found;
+        };
+        std::vector<Eigen::Index> together(static_cast<std::size_t>(p)), apart(together);
+        for (Eigen::Index j = 0; j < p; ++j) {
+            together[static_cast<std::size_t>(j)] = j < 4 ? 0 : 1;   // 4 and 9, 12 and 15 share a group
+            apart[static_cast<std::size_t>(j)] = j < 9 ? 0 : 1;      // 4 and 9 are in two groups
+        }
+        const std::string where = "n = " + std::to_string(n) + ", p = " + std::to_string(p);
+
+        pair_up(4, 9, 0.985);
+        for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+            EXPECT_TRUE(warnings(method).empty()) << where;
+        }
+
+        pair_up(4, 9, 0.995);
+        const auto names_the_pair = [&](const std::vector<std::string>& found, const std::string& pairs) {
+            ASSERT_EQ(found.size(), 1U) << where;
+            EXPECT_NE(found[0].find(pairs), std::string::npos) << where << ": " << found[0];
+        };
+        names_the_pair(warnings(da::DAMethod::BT), "X holds 1 pair of columns with");
+        names_the_pair(warnings(da::DAMethod::NN), "(columns 4 and 9, 0-based)");
+        names_the_pair(warnings(da::DAMethod::PRIOR_GROUPS, together), "(columns 4 and 9, 0-based)");
+        EXPECT_TRUE(warnings(da::DAMethod::PRIOR_GROUPS, apart).empty()) << where;
+        EXPECT_TRUE(warnings(da::DAMethod::AR1).empty()) << where;
+
+        pair_up(12, 15, 1.0);
+        for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
+            names_the_pair(warnings(method), "X holds 2 pairs of columns with a coherence of at least 0.99 "
+                                             "(the first: columns 4 and 9, 0-based)");
+        }
+        names_the_pair(warnings(da::DAMethod::PRIOR_GROUPS, apart), "(columns 12 and 15, 0-based)");
+    }
+}
+
 // A number that is no value of DAMethod runs no method: the constructor refuses it, also beside prior groups.
 TEST_F(CTRexDATest, AnUnknownMethodIsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
@@ -1828,6 +1892,41 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
     // Randomized picks: the mass spreads across several cluster members.
     EXPECT_GE((phi_on.array() >= 0.15).count(), 2)
         << "alpha = 0.25 must spread the occurrence mass";
+}
+
+/** @brief Two exact copies of an active column, one with another phase, share the votes of the experiments with a
+ *  path solver and with CT-OMP, with and without its tie band. T-Rex+DA then selects neither. */
+TEST(ExactCopiesOfAnActiveColumn, TheyShareTheVotesAndNoneIsSelected) {
+    namespace sd = tc::sd;
+    for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 40}, {50, 80}}) {
+        for (const auto& [solver, band] : {std::pair{sd::CTSolverType::CTLARS, 0.0}, {sd::CTSolverType::CTOMP, 0.0},
+                                           {sd::CTSolverType::CTOMP, 0.25}}) {
+            for (unsigned set = 1; set <= 5; ++set) {
+                ct::MatrixXcd X(n, p), noise(n, 1);
+                dg::generate_dummies(X, n, p, set);
+                dg::generate_dummies(noise, n, 1, set + 100);
+                X.col(1) = ct::Scalar(0.6, 0.8) * X.col(0);
+                ct::VectorXcd y = X.col(0) + 0.5 * noise.col(0);
+
+                auto ctrl = fx::quiet_control<da::CTRexDAControl>(/*seed=*/set);
+                ctrl.da_method = da::DAMethod::BT;
+                ctrl.solver_type = solver;
+                ctrl.solver_params.exch_tie_alpha = band;
+                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
+                Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
+                const auto& result = selector.select();
+
+                SCOPED_TRACE("n = " + std::to_string(n) + ", band " + std::to_string(band) + ", CT-OMP " +
+                             std::to_string(solver == sd::CTSolverType::CTOMP) + ", data set " + std::to_string(set));
+                const ct::VectorXd votes = result.Phi_mat.row(result.Phi_mat.rows() - 1);
+                EXPECT_GT(votes(0), 0.0);
+                EXPECT_GT(votes(1), 0.0);
+                EXPECT_EQ(result.selected_var(0), 0);
+                EXPECT_EQ(result.selected_var(1), 0);
+            }
+        }
+    }
 }
 
 /** @brief A fresh control runs CT-OMP with the tie band 0.25, where the base control has it off: every run is the one
