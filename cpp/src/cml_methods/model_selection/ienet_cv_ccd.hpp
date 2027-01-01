@@ -124,9 +124,6 @@ namespace ctrex::ml_methods::model_selection {
 class InformedElasticNet {
 public:
     using Scalar = ct::Scalar;  ///< std::complex<double>
-    using MatrixXcd = ct::MatrixXcd;
-    using VectorXcd = ct::VectorXcd;
-    using VectorXd = ct::VectorXd;
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
@@ -181,11 +178,11 @@ public:
      *                     columns are scaled to norm 1 as given.
      * @return This object, so that calls chain.
      */
-    InformedElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
-                            Eigen::Ref<const VectorXcd> y,
+    InformedElasticNet& fit(Eigen::Ref<const ct::MatrixXcd> X,
+                            Eigen::Ref<const ct::VectorXcd> y,
                             double lambda2,
                             const ct::VectorXi& groups,
-                            Eigen::Ref<const VectorXd> lambda1_grid,
+                            Eigen::Ref<const ct::VectorXd> lambda1_grid,
                             int max_iter = 100000,
                             double tol = 1e-7,
                             double fdev = 0.0,
@@ -193,7 +190,7 @@ public:
                             Eigen::Index dfmax = -1,
                             bool intercept = true) {
         // The warm start belongs to this fit alone, also when it throws
-        const MatrixXcd* warm = std::exchange(warm_, nullptr);
+        const ct::MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid, max_iter, tol);
@@ -214,22 +211,22 @@ public:
      * The matrix must stay alive through the fit() call. The CD fixed point
      * is unchanged — warm starts only shorten the iteration.
      */
-    void set_warm_start(const MatrixXcd* warm) noexcept { warm_ = warm; }
+    void set_warm_start(const ct::MatrixXcd* warm) noexcept { warm_ = warm; }
 
     // --- accessors ----------------------------------------------------------
 
     /** @brief lambda1 grid actually used (descending, for columns of norm 1). */
-    const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
+    const ct::VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Coefficient path in ORIGINAL predictor scale (p x n_lambda1). */
-    const MatrixXcd& get_coef() const noexcept { return beta_; }
+    const ct::MatrixXcd& get_coef() const noexcept { return beta_; }
 
     /** @brief Coefficient path on the STANDARDIZED scale
      *  (p x n_lambda1) — the scale on which the penalty acts. */
-    const MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
+    const ct::MatrixXcd& get_coef_std() const noexcept { return beta_std_; }
 
     /** @brief Intercepts per lambda1 (n_lambda1), zero without an intercept. */
-    const VectorXcd& get_intercepts() const noexcept { return a0_; }
+    const ct::VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief True if every lambda1 reached the convergence tolerance. */
     bool get_converged() const noexcept { return num_nonconverged_ == 0; }
@@ -251,7 +248,7 @@ public:
     /** @brief Returns whether @p v, a column or the response minus its @p mean, has no variation: at most the
      *  rounding error of the mean is left, by the bound of center_response() of the solvers. With the mean 0, as
      *  without an intercept, only a zero vector has none. */
-    [[nodiscard]] static bool is_constant(Eigen::Ref<const VectorXcd> v, Scalar mean) {
+    [[nodiscard]] static bool is_constant(Eigen::Ref<const ct::VectorXcd> v, Scalar mean) {
         const double rows = static_cast<double>(v.size());
         return v.norm() <= std::max(std::numeric_limits<double>::epsilon() * rows, 0x1p-53 * rows * std::sqrt(rows)) *
                                std::abs(mean);
@@ -259,7 +256,7 @@ public:
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0.
      *  @throws std::invalid_argument if X_new has another number of columns than the fit, also before a fit. */
-    MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
+    ct::MatrixXcd predict(Eigen::Ref<const ct::MatrixXcd> X_new) const {
         // a release build has no size assertion of Eigen, so a product of other sizes reads outside beta_
         if (X_new.cols() != beta_.rows()) {
             throw std::invalid_argument(
@@ -321,17 +318,17 @@ private:
     // problem is an exact reparameterization with the SAME lambda2 (the
     // quadratic terms scale together), so the reported lambda2 remains on the
     // scale of the unscaled y while the CD tolerance acts in unit-SD units.
-    void preprocess(Eigen::Ref<const MatrixXcd> X,
-                    Eigen::Ref<const VectorXcd> y, bool intercept) {
+    void preprocess(Eigen::Ref<const ct::MatrixXcd> X,
+                    Eigen::Ref<const ct::VectorXcd> y, bool intercept) {
         n_ = X.rows();
         p_ = X.cols();
 
         X_means_ = intercept ? X.colwise().mean().transpose().eval()
-                            : VectorXcd::Zero(p_);
+                            : ct::VectorXcd::Zero(p_);
         y_mean_ = intercept ? y.mean() : Scalar(0.0, 0.0);
 
         Xs_ = X.rowwise() - X_means_.transpose();
-        X_scales_ = VectorXd::Ones(p_);
+        X_scales_ = ct::VectorXd::Ones(p_);
         varying_.clear();
         for (Eigen::Index j = 0; j < p_; ++j) {
             if (is_constant(Xs_.col(j), X_means_(j))) { Xs_.col(j).setZero(); continue; }
@@ -347,21 +344,21 @@ private:
 
     // ---- pathwise CD core ---------------------------------------------------
 
-    void solve(double lambda2, Eigen::Ref<const VectorXd> grid, int max_iter,
-               double tol, double fdev, double devmax, Eigen::Index dfmax, const MatrixXcd* warm) {
+    void solve(double lambda2, Eigen::Ref<const ct::VectorXd> grid, int max_iter,
+               double tol, double fdev, double devmax, Eigen::Index dfmax, const ct::MatrixXcd* warm) {
         lambda1s_ = grid;
         std::sort(lambda1s_.data(), lambda1s_.data() + lambda1s_.size(),
                   std::greater<double>());
         const Eigen::Index K1 = lambda1s_.size();
 
         // d_j = ||x_{s,j}||^2 (== 1 after normalization; kept general).
-        VectorXd d(p_);
+        ct::VectorXd d(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
             d(j) = Xs_.col(j).squaredNorm();
         }
 
-        VectorXcd beta = VectorXcd::Zero(p_);  // internal scale
-        VectorXcd r = yc_;
+        ct::VectorXcd beta = ct::VectorXcd::Zero(p_);  // internal scale
+        ct::VectorXcd r = yc_;
         beta_std_.setZero(p_, K1);
         num_nonconverged_ = 0;
         num_sweeps_ = 0;
@@ -519,10 +516,10 @@ private:
         }
     }
 
-    static void validate(Eigen::Ref<const MatrixXcd> X,
-                         Eigen::Ref<const VectorXcd> y,
+    static void validate(Eigen::Ref<const ct::MatrixXcd> X,
+                         Eigen::Ref<const ct::VectorXcd> y,
                          double lambda2,
-                         Eigen::Ref<const VectorXd> grid, int max_iter, double tol) {
+                         Eigen::Ref<const ct::VectorXd> grid, int max_iter, double tol) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "InformedElasticNet: y must have one entry per row of X. Got: " + std::to_string(y.size()) +
@@ -566,10 +563,10 @@ private:
     // --- members ------------------------------------------------------------
     Eigen::Index n_ = 0;
     Eigen::Index p_ = 0;
-    MatrixXcd Xs_;
-    VectorXcd yc_;
-    VectorXcd X_means_;
-    VectorXd X_scales_;
+    ct::MatrixXcd Xs_;
+    ct::VectorXcd yc_;
+    ct::VectorXcd X_means_;
+    ct::VectorXd X_scales_;
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;
 
@@ -577,10 +574,10 @@ private:
     std::vector<int> group_of_;
     std::vector<double> inv_pm_;
 
-    VectorXd lambda1s_;
-    MatrixXcd beta_;      ///< original scale (p x K1)
-    MatrixXcd beta_std_;  ///< standardized scale (p x K1)
-    VectorXcd a0_;
+    ct::VectorXd lambda1s_;
+    ct::MatrixXcd beta_;      ///< original scale (p x K1)
+    ct::MatrixXcd beta_std_;  ///< standardized scale (p x K1)
+    ct::VectorXcd a0_;
     Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
     long num_sweeps_ = 0;
     int num_nonconverged_ = 0;
@@ -589,7 +586,7 @@ private:
 
     /// Optional warm-start path (standardized scale) for the next fit();
     /// non-owning, cleared by that fit. See set_warm_start().
-    const MatrixXcd* warm_ = nullptr;
+    const ct::MatrixXcd* warm_ = nullptr;
 };
 
 // ===================================================================================
@@ -603,9 +600,6 @@ private:
 class InformedElasticNetCV {
 public:
     using Scalar = ct::Scalar;
-    using MatrixXcd = ct::MatrixXcd;
-    using VectorXcd = ct::VectorXcd;
-    using VectorXd = ct::VectorXd;
 
     /** @brief Coordinate-descent tolerance of the tuner. The CV compares predictions on a grid, which needs
      *  fewer digits than a reported path: the fit() of InformedElasticNet keeps 1e-7 (reference: 1e-4). */
@@ -655,8 +649,8 @@ public:
      * does, leaves the object as before a first fit (get_cv_min() and the profiled
      * getters throw, the vectors are empty).
      */
-    InformedElasticNetCV& fit(Eigen::Ref<const MatrixXcd> X,
-                              Eigen::Ref<const VectorXcd> y,
+    InformedElasticNetCV& fit(Eigen::Ref<const ct::MatrixXcd> X,
+                              Eigen::Ref<const ct::VectorXcd> y,
                               const ct::VectorXi& groups,
                               int n_folds = 10,
                               Eigen::Index n_lambda2 = 100,
@@ -683,13 +677,13 @@ public:
     // --- accessors ----------------------------------------------------------
 
     /** @brief lambda2 grid that was searched (ascending, for columns of norm 1). */
-    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
+    const ct::VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Profiled mean CV-MSE per lambda2 (min over the lambda1 path). */
-    const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
+    const ct::VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
 
     /** @brief SEM of the CV-MSE mean at the profiled lambda1, per lambda2. */
-    const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
+    const ct::VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
     /** @brief lambda2 minimising the profiled CV-MSE (`lambda.min`),
      *  directly consumable by CTSolverIENET / CTSolverIENETAug. */
@@ -705,10 +699,10 @@ public:
     Eigen::Index get_index_1se() const noexcept { return index_1se_; }
 
     /** @brief Shared lambda1 path (descending, for columns of norm 1). */
-    const VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
+    const ct::VectorXd& get_lambda1s() const noexcept { return lambda1s_; }
 
     /** @brief Profiled lambda1 (argmin of the path CV-MSE) per lambda2. */
-    const VectorXd& get_lambda1_profile() const noexcept {
+    const ct::VectorXd& get_lambda1_profile() const noexcept {
         return lambda1_profile_;
     }
 
@@ -762,8 +756,8 @@ public:
     }
 
 private:
-    void run_cv(Eigen::Ref<const MatrixXcd> X,
-               Eigen::Ref<const VectorXcd> y,
+    void run_cv(Eigen::Ref<const ct::MatrixXcd> X,
+               Eigen::Ref<const ct::VectorXcd> y,
                int n_folds, Eigen::Index n_lambda2, double lambda2_ratio,
                Eigen::Index n_lambda1, double lambda1_min_ratio,
                unsigned int seed, int max_iter, double tol,
@@ -838,19 +832,19 @@ private:
         // Without an intercept both means count as zero.
         double c_max = 0.0;
         {
-            const VectorXcd X_means = intercept ? X.colwise().mean().transpose().eval()
-                                                : VectorXcd::Zero(p);
+            const ct::VectorXcd X_means = intercept ? X.colwise().mean().transpose().eval()
+                                                : ct::VectorXcd::Zero(p);
             const Scalar y_mean = intercept ? y.mean() : Scalar(0.0, 0.0);
-            VectorXd X_scales =
+            ct::VectorXd X_scales =
                 (X.colwise().squaredNorm().transpose().real()
                  - static_cast<double>(n) * X_means.cwiseAbs2())
                     .cwiseMax(0.0)
                     .cwiseSqrt();
-            VectorXcd Xty = X.adjoint() * y;
+            ct::VectorXcd Xty = X.adjoint() * y;
             Xty -= static_cast<double>(n) * y_mean * X_means.conjugate();
-            const VectorXcd y_c = y.array() - y_mean;
+            const ct::VectorXcd y_c = y.array() - y_mean;
             for (Eigen::Index j = 0; j < p; ++j) {
-                const VectorXcd centered = X.col(j).array() - X_means(j);
+                const ct::VectorXcd centered = X.col(j).array() - X_means(j);
                 if (InformedElasticNet::is_constant(centered, X_means(j))) {
                     // A constant column anchors nothing: what is left of it is rounding
                     X_scales(j) = 1.0;
@@ -958,7 +952,7 @@ private:
         stopped_on_cap_.assign(static_cast<std::size_t>(K2), false);
         std::vector<Eigen::Index> k1_len(static_cast<std::size_t>(K2), K1);
         {
-            MatrixXcd warm_ref;
+            ct::MatrixXcd warm_ref;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 InformedElasticNet ref(/*n_threads=*/1);  // a fit inside the CV stays at one thread
                 if (k2 > 0) { ref.set_warm_start(&warm_ref); }
@@ -986,8 +980,8 @@ private:
                 in_test[static_cast<std::size_t>(t)] = true;
             }
 
-            MatrixXcd X_tr(n_tr, p), X_te(n_test, p);
-            VectorXcd y_tr(n_tr), y_te(n_test);
+            ct::MatrixXcd X_tr(n_tr, p), X_te(n_test, p);
+            ct::VectorXcd y_tr(n_tr), y_te(n_test);
             for (Eigen::Index i = 0, itr = 0, ite = 0; i < n; ++i) {
                 if (in_test[static_cast<std::size_t>(i)]) {
                     X_te.row(ite) = X.row(i); y_te(ite) = y(i); ++ite;
@@ -1002,7 +996,7 @@ private:
             // value — cannot create a spurious row minimum), keeping the
             // rectangular surface contract intact.
             ct::MatrixXd mse(K2, K1);
-            MatrixXcd warm_fold;
+            ct::MatrixXcd warm_fold;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
                 InformedElasticNet en(/*n_threads=*/1);
@@ -1011,7 +1005,7 @@ private:
                        lambda1s_.head(len), max_iter, tol, /*fdev=*/0.0, /*devmax=*/1.0, /*dfmax=*/-1, intercept);
                 num_nonconverged_ += en.get_num_nonconverged();
                 warm_fold = en.get_coef_std();
-                const MatrixXcd preds = en.predict(X_te);  // n_test x len
+                const ct::MatrixXcd preds = en.predict(X_te);  // n_test x len
                 const Eigen::RowVectorXd row =
                     (preds.colwise() - y_te).colwise().squaredNorm()
                     / static_cast<double>(n_test);
@@ -1143,11 +1137,11 @@ private:
     bool fitted_ = false;
     ct::VectorXi groups_;
 
-    VectorXd lambdas_;          ///< lambda2 grid (ascending)
-    VectorXd lambda1s_;         ///< shared lambda1 path (descending)
-    VectorXd cv_mse_;           ///< profiled curve
-    VectorXd cv_sem_;
-    VectorXd lambda1_profile_;
+    ct::VectorXd lambdas_;          ///< lambda2 grid (ascending)
+    ct::VectorXd lambda1s_;         ///< shared lambda1 path (descending)
+    ct::VectorXd cv_mse_;           ///< profiled curve
+    ct::VectorXd cv_sem_;
+    ct::VectorXd lambda1_profile_;
     ct::MatrixXd cv_mse_full_;   ///< K2 x K1 surface
     ct::VectorXi path_lengths_;  ///< fitted lambda1 prefix per lambda2
     Eigen::Index index_min_ = 0;

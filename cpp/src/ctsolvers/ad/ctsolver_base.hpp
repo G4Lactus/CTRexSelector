@@ -12,7 +12,7 @@
  *
  * @details Complex port of the real-valued TRexSelector TSolverBase:
  * - Design matrices, response, residual, correlations, Cholesky factor, and
- *   coefficient paths are complex (ct::MatrixXcd / VectorXcd).
+ *   coefficient paths are complex (ct::MatrixXcd, ct::VectorXcd).
  * - "Correlations" are Hermitian inner products c_j = x_j^H r; their MODULUS
  *   |c_j| replaces the real absolute correlation everywhere.
  * - The Cholesky factor R_ is the upper-triangular factor of the Hermitian

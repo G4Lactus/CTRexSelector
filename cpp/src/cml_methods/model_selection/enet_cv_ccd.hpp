@@ -67,10 +67,7 @@ namespace ctrex::ml_methods::model_selection {
  */
 class ElasticNet {
 public:
-    using Scalar = ct::Scalar;         ///< std::complex<double>
-    using MatrixXcd = ct::MatrixXcd;
-    using VectorXcd = ct::VectorXcd;
-    using VectorXd = ct::VectorXd;
+    using Scalar = ct::Scalar;  ///< std::complex<double>
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
@@ -105,8 +102,8 @@ public:
      * @param tol Convergence tolerance on the max coordinate change, positive and finite (1e-7).
      * @return This object, so that calls chain.
      */
-    ElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
-                    Eigen::Ref<const VectorXcd> y,
+    ElasticNet& fit(Eigen::Ref<const ct::MatrixXcd> X,
+                    Eigen::Ref<const ct::VectorXcd> y,
                     double alpha = 1.0,
                     Eigen::Index n_lambda = 100,
                     double lambda_min_ratio = -1.0,
@@ -132,7 +129,7 @@ public:
         // yc_ is standardized (unit population SD); report lambda on glmnet's
         // original scale, i.e. internal lambda * y_scale_. The Hermitian anchor
         // max_j |x_{s,j}^H y_c| uses the adjoint, not the plain transpose.
-        const VectorXd correlations = (Xs_.adjoint() * yc_).cwiseAbs();
+        const ct::VectorXd correlations = (Xs_.adjoint() * yc_).cwiseAbs();
         const double lambda_max =
             correlations.maxCoeff() /
             (static_cast<double>(n_) * alpha_eff) * y_scale_;
@@ -169,9 +166,9 @@ public:
      * valid.
      * @return This object, so that calls chain.
      */
-    ElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
-                    Eigen::Ref<const VectorXcd> y,
-                    Eigen::Ref<const VectorXd> lambda_grid,
+    ElasticNet& fit(Eigen::Ref<const ct::MatrixXcd> X,
+                    Eigen::Ref<const ct::VectorXcd> y,
+                    Eigen::Ref<const ct::VectorXd> lambda_grid,
                     double alpha = 1.0,
                     bool standardize = true,
                     bool intercept = true,
@@ -195,9 +192,9 @@ public:
     /** @brief Fit the elastic-net path at a caller-supplied lambda grid, under the name of Python. The same as the
      *  grid overload of fit().
      *  @return This object, so that calls chain. */
-    ElasticNet& fit_grid(Eigen::Ref<const MatrixXcd> X,
-                         Eigen::Ref<const VectorXcd> y,
-                         Eigen::Ref<const VectorXd> lambda_grid,
+    ElasticNet& fit_grid(Eigen::Ref<const ct::MatrixXcd> X,
+                         Eigen::Ref<const ct::VectorXcd> y,
+                         Eigen::Ref<const ct::VectorXd> lambda_grid,
                          double alpha = 1.0,
                          bool standardize = true,
                          bool intercept = true,
@@ -210,16 +207,16 @@ public:
     // --- accessors ----------------------------------------------------------
 
     /** @brief Lambda grid actually used (descending). */
-    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
+    const ct::VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Complex coefficient path in ORIGINAL predictor scale (p x n_lambda). */
-    const MatrixXcd& get_coef() const noexcept { return beta_; }
+    const ct::MatrixXcd& get_coef() const noexcept { return beta_; }
 
     /** @brief Complex intercepts per lambda (zero if intercept=false). */
-    const VectorXcd& get_intercepts() const noexcept { return a0_; }
+    const ct::VectorXcd& get_intercepts() const noexcept { return a0_; }
 
     /** @brief Fraction of null deviance explained at each fitted lambda. */
-    const VectorXd& get_dev_ratio() const noexcept { return dev_ratio_; }
+    const ct::VectorXd& get_dev_ratio() const noexcept { return dev_ratio_; }
 
     /** @brief True if every lambda reached the convergence tolerance. */
     bool get_converged() const noexcept { return num_nonconverged_ == 0; }
@@ -237,7 +234,7 @@ public:
 
     /** @brief Predictions for new data: (X_new * beta).colwise() + a0.
      *  @throws std::invalid_argument if X_new has another number of columns than the fit, also before a fit. */
-    MatrixXcd predict(Eigen::Ref<const MatrixXcd> X_new) const {
+    ct::MatrixXcd predict(Eigen::Ref<const ct::MatrixXcd> X_new) const {
         // a release build has no size assertion of Eigen, so a product of other sizes reads outside beta_
         if (X_new.cols() != beta_.rows()) {
             throw std::invalid_argument(
@@ -274,7 +271,7 @@ private:
         const bool is_ridge = (alpha == 0.0);
 
         // d_j = ||x_{s,j}||^2 / N (real; == 1 for standardized columns).
-        VectorXd d(p_);
+        ct::VectorXd d(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
             d(j) = Xs_.col(j).squaredNorm() * inv_n;
         }
@@ -284,13 +281,13 @@ private:
             if (d(j) > 0.0) { varying.push_back(j); }
         }
 
-        MatrixXcd Bs = MatrixXcd::Zero(p_, K);  // standardized-space path
-        VectorXcd beta = VectorXcd::Zero(p_);   // warm-started across lambda
-        VectorXcd r = yc_;                      // working residual (unit-SD y)
+        ct::MatrixXcd Bs = ct::MatrixXcd::Zero(p_, K);  // standardized-space path
+        ct::VectorXcd beta = ct::VectorXcd::Zero(p_);   // warm-started across lambda
+        ct::VectorXcd r = yc_;                      // working residual (unit-SD y)
         num_nonconverged_ = 0;
 
         // Deviance ratio per fitted lambda; null deviance == n_ (yc_ unit-SD).
-        dev_ratio_ = VectorXd::Zero(K);
+        dev_ratio_ = ct::VectorXd::Zero(K);
         double rsq_prev = 0.0;
         Eigen::Index n_fit = K;
 
@@ -360,14 +357,14 @@ private:
     }
 
     // Preprocessing: center (if intercept) + standardize (if requested).
-    void preprocess(Eigen::Ref<const MatrixXcd> X,
-                    Eigen::Ref<const VectorXcd> y,
+    void preprocess(Eigen::Ref<const ct::MatrixXcd> X,
+                    Eigen::Ref<const ct::VectorXcd> y,
                     bool standardize, bool intercept) {
         n_ = X.rows();
         p_ = X.cols();
 
         X_means_ = intercept ? X.colwise().mean().transpose().eval()
-                            : VectorXcd::Zero(p_);
+                            : ct::VectorXcd::Zero(p_);
         y_mean_ = intercept ? y.mean() : Scalar(0.0, 0.0);
 
         Xs_ = X.rowwise() - X_means_.transpose();
@@ -379,7 +376,7 @@ private:
         y_scale_ = std::sqrt(yc_.squaredNorm() / static_cast<double>(n_));
         if (is_constant(yc_, y_mean_)) { yc_.setZero(); y_scale_ = 1.0; } else { yc_ /= y_scale_; }
 
-        X_scales_ = VectorXd::Ones(p_);
+        X_scales_ = ct::VectorXd::Ones(p_);
         const double inv_n = 1.0 / static_cast<double>(n_);
         for (Eigen::Index j = 0; j < p_; ++j) {
             if (is_constant(Xs_.col(j), X_means_(j))) {
@@ -395,14 +392,14 @@ private:
     // Whether v, a column or the response minus its mean, has no variation: at most the rounding error of the mean
     // is left, by the bound of center_response() of the solvers. With the mean 0, as without an intercept, only a
     // zero v has none.
-    static bool is_constant(Eigen::Ref<const VectorXcd> v, Scalar mean) {
+    static bool is_constant(Eigen::Ref<const ct::VectorXcd> v, Scalar mean) {
         const double rows = static_cast<double>(v.size());
         return v.norm() <= std::max(std::numeric_limits<double>::epsilon() * rows, 0x1p-53 * rows * std::sqrt(rows)) *
                                std::abs(mean);
     }
 
-    static void validate_inputs(Eigen::Ref<const MatrixXcd> X,
-                               Eigen::Ref<const VectorXcd> y,
+    static void validate_inputs(Eigen::Ref<const ct::MatrixXcd> X,
+                               Eigen::Ref<const ct::VectorXcd> y,
                                double alpha, int max_iter, double tol) {
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
@@ -434,8 +431,8 @@ private:
     }
 
     // The grid of n_lambda >= 2 values from hi down to lo
-    static VectorXd make_log_grid(double hi, double lo, Eigen::Index n_lambda) {
-        VectorXd g(n_lambda);
+    static ct::VectorXd make_log_grid(double hi, double lo, Eigen::Index n_lambda) {
+        ct::VectorXd g(n_lambda);
         const double log_hi = std::log(hi);
         const double log_lo = std::log(lo);
         for (Eigen::Index i = 0; i < n_lambda; ++i) {
@@ -452,17 +449,17 @@ private:
     // --- members ------------------------------------------------------------
     Eigen::Index n_ = 0;
     Eigen::Index p_ = 0;
-    MatrixXcd Xs_;       ///< centered (+ standardized) predictors
-    VectorXcd yc_;       ///< centered (+ y-standardized) response
-    VectorXcd X_means_;   ///< column means (zero if intercept=false)
-    VectorXd X_scales_;   ///< column SDs (ones if standardize=false)
+    ct::MatrixXcd Xs_;       ///< centered (+ standardized) predictors
+    ct::VectorXcd yc_;       ///< centered (+ y-standardized) response
+    ct::VectorXcd X_means_;   ///< column means (zero if intercept=false)
+    ct::VectorXd X_scales_;   ///< column SDs (ones if standardize=false)
     Scalar y_mean_ = Scalar(0.0, 0.0);
     double y_scale_ = 1.0;  ///< response population SD (glmnet scaling)
 
-    VectorXd lambdas_;    ///< grid (descending)
-    MatrixXcd beta_;      ///< original-scale coefficients (p x n_lambda)
-    VectorXcd a0_;        ///< intercepts (n_lambda)
-    VectorXd dev_ratio_;  ///< fraction of null deviance explained per lambda
+    ct::VectorXd lambdas_;    ///< grid (descending)
+    ct::MatrixXcd beta_;      ///< original-scale coefficients (p x n_lambda)
+    ct::VectorXcd a0_;        ///< intercepts (n_lambda)
+    ct::VectorXd dev_ratio_;  ///< fraction of null deviance explained per lambda
     int num_nonconverged_ = 0;
     int n_threads_ = ctrex::utils::openmp::get_num_threads();  ///< thread budget of the Eigen products
 };
@@ -485,10 +482,6 @@ private:
  */
 class ElasticNetCV {
 public:
-    using MatrixXcd = ct::MatrixXcd;
-    using VectorXcd = ct::VectorXcd;
-    using VectorXd = ct::VectorXd;
-
     /** @brief Default constructor. */
     ElasticNetCV() = default;
 
@@ -513,8 +506,8 @@ public:
      * get_cv_1se() throw, the vectors are empty, the indices and the count of
      * fits without convergence 0).
      */
-    ElasticNetCV& fit(Eigen::Ref<const MatrixXcd> X,
-                      Eigen::Ref<const VectorXcd> y,
+    ElasticNetCV& fit(Eigen::Ref<const ct::MatrixXcd> X,
+                      Eigen::Ref<const ct::VectorXcd> y,
                       double alpha = 0.0,
                       int n_folds = 10,
                       Eigen::Index n_lambda = 100,
@@ -612,8 +605,8 @@ public:
                 in_test[static_cast<std::size_t>(t)] = true;
             }
 
-            MatrixXcd X_tr(n_tr, p), X_te(n_test, p);
-            VectorXcd y_tr(n_tr), y_te(n_test);
+            ct::MatrixXcd X_tr(n_tr, p), X_te(n_test, p);
+            ct::VectorXcd y_tr(n_tr), y_te(n_test);
             for (Eigen::Index i = 0, itr = 0, ite = 0; i < n; ++i) {
                 if (in_test[static_cast<std::size_t>(i)]) {
                     X_te.row(ite) = X.row(i); y_te(ite) = y(i); ++ite;
@@ -629,7 +622,7 @@ public:
             num_nonconverged_ += en.get_num_nonconverged();
 
             // Predict held-out fold; per-lambda MSE = mean squared modulus.
-            const MatrixXcd preds = en.predict(X_te);  // n_test x K
+            const ct::MatrixXcd preds = en.predict(X_te);  // n_test x K
             fold_mse.col(f) =
                 (preds.colwise() - y_te).colwise().squaredNorm().transpose() /
                 static_cast<double>(n_test);
@@ -673,13 +666,13 @@ public:
 
     // --- accessors ----------------------------------------------------------
     /** @brief Lambda grid of the cross-validation (descending). Empty before a fit. */
-    const VectorXd& get_lambdas() const noexcept { return lambdas_; }
+    const ct::VectorXd& get_lambdas() const noexcept { return lambdas_; }
 
     /** @brief Mean over the folds of the squared modulus of the residual, per lambda. Empty before a fit. */
-    const VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
+    const ct::VectorXd& get_cv_mse() const noexcept { return cv_mse_; }
 
     /** @brief Standard error of that mean over the folds, per lambda. Empty before a fit. */
-    const VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
+    const ct::VectorXd& get_cv_sem() const noexcept { return cv_sem_; }
 
     /** @brief The lambda with the smallest mean error (`lambda.min`). Throws std::logic_error before a fit. */
     double get_cv_min() const { check_fitted("get_cv_min"); return lambdas_(index_min_); }
@@ -717,9 +710,9 @@ private:
     }
 
     bool fitted_ = false;
-    VectorXd lambdas_;
-    VectorXd cv_mse_;
-    VectorXd cv_sem_;
+    ct::VectorXd lambdas_;
+    ct::VectorXd cv_mse_;
+    ct::VectorXd cv_sem_;
     Eigen::Index index_min_ = 0;
     Eigen::Index index_1se_ = 0;
     Eigen::Index num_nonconverged_ = 0;

@@ -59,7 +59,7 @@ inline void add_votes(const std::vector<std::vector<std::size_t>>& experiment, d
 /** @brief Jackknife of @p estimate over the K experiments of @p records, left out in their order, so no thread
  *  count moves the result. With d_k = theta - theta_(-k) the mean is theta + (K - 1) mean(d_k) and the squared
  *  standard error (K - 1) / K sum (d_k - mean(d_k))^2, which has no difference of large numbers.
- *  @tparam Estimate Callable `double(const MatrixXd& votes, double experiments)` on the p x T vote counts of that
+ *  @tparam Estimate Callable `double(const ct::MatrixXd& votes, double experiments)` on the p x T vote counts of that
  *  many experiments. It holds the selection of the full run inside. Stopping times behind @p T are ignored. */
 template <typename Estimate>
 JackknifeResult jackknife_over_experiments(const ExperimentRecords& records, Eigen::Index p, Eigen::Index T,
