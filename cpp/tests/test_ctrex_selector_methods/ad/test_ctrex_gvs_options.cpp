@@ -18,7 +18,7 @@
 
 #include <Eigen/Dense>
 
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
@@ -33,13 +33,13 @@ namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
-namespace lg = ctrex::cutils::logging;
-namespace ms = ctrex::cml_methods::model_selection;
-namespace rnd = ctrex::cutils::random;
+namespace lg = ctrex::utils::logging;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace rnd = ctrex::utils::random;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
-using Linkage = ctrex::cml_methods::clustering::hierarchical::LinkageMethod;
+using Linkage = ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod;
 using Method = tg::GVSLambda2Method;
 using Groups = std::vector<Eigen::Index>;
 using Rows = std::vector<Eigen::Index>;

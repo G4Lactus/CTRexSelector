@@ -21,9 +21,9 @@
 #include "../../support/complex_draws.hpp"
 
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
@@ -226,7 +226,7 @@ TEST_F(AugWrapperTest, IENGroupValidationThrows) {
 }
 
 TEST_F(AugWrapperTest, ANaNLambda2AndAMisshapenDesignAreRefused) {
-    namespace fpc = ctrex::cutils::fp_classify;
+    namespace fpc = ctrex::utils::fp_classify;
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     for (const double bad : {fpc::quiet_nan(), -0.5}) {
         EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym,

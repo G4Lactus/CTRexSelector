@@ -2,7 +2,7 @@
 # ==================================================================================
 # The metrics headers join the header set of the cutils target (no target of their own).
 # ==================================================================================
-target_sources(ctrex_cutils PUBLIC
+target_sources(ctrex_utils PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>

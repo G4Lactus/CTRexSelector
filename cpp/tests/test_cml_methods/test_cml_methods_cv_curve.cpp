@@ -30,10 +30,10 @@ namespace ctrex::test::ml_methods {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
-namespace ms = ctrex::cml_methods::model_selection;
-namespace rnd = ctrex::cutils::random;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace rnd = ctrex::utils::random;
 
 // ------------------------------------------------------------------------------------------------
 // Data

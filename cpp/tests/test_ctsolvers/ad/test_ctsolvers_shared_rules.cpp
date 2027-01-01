@@ -32,12 +32,12 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace lg = ctrex::utils::logging;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
 namespace ctrex::test::ctsolvers {
@@ -62,7 +62,7 @@ struct Design {
 /** @brief Complex Gaussian columns with means far from 0 and unequal spreads. */
 ct::MatrixXcd shifted_columns(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     for (Eigen::Index j = 0; j < p; ++j) {
         M.col(j) *= 1.0 + 0.25 * static_cast<double>(j % 8);
         M.col(j).array() += ct::Scalar(1.5, -0.5 * static_cast<double>(j % 8 + 1));
@@ -154,7 +154,7 @@ std::string tag_of() {
     if constexpr (std::is_same_v<T, lars::CTSolverENETAug>) { return "CTENETAug"; }
     if constexpr (std::is_same_v<T, lars::CTSolverIENET>) { return "CTIENET"; }
     if constexpr (std::is_same_v<T, lars::CTSolverIENETAug>) { return "CTIENETAug"; }
-    if constexpr (std::is_same_v<T, omp_ns::CTSolverOMP>) { return "CTOMP"; }
+    if constexpr (std::is_same_v<T, omp::CTSolverOMP>) { return "CTOMP"; }
 }
 
 /** @brief Builds a solver of type T. An informed elastic net gets groups of @p group_size neighbours. */
@@ -246,7 +246,7 @@ double largest_deviation(const Matrix& A, const Matrix& B) {
 template <typename T>
 class CTSolverRulesOfAWriter : public ::testing::Test {};
 
-using InPlaceSolvers = ::testing::Types<lars::CTSolverLARS, omp_ns::CTSolverOMP, lars::CTSolverENET,
+using InPlaceSolvers = ::testing::Types<lars::CTSolverLARS, omp::CTSolverOMP, lars::CTSolverENET,
                                         lars::CTSolverIENET>;
 TYPED_TEST_SUITE(CTSolverRulesOfAWriter, InPlaceSolvers);
 
@@ -788,7 +788,7 @@ TYPED_TEST(CTSolverRulesOfAnInformedElasticNet, TheNumberOfGroupsIsReported) {
 template <typename T>
 class CTSolverRulesOfEverySolver : public ::testing::Test {};
 
-using EverySolver = ::testing::Types<lars::CTSolverLARS, omp_ns::CTSolverOMP, lars::CTSolverENET,
+using EverySolver = ::testing::Types<lars::CTSolverLARS, omp::CTSolverOMP, lars::CTSolverENET,
                                      lars::CTSolverENETAug, lars::CTSolverIENET, lars::CTSolverIENETAug>;
 TYPED_TEST_SUITE(CTSolverRulesOfEverySolver, EverySolver);
 

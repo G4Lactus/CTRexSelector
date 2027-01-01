@@ -46,11 +46,12 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_core {
 // ============================================================================
 
 // Namespace aliases
-namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
-namespace fpc = ctrex::cutils::fp_classify;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
+namespace fj = ctrex::ctrex_selector_methods::ad::utils::fdp_jackknife;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace fpc = ctrex::utils::fp_classify;
 
 // ============================================================================
 
@@ -63,7 +64,7 @@ namespace fpc = ctrex::cutils::fp_classify;
 // of X in the registry that it shares with the solvers (cutils/buffer_registry.hpp).
 namespace {
 
-namespace bufreg = ctrex::cutils::buffer_registry;
+namespace bufreg = ctrex::utils::buffer_registry;
 
 /** @brief Claims the bytes of X for the selector, or throws std::logic_error if a live writer holds any. */
 void claim_buffer_or_throw(const void* ptr, std::size_t bytes, const std::string& owner) {
@@ -179,12 +180,12 @@ std::string column_mean_warning(const Eigen::Ref<const ct::MatrixXcd>& X, const 
 // Checks of the control that a derived selector shares
 // ============================================================================
 
-void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector) {
-    const bool grouped = solver_type == sd::CTSolverType::CTIENET || solver_type == sd::CTSolverType::CTIENET_AUG;
+void refuse_foreign_solver(disp::CTSolverType solver_type, const char* selector) {
+    const bool grouped = solver_type == disp::CTSolverType::CTIENET || solver_type == disp::CTSolverType::CTIENET_AUG;
     if (!grouped) { return; }
     throw std::invalid_argument(
         std::string(selector) + ": solver_type = " +
-        (solver_type == sd::CTSolverType::CTIENET ? "CTIENET" : "CTIENET_AUG") +
+        (solver_type == disp::CTSolverType::CTIENET ? "CTIENET" : "CTIENET_AUG") +
         " needs a group assignment. Use CTRexGVSSelector with gvs_type = IEN.");
 }
 
@@ -238,7 +239,7 @@ CTRexSelector::CTRexSelector(
     }
     if (fpc::isnan(tFDR_) || tFDR_ < 0.0 || tFDR_ > 1.0) {
         throw std::invalid_argument(
-            selector_name_ + ": tFDR must be in [0, 1]. Got: " + ctrex::cutils::text::number(tFDR_));
+            selector_name_ + ": tFDR must be in [0, 1]. Got: " + ctrex::utils::text::number(tFDR_));
     }
     if (ctrex_control_.K < 2) {
         throw std::invalid_argument(
@@ -274,7 +275,7 @@ CTRexSelector::CTRexSelector(
         ctrex_control_.opt_thresh > 1.0) {
         throw std::invalid_argument(
             selector_name_ + ": opt_thresh must be in [0, 1]. Got: " +
-            ctrex::cutils::text::number(ctrex_control_.opt_thresh));
+            ctrex::utils::text::number(ctrex_control_.opt_thresh));
     }
     if (ctrex_control_.tloop_max_stagnant_steps == 0) {
         throw std::invalid_argument(selector_name_ + ": tloop_max_stagnant_steps must be >= 1. Got: 0");
@@ -283,23 +284,23 @@ CTRexSelector::CTRexSelector(
     if (fpc::isnan(solver_lambda2) || solver_lambda2 < 0.0) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.lambda2 must be >= 0. Got: " +
-            ctrex::cutils::text::number(solver_lambda2));
+            ctrex::utils::text::number(solver_lambda2));
     }
     if (!fpc::isfinite(solver_lambda2)) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.lambda2 must be finite. Got: " +
-            ctrex::cutils::text::number(solver_lambda2));
+            ctrex::utils::text::number(solver_lambda2));
     }
     if (!fpc::isfinite(solver_lambda2 * dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_))) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.lambda2 must be finite, also times n - 1 under ZSCORE. Got: " +
-            ctrex::cutils::text::number(solver_lambda2));
+            ctrex::utils::text::number(solver_lambda2));
     }
     const double solver_tol = ctrex_control_.solver_params.tol;
     if (!fpc::isfinite(solver_tol) || solver_tol <= 0.0) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.tol must be positive and finite. Got: " +
-            ctrex::cutils::text::number(solver_tol));
+            ctrex::utils::text::number(solver_tol));
     }
 
     // The checks of a derived selector, behind those of the base and before X is touched. They refuse a
@@ -312,13 +313,13 @@ CTRexSelector::CTRexSelector(
     if (!fpc::isfinite(tie_alpha) || tie_alpha < 0.0) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.exch_tie_alpha must be >= 0 and finite. Got: " +
-            ctrex::cutils::text::number(tie_alpha));
+            ctrex::utils::text::number(tie_alpha));
     }
     const double tie_floor = ctrex_control_.solver_params.exch_tie_floor;
     if (fpc::isnan(tie_floor) || tie_floor < 0.0 || tie_floor >= 1.0) {
         throw std::invalid_argument(
             selector_name_ + ": solver_params.exch_tie_floor must be in [0, 1). Got: " +
-            ctrex::cutils::text::number(tie_floor));
+            ctrex::utils::text::number(tie_floor));
     }
 
     // The default of the stagnation stop is on for CT-OMP, which goes on to admit noise variables, and off for the
@@ -394,7 +395,7 @@ CTRexSelector::CTRexSelector(
     }
 
     // A matched dummy takes the circularity quotient of a working column of X
-    if (ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED) {
+    if (ctrex_control_.dummy_distribution.get_type() == dummygen::DummyDistribution::Type::MATCHED) {
         dummy_quotients_ = dn::circularity_quotients(*X_, ctrex_control_.max_inner_threads);
     }
 
@@ -408,7 +409,7 @@ CTRexSelector::CTRexSelector(
            | static_cast<std::uint64_t>(std::random_device{}()))
         : static_cast<std::uint64_t>(user_seed_);
 
-    runner_ = std::make_unique<tu::ExperimentRunner>(static_cast<int>(ctrex_control_.K), p_);
+    runner_ = std::make_unique<er::ExperimentRunner>(static_cast<int>(ctrex_control_.K), p_);
     // The K-loop runs on max_outer_threads only when the experiments are parallel. The budget of the
     // solvers is max_inner_threads in both modes, and inert inside a parallel K-loop.
     runner_->set_thread_options(
@@ -423,7 +424,7 @@ CTRexSelector::CTRexSelector(
     // Route the configured solver type + hyperparameters to every fresh experiment solver (default CTLARS).
     // lambda2 is stated for columns of norm 1. The selector scaled the columns, so it converts lambda2, and its
     // solvers are readers that do not convert it again.
-    sd::CTSolverParams working_params = ctrex_control_.solver_params;
+    disp::CTSolverParams working_params = ctrex_control_.solver_params;
     working_params.lambda2 *= dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_);
     runner_->set_solver_spec(ctrex_control_.solver_type, working_params);
 
@@ -449,20 +450,20 @@ CTRexSelector::~CTRexSelector() {
 ct::MatrixXd CTRexSelector::coherence_distance_matrix() const {
     // One Eigen thread: Eigen splits a product by the team size, and the distances that the selectors
     // cluster on are the same for every thread count
-    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
-    return ctrex::cml_methods::stats::corr_distance_matrix(*X_);
+    const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+    return ctrex::ml_methods::stats::corr_distance_matrix(*X_);
 }
 
 
 ct::MatrixXd CTRexSelector::coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const {
     // One Eigen thread, as for the whole matrix
-    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+    const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
 
     const auto size = static_cast<Eigen::Index>(cols.size());
     ct::MatrixXcd sub(n_, size);
     for (Eigen::Index c = 0; c < size; ++c) { sub.col(c) = X_->col(cols[static_cast<std::size_t>(c)]); }
     // A refusal names a column by its number in X, not by its place in the subset
-    return ctrex::cml_methods::stats::corr_distance_matrix(sub, cols);
+    return ctrex::ml_methods::stats::corr_distance_matrix(sub, cols);
 }
 
 
@@ -526,7 +527,7 @@ std::uint64_t CTRexSelector::derive_block_seed64(std::size_t experiment_k,
     const std::uint64_t packed =
         (static_cast<std::uint64_t>(l_tag) << 32)
         | (static_cast<std::uint64_t>(experiment_k) & 0xFFFFFFFFULL);
-    return dg::mix_seed64(seed_base_, packed);
+    return dummygen::mix_seed64(seed_base_, packed);
 }
 
 
@@ -548,17 +549,17 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
 
     // One block of the working convention. The column offset is the global index of its first dummy, which
     // decides the seed of each dummy and, under MATCHED, the column of X whose quotient it takes.
-    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dummygen::DummyDistribution::Type::MATCHED;
     const auto draw_block = [&](Eigen::Index cols, std::uint64_t block_seed, Eigen::Index col_offset) {
         ct::MatrixXcd block(n_, cols);
         const auto rows = static_cast<std::size_t>(n_);
         const auto num_cols = static_cast<std::size_t>(cols);
         const auto offset = static_cast<std::size_t>(col_offset);
         if (matched) {
-            dg::generate_matched_dummies(block, rows, num_cols, block_seed, dummy_quotients_, offset,
+            dummygen::generate_matched_dummies(block, rows, num_cols, block_seed, dummy_quotients_, offset,
                                          ctrex_control_.max_inner_threads);
         } else {
-            dg::generate_dummies(block, rows, num_cols, block_seed, ctrex_control_.dummy_distribution, offset,
+            dummygen::generate_dummies(block, rows, num_cols, block_seed, ctrex_control_.dummy_distribution, offset,
                                  ctrex_control_.max_inner_threads);
         }
         dn::shrink_column_means(block, dummy_mean_share_, ctrex_control_.max_inner_threads);
@@ -617,7 +618,7 @@ void CTRexSelector::build_design(Eigen::Index num_dummies, std::size_t lloop_ite
 // ============================================================================
 
 StepEvaluation CTRexSelector::evaluate_experiment(
-    const tu::ExperimentResults& rand_exp,
+    const er::ExperimentResults& rand_exp,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
     const ct::VectorXd& V) {
@@ -658,8 +659,8 @@ void CTRexSelector::jackknife_selected_cell(CTRexResult& result, Eigen::Index v_
             fdp::compute_Phi_prime(p_, T, num_dummies, occurrences(votes, experiments), Phi_held);
         return fdp::compute_FDP_hat(level, Phi_held, Phi_prime)(0);
     };
-    const tu::fdp_jackknife::JackknifeResult jackknife =
-        tu::fdp_jackknife::jackknife_over_experiments(runner_->get_experiment_records(), p_, T, estimate);
+    const fj::JackknifeResult jackknife =
+        fj::jackknife_over_experiments(runner_->get_experiment_records(), p_, T, estimate);
     result.mean_FDP_hat = std::clamp(jackknife.mean, 0.0, 1.0);
     result.sd_FDP_hat = jackknife.standard_error;
 }
@@ -715,7 +716,7 @@ CTRexResult CTRexSelector::select() {
     std::size_t LL = (ctrex_control_.lloop_strategy == LLoopStrategy::SKIPL)
         ? ctrex_control_.max_dummy_multiplier : 1;
     Eigen::Index num_dummies = 0;
-    tu::ExperimentResults rand_exp;
+    er::ExperimentResults rand_exp;
     StepEvaluation eval;
 
     while (true) {

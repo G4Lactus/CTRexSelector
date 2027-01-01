@@ -15,4 +15,4 @@ target_link_libraries(smoke PRIVATE CTRexSelector::ctrex_selector_methods)
 
 # The ML methods alone: the BLAS of the build comes with the target
 add_executable(smoke_ml smoke_ml.cpp)
-target_link_libraries(smoke_ml PRIVATE CTRexSelector::ctrex_cml_methods)
+target_link_libraries(smoke_ml PRIVATE CTRexSelector::ctrex_ml_methods)

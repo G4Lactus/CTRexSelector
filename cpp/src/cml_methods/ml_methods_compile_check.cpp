@@ -9,7 +9,7 @@
  */
 // ============================================================================
 
-#include <cml_methods/clustering/hierarchical/hclust.hpp>            // IWYU pragma: keep
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>            // IWYU pragma: keep
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>               // IWYU pragma: keep
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>              // IWYU pragma: keep
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>    // IWYU pragma: keep

@@ -22,15 +22,15 @@
 
 #include "../support/eigen_threads.hpp"
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
-namespace ms = ctrex::cml_methods::model_selection;
-namespace omp_utils = ctrex::cutils::openmp;
-using ctrex::cml_methods::pca::PCA;
-using ctrex::cml_methods::ridge_regression::Ridge;
-using ctrex::cml_methods::svd::SVD;
-using ctrex::cml_methods::svd::SVDMethod;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace omp_utils = ctrex::utils::openmp;
+using ctrex::ml_methods::pca::PCA;
+using ctrex::ml_methods::ridge::Ridge;
+using ctrex::ml_methods::svd::SVD;
+using ctrex::ml_methods::svd::SVDMethod;
 
 namespace ctrex::test::ml_methods {
 
@@ -43,8 +43,8 @@ struct Design {
     Eigen::VectorXi groups;
     Design(Eigen::Index n, Eigen::Index p) : X(n, p), y(n), groups(p) {
         ct::MatrixXcd noise(n, 1);
-        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);
-        dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 52);
+        dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);
+        dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 52);
         y = X.col(0) - X.col(5) + noise.col(0);
         for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
     }

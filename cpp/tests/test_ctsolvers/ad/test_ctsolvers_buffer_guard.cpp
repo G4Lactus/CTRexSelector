@@ -27,13 +27,13 @@
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace ct = ctrex::cutils::types;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
-namespace rnd = ctrex::cutils::random;
+namespace lg = ctrex::utils::logging;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace rnd = ctrex::utils::random;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
@@ -121,7 +121,7 @@ TEST_F(CTSolverBufferGuardTest, ASecondWriterOnAHeldMatrixIsRefused) {
 
     EXPECT_THROW(lars::CTSolverLARS second(Xm, Dm, ym, writer()), std::logic_error);
     EXPECT_THROW(lars::CTSolverENET third(Xm, Dm, ym, writer()), std::logic_error);
-    EXPECT_THROW(omp_ns::CTSolverOMP fourth(Xm, Dm, ym, writer()), std::logic_error);
+    EXPECT_THROW(omp::CTSolverOMP fourth(Xm, Dm, ym, writer()), std::logic_error);
     try {
         const lars::CTSolverLARS again(Xm, Dm, ym, writer());
         ADD_FAILURE() << "a second writer was built on a held matrix";

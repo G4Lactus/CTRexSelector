@@ -70,8 +70,8 @@ inline int omp_in_parallel() { return 0; }
 #endif
 
 
-// Embedded into namespace ctrex::cutils::openmp
-namespace ctrex::cutils::openmp {
+// Embedded into namespace ctrex::utils::openmp
+namespace ctrex::utils::openmp {
 
 // ===================================================================================
 // The thread budget of the library
@@ -167,6 +167,6 @@ inline void record() {
 } // namespace team_probe
 
 // ===================================================================================
-} /* End of namespace ctrex::cutils::openmp */
+} /* End of namespace ctrex::utils::openmp */
 // ===================================================================================
 #endif /* CUTILS_OPENMP_UTILS_OPENMP_HPP */

@@ -47,7 +47,7 @@
 
 // =================================================================================
 
-namespace ctrex::cutils::fp_classify {
+namespace ctrex::utils::fp_classify {
 
 // =================================================================================
 
@@ -124,6 +124,6 @@ namespace detail {
 }
 
 // =================================================================================
-} /* End of namespace ctrex::cutils::fp_classify */
+} /* End of namespace ctrex::utils::fp_classify */
 
 #endif /* CUTILS_FP_CLASSIFY_FP_CLASSIFY_HPP */

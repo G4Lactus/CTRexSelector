@@ -19,9 +19,9 @@ namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
-namespace rnd = ctrex::cutils::random;
+namespace ct = ctrex::utils::types;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
+namespace rnd = ctrex::utils::random;
 
 constexpr int K = 20;       // random experiments
 constexpr int levels = 10;  // the voting grid 0.5, 0.55, ..., 0.95: the levels (K + 2 v) / (2 K)

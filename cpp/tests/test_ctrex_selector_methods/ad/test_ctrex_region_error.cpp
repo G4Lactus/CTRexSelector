@@ -14,7 +14,7 @@ namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-using ctrex::ctrex_selector_methods::ad::ctrex_utils::region_error::RegionError;
+using ctrex::ctrex_selector_methods::ad::utils::region_error::RegionError;
 
 /** @brief Throws @p thrown in every iteration of a parallel loop and records the first one. */
 template <typename Thrown>

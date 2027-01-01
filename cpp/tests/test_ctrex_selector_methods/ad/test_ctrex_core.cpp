@@ -27,10 +27,10 @@
 #include "../../support/quiet_control.hpp"
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace rates = ctrex::cmetrics;
-namespace ct = ctrex::cutils::types;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace metrics = ctrex::metrics;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -79,8 +79,8 @@ TEST_F(CTRexCoreTest, RecoversSupportWithFdrControlStandard) {
     const auto selected = selected_indices(result);
 
     // At SNR 5 the true support should be essentially fully recovered
-    const double tpp = rates::tpp(selected, data_.support);
-    const double fdp = rates::fdp(selected, data_.support);
+    const double tpp = metrics::tpp(selected, data_.support);
+    const double fdp = metrics::fdp(selected, data_.support);
     EXPECT_GE(tpp, 0.8) << "true positive proportion too low";
     EXPECT_LE(fdp, 0.4) << "false discovery proportion implausibly high";
 
@@ -118,7 +118,7 @@ TEST_F(CTRexCoreTest, AllStrategiesRecoverTheSupport) {
                           tc::LLoopStrategy::HCONCAT}) {
         const auto result = run_selector(strategy);
         const auto selected = selected_indices(result);
-        EXPECT_GE(rates::tpp(selected, data_.support), 0.8)
+        EXPECT_GE(metrics::tpp(selected, data_.support), 0.8)
             << "strategy " << static_cast<int>(strategy);
     }
 }
@@ -303,9 +303,9 @@ public:
 
 namespace {
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace rnd = ctrex::cutils::random;
-namespace dgen = ctrex::cutils::datageneration::dummygen;
-namespace lg = ctrex::cutils::logging;
+namespace rnd = ctrex::utils::random;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace lg = ctrex::utils::logging;
 
 /** @brief Draws a proper complex Gaussian value with unit variance. */
 ct::Scalar draw_proper(rnd::Normal& normal, std::mt19937_64& gen) {
@@ -408,7 +408,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         {"a tenth of each mean left", with_column_means_removed(data_.X, 0.1), 0.05, 0.5},
         {"the last column alone has a small mean", last_with_a_mean, 0.05, 0.9},
     };
-    using Distribution = dgen::DummyDistribution::Type;
+    using Distribution = dummygen::DummyDistribution::Type;
     const lg::ScopedWarningsOff quiet(true);  // the warnings have their own test
 
     // The blocks of a probe on a copy of X, after two L iterations
@@ -422,7 +422,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         ctrl.center = center;
         ctrl.scaling_mode = mode;
         ctrl.lloop_strategy = strategy;
-        ctrl.dummy_distribution = dgen::DummyDistribution(distribution);
+        ctrl.dummy_distribution = dummygen::DummyDistribution(distribution);
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl);
         probe.build_design(/*num_dummies=*/p_, /*lloop_iteration=*/1);
         probe.build_design(2 * p_, 2);
@@ -683,7 +683,7 @@ TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
 /** @brief lambda2 is stated for columns of norm 1, so the elastic nets select alike under L2 and under ZSCORE with the
  *  same value: the selector converts it. CT-LARS and CT-OMP read no lambda2. */
 TEST_F(CTRexCoreTest, TheSameLambda2SelectsAlikeUnderL2AndZScore) {
-    using Solver = tc::sd::CTSolverType;
+    using Solver = tc::disp::CTSolverType;
     const auto run = [&](Solver solver, tc::dn::ScalingMode mode, double lambda2) {
         ct::MatrixXcd X = data_.X;
         ct::VectorXcd y = data_.y;
@@ -697,7 +697,7 @@ TEST_F(CTRexCoreTest, TheSameLambda2SelectsAlikeUnderL2AndZScore) {
     };
     constexpr double lambda2 = 1.0;
     for (const Solver solver : {Solver::CTLARS, Solver::CTOMP, Solver::CTENET, Solver::CTENET_AUG}) {
-        SCOPED_TRACE(tc::sd::solver_type_name(solver));
+        SCOPED_TRACE(tc::disp::solver_type_name(solver));
         const tc::CTRexResult l2 = run(solver, tc::dn::ScalingMode::L2, lambda2);
         const tc::CTRexResult zscore = run(solver, tc::dn::ScalingMode::ZSCORE, lambda2);
         EXPECT_GT(l2.selected_indices.size(), 0u);
@@ -1732,10 +1732,9 @@ struct DataOfSomeVariables {
 
     DataOfSomeVariables(Eigen::Index n, Eigen::Index p, Eigen::Index active, double noise)
         : X(n, p), y(n), step(p / active) {
-        namespace dg = ctrex::cutils::datageneration::dummygen;
-        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 501);
+        dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 501);
         ct::MatrixXcd e(n, 1);
-        dg::generate_dummies(e, static_cast<std::size_t>(n), 1, 502);
+        dummygen::generate_dummies(e, static_cast<std::size_t>(n), 1, 502);
         y = noise * e.col(0);
         for (Eigen::Index j = 0; j < active; ++j) { y += X.col(j * step); }
     }
@@ -1752,13 +1751,13 @@ struct RunOfTheSelector {
 /** @brief Runs the plain selector on a copy of the data, with CT-OMP where @p greedy says so. */
 RunOfTheSelector run_of_the_selector(DataOfSomeVariables d, bool greedy = false, bool center = false,
                                      std::int64_t seed = 7) {
-    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
     Eigen::Map<Eigen::MatrixXcd> Xm(d.X.data(), d.X.rows(), d.X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(d.y.data(), d.y.size());
     auto control = fx::quiet_control(seed);
     control.center = center;
-    if (greedy) { control.solver_type = sd::CTSolverType::CTOMP; }
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    if (greedy) { control.solver_type = disp::CTSolverType::CTOMP; }
+    ctrex::utils::logging::ScopedWarningCollector collector;
     tc::CTRexSelector selector(Xm, ym, 0.2, control);
     const tc::CTRexResult result = selector.select();
     return {result.selected_var, result.T_stop, result.Phi_mat.rows(), collector.take()};

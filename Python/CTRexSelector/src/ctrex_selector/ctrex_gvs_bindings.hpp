@@ -49,7 +49,7 @@ public:
 inline void bind_ctrex_gvs(py::module& m) {
     namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
     namespace tc = tc_bind::tc;
-    namespace ml_ms = ctrex::cml_methods::model_selection;
+    namespace ms = ctrex::ml_methods::model_selection;
     using ctrex_py::core_getter;
 
     // ------------------------------------------------------------------
@@ -167,52 +167,52 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "members on. COMPLEX_GAUSSIAN does not read the field.");
     ctrex_py::def_keyword_init<tg::CTRexGVSControl>(control, "CTRexGVSControl");
 
-    py::class_<ml_ms::Lambda2CVDiagnostics>(m, "Lambda2CVDiagnostics",
+    py::class_<ms::Lambda2CVDiagnostics>(m, "Lambda2CVDiagnostics",
             "What a lambda2 CV tuner did.")
-        .def_readonly("ran", &ml_ms::Lambda2CVDiagnostics::ran,
+        .def_readonly("ran", &ms::Lambda2CVDiagnostics::ran,
                       "A CV tuner ran (False: lambda2 came from the caller or "
                       "is a fixed default).")
-        .def_readonly("seconds", &ml_ms::Lambda2CVDiagnostics::seconds,
+        .def_readonly("seconds", &ms::Lambda2CVDiagnostics::seconds,
                       "Wall-clock seconds spent resolving lambda2.")
-        .def_readonly("grid_index", &ml_ms::Lambda2CVDiagnostics::grid_index,
+        .def_readonly("grid_index", &ms::Lambda2CVDiagnostics::grid_index,
                       "0-based index of the returned lambda2 on the grid of "
                       "the tuner, which descends for CV_1SE_CCD and ascends "
                       "for the CV_*_IEN_CCD rules. 0 beside a grid_size of 0 "
                       "when no tuner ran.")
-        .def_readonly("grid_size", &ml_ms::Lambda2CVDiagnostics::grid_size,
+        .def_readonly("grid_size", &ms::Lambda2CVDiagnostics::grid_size,
                       "Number of lambda2 values on the grid of the tuner (0: "
                       "no tuner ran).")
         .def_readonly("at_grid_edge",
-                      &ml_ms::Lambda2CVDiagnostics::at_grid_edge,
+                      &ms::Lambda2CVDiagnostics::at_grid_edge,
                       "The returned lambda2 is the first or the last value of "
                       "the grid, so it is an edge of the search and no optimum "
                       "of the cross-validation. The last value of a grid that "
                       "CV_1SE_CCD cut short does not count.")
         .def_readonly("num_nonconverged",
-                      &ml_ms::Lambda2CVDiagnostics::num_nonconverged,
+                      &ms::Lambda2CVDiagnostics::num_nonconverged,
                       "Number of fits of the cross-validation that stopped at "
                       "the limit of the sweeps without convergence (0 = "
                       "healthy).")
         .def_readonly("num_profile_at_edge",
-                      &ml_ms::Lambda2CVDiagnostics::num_profile_at_edge,
+                      &ms::Lambda2CVDiagnostics::num_profile_at_edge,
                       "Number of lambda2 values whose profiled lambda_1 "
                       "optimum landed on a truncation edge (0 = healthy).")
         .def_readonly("profile_at_edge",
-                      &ml_ms::Lambda2CVDiagnostics::profile_at_edge,
+                      &ms::Lambda2CVDiagnostics::profile_at_edge,
                       "The profiled lambda_1 optimum of the returned lambda2 "
                       "is the last fitted point of its lambda_1 path.")
         .def_readonly("profile_at_support_cap",
-                      &ml_ms::Lambda2CVDiagnostics::profile_at_support_cap,
+                      &ms::Lambda2CVDiagnostics::profile_at_support_cap,
                       "profile_at_edge, and the support cap ended that path. "
                       "A larger cv_dfmax_ratio moves this edge.")
-        .def_readonly("support_cap", &ml_ms::Lambda2CVDiagnostics::support_cap,
+        .def_readonly("support_cap", &ms::Lambda2CVDiagnostics::support_cap,
                       "Support cap (glmnet dfmax) applied, or -1 when "
                       "disabled.")
-        .def_readonly("dfmax_ratio", &ml_ms::Lambda2CVDiagnostics::dfmax_ratio,
+        .def_readonly("dfmax_ratio", &ms::Lambda2CVDiagnostics::dfmax_ratio,
                       "The cv_dfmax_ratio behind support_cap. 0 when no "
                       "CV_*_IEN_CCD rule ran.")
         .def_readonly("low_dimensional",
-                      &ml_ms::Lambda2CVDiagnostics::low_dimensional,
+                      &ms::Lambda2CVDiagnostics::low_dimensional,
                       "p <= support_cap, or no cap: the cap cannot bind.");
 
     py::class_<tg::CTRexGVSResult, tc::CTRexResult>(m, "CTRexGVSResult",

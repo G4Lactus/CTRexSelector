@@ -43,7 +43,7 @@ private:
 };
 
 /** @brief Runner probe whose experiment k replays path k, or the only path. */
-class PathRunner : public ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentRunner {
+class PathRunner : public ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentRunner {
 public:
     PathRunner(int K, Eigen::Index p, std::vector<ctrex::ctsolvers::ad::SparseBetaPath> paths)
         : ExperimentRunner(K, p), paths_(std::move(paths)) {}
@@ -80,7 +80,7 @@ inline ctrex::ctsolvers::ad::SparseBetaPath path_of(std::size_t p,
         auto& step = path.steps[t];
         step.idx = active[t - 1];
         for (std::size_t dummy = 0; dummy < t; ++dummy) { step.idx.push_back(p + dummy); }
-        step.val.assign(step.idx.size(), ctrex::cutils::types::Scalar(1.0, 0.0));
+        step.val.assign(step.idx.size(), ctrex::utils::types::Scalar(1.0, 0.0));
     }
     return path;
 }

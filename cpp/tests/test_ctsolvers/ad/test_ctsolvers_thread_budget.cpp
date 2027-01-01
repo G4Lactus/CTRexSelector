@@ -22,12 +22,12 @@
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
-namespace omp_utils = ctrex::cutils::openmp;
+namespace lg = ctrex::utils::logging;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace omp_utils = ctrex::utils::openmp;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
 namespace ctrex::test::ctsolvers {
@@ -44,10 +44,10 @@ struct Design {
     ct::MatrixXcd X, D;
     ct::VectorXcd y;
     Design(Eigen::Index n, Eigen::Index p) : X(n, p), D(n, p), y(n) {
-        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 101);
-        dg::generate_dummies(D, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 202);
+        dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 101);
+        dummygen::generate_dummies(D, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 202);
         ct::MatrixXcd noise(n, 1);
-        dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 303);
+        dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 303);
         y = 3.0 * X.col(1) - 2.0 * X.col(4) + 2.5 * X.col(7) + noise.col(0);
     }
 };
@@ -139,7 +139,7 @@ TEST(CTSolverThreadBudget, TheBudgetIsOneByDefaultAndChecked) {
     below_one.n_threads = 0;
     const std::string refusal = "CT-solver: n_threads must be >= 1. Got: 0";
     EXPECT_EQ(refusal_of([&] { lars::CTSolverLARS refused(Xm, Dm, ym, below_one); }), refusal);
-    EXPECT_EQ(refusal_of([&] { omp_ns::CTSolverOMP refused(Xm, Dm, ym, below_one); }), refusal);
+    EXPECT_EQ(refusal_of([&] { omp::CTSolverOMP refused(Xm, Dm, ym, below_one); }), refusal);
     EXPECT_EQ(refusal_of([&] { lars::CTSolverENETAug refused(Xm, Dm, ym, below_one); }), refusal);
     EXPECT_EQ(refusal_of([&] { lars::CTSolverIENETAug refused(Xm, Dm, ym, groups_of_five(10), below_one); }),
               refusal);
@@ -234,7 +234,7 @@ TEST(CTSolverThreadBudget, AWrapperHandsItsBudgetToItsInnerSolver) {
 /** @brief The column passes of the preprocessing give the same bits on a team of four as on one thread, for
  *  the statistics, the standardized matrix and the matrix that is restored from it. */
 TEST(CTSolverThreadBudget, ThePreprocessingGivesTheSameBitsOnATeam) {
-    namespace pre = ctrex::ctsolvers::ad::solver_utils::preprocessing;
+    namespace su_preproc = ctrex::ctsolvers::ad::solver_utils::preprocessing;
     const Design d(300, 200);
     struct Pass {
         ct::MatrixXcd standardized, restored;
@@ -246,10 +246,10 @@ TEST(CTSolverThreadBudget, ThePreprocessingGivesTheSameBitsOnATeam) {
         Pass pass;
         ct::MatrixXcd X = d.X;
         X.col(17).setConstant(ct::Scalar(2.0, -1.0));  // a column without variation is dropped
-        pre::preprocess_mat_statistics(X, /*center=*/true, /*normalize=*/true, ct::epsilon, pass.means,
-                                       pass.scales, pass.dropped, pre::CTSolverScalingMode::ZSCORE, n_threads);
+        su_preproc::preprocess_mat_statistics(X, /*center=*/true, /*normalize=*/true, ct::epsilon, pass.means,
+                                       pass.scales, pass.dropped, su_preproc::CTSolverScalingMode::ZSCORE, n_threads);
         pass.standardized = X;
-        pre::restore_mat_statistics(X, true, pass.means, true, pass.scales, n_threads);
+        su_preproc::restore_mat_statistics(X, true, pass.means, true, pass.scales, n_threads);
         pass.restored = X;
         return pass;
     };
@@ -273,7 +273,7 @@ template <typename T>
 class CTSolverThreadBudgetOfEverySolver : public ::testing::Test {};
 
 using EverySolver = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug,
-                                     lars::CTSolverIENET, lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+                                     lars::CTSolverIENET, lars::CTSolverIENETAug, omp::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverThreadBudgetOfEverySolver, EverySolver);
 
 /** @brief A solver with a budget of 4 standardizes the design to the same bits and takes the same path, bit

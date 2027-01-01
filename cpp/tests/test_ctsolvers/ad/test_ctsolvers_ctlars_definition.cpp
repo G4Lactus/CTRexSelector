@@ -24,10 +24,10 @@ namespace ctrex::test::ctsolvers {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace rnd = ctrex::cutils::random;
+namespace rnd = ctrex::utils::random;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
 constexpr Eigen::Index num_predictors = 15;  // and as many dummies

@@ -22,11 +22,11 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace lg = ctrex::utils::logging;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
@@ -47,7 +47,7 @@ struct Design {
 /** @brief Seeded complex Gaussian columns. */
 ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     return M;
 }
 
@@ -129,7 +129,7 @@ struct NameOfASolver {
         if constexpr (std::is_same_v<T, lars::CTSolverENETAug>) { return "CTENETAug"; }
         if constexpr (std::is_same_v<T, lars::CTSolverIENET>) { return "CTIENET"; }
         if constexpr (std::is_same_v<T, lars::CTSolverIENETAug>) { return "CTIENETAug"; }
-        if constexpr (std::is_same_v<T, omp_ns::CTSolverOMP>) { return "CTOMP"; }
+        if constexpr (std::is_same_v<T, omp::CTSolverOMP>) { return "CTOMP"; }
     }
 };
 
@@ -141,7 +141,7 @@ template <typename T>
 class CTSolverDependentColumn : public ::testing::Test {};
 
 using AllSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug, lars::CTSolverIENET,
-                                    lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+                                    lars::CTSolverIENETAug, omp::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverDependentColumn, AllSolvers, NameOfASolver);
 
 /** @brief The floor is 1e-12 of the squared norm of the new column. */
@@ -242,7 +242,7 @@ TYPED_TEST(CTSolverDependentColumn, ManyRefusedColumnsDoNotEndThePath) {
         const ct::VectorXcd beta = solver->get_beta();
         for (Eigen::Index c = 0; c <= copies; ++c) { active_of_the_copies += std::abs(beta(c)) > 0.0; }
         EXPECT_EQ(active_of_the_copies, 1);
-        if constexpr (!std::is_same_v<TypeParam, omp_ns::CTSolverOMP>) {
+        if constexpr (!std::is_same_v<TypeParam, omp::CTSolverOMP>) {
             EXPECT_EQ(solver->get_dropped_indices().size(), static_cast<std::size_t>(copies));
         }
     }

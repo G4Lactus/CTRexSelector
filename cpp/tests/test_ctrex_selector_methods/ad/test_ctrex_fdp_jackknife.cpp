@@ -29,12 +29,12 @@
 #include "../../support/quiet_control.hpp"
 #include "../../support/scripted_path.hpp"
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fj = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp_jackknife;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fj = ctrex::ctrex_selector_methods::ad::utils::fdp_jackknife;
 namespace fx = ctrex::test::support;
-namespace rnd = ctrex::cutils::random;
+namespace rnd = ctrex::utils::random;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
@@ -168,9 +168,9 @@ struct Data {
     ct::VectorXcd y;
     Data(Eigen::Index n, Eigen::Index p, unsigned seed, bool one_per_group = false) : X(n, p), y(n) {
         ct::MatrixXcd factors(n, p / 3 + 1), noise(n, 1);
-        dg::generate_dummies(X, n, p, seed);
-        dg::generate_dummies(factors, n, factors.cols(), seed + 1000);
-        dg::generate_dummies(noise, n, 1, seed + 2000);
+        dummygen::generate_dummies(X, n, p, seed);
+        dummygen::generate_dummies(factors, n, factors.cols(), seed + 1000);
+        dummygen::generate_dummies(noise, n, 1, seed + 2000);
         for (Eigen::Index j = 0; j < p; ++j) { X.col(j) = 0.7 * X.col(j) + factors.col(j / 3); }
         y = X.col(0) + X.col(1) + X.col(2) + 2.0 * X.col(6) + 2.0 * X.col(12) - 2.0 * X.col(18) + 3.0 * noise.col(0);
         if (one_per_group) { y += X.col(0) - X.col(1) - X.col(2); }
@@ -367,8 +367,8 @@ TEST(CTRexFdpJackknife, NoSelectionRestsOnAVoteThatAnEndedPathTookAway) {
         int selections = 0;
         for (int seed = 0; seed < runs; ++seed) {
             ct::MatrixXcd X(n, p), noise(n, 1);
-            dg::generate_dummies(X, n, p, static_cast<unsigned>(seed));
-            dg::generate_dummies(noise, n, 1, static_cast<unsigned>(seed) + 100000);
+            dummygen::generate_dummies(X, n, p, static_cast<unsigned>(seed));
+            dummygen::generate_dummies(noise, n, 1, static_cast<unsigned>(seed) + 100000);
             ct::VectorXcd y = ct::Scalar(1.0, 1.0) * (X.col(0) + X.col(5) + X.col(10)) + 0.85 * noise.col(0);
             for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
                 ct::MatrixXcd X_run = X;

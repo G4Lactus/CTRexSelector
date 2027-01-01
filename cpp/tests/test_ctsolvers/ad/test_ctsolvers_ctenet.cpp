@@ -16,10 +16,10 @@
 #include "../../support/complex_draws.hpp"
 
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
-namespace fpc = ctrex::cutils::fp_classify;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
+namespace fpc = ctrex::utils::fp_classify;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {

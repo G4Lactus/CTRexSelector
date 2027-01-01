@@ -17,7 +17,7 @@
 
 #include <cutils/logging/logger.hpp>
 
-namespace lg = ctrex::cutils::logging;
+namespace lg = ctrex::utils::logging;
 
 namespace ctrex::test::utils {
 

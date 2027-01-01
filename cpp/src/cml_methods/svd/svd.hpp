@@ -31,8 +31,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::svd
-namespace ctrex::cml_methods::svd {
+// Embedded into namespace ctrex::ml_methods::svd
+namespace ctrex::ml_methods::svd {
 
 // ===================================================================================
 
@@ -41,13 +41,13 @@ namespace ctrex::cml_methods::svd {
  */
 struct SVDResult {
     /** @brief Left singular vectors (n x r), complex, unitary columns. */
-    ctrex::cutils::types::MatrixXcd U;
+    ctrex::utils::types::MatrixXcd U;
 
     /** @brief Singular values (r), real, non-negative, descending. */
-    ctrex::cutils::types::VectorXd S;
+    ctrex::utils::types::VectorXd S;
 
     /** @brief Right singular vectors (p x r), complex, unitary columns. */
-    ctrex::cutils::types::MatrixXcd V;
+    ctrex::utils::types::MatrixXcd V;
 };
 
 
@@ -79,17 +79,17 @@ public:
      * @return SVDResult with thin U, S, V.
      */
     static SVDResult compute(
-        const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
         SVDMethod method = SVDMethod::JACOBI,
-        int n_threads = ctrex::cutils::openmp::get_num_threads()
+        int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::cutils::types::MatrixXcd;
+        using ctrex::utils::types::MatrixXcd;
 
         if (n_threads < 1) {
             throw std::invalid_argument("SVD: n_threads must be >= 1. Got: " + std::to_string(n_threads));
         }
         // Eigen's products run on the budget for the scope of the call
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         if (X.size() == 0) {
             throw std::invalid_argument(
@@ -123,6 +123,6 @@ private:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::svd */
+} /* End of namespace ctrex::ml_methods::svd */
 
 #endif /* CML_METHODS_SVD_SVD_HPP */

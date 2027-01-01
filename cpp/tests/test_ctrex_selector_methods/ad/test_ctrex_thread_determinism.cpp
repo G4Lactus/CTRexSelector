@@ -23,11 +23,11 @@
 #include "../../support/eigen_threads.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace td = ctrex::ctrex_selector_methods::ad::ctrex_da;
+namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -70,9 +70,9 @@ struct Problem {
     ct::MatrixXcd X{120, 40};
     ct::VectorXcd y{120};
     Problem() {
-        dg::generate_dummies(X, 120, 40, 42);
+        dummygen::generate_dummies(X, 120, 40, 42);
         ct::MatrixXcd noise(120, 1);
-        dg::generate_dummies(noise, 120, 1, 43);
+        dummygen::generate_dummies(noise, 120, 1, 43);
         y = 5.0 * X.col(1) - 3.0 * X.col(2) + 2.0 * X.col(3) + 4.0 * X.col(7) + noise.col(0);
     }
 };
@@ -121,8 +121,8 @@ struct OneCluster {
     ct::VectorXcd y{200};
     OneCluster() {
         ct::MatrixXcd factor(200, 1);
-        dg::generate_dummies(X, 200, 200, 7);
-        dg::generate_dummies(factor, 200, 1, 8);
+        dummygen::generate_dummies(X, 200, 200, 7);
+        dummygen::generate_dummies(factor, 200, 1, 8);
         X = 0.6 * X + factor * Eigen::RowVectorXcd::Ones(200);
         y = X.col(3) + factor.col(0);
     }
@@ -176,9 +176,9 @@ TEST(CTRexThreadDeterminism, CoreSelector) {
 TEST(CTRexThreadDeterminism, DependencyAwareSelector) {
     const Problem problem;
     check_every_setting([&](const ThreadSetting& setting) {
-        auto control = control_for<td::CTRexDAControl>(setting);
-        control.da_method = td::DAMethod::AR1;
-        return select_on<td::CTRexDASelector>(problem, control);
+        auto control = control_for<da::CTRexDAControl>(setting);
+        control.da_method = da::DAMethod::AR1;
+        return select_on<da::CTRexDASelector>(problem, control);
     });
 }
 
@@ -211,7 +211,7 @@ TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
         control.K = 2;
         control.gvs_type = tg::GVSType::EN;
         control.lambda2 = 1.0;
-        control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+        control.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
         ClusterDummyProbe selector(Xm, ym, 0.2, control);
         selector.on_select_begin();
         selector.build_design(X.cols(), /*lloop_iteration=*/1);

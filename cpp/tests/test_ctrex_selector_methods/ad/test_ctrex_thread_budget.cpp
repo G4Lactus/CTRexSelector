@@ -24,14 +24,15 @@
 
 #include "../../support/quiet_control.hpp"
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace er = ctrex::ctrex_selector_methods::ad::ctrex_utils;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
 namespace fx = ctrex::test::support;
-namespace omp_utils = ctrex::cutils::openmp;
+namespace omp_utils = ctrex::utils::openmp;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace td = ctrex::ctrex_selector_methods::ad::ctrex_da;
+namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -46,9 +47,9 @@ struct Design {
     ct::MatrixXcd X;
     ct::VectorXcd y;
     Design(Eigen::Index n, Eigen::Index p) : X(n, p), y(n) {
-        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 101);
+        dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 101);
         ct::MatrixXcd noise(n, 1);
-        dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 303);
+        dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 303);
         y = 3.0 * X.col(1) - 2.0 * X.col(4) + 2.5 * X.col(7) + noise.col(0);
     }
 };
@@ -147,11 +148,11 @@ public:
 };
 
 /** @brief Selector probe that runs the setup of T-Rex+DA alone and reads its neighbor lists. */
-class NeighborScanProbe : public td::CTRexDASelector {
+class NeighborScanProbe : public da::CTRexDASelector {
 public:
-    using td::CTRexDASelector::CTRexDASelector;
-    using td::CTRexDASelector::gr_j_list_;
-    using td::CTRexDASelector::on_select_begin;
+    using da::CTRexDASelector::CTRexDASelector;
+    using da::CTRexDASelector::gr_j_list_;
+    using da::CTRexDASelector::on_select_begin;
 };
 
 } // namespace
@@ -174,9 +175,9 @@ TEST(CTRexThreadBudget, TheThreadOptionsAreSerialByDefaultAndChecked) {
     EXPECT_EQ(refusal_of([&] { tc::CTRexSelector refused(Xm, ym, 0.2, outer); }),
               "CTRexSelector: max_outer_threads must be >= 1. Got: 0");
 
-    auto inner = fx::quiet_control<td::CTRexDAControl>(3);
+    auto inner = fx::quiet_control<da::CTRexDAControl>(3);
     inner.max_inner_threads = -2;
-    EXPECT_EQ(refusal_of([&] { td::CTRexDASelector refused(Xm, ym, 0.2, inner); }),
+    EXPECT_EQ(refusal_of([&] { da::CTRexDASelector refused(Xm, ym, 0.2, inner); }),
               "CTRexDASelector: max_inner_threads must be >= 1. Got: -2");
 
     auto grouped = fx::quiet_control<tg::CTRexGVSControl>(3);
@@ -211,7 +212,7 @@ TEST(CTRexThreadBudget, TheSelectorHandsItsThreadOptionsToTheRunner) {
 TEST(CTRexThreadBudget, TheRunnerChecksItsThreadOptionsAndHandsTheBudgetToItsSolvers) {
     Design d(40, 10);
     ct::MatrixXcd D(40, 10);
-    dg::generate_dummies(D, 40, 10, 202);
+    dummygen::generate_dummies(D, 40, 10, 202);
     const auto set_design = [&](er::ExperimentRunner& runner) {
         runner.set_design(Eigen::Map<const Eigen::MatrixXcd>(d.X.data(), d.X.rows(), d.X.cols()),
                           Eigen::Map<const Eigen::VectorXcd>(d.y.data(), d.y.size()),
@@ -230,11 +231,11 @@ TEST(CTRexThreadBudget, TheRunnerChecksItsThreadOptionsAndHandsTheBudgetToItsSol
     EXPECT_EQ(refusal_of([&] { runner.set_thread_options(5, -1); }), who + "max_inner_threads must be >= 1. Got: -1");
     EXPECT_EQ(runner.get_max_outer_threads(), 2);
     EXPECT_EQ(runner.get_max_inner_threads(), 3);
-    for (const auto type : {er::solver_dispatch::CTSolverType::CTLARS, er::solver_dispatch::CTSolverType::CTOMP,
-                            er::solver_dispatch::CTSolverType::CTENET_AUG}) {
+    for (const auto type : {disp::CTSolverType::CTLARS, disp::CTSolverType::CTOMP,
+                            disp::CTSolverType::CTENET_AUG}) {
         runner.set_solver_spec(type);
         set_design(runner);
-        EXPECT_EQ(runner.make_solver(1)->get_num_threads(), 3) << er::solver_dispatch::solver_type_name(type);
+        EXPECT_EQ(runner.make_solver(1)->get_num_threads(), 3) << disp::solver_type_name(type);
     }
 }
 
@@ -379,8 +380,8 @@ TEST(CTRexThreadBudget, TheNeighborScanOfTRexDAFollowsTheInnerBudget) {
         Design d(20, 1000);
         MatMap Xm(d.X.data(), d.X.rows(), d.X.cols());
         const VecMap ym(d.y.data(), d.y.size());
-        auto control = fx::quiet_control<td::CTRexDAControl>(3);
-        control.da_method = td::DAMethod::NN;
+        auto control = fx::quiet_control<da::CTRexDAControl>(3);
+        control.da_method = da::DAMethod::NN;
         control.max_inner_threads = max_inner_threads;
         NeighborScanProbe selector(Xm, ym, 0.2, control);
         largest_team = largest_team_during([&] { selector.on_select_begin(); });

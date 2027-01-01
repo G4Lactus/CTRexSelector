@@ -38,8 +38,8 @@ namespace ctrex::ctsolvers::ad {
 
 // Alias namespaces
 namespace su_preproc = ctrex::ctsolvers::ad::solver_utils::preprocessing;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace bufreg = ctrex::cutils::buffer_registry;
+namespace fpc = ctrex::utils::fp_classify;
+namespace bufreg = ctrex::utils::buffer_registry;
 
 // ===================================================================================
 
@@ -114,7 +114,7 @@ void CTSolverBase::validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
 double CTSolverBase::valid_tolerance(double tol, const std::string& owner) const {
     if (!fpc::isfinite(tol) || tol <= 0.0) {
         throw std::invalid_argument(
-            concat_msg(owner, ": tol must be positive and finite. Got: ", ctrex::cutils::text::number(tol))
+            concat_msg(owner, ": tol must be positive and finite. Got: ", ctrex::utils::text::number(tol))
         );
     }
     return tol;
@@ -132,11 +132,11 @@ int CTSolverBase::resolve_thread_budget(int n_threads, const std::string& owner)
 void CTSolverBase::take_tie_band(double alpha, double floor, const std::string& owner) {
     if (!is_tie_alpha(alpha)) {
         throw std::invalid_argument(
-            concat_msg(owner, ": exch_tie_alpha must be >= 0 and finite. Got: ", ctrex::cutils::text::number(alpha)));
+            concat_msg(owner, ": exch_tie_alpha must be >= 0 and finite. Got: ", ctrex::utils::text::number(alpha)));
     }
     if (!is_tie_floor(floor)) {
         throw std::invalid_argument(
-            concat_msg(owner, ": exch_tie_floor must be in [0, 1). Got: ", ctrex::cutils::text::number(floor)));
+            concat_msg(owner, ": exch_tie_floor must be in [0, 1). Got: ", ctrex::utils::text::number(floor)));
     }
     exch_tie_alpha_ = alpha;
     exch_tie_floor_ = floor;
@@ -166,14 +166,14 @@ double CTSolverBase::lambda2_on_the_columns(double lambda2) const {
     if (!fpc::isfinite(converted)) {
         throw std::invalid_argument(concat_msg(
             message_tag(), ": lambda2 must be finite, also times n - 1 under ZSCORE. Got: lambda2 = ",
-            ctrex::cutils::text::number(lambda2), ", n = ", n));
+            ctrex::utils::text::number(lambda2), ", n = ", n));
     }
     return converted;
 }
 
 
 int CTSolverBase::threads_for(double work) const noexcept {
-    return ctrex::cutils::openmp::threads_for(n_threads_, work);
+    return ctrex::utils::openmp::threads_for(n_threads_, work);
 }
 
 
@@ -184,7 +184,7 @@ void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const E
             if (!fpc::isfinite(M(i, j))) {
                 const std::string entry = concat_msg(
                     message_tag(), ": ", which, "(", i, ", ", j, ") is not finite (NaN or Inf in the real or "
-                    "imaginary part; 0-based indices). Got: ", ctrex::cutils::text::number(M(i, j)), ". ");
+                    "imaginary part; 0-based indices). Got: ", ctrex::utils::text::number(M(i, j)), ". ");
                 if (on_a_copy) {
                     throw std::invalid_argument(concat_msg(
                         entry, "The solver standardizes a copy of ", which,
@@ -208,7 +208,7 @@ void CTSolverBase::refuse_non_finite(const Eigen::Ref<const Eigen::VectorXcd>& y
         if (!fpc::isfinite(y(i))) {
             throw std::invalid_argument(concat_msg(
                 message_tag(), ": y(", i, ") is not finite (NaN or Inf in the real or imaginary part; 0-based "
-                "index). Got: ", ctrex::cutils::text::number(y(i)),
+                "index). Got: ", ctrex::utils::text::number(y(i)),
                 ". Clean or impute this entry before constructing the solver."));
         }
     }
@@ -588,7 +588,7 @@ void CTSolverBase::refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, con
             if (normalize_) {
                 const double scale = norm / unit_norm;
                 if (!fpc::isfinite(scale) || std::abs(scale - 1.0) > tolerance) {
-                    throw raw_column(j, "the scale " + ctrex::cutils::text::number(scale) + " instead of 1.");
+                    throw raw_column(j, "the scale " + ctrex::utils::text::number(scale) + " instead of 1.");
                 }
             }
             if (intercept_) {
@@ -598,7 +598,7 @@ void CTSolverBase::refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, con
                 const double rounding = std::numeric_limits<double>::epsilon() * rows * std::abs(means(j)) /
                                         (normalize_ ? scales(j) : 1.0);
                 if (!fpc::isfinite(mean) || mean > tolerance * rms + rounding) {
-                    throw raw_column(j, "a mean of " + ctrex::cutils::text::number(mean / rms) +
+                    throw raw_column(j, "a mean of " + ctrex::utils::text::number(mean / rms) +
                                             " times its root mean square instead of 0.");
                 }
             }
@@ -659,7 +659,7 @@ void CTSolverBase::initialize_correlations() {
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(inactives_.size()));
     #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         // Eigen's dot() conjugates the left factor: x_j^H y
         correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(y_);
@@ -694,7 +694,7 @@ void CTSolverBase::refresh_inactive_correlations() {
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(inactives_.size()));
     #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         correlations_(static_cast<Eigen::Index>(j)) = get_column(j).dot(r_);
     }
@@ -787,7 +787,7 @@ void CTSolverBase::prune_tied_dummies(std::vector<std::size_t>& new_vars,
 
     if (dummy_vars.size() > budget) {
         // Portable shuffle (std::shuffle is implementation-defined)
-        ctrex::cutils::random::shuffle(dummy_vars.begin(),
+        ctrex::utils::random::shuffle(dummy_vars.begin(),
                                             dummy_vars.end(), rng_);
         dummy_vars.resize(budget);
         new_vars = std::move(real_vars);
@@ -840,7 +840,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
     // Portable unbiased pick (std::uniform_int_distribution is
     // implementation-defined: libstdc++ and libc++ read different bits).
     const std::size_t pick =
-        ctrex::cutils::random::uniform_index(rng_, tie_set.size());
+        ctrex::utils::random::uniform_index(rng_, tie_set.size());
     new_vars.assign(1, tie_set[pick]);
 }
 
@@ -875,7 +875,7 @@ void CTSolverBase::draw_among_copies(std::vector<std::size_t>& new_vars) {
 
         const std::vector<std::size_t> copies = exact_copies_of(j);
         if (copies.size() <= 1) { drawn.push_back(j); continue; }
-        drawn.push_back(copies[ctrex::cutils::random::uniform_index(rng_, copies.size())]);
+        drawn.push_back(copies[ctrex::utils::random::uniform_index(rng_, copies.size())]);
         settled.insert(settled.end(), copies.begin(), copies.end());
     }
     new_vars = std::move(drawn);

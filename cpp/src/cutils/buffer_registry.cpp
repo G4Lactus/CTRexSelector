@@ -17,7 +17,7 @@
 
 // =================================================================================
 
-namespace ctrex::cutils::buffer_registry {
+namespace ctrex::utils::buffer_registry {
 
 namespace {
 
@@ -76,4 +76,4 @@ void release(const void* ptr) noexcept {
 }
 
 // =================================================================================
-} /* End of namespace ctrex::cutils::buffer_registry */
+} /* End of namespace ctrex::utils::buffer_registry */

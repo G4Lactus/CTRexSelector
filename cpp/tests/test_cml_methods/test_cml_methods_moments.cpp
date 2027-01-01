@@ -11,9 +11,9 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 
-namespace stats = ctrex::cml_methods::stats;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
+namespace stats = ctrex::ml_methods::stats;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ml_methods {
 
@@ -26,7 +26,7 @@ protected:
 
     void SetUp() override {
         X_.resize(n_, p_);
-        dg::generate_dummies(X_, n_, p_, 11);
+        dummygen::generate_dummies(X_, n_, p_, 11);
         // Non-zero means so centered vs uncentered moments differ
         X_.array() += ct::Scalar(0.7, -0.3);
     }
@@ -207,7 +207,7 @@ TEST_F(ComplexMomentsTest, TheCoherenceHoldsWhereTheProductOfTwoVariancesDoesNot
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{8, 20}, {80, 6}}) {
         for (const bool real_valued : {false, true}) {
             ct::MatrixXcd X(n, p);
-            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 13);
+            dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 13);
             if (real_valued) { X = X.real().cast<ct::Scalar>().eval(); }
             const ct::MatrixXd dist = stats::corr_distance_matrix(X);
             for (const double units : {1e-150, 1e-120, 1e-81, 1e-79, 1e-70, 1e70, 1e79, 1e120, 1e150}) {

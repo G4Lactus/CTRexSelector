@@ -29,8 +29,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::utils::fdp
+namespace ctrex::ctrex_selector_methods::ad::utils::fdp {
 
 // ===================================================================================
 
@@ -58,15 +58,15 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp {
  * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above.
  * Negative values are kept.
  */
-inline ctrex::cutils::types::VectorXd compute_Phi_prime(
+inline ctrex::utils::types::VectorXd compute_Phi_prime(
     Eigen::Index p,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& phi_T_mat,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi
+    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& phi_T_mat,
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi
 ) {
-    using ctrex::cutils::types::MatrixXd;
-    using ctrex::cutils::types::VectorXd;
+    using ctrex::utils::types::MatrixXd;
+    using ctrex::utils::types::VectorXd;
 
     if (phi_T_mat.rows() != p || phi_T_mat.cols() != T_stop || Phi.size() != p) {
         throw std::invalid_argument(
@@ -94,7 +94,7 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
     VectorXd increment_bound(T_stop);
     for (Eigen::Index t = 0; t < T_stop; ++t) {
         const double sums = delta_av_num_var_sel(t) + (t > 0 ? delta_av_num_var_sel(t - 1) : 0.0);
-        increment_bound(t) = static_cast<double>(num_high) * ctrex::cutils::types::epsilon * sums;
+        increment_bound(t) = static_cast<double>(num_high) * ctrex::utils::types::epsilon * sums;
     }
 
     // Difference across T (incremental per-step occurrences)
@@ -146,12 +146,12 @@ inline ctrex::cutils::types::VectorXd compute_Phi_prime(
  * @return FDP_hat(v) = max(0, min(1, sum((1 - Phi_prime)[Phi > v]) / #sel)),
  * or 0 when nothing is selected at level v.
  */
-inline ctrex::cutils::types::VectorXd compute_FDP_hat(
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& V,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& Phi_prime
+inline ctrex::utils::types::VectorXd compute_FDP_hat(
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& V,
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi,
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi_prime
 ) {
-    using ctrex::cutils::types::VectorXd;
+    using ctrex::utils::types::VectorXd;
 
     if (Phi.size() != Phi_prime.size()) {
         throw std::invalid_argument(
@@ -182,7 +182,7 @@ inline ctrex::cutils::types::VectorXd compute_FDP_hat(
  */
 struct SelectVarResult {
     /** @brief 0/1 selection indicator over the p original variables. */
-    ctrex::cutils::types::VectorXi selected_var;
+    ctrex::utils::types::VectorXi selected_var;
 
     /** @brief Voting threshold of the chosen (T, V) cell; exactly 1 when no
      *  cell is feasible. */
@@ -192,7 +192,7 @@ struct SelectVarResult {
     Eigen::Index v_index{-1};
 
     /** @brief Number of selected variables per (T, V) cell. */
-    ctrex::cutils::types::MatrixXd R_mat;
+    ctrex::utils::types::MatrixXd R_mat;
 
     /** @brief Stopping time of the chosen (T, V) cell, 1-based; 0 when no
      *  cell is feasible. */
@@ -223,12 +223,12 @@ inline SelectVarResult select_var_fun(
     Eigen::Index p,
     double tFDR,
     Eigen::Index T_stop,
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& FDP_hat_mat,
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& Phi_mat,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXd>& V
+    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& FDP_hat_mat,
+    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& Phi_mat,
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& V
 ) {
-    using ctrex::cutils::types::MatrixXd;
-    using ctrex::cutils::types::VectorXi;
+    using ctrex::utils::types::MatrixXd;
+    using ctrex::utils::types::VectorXi;
 
     if (FDP_hat_mat.rows() != T_stop || Phi_mat.rows() != T_stop ||
         FDP_hat_mat.cols() != V.size() || Phi_mat.cols() != p) {
@@ -294,6 +294,6 @@ inline SelectVarResult select_var_fun(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp */
+} /* End of namespace ctrex::ctrex_selector_methods::ad::utils::fdp */
 
 #endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_FDP_HPP */

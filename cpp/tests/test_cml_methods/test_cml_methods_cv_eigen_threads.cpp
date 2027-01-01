@@ -18,10 +18,10 @@
 
 #include "../support/eigen_threads.hpp"
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
-namespace ms = ctrex::cml_methods::model_selection;
+namespace ms = ctrex::ml_methods::model_selection;
 
 namespace ctrex::test::ml_methods {
 
@@ -50,8 +50,8 @@ TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
     const Eigen::Index n = 200;
     const Eigen::Index p = 200;
     ct::MatrixXcd X(n, p), noise(n, 1);
-    dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);
-    dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 52);
+    dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);
+    dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 52);
     const ct::VectorXcd y = X.col(0) - X.col(5) + noise.col(0);
     Eigen::VectorXi groups(p);
     for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
@@ -70,9 +70,9 @@ TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
 
     const CvNumbers one = numbers_under(1);
     const CvNumbers two = numbers_under(2);
-    const int former = ctrex::cutils::openmp::set_num_threads(2);
+    const int former = ctrex::utils::openmp::set_num_threads(2);
     const CvNumbers library_budget_of_two = numbers_under(1);
-    ctrex::cutils::openmp::set_num_threads(former);
+    ctrex::utils::openmp::set_num_threads(former);
     ASSERT_EQ(one.elastic_net.size(), 20);
     ASSERT_EQ(one.informed_elastic_net.size(), 10);
     EXPECT_TRUE(same_bits(one.elastic_net, two.elastic_net)) << "ElasticNetCV";

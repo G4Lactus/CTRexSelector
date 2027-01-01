@@ -34,11 +34,11 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace lg = ctrex::utils::logging;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
@@ -65,7 +65,7 @@ struct Design {
 /** @brief Seeded complex Gaussian columns. */
 ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     return M;
 }
 
@@ -134,7 +134,7 @@ constexpr bool is_informed = std::is_same_v<T, lars::CTSolverIENET> || std::is_s
 
 /** @brief The solvers with a ridge. */
 template <typename T>
-constexpr bool has_a_ridge = !std::is_same_v<T, lars::CTSolverLARS> && !std::is_same_v<T, omp_ns::CTSolverOMP>;
+constexpr bool has_a_ridge = !std::is_same_v<T, lars::CTSolverLARS> && !std::is_same_v<T, omp::CTSolverOMP>;
 
 /** @brief The columns as given: no scaling, no centering, and no word about a centering in front. */
 CTSolverOptions reader_options() { return CTSolverOptions{.normalize = false, .intercept = false, .lambda2 = 0.0}; }
@@ -277,7 +277,7 @@ struct NameOfASolver {
         if constexpr (std::is_same_v<T, lars::CTSolverENETAug>) { return "CTENETAug"; }
         if constexpr (std::is_same_v<T, lars::CTSolverIENET>) { return "CTIENET"; }
         if constexpr (std::is_same_v<T, lars::CTSolverIENETAug>) { return "CTIENETAug"; }
-        if constexpr (std::is_same_v<T, omp_ns::CTSolverOMP>) { return "CTOMP"; }
+        if constexpr (std::is_same_v<T, omp::CTSolverOMP>) { return "CTOMP"; }
     }
 };
 
@@ -338,7 +338,7 @@ template <typename T>
 class CTSolverPathEnd : public ::testing::Test {};
 
 using AllSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug, lars::CTSolverIENET,
-                                    lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+                                    lars::CTSolverIENETAug, omp::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverPathEnd, AllSolvers, NameOfASolver);
 
 /** @brief A response of three variables without noise is fitted in three steps, and the path ends there: once
@@ -440,12 +440,13 @@ TYPED_TEST(CTSolverPathEnd, AConstantResponseUnderAnInterceptHasNoPath) {
  *  1,000 rows 400 constant responses are all set to zero. The part of the bound that follows the tolerance,
  *  eps * n * |mean|, lies below what centering leaves of a part of them. */
 TEST(CTSolverResponseWithoutVariation, TheBoundHoldsTheRoundingOfTheMean) {
-    namespace pre = ctrex::ctsolvers::ad::solver_utils::preprocessing;
+    namespace su_preproc = ctrex::ctsolvers::ad::solver_utils::preprocessing;
     for (int k = 0; k < 400; ++k) {
         const ct::Scalar constant(0.1 + 0.37 * k, -0.7 + 0.013 * k * k);
         ct::VectorXcd y = ct::VectorXcd::Constant(1000, constant);
         ct::Scalar mean;
-        ASSERT_FALSE(pre::center_response(y, mean, std::numeric_limits<double>::epsilon())) << "constant " << constant;
+        ASSERT_FALSE(su_preproc::center_response(y, mean, std::numeric_limits<double>::epsilon()))
+            << "constant " << constant;
         ASSERT_EQ(y.cwiseAbs().maxCoeff(), 0.0);
         ASSERT_NEAR(std::abs(mean - constant), 0.0, 1e-12 * std::abs(constant));
     }

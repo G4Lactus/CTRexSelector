@@ -22,11 +22,11 @@
 #include "../support/quiet_control.hpp"
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace er = ctrex::ctrex_selector_methods::ad::ctrex_utils;
-namespace ms = ctrex::cml_methods::model_selection;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
+namespace ms = ctrex::ml_methods::model_selection;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::utils {
@@ -53,7 +53,7 @@ struct Data {
 
     static ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
         ct::MatrixXcd M(n, p);
-        dg::generate_dummies(M, n, p, seed);
+        dummygen::generate_dummies(M, n, p, seed);
         return M;
     }
 };

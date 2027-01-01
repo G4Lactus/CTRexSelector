@@ -11,7 +11,7 @@
 
 #include <cutils/buffer_registry.hpp>
 
-namespace bufreg = ctrex::cutils::buffer_registry;
+namespace bufreg = ctrex::utils::buffer_registry;
 
 namespace ctrex::test::utils {
 

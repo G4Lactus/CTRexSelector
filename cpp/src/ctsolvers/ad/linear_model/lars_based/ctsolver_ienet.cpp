@@ -29,7 +29,7 @@
 
 namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
-namespace fpc = ctrex::cutils::fp_classify;
+namespace fpc = ctrex::utils::fp_classify;
 
 // ============================================================================
 // Constructors
@@ -90,11 +90,11 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::Ma
                                                             const Eigen::VectorXi& groups) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTIENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
+        msg << "CTIENET: lambda2 must be >= 0. Got: " << ctrex::utils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
     }
     if (!fpc::isfinite(lambda2)) {
-        throw std::invalid_argument("CTIENET: lambda2 must be finite. Got: " + ctrex::cutils::text::number(lambda2));
+        throw std::invalid_argument("CTIENET: lambda2 must be finite. Got: " + ctrex::utils::text::number(lambda2));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
@@ -343,7 +343,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
     #pragma omp parallel num_threads(nt) if (nt > 1)
     {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         double local_fraction = 1.0;
         double local_left_sq = 0.0;
 
@@ -433,7 +433,7 @@ void CTSolverIENET::update_correlations_ienet(
             threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
         #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (std::size_t i = 0; i < num_inactives; ++i) {
-            ctrex::cutils::openmp::team_probe::record();
+            ctrex::utils::openmp::team_probe::record();
             std::size_t j = inactives_[i];
             const int g_j = group_of_unified_[j];
             Eigen::Index ji = static_cast<Eigen::Index>(j);

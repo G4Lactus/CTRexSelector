@@ -1,11 +1,11 @@
 // ===================================================================================
-// hclust.hpp
+// agglomerative_cluster.hpp
 // ===================================================================================
-#ifndef CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
-#define CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP
+#ifndef CML_METHODS_CLUSTERING_HIERARCHICAL_AGGLOMERATIVE_AGGLOMERATIVE_CLUSTER_HPP
+#define CML_METHODS_CLUSTERING_HIERARCHICAL_AGGLOMERATIVE_AGGLOMERATIVE_CLUSTER_HPP
 // ===================================================================================
 /**
- * @file hclust.hpp
+ * @file agglomerative_cluster.hpp
  *
  * @brief Agglomerative hierarchical clustering on a precomputed distance
  * matrix, compatible with R's stats::hclust / stats::cutree.
@@ -67,8 +67,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::clustering::hierarchical
-namespace ctrex::cml_methods::clustering::hierarchical {
+// Embedded into namespace ctrex::ml_methods::clustering::hierarchical::agglomerative
+namespace ctrex::ml_methods::clustering::hierarchical::agglomerative {
 
 // ===================================================================================
 
@@ -155,7 +155,7 @@ private:
  * wrong p), a non-finite height or one below the previous merge. Ids and merges count from 0.
  */
 inline void validate_merges(const std::string& owner, const std::vector<MergeStep>& merges, Eigen::Index p) {
-    namespace fpc = ctrex::cutils::fp_classify;
+    namespace fpc = ctrex::utils::fp_classify;
     if (p < 1) {
         throw std::invalid_argument(owner + ": p, the number of objects, must be >= 1. Got: " + std::to_string(p));
     }
@@ -230,12 +230,12 @@ inline void validate_merges(const std::string& owner, const std::vector<MergeSte
  * two clusters, as after an overflow of a linkage update.
  */
 inline std::vector<MergeStep> hclust(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXd>& dist,
+    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& dist,
     LinkageMethod method,
     double tie_tolerance = 0.0
 ) {
-    using ctrex::cutils::types::MatrixXd;
-    namespace fpc = ctrex::cutils::fp_classify;
+    using ctrex::utils::types::MatrixXd;
+    namespace fpc = ctrex::utils::fp_classify;
 
     const Eigen::Index p = dist.rows();
     if (dist.cols() != p) {
@@ -247,7 +247,7 @@ inline std::vector<MergeStep> hclust(
     }
     if (!fpc::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
         throw std::invalid_argument("hclust: tie_tolerance must be >= 0 and finite. Got: " +
-                                    ctrex::cutils::text::number(tie_tolerance));
+                                    ctrex::utils::text::number(tie_tolerance));
     }
 
     // A NaN distance compares false with everything, so no closest pair would
@@ -446,9 +446,9 @@ inline std::vector<int> cut_tree_by_height(
     double tie_tolerance = 0.0
 ) {
     detail::validate_merges("cut_tree_by_height", merges, p);
-    if (!ctrex::cutils::fp_classify::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
+    if (!ctrex::utils::fp_classify::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
         throw std::invalid_argument("cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: " +
-                                    ctrex::cutils::text::number(tie_tolerance));
+                                    ctrex::utils::text::number(tie_tolerance));
     }
     const double reach = h + tie_tolerance;
     detail::UnionFind uf(static_cast<std::size_t>(p));
@@ -516,6 +516,6 @@ inline std::vector<std::vector<Eigen::Index>> clusters_from_labels(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::clustering::hierarchical */
+} /* End of namespace ctrex::ml_methods::clustering::hierarchical::agglomerative */
 
-#endif /* CML_METHODS_CLUSTERING_HIERARCHICAL_HCLUST_HPP */
+#endif /* CML_METHODS_CLUSTERING_HIERARCHICAL_AGGLOMERATIVE_AGGLOMERATIVE_CLUSTER_HPP */

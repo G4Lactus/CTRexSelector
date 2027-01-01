@@ -25,10 +25,10 @@ namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
-namespace lg = ctrex::cutils::logging;
+namespace lg = ctrex::utils::logging;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 using tc::dn::ScalingMode;
@@ -49,7 +49,7 @@ struct Data {
 /** @brief Seeded complex Gaussian columns. */
 ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     return M;
 }
 

@@ -31,19 +31,19 @@
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace rnd = ctrex::cutils::random;
+namespace lg = ctrex::utils::logging;
+namespace rnd = ctrex::utils::random;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 using tc::dn::ScalingMode;
-using tc::sd::CTSolverType;
+using tc::disp::CTSolverType;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -78,8 +78,9 @@ struct Data {
 Data grouped_data(const Domain& domain, double own, std::uint64_t seed) {
     const Eigen::Index n = domain.n, p = domain.p, num_groups = p / group_size;
     ct::MatrixXcd signals(n, num_groups), noise(n, p);
-    dg::generate_dummies(signals, static_cast<std::size_t>(n), static_cast<std::size_t>(num_groups), 1000 + 3 * seed);
-    dg::generate_dummies(noise, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 1001 + 3 * seed);
+    dummygen::generate_dummies(signals, static_cast<std::size_t>(n), static_cast<std::size_t>(num_groups),
+                               1000 + 3 * seed);
+    dummygen::generate_dummies(noise, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 1001 + 3 * seed);
     std::mt19937_64 gen(1002 + 3 * seed);
     rnd::UniformReal phase(0.0, 6.28);
     rnd::Normal normal;
@@ -254,7 +255,8 @@ constexpr std::size_t stop_at = 5;
 /** @brief One seeded dummy per variable. */
 ct::MatrixXcd dummies_for(const Data& d, std::uint64_t seed) {
     ct::MatrixXcd D(d.X.rows(), d.X.cols());
-    dg::generate_dummies(D, static_cast<std::size_t>(D.rows()), static_cast<std::size_t>(D.cols()), 900000 + seed);
+    dummygen::generate_dummies(D, static_cast<std::size_t>(D.rows()), static_cast<std::size_t>(D.cols()),
+                               900000 + seed);
     return D;
 }
 

@@ -46,8 +46,8 @@ target_include_directories(ctrex_selector_methods PUBLIC
 # The CTRex framework sits at the top of the stack and relies on all lower modules.
 target_link_libraries(ctrex_selector_methods PUBLIC
     ctrex::ctsolvers     # Required for the underlying CT-LARS algorithm
-    ctrex::cml_methods   # Required for standardizing and clustering data
-    ctrex::cutils        # Inherits Eigen, OpenMP, and Cereal
+    ctrex::ml_methods   # Required for standardizing and clustering data
+    ctrex::utils        # Inherits Eigen, OpenMP, and Cereal
 )
 # ==================================================================================
 

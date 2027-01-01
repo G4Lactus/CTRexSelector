@@ -38,7 +38,7 @@
 // ===================================================================================
 // Scalar admissibility trait (arithmetic or complex-of-arithmetic)
 // ===================================================================================
-namespace ctrex::cutils::serialization {
+namespace ctrex::utils::serialization {
 
 /** @brief True for plain arithmetic scalar types. */
 template <typename T>
@@ -51,7 +51,7 @@ struct is_serializable_scalar<std::complex<T>> : std::is_arithmetic<T> {};
 template <typename T>
 inline constexpr bool is_serializable_scalar_v = is_serializable_scalar<T>::value;
 
-} /* End of namespace ctrex::cutils::serialization */
+} /* End of namespace ctrex::utils::serialization */
 
 
 // ===================================================================================
@@ -76,7 +76,7 @@ namespace Eigen {
 template <class Archive, class Derived>
 void save(Archive &ar, const Eigen::PlainObjectBase<Derived>& m) {
     using Scalar = typename Derived::Scalar;
-    static_assert(ctrex::cutils::serialization::is_serializable_scalar_v<Scalar>,
+    static_assert(ctrex::utils::serialization::is_serializable_scalar_v<Scalar>,
                  "Scalar must be an arithmetic or complex arithmetic type");
     std::size_t rows = m.rows();
     std::size_t cols = m.cols();
@@ -99,7 +99,7 @@ void save(Archive &ar, const Eigen::PlainObjectBase<Derived>& m) {
 template <class Archive, class Derived>
 void load(Archive &ar, Eigen::PlainObjectBase<Derived>& m) {
     using Scalar = typename Derived::Scalar;
-    static_assert(ctrex::cutils::serialization::is_serializable_scalar_v<Scalar>,
+    static_assert(ctrex::utils::serialization::is_serializable_scalar_v<Scalar>,
                  "Scalar must be an arithmetic or complex arithmetic type");
     std::size_t rows, cols;
     ar(rows, cols);

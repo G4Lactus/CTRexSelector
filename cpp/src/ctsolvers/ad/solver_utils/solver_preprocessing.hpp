@@ -88,12 +88,12 @@ enum class CTSolverScalingMode {
  * @param n_threads Team size of the column passes, decided by the caller (default 1, serial).
  */
 void preprocess_mat_statistics(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
     bool center,
     bool normalize,
     double eps,
-    ctrex::cutils::types::VectorXcd& X_means,
-    ctrex::cutils::types::VectorXd& X_scales,
+    ctrex::utils::types::VectorXcd& X_means,
+    ctrex::utils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
     CTSolverScalingMode mode = CTSolverScalingMode::L2,
     int n_threads = 1
@@ -111,11 +111,11 @@ void preprocess_mat_statistics(
  * @param n_threads Team size of the column passes (default 1, serial).
  */
 void restore_mat_statistics(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
     bool centered,
-    const ctrex::cutils::types::VectorXcd& X_means,
+    const ctrex::utils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& X_scales,
+    const ctrex::utils::types::VectorXd& X_scales,
     int n_threads = 1
 );
 
@@ -124,8 +124,8 @@ void restore_mat_statistics(
  *  norm after centering lies below eps * n * |mean| or below 2^-53 * n^1.5 * |mean|, the rounding error of its
  *  mean, has none and is set to zero: what is left of a constant response is rounding.
  *  @param y_mean Receives the mean that was subtracted. @param eps Tolerance of the test for variation. */
-[[nodiscard]] bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                                   ctrex::cutils::types::Scalar& y_mean, double eps);
+[[nodiscard]] bool center_response(Eigen::Ref<ctrex::utils::types::VectorXcd> y,
+                                   ctrex::utils::types::Scalar& y_mean, double eps);
 
 
 // ============================================================================

@@ -40,8 +40,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cutils::datageneration::datagen
-namespace ctrex::cutils::datageneration::datagen {
+// Embedded into namespace ctrex::utils::datageneration::datagen
+namespace ctrex::utils::datageneration::datagen {
 
 // ===================================================================================
 
@@ -50,16 +50,16 @@ namespace ctrex::cutils::datageneration::datagen {
  */
 struct SyntheticCCGData {
     /** @brief Complex design matrix (n x p), WCCCG predictors. */
-    ctrex::cutils::types::MatrixXcd X;
+    ctrex::utils::types::MatrixXcd X;
 
     /** @brief Noisy complex response vector (n). */
-    ctrex::cutils::types::VectorXcd y;
+    ctrex::utils::types::VectorXcd y;
 
     /** @brief Noise-free response X * beta (n). */
-    ctrex::cutils::types::VectorXcd y_true;
+    ctrex::utils::types::VectorXcd y_true;
 
     /** @brief True complex coefficient vector (p), sparse. */
-    ctrex::cutils::types::VectorXcd beta;
+    ctrex::utils::types::VectorXcd beta;
 
     /** @brief Indices of the true support (0-based, sorted). */
     std::vector<std::size_t> support;
@@ -91,7 +91,7 @@ struct SyntheticCCGConfig {
     std::size_t beta_cardinality = 5;
 
     /** @brief Value assigned to active coefficients. */
-    ctrex::cutils::types::Scalar beta_value{1.0, 1.0};
+    ctrex::utils::types::Scalar beta_value{1.0, 1.0};
 
     /** @brief Target linear SNR, which sets the noise when noise_power has no value. */
     double snr_linear = 2.0;
@@ -129,10 +129,10 @@ inline SyntheticCCGData generate_ccg_data(
     unsigned int seed,
     const SyntheticCCGConfig& config = SyntheticCCGConfig()
 ) {
-    using ctrex::cutils::types::MatrixXcd;
-    using ctrex::cutils::types::Scalar;
-    using ctrex::cutils::types::VectorXcd;
-    namespace noisegen = ctrex::cutils::datageneration::noisegen;
+    using ctrex::utils::types::MatrixXcd;
+    using ctrex::utils::types::Scalar;
+    using ctrex::utils::types::VectorXcd;
+    namespace noisegen = ctrex::utils::datageneration::noisegen;
 
     if (n < 1 || p < 1) {
         throw std::invalid_argument("generate_ccg_data: n and p must be >= 1. Got: n = " + std::to_string(n) +
@@ -144,15 +144,15 @@ inline SyntheticCCGData generate_ccg_data(
     }
 
     for (const auto& [sd, name] : {std::pair{config.sd_xr, "sd_xr"}, std::pair{config.sd_xi, "sd_xi"}}) {
-        if (!ctrex::cutils::fp_classify::isfinite(sd) || sd < 0.0) {
+        if (!ctrex::utils::fp_classify::isfinite(sd) || sd < 0.0) {
             throw std::invalid_argument(std::string("generate_ccg_data: ") + name +
-                                        " must be >= 0 and finite. Got: " + ctrex::cutils::text::number(sd));
+                                        " must be >= 0 and finite. Got: " + ctrex::utils::text::number(sd));
         }
     }
     if (config.noise_power.has_value() &&
-        (!ctrex::cutils::fp_classify::isfinite(*config.noise_power) || *config.noise_power < 0.0)) {
+        (!ctrex::utils::fp_classify::isfinite(*config.noise_power) || *config.noise_power < 0.0)) {
         throw std::invalid_argument("generate_ccg_data: noise_power must be >= 0 and finite. Got: " +
-                                    ctrex::cutils::text::number(*config.noise_power));
+                                    ctrex::utils::text::number(*config.noise_power));
     }
 
     std::mt19937 gen(seed);
@@ -164,7 +164,7 @@ inline SyntheticCCGData generate_ccg_data(
     data.X.resize(n, p);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            const auto [zr, zi] = ctrex::cutils::random::normal_pair(gen);
+            const auto [zr, zi] = ctrex::utils::random::normal_pair(gen);
             data.X(i, j) = Scalar(config.sd_xr * zr, config.sd_xi * zi);
         }
     }
@@ -173,7 +173,7 @@ inline SyntheticCCGData generate_ccg_data(
     //    (portable Fisher-Yates; std::shuffle is implementation-defined)
     std::vector<std::size_t> indices(static_cast<std::size_t>(p));
     std::iota(indices.begin(), indices.end(), 0);
-    ctrex::cutils::random::shuffle(indices.begin(), indices.end(), gen);
+    ctrex::utils::random::shuffle(indices.begin(), indices.end(), gen);
     data.support.assign(indices.begin(),
                         indices.begin() +
                             static_cast<std::ptrdiff_t>(config.beta_cardinality));
@@ -192,7 +192,7 @@ inline SyntheticCCGData generate_ccg_data(
             throw std::invalid_argument(
                 "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set noise_power instead. "
                 "Got: beta_cardinality = " + std::to_string(config.beta_cardinality) +
-                ", beta_value = " + ctrex::cutils::text::number(config.beta_value));
+                ", beta_value = " + ctrex::utils::text::number(config.beta_value));
         }
         data.snr_linear = config.snr_linear;
         data.noise_power = noisegen::noise_power_for_snr(data.y_true,
@@ -215,6 +215,6 @@ inline SyntheticCCGData generate_ccg_data(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cutils::datageneration::datagen */
+} /* End of namespace ctrex::utils::datageneration::datagen */
 
 #endif /* CUTILS_DATAGENERATION_UTILS_DATAGEN_HPP */

@@ -24,8 +24,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cmetrics
-namespace ctrex::cmetrics {
+// Embedded into namespace ctrex::metrics
+namespace ctrex::metrics {
 
 // ===================================================================================
 
@@ -416,6 +416,6 @@ struct MetricsSummary {
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cmetrics */
+} /* End of namespace ctrex::metrics */
 
 #endif /* CMETRICS_METRICS_HPP */

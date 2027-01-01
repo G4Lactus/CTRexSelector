@@ -38,22 +38,22 @@
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace lg = ctrex::cutils::logging;
-namespace omp_utils = ctrex::cutils::openmp;
-namespace rnd = ctrex::cutils::random;
-namespace ct = ctrex::cutils::types;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fpc = ctrex::utils::fp_classify;
+namespace lg = ctrex::utils::logging;
+namespace omp_utils = ctrex::utils::openmp;
+namespace rnd = ctrex::utils::random;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-using DummyType = dg::DummyDistribution::Type;
+using DummyType = dummygen::DummyDistribution::Type;
 using MatMap = Eigen::Map<Eigen::MatrixXcd>;
 using VecMap = Eigen::Map<Eigen::VectorXcd>;
 
@@ -94,7 +94,7 @@ ct::Scalar quotient_of(const ct::VectorXcd& x) {
 struct ColumnDraws {
     std::vector<double> a, b;
     ColumnDraws(std::size_t n, std::uint64_t base_seed, std::uint64_t column) : a(n), b(n) {
-        std::mt19937 gen = dg::make_column_engine(base_seed, column);
+        std::mt19937 gen = dummygen::make_column_engine(base_seed, column);
         for (std::size_t i = 0; i < n; ++i) {
             const auto [first, second] = rnd::normal_pair(gen);
             a[i] = first;
@@ -306,13 +306,13 @@ struct WithACircularUniform {
 /** @brief A default distribution is MATCHED, and so is the one in a default control of the plain selector and of
  *  T-Rex+DA. Each named constructor gives its type. */
 TEST(MatchedDummyTypes, MatchedIsTheDefault) {
-    EXPECT_EQ(dg::DummyDistribution{}.get_type(), DummyType::MATCHED);
-    EXPECT_EQ(dg::DummyDistribution{}.type, DummyType::MATCHED);
+    EXPECT_EQ(dummygen::DummyDistribution{}.get_type(), DummyType::MATCHED);
+    EXPECT_EQ(dummygen::DummyDistribution{}.type, DummyType::MATCHED);
     EXPECT_EQ(tc::CTRexControl{}.dummy_distribution.get_type(), DummyType::MATCHED);
     EXPECT_EQ(da::CTRexDAControl{}.dummy_distribution.get_type(), DummyType::MATCHED);
-    EXPECT_EQ(dg::DummyDistribution::matched().get_type(), DummyType::MATCHED);
-    EXPECT_EQ(dg::DummyDistribution::complex_gaussian().get_type(), DummyType::COMPLEX_GAUSSIAN);
-    EXPECT_EQ(dg::DummyDistribution(DummyType::COMPLEX_GAUSSIAN).get_type(), DummyType::COMPLEX_GAUSSIAN);
+    EXPECT_EQ(dummygen::DummyDistribution::matched().get_type(), DummyType::MATCHED);
+    EXPECT_EQ(dummygen::DummyDistribution::complex_gaussian().get_type(), DummyType::COMPLEX_GAUSSIAN);
+    EXPECT_EQ(dummygen::DummyDistribution(DummyType::COMPLEX_GAUSSIAN).get_type(), DummyType::COMPLEX_GAUSSIAN);
     EXPECT_NE(DummyType::MATCHED, DummyType::COMPLEX_GAUSSIAN);
 }
 
@@ -321,9 +321,9 @@ TEST(MatchedDummyTypes, MatchedIsTheDefault) {
 TEST(MatchedDummyTypes, TheCircularUniformIsGone) {
     EXPECT_TRUE(HasTheTypeCircularUniform<WithACircularUniform>);
     EXPECT_TRUE(CreatesTheCircularUniform<WithACircularUniform>);
-    EXPECT_FALSE(HasTheTypeCircularUniform<dg::DummyDistribution>);
-    EXPECT_FALSE(CreatesTheCircularUniform<dg::DummyDistribution>);
-    EXPECT_EQ(sizeof(dg::DummyDistribution), sizeof(DummyType));
+    EXPECT_FALSE(HasTheTypeCircularUniform<dummygen::DummyDistribution>);
+    EXPECT_FALSE(CreatesTheCircularUniform<dummygen::DummyDistribution>);
+    EXPECT_EQ(sizeof(dummygen::DummyDistribution), sizeof(DummyType));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -501,7 +501,7 @@ TEST(CircularityQuotient, TheThreadBudgetDoesNotChangeABit) {
 /** @brief The column pass of the quotients forms the team of its budget, above the work threshold and not below. */
 TEST(CircularityQuotient, ThePassFollowsItsBudget) {
     ct::MatrixXcd X(1001, 1000);
-    dg::generate_dummies(X, 1001, 1000, 83);
+    dummygen::generate_dummies(X, 1001, 1000, 83);
     EXPECT_EQ(largest_team_during([&] { (void)dn::circularity_quotients(X); }), 1);
     EXPECT_EQ(largest_team_during([&] { (void)dn::circularity_quotients(X, 2); }), size_of_a_team_of_two());
     const ct::MatrixXcd small = X.leftCols(100);
@@ -532,7 +532,7 @@ namespace {
 ct::MatrixXcd library_dummies(std::size_t n, std::size_t p, std::uint64_t base_seed, const ct::VectorXcd& quotients,
                               std::size_t col_offset = 0, int n_threads = 1) {
     ct::MatrixXcd D(static_cast<Eigen::Index>(n), static_cast<Eigen::Index>(p));
-    dg::generate_matched_dummies(D, n, p, base_seed, quotients, col_offset, n_threads);
+    dummygen::generate_matched_dummies(D, n, p, base_seed, quotients, col_offset, n_threads);
     return D;
 }
 
@@ -598,7 +598,7 @@ TEST(MatchedDummyGenerator, AQuotientNextToANegativeRealOneIsHeld) {
             const ct::Scalar q = 0.8 * ct::Scalar(-std::cos(distance), sign * std::sin(distance));
             const ct::VectorXcd quotients = ct::VectorXcd::Constant(1, q);
             ct::MatrixXcd D(40, 5);
-            dg::generate_matched_dummies(D, 40, 5, 84, quotients);
+            dummygen::generate_matched_dummies(D, 40, 5, 84, quotients);
             const ct::VectorXcd held = dn::circularity_quotients(D);
             EXPECT_LT((held.array() - q).abs().maxCoeff(), 1e-14) << "distance " << sign * distance;
         }
@@ -663,7 +663,7 @@ TEST(MatchedDummyGenerator, GrowthGivesTheOneShotMatrix) {
         // A view of a larger matrix is filled as well, and nothing beside it is written
         ct::MatrixXcd wide = ct::MatrixXcd::Zero(whole.rows(), whole.cols());
         auto right = wide.rightCols(static_cast<Eigen::Index>(p - first));
-        dg::generate_matched_dummies(right, n, p - first, 4711, quotients, first);
+        dummygen::generate_matched_dummies(right, n, p - first, 4711, quotients, first);
         const auto rest = static_cast<Eigen::Index>(p - first);
         EXPECT_LT((wide.rightCols(rest) - whole.rightCols(rest)).cwiseAbs().maxCoeff(), 1e-14);
         EXPECT_EQ(wide.leftCols(static_cast<Eigen::Index>(first)).cwiseAbs().maxCoeff(), 0.0);
@@ -674,9 +674,9 @@ TEST(MatchedDummyGenerator, GrowthGivesTheOneShotMatrix) {
  *  proper generator counts, and stays on one thread by default and below the threshold. */
 TEST(MatchedDummyGenerator, TheThreadBudgetDoesNotChangeABit) {
     constexpr std::size_t n = 151, p = 40, small_n = 25, small_p = 20;
-    ASSERT_GE(dg::seeded_loop_work(p, 2 * n, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
-    ASSERT_LT(dg::seeded_loop_work(p, n, 0.0), omp_utils::parallel_work_threshold);
-    ASSERT_LT(dg::seeded_loop_work(small_p, 2 * small_n, dg::seed_seq_engine_work),
+    ASSERT_GE(dummygen::seeded_loop_work(p, 2 * n, dummygen::seed_seq_engine_work), omp_utils::parallel_work_threshold);
+    ASSERT_LT(dummygen::seeded_loop_work(p, n, 0.0), omp_utils::parallel_work_threshold);
+    ASSERT_LT(dummygen::seeded_loop_work(small_p, 2 * small_n, dummygen::seed_seq_engine_work),
               omp_utils::parallel_work_threshold);
     const ct::VectorXcd quotients = quotients_below_one();
     const ct::MatrixXcd one_thread = library_dummies(n, p, 45, quotients);
@@ -685,7 +685,7 @@ TEST(MatchedDummyGenerator, TheThreadBudgetDoesNotChangeABit) {
     }
 
     ct::MatrixXcd D(static_cast<Eigen::Index>(n), static_cast<Eigen::Index>(p));
-    EXPECT_EQ(largest_team_during([&] { dg::generate_matched_dummies(D, n, p, 45, quotients); }), 1);
+    EXPECT_EQ(largest_team_during([&] { dummygen::generate_matched_dummies(D, n, p, 45, quotients); }), 1);
     EXPECT_TRUE(same_bits(D, one_thread));
     EXPECT_EQ(largest_team_during([&] { (void)library_dummies(n, p, 45, quotients, 0, 2); }), size_of_a_team_of_two());
     EXPECT_EQ(largest_team_during([&] { (void)library_dummies(small_n, small_p, 45, quotients, 0, 2); }), 1);
@@ -697,7 +697,7 @@ TEST(MatchedDummyGenerator, FewerThanThreeRowsGiveTheProperDummies) {
     for (const std::size_t n : {std::size_t{1}, std::size_t{2}}) {
         for (const std::size_t offset : {std::size_t{0}, std::size_t{6}}) {
             ct::MatrixXcd proper(static_cast<Eigen::Index>(n), 15);
-            dg::generate_dummies(proper, n, 15, 46, dg::DummyDistribution::complex_gaussian(), offset);
+            dummygen::generate_dummies(proper, n, 15, 46, dummygen::DummyDistribution::complex_gaussian(), offset);
             EXPECT_TRUE(same_bits(library_dummies(n, 15, 46, quotients, offset), proper)) << "n = " << n;
         }
     }
@@ -711,12 +711,14 @@ TEST(MatchedDummyGenerator, TheGeneratorWithoutQuotientsRefusesMatched) {
         "Call generate_matched_dummies().";
     ct::MatrixXcd D = ct::MatrixXcd::Zero(10, 4);
     expect_refusal<std::invalid_argument>(
-        [&] { dg::generate_dummies(D, 10, 4, 47, dg::DummyDistribution::matched()); }, matched_text);
+        [&] { dummygen::generate_dummies(D, 10, 4, 47, dummygen::DummyDistribution::matched()); }, matched_text);
     expect_refusal<std::invalid_argument>(
-        [&] { dg::generate_dummies(D, 10, 4, 47, dg::DummyDistribution{}, /*col_offset=*/3, /*n_threads=*/2); },
+        [&] {
+            dummygen::generate_dummies(D, 10, 4, 47, dummygen::DummyDistribution{}, /*col_offset=*/3, /*n_threads=*/2);
+        },
         matched_text);
     expect_refusal<std::invalid_argument>(
-        [&] { dg::generate_dummies(D, 10, 4, 47, dg::DummyDistribution(static_cast<DummyType>(99))); },
+        [&] { dummygen::generate_dummies(D, 10, 4, 47, dummygen::DummyDistribution(static_cast<DummyType>(99))); },
         "generate_dummies: unknown dummy distribution.");
 }
 
@@ -729,9 +731,9 @@ TEST(MatchedDummyGenerator, AnEmptyVectorOfQuotientsIsRefused) {
     for (const std::size_t n : {std::size_t{2}, std::size_t{10}}) {
         const ct::MatrixXcd before = ct::MatrixXcd::Constant(static_cast<Eigen::Index>(n), 4, ct::Scalar(7.0, -3.0));
         ct::MatrixXcd D = before;
-        expect_refusal<std::invalid_argument>([&] { dg::generate_matched_dummies(D, n, 4, 47, none); }, text);
+        expect_refusal<std::invalid_argument>([&] { dummygen::generate_matched_dummies(D, n, 4, 47, none); }, text);
         expect_refusal<std::invalid_argument>(
-            [&] { dg::generate_matched_dummies(D, n, 0, 47, none, /*col_offset=*/3, /*n_threads=*/2); }, text);
+            [&] { dummygen::generate_matched_dummies(D, n, 0, 47, none, /*col_offset=*/3, /*n_threads=*/2); }, text);
         EXPECT_TRUE(same_bits(D, before));
     }
 }
@@ -741,10 +743,10 @@ TEST(MatchedDummyGenerator, AnEmptyVectorOfQuotientsIsRefused) {
 TEST(MatchedDummyGenerator, TheGeneratorWithoutQuotientsDrawsTheProperGaussianByDefault) {
     constexpr std::size_t n = 41, p = 9, offset = 4;
     ct::MatrixXcd by_default(static_cast<Eigen::Index>(n), static_cast<Eigen::Index>(p)), named = by_default;
-    dg::generate_dummies(by_default, n, p, 48);
-    dg::generate_dummies(named, n, p, 48, dg::DummyDistribution::complex_gaussian());
+    dummygen::generate_dummies(by_default, n, p, 48);
+    dummygen::generate_dummies(named, n, p, 48, dummygen::DummyDistribution::complex_gaussian());
     EXPECT_TRUE(same_bits(by_default, named));
-    dg::generate_dummies(named, n, p, 48, dg::DummyDistribution::complex_gaussian(), offset);
+    dummygen::generate_dummies(named, n, p, 48, dummygen::DummyDistribution::complex_gaussian(), offset);
     for (std::size_t j = 0; j < p; ++j) {
         const auto column = static_cast<Eigen::Index>(j);
         EXPECT_LT(largest_difference(by_default.col(column), expected_proper_dummy(n, 48, j).with_share(1.0)), 1e-14);
@@ -1019,7 +1021,7 @@ TEST(MatchedDummiesOfASelector, TheQuotientsAreFormedForMatchedAlone) {
         for (Eigen::Index j = 0; j < d.X.cols(); ++j) {
             EXPECT_LT(std::abs(matched.quotients(j) - quotient_of(d.X.col(j))), 1e-12) << "column " << j;
         }
-        control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+        control.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
         EXPECT_EQ(built_blocks(d, control).quotients.size(), 0);
     }
 }
@@ -1029,7 +1031,7 @@ TEST(MatchedDummiesOfASelector, TheThreadBudgetDoesNotChangeABit) {
     std::vector<Kind> kinds;
     for (int repeat = 0; repeat < 3; ++repeat) { kinds.insert(kinds.end(), every_kind.begin(), every_kind.end()); }
     const Data d = data_of_kinds(61, kinds, 69);
-    ASSERT_GE(dg::seeded_loop_work(kinds.size() + 3, 2 * 61, dg::seed_seq_engine_work),
+    ASSERT_GE(dummygen::seeded_loop_work(kinds.size() + 3, 2 * 61, dummygen::seed_seq_engine_work),
               omp_utils::parallel_work_threshold);
     for (const bool center : {true, false}) {
         tc::CTRexControl control = small_control(center);
@@ -1055,7 +1057,7 @@ TEST(MatchedDummiesOfASelector, TRexDADrawsTheDummiesOfThePlainSelector) {
                 SCOPED_TRACE("method " + std::to_string(static_cast<int>(method)) + ", type " +
                              std::to_string(static_cast<int>(type)));
                 da::CTRexDAControl control = da_control(method, center, d.X.cols());
-                if (type != DummyType::MATCHED) { control.dummy_distribution = dg::DummyDistribution(type); }
+                if (type != DummyType::MATCHED) { control.dummy_distribution = dummygen::DummyDistribution(type); }
                 for_every_setting(control, [&](const da::CTRexDAControl& setting) {
                     const BuiltBlocks dependent = built_blocks<da::CTRexDASelector>(d, setting);
                     const BuiltBlocks plain = built_blocks(d, static_cast<const tc::CTRexControl&>(setting));
@@ -1091,7 +1093,7 @@ void expect_runs_that_follow_the_type(const Data& d, Control control) {
         control.lloop_strategy = strategy;
         EXPECT_TRUE(holds_for_all(blocks_after_a_run<Selector>(d, control), exactly_real));
         Control named = control;
-        named.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+        named.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
         for (const ct::MatrixXcd& block : blocks_after_a_run<Selector>(d, named)) {
             EXPECT_GT(block.imag().cwiseAbs().minCoeff(), 0.0);
         }
@@ -1149,8 +1151,8 @@ TEST(MatchedDummiesOfASelector, ASecondSelectorOnTheSameXIsRefusedByTheClaimAlon
 TEST(MatchedDummiesOfASelector, NoColumnOfXIsReadBeforeTheClaim) {
     ct::MatrixXcd X(40, 9);
     ct::VectorXcd y(40);
-    dg::generate_dummies(X, 40, 9, 81);
-    dg::generate_dummies(y, 40, 1, 82);
+    dummygen::generate_dummies(X, 40, 9, 81);
+    dummygen::generate_dummies(y, 40, 1, 82);
     MatMap X_map(X.data(), X.rows(), X.cols());
     const VecMap y_map(y.data(), y.size());
     const lg::ScopedWarningsOff quiet(true);
@@ -1217,7 +1219,7 @@ TEST(MatchedDummiesOfASelector, XKeepsItsBitsAfterEveryRefusal) {
         {": y(5) is not finite", [=](Data& d, tc::CTRexControl&) { d.y(5) = {0.0, nan_value}; }},
         {": K must be >= 2", [](Data&, tc::CTRexControl& control) { control.K = 1; }},
         {": solver_type = CTIENET needs a group assignment",
-         [](Data&, tc::CTRexControl& control) { control.solver_type = tc::sd::CTSolverType::CTIENET; }}};
+         [](Data&, tc::CTRexControl& control) { control.solver_type = tc::disp::CTSolverType::CTIENET; }}};
     expect_refusals_that_keep_X<tc::CTRexSelector>(refusals, small_control(false), "CTRexSelector");
     expect_refusals_that_keep_X<da::CTRexDASelector>(refusals, small_control<da::CTRexDAControl>(false),
                                                      "CTRexDASelector");
@@ -1235,7 +1237,7 @@ TEST(ComplexGaussianDummiesOfASelector, TheyAreTheProperDrawsOfTheirSeeds) {
     for (const Data* d : {&real, &mixed}) {
         for (const bool center : {true, false}) {
             auto named = small_control(center);
-            named.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+            named.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
             for_every_setting(named, [&](const tc::CTRexControl& control) {
                 const BuiltBlocks built = built_blocks(*d, control);
                 expect_the_draws(built, control, [&](std::uint64_t seed, Eigen::Index l) {
@@ -1257,7 +1259,7 @@ TEST(ComplexGaussianDummiesOfASelector, ARealXGivesNoWarning) {
     const VecMap y_map(d.y.data(), d.y.size());
     for (const DummyType type : {DummyType::MATCHED, DummyType::COMPLEX_GAUSSIAN}) {
         tc::CTRexControl control = small_control(/*center=*/true);
-        control.dummy_distribution = dg::DummyDistribution(type);
+        control.dummy_distribution = dummygen::DummyDistribution(type);
         lg::ScopedWarningCollector collector;
         {
             DummyProbe<tc::CTRexSelector> probe(X_map, y_map, 0.2, control);
@@ -1316,9 +1318,9 @@ double mean_nulls_before_the_first_dummy(NullColumns null_columns, Eigen::Index 
         standardize(X);
         y.array() -= y.mean();
         if (dummies == DummyType::MATCHED) {
-            dg::generate_matched_dummies(D, 50, 40, seed, dn::circularity_quotients(X));
+            dummygen::generate_matched_dummies(D, 50, 40, seed, dn::circularity_quotients(X));
         } else {
-            dg::generate_dummies(D, 50, 40, seed, dg::DummyDistribution(dummies));
+            dummygen::generate_dummies(D, 50, 40, seed, dummygen::DummyDistribution(dummies));
         }
         standardize(D);
 

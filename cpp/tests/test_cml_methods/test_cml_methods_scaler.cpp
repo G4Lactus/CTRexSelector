@@ -12,11 +12,11 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace ct = ctrex::cutils::types;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ml_methods {
 
@@ -29,7 +29,7 @@ protected:
 
     void SetUp() override {
         X_.resize(n_, p_);
-        dg::generate_dummies(X_, n_, p_, 7);
+        dummygen::generate_dummies(X_, n_, p_, 7);
         // Give the columns non-trivial means and scales
         for (Eigen::Index j = 0; j < p_; ++j) {
             X_.col(j) = X_.col(j) * ct::Scalar(2.0 + double(j), -1.0)
@@ -69,7 +69,7 @@ TEST_F(ComplexScalerTest, AConstantColumnWithARoundedMeanIsProtected) {
         for (const ct::Scalar value : {ct::Scalar(1234.567, 0.1), ct::Scalar(0.1, 0.0), ct::Scalar(1.0 / 3.0, 0.7),
                                        ct::Scalar(-7e5, 3e-3), ct::Scalar(1e-30, 3e-31), ct::Scalar(0.0, 0.0)}) {
             ct::MatrixXcd X(n, p);
-            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 7);
+            dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 7);
             X.col(3).setConstant(value);
             scaler::scale_X_in_place(X);
             EXPECT_EQ(X.col(3), ct::VectorXcd::Constant(n, ct::Scalar(expected, 0.0))) << value << ", n = " << n;
@@ -85,7 +85,7 @@ TEST_F(ComplexScalerTest, TheConstantColumnTestIsTheOneOfTheSelectors) {
         for (const double sd : {0.5, 2.0}) {
             // Mean 1 and deviations of about half and twice the bound times the mean, in the given units
             ct::MatrixXcd X(n_, 1);
-            dg::generate_dummies(X, static_cast<std::size_t>(n_), 1, 21);
+            dummygen::generate_dummies(X, static_cast<std::size_t>(n_), 1, 21);
             X = units * (ct::MatrixXcd::Ones(n_, 1) + sd * dn::constant_column_ratio * X);
             bool refused = false;
             try {
@@ -115,7 +115,7 @@ TEST_F(ComplexScalerTest, TheConstantColumnTestIsTheOneOfTheSelectors) {
 TEST_F(ComplexScalerTest, AVaryingColumnWhoseRawNormOverflowsIsScaled) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{20, 30}, {100, 3}}) {
         ct::MatrixXcd X(n, p);
-        dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 5);
+        dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 5);
         X = 3e153 * (ct::MatrixXcd::Ones(n, p) + 1e-3 * X);
         ASSERT_GT(X.col(0).squaredNorm(), std::numeric_limits<double>::max()) << "n = " << n;
         scaler::scale_X_in_place(X);

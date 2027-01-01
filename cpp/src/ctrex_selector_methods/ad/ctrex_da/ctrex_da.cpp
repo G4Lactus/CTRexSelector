@@ -40,12 +40,12 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_da {
 // ============================================================================
 
 // Namespace aliases
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace hac = ctrex::cml_methods::clustering::hierarchical;
-namespace stats = ctrex::cml_methods::stats;
-namespace ct = ctrex::cutils::types;
-namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
+namespace fpc = ctrex::utils::fp_classify;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace stats = ctrex::ml_methods::stats;
+namespace ct = ctrex::utils::types;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
 
 // ============================================================================
 // Local helpers
@@ -126,7 +126,7 @@ void warn_of_one_merge_height(const std::vector<double>& heights, double toleran
                               const char* groups) {
     if (heights.size() < 2 || heights.back() - heights.front() > tolerance) { return; }
     CTREX_WARN("CTRexDASelector: da_method = " << method << ": all " << heights.size()
-               << " merges of the column clustering have one height (" << ctrex::cutils::text::number(heights.front())
+               << " merges of the column clustering have one height (" << ctrex::utils::text::number(heights.front())
                << "), as on a uniform grid whose neighbors are equally coherent or with proportional columns. "
                   "Below rho = 1 " << groups << ", and the selection can be empty.");
 }
@@ -162,7 +162,7 @@ void count_near_copies(const ct::MatrixXd& dist, const std::vector<Eigen::Index>
 void warn_of_near_copies(const NearCopies& found) {
     if (found.pairs == 0) { return; }
     CTREX_WARN("CTRexDASelector: X holds " << found.pairs << (found.pairs == 1 ? " pair" : " pairs")
-               << " of columns with a coherence of at least " << ctrex::cutils::text::number(near_copy_coherence)
+               << " of columns with a coherence of at least " << ctrex::utils::text::number(near_copy_coherence)
                << (found.pairs == 1 ? " (columns " : " (the first: columns ") << found.first << " and "
                << found.second << ", 0-based). X and y can hardly tell which column of such a pair is active, so the "
                   "selection can name the wrong one and exceed the target FDR, or name none. The usual causes are a "
@@ -183,7 +183,7 @@ bool is_corr_coef(double corr_coef) noexcept {
 std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
     if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh >= 1.0) {
         throw std::invalid_argument(
-            "ar1_half_width: rho_thresh must be in [0, 1). Got: " + ctrex::cutils::text::number(rho_thresh));
+            "ar1_half_width: rho_thresh must be in [0, 1). Got: " + ctrex::utils::text::number(rho_thresh));
     }
     if (fpc::isnan(corr_coef)) {
         throw std::invalid_argument("ar1_half_width: corr_coef must be a number. Got: NaN");
@@ -267,13 +267,13 @@ void CTRexDASelector::resolve_and_validate_da_control(CTRexDAControl& control, E
     const double rho_thresh = control.rho_thresh_da;
     if (fpc::isnan(rho_thresh) || rho_thresh < 0.0 || rho_thresh > 1.0) {
         throw std::invalid_argument(
-            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + ctrex::cutils::text::number(rho_thresh));
+            "CTRexDASelector: rho_thresh_da must be in [0, 1]. Got: " + ctrex::utils::text::number(rho_thresh));
     }
     // AR1: a threshold of 1 gives a window that holds no neighbor.
     if (control.da_method == DAMethod::AR1 && rho_thresh >= 1.0) {
         throw std::invalid_argument(
             "CTRexDASelector: rho_thresh_da must be in [0, 1) for da_method = AR1. Got: " +
-            ctrex::cutils::text::number(rho_thresh));
+            ctrex::utils::text::number(rho_thresh));
     }
     if (control.da_method == DAMethod::PRIOR_GROUPS) {
         if (control.prior_groups.empty()) {
@@ -371,7 +371,7 @@ bool CTRexDASelector::estimates_corr() const {
     const double supplied = da_control_.corr_coef;
     if (supplied == AUTO_ESTIMATE_CORRELATION) { return true; }
     if (is_corr_coef(supplied)) { return false; }
-    CTREX_WARN("CTRexDASelector: corr_coef = " << ctrex::cutils::text::number(supplied)
+    CTREX_WARN("CTRexDASelector: corr_coef = " << ctrex::utils::text::number(supplied)
                << " is not a correlation coefficient in [-1, 1], so the coefficient is "
                   "estimated from the data. Set corr_coef = -2 to request the estimate.");
     return true;
@@ -449,12 +449,12 @@ void CTRexDASelector::setup_da_nn() {
 
     // Team of the neighbor scan: the inner budget of the selector, or 1 below the work threshold (p * p
     // entries of the distance matrix)
-    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+    [[maybe_unused]] const int nt = ctrex::utils::openmp::threads_for(
         ctrex_control_.max_inner_threads, static_cast<double>(p_) * static_cast<double>(p_));
 
     #pragma omp parallel for schedule(dynamic) num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p_; ++j) {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         for (Eigen::Index k = 0; k < p_; ++k) {
             if (k == j) { continue; }
             const double abs_cor = 1.0 - dist(j, k);
@@ -622,7 +622,7 @@ ct::MatrixXd CTRexDASelector::deflate_rho_level(const ct::MatrixXd& vote_history
 
 
 ctrex_core::StepEvaluation CTRexDASelector::evaluate_experiment(
-    const tu::ExperimentResults& rand_exp,
+    const er::ExperimentResults& rand_exp,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
     const ct::VectorXd& V) {

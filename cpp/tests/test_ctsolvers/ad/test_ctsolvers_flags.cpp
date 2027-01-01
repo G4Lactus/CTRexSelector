@@ -23,13 +23,13 @@
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace lg = ctrex::cutils::logging;
-namespace rnd = ctrex::cutils::random;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fpc = ctrex::utils::fp_classify;
+namespace lg = ctrex::utils::logging;
+namespace rnd = ctrex::utils::random;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
@@ -62,7 +62,7 @@ ct::MatrixXcd exactly_centered_integers(Eigen::Index n, Eigen::Index p, std::uin
 /** @brief Complex Gaussian columns with a mean far from 0 and norms far from 1. */
 ct::MatrixXcd shifted_columns(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     for (Eigen::Index j = 0; j < p; ++j) {
         M.col(j) *= 2.0 + static_cast<double>(j);
         M.col(j).array() += ct::Scalar(1.5, -0.5 * static_cast<double>(j + 1));
@@ -143,7 +143,7 @@ template <typename T>
 class CTSolverFlags : public ::testing::Test {};
 
 using CenteringSolvers = ::testing::Types<lars::CTSolverLARS, lars::CTSolverENET, lars::CTSolverENETAug,
-                                          lars::CTSolverIENET, lars::CTSolverIENETAug, omp_ns::CTSolverOMP>;
+                                          lars::CTSolverIENET, lars::CTSolverIENETAug, omp::CTSolverOMP>;
 TYPED_TEST_SUITE(CTSolverFlags, CenteringSolvers);
 
 /** @brief A reader with precentered on data that the caller centered counts the intercept as intercept = true
@@ -354,7 +354,7 @@ TEST(CTSolverFlagSplit, InterceptCentersAndNormalizeScales) {
     };
     for (const Flags f : {Flags{false, true}, Flags{true, false}, Flags{true, true}, Flags{false, false}}) {
         check.template operator()<lars::CTSolverLARS>("CTLARS", f);
-        check.template operator()<omp_ns::CTSolverOMP>("CTOMP", f);
+        check.template operator()<omp::CTSolverOMP>("CTOMP", f);
     }
 }
 

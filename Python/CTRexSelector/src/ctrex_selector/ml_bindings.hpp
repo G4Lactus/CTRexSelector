@@ -27,7 +27,7 @@
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/svd/svd.hpp>
@@ -40,15 +40,15 @@
 namespace py = pybind11;
 
 inline void bind_ml_methods(py::module& m) {
-    namespace scaler = ctrex::cml_methods::scaler_methods;
-    namespace stats = ctrex::cml_methods::stats;
-    namespace hac = ctrex::cml_methods::clustering::hierarchical;
-    namespace ridge = ctrex::cml_methods::ridge_regression;
-    namespace ms = ctrex::cml_methods::model_selection;
-    namespace svd = ctrex::cml_methods::svd;
-    namespace pca = ctrex::cml_methods::pca;
-    namespace ct = ctrex::cutils::types;
-    using ctrex::cutils::openmp::get_num_threads;
+    namespace scaler = ctrex::ml_methods::scaler_methods;
+    namespace stats = ctrex::ml_methods::stats;
+    namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+    namespace ridge = ctrex::ml_methods::ridge;
+    namespace ms = ctrex::ml_methods::model_selection;
+    namespace svd = ctrex::ml_methods::svd;
+    namespace pca = ctrex::ml_methods::pca;
+    namespace ct = ctrex::utils::types;
+    using ctrex::utils::openmp::get_num_threads;
     using ctrex_py::ComplexArray;
     using ctrex_py::matrix_map;
     using ctrex_py::vector_map;

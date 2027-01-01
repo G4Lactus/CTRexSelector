@@ -18,9 +18,9 @@
 #include "../../support/complex_draws.hpp"
 
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
@@ -320,7 +320,7 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     EXPECT_EQ(native.get_num_steps(), actives) << "one entry per step, and no variable leaves";
 
     // Finite path
-    namespace fpc = ctrex::cutils::fp_classify;
+    namespace fpc = ctrex::utils::fp_classify;
     const Eigen::MatrixXcd bp = native.get_beta_path().dense();
     for (Eigen::Index c = 0; c < bp.cols(); ++c) {
         for (Eigen::Index r = 0; r < bp.rows(); ++r) {

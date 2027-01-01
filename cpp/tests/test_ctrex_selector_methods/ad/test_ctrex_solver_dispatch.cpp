@@ -19,17 +19,17 @@
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
-namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
+namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::selector_methods {
+namespace ctrex::test::ctrex_selector_methods {
 
 /**
  * @brief Fixture: standardized data for direct dispatch probes plus an
@@ -68,7 +68,7 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    sd::SolverConfig make_config(sd::CTSolverParams hp = {},
+    disp::SolverConfig make_config(disp::CTSolverParams hp = {},
                                 long long tie_seed = -1) {
         // Maps are reseated per call via static thread-locals to keep the
         // reference members of SolverConfig valid for the test scope.
@@ -78,7 +78,7 @@ protected:
         new (&Xm) Eigen::Map<Eigen::MatrixXcd>(X_.data(), X_.rows(), X_.cols());
         new (&Dm) Eigen::Map<Eigen::MatrixXcd>(D_.data(), D_.rows(), D_.cols());
         new (&ym) Eigen::Map<Eigen::VectorXcd>(y_.data(), y_.size());
-        return sd::SolverConfig{Xm, Dm, ym,
+        return disp::SolverConfig{Xm, Dm, ym,
                                 /*normalize=*/false, /*intercept=*/false, /*precentered=*/false,
                                 /*verbose=*/false,
                                 ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
@@ -88,54 +88,54 @@ protected:
 
 TEST_F(SolverDispatchTest, EachTypeConstructsTheRightDynamicType) {
     {
-        auto s = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
+        auto s = disp::make_solver_by_type(disp::CTSolverType::CTLARS,
                                       make_config());
         EXPECT_NE(dynamic_cast<lars::CTSolverLARS*>(s.get()), nullptr);
         EXPECT_EQ(dynamic_cast<lars::CTSolverENET*>(s.get()), nullptr);
     }
     {
-        sd::CTSolverParams hp; hp.lambda2 = 0.5;
-        auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET,
+        disp::CTSolverParams hp; hp.lambda2 = 0.5;
+        auto s = disp::make_solver_by_type(disp::CTSolverType::CTENET,
                                       make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENET*>(s.get()), nullptr);
     }
     {
-        sd::CTSolverParams hp; hp.lambda2 = 0.5;
-        auto s = sd::make_solver_by_type(sd::CTSolverType::CTENET_AUG,
+        disp::CTSolverParams hp; hp.lambda2 = 0.5;
+        auto s = disp::make_solver_by_type(disp::CTSolverType::CTENET_AUG,
                                       make_config(hp));
         EXPECT_NE(dynamic_cast<lars::CTSolverENETAug*>(s.get()), nullptr);
     }
     {
-        sd::CTSolverParams hp;
+        disp::CTSolverParams hp;
         hp.lambda2 = 0.5;
-        sd::SolverConfig config = make_config(hp);
+        disp::SolverConfig config = make_config(hp);
         config.groups.resize(p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
             config.groups(j) = static_cast<int>(j / 5);
         }
-        auto s1 = sd::make_solver_by_type(sd::CTSolverType::CTIENET, config);
+        auto s1 = disp::make_solver_by_type(disp::CTSolverType::CTIENET, config);
         EXPECT_NE(dynamic_cast<lars::CTSolverIENET*>(s1.get()), nullptr);
-        auto s2 = sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG, config);
+        auto s2 = disp::make_solver_by_type(disp::CTSolverType::CTIENET_AUG, config);
         EXPECT_NE(dynamic_cast<lars::CTSolverIENETAug*>(s2.get()), nullptr);
     }
     {
-        auto s = sd::make_solver_by_type(sd::CTSolverType::CTOMP,
+        auto s = disp::make_solver_by_type(disp::CTSolverType::CTOMP,
                                       make_config());
-        EXPECT_NE(dynamic_cast<omp_ns::CTSolverOMP*>(s.get()), nullptr);
+        EXPECT_NE(dynamic_cast<omp::CTSolverOMP*>(s.get()), nullptr);
     }
 }
 
 /** @brief Every field of the config reaches the options of the solver. No value is the default of its option. */
 TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
     namespace ad = ctrex::ctsolvers::ad;
-    sd::CTSolverParams hp;
+    disp::CTSolverParams hp;
     hp.lambda2 = 0.7;
     hp.tol = 1e-9;
     hp.exch_tie_alpha = 0.25;
     hp.exch_tie_floor = 0.8;
-    sd::SolverConfig config = make_config(hp, /*tie_seed=*/99);
+    disp::SolverConfig config = make_config(hp, /*tie_seed=*/99);
     config.n_threads = 3;
-    const ad::CTSolverOptions options = sd::detail::options_of(config);
+    const ad::CTSolverOptions options = disp::detail::options_of(config);
     EXPECT_EQ(options.lambda2, 0.7);
     EXPECT_EQ(options.tol, 1e-9);
     EXPECT_EQ(options.exch_tie_alpha, 0.25);
@@ -145,7 +145,7 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
 
     for (const auto mode : {ad::CTSolverScalingMode::L2, ad::CTSolverScalingMode::ZSCORE}) {
         config.scaling_mode = mode;
-        EXPECT_EQ(sd::detail::options_of(config).scaling_mode, mode);
+        EXPECT_EQ(disp::detail::options_of(config).scaling_mode, mode);
     }
 
     // One flag at a time, so that no flag stands for another one
@@ -154,7 +154,7 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
         config.intercept = on == 1;
         config.precentered = on == 2;
         config.verbose = on == 3;
-        const ad::CTSolverOptions flags = sd::detail::options_of(config);
+        const ad::CTSolverOptions flags = disp::detail::options_of(config);
         EXPECT_EQ(flags.normalize, on == 0) << "flag " << on;
         EXPECT_EQ(flags.intercept, on == 1) << "flag " << on;
         EXPECT_EQ(flags.precentered, on == 2) << "flag " << on;
@@ -164,18 +164,18 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
 
 TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
     // An internal branch: a selector that cannot run these solvers refuses them at construction
-    EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET,
+    EXPECT_THROW(disp::make_solver_by_type(disp::CTSolverType::CTIENET,
                                       make_config()),
                  std::logic_error);
-    EXPECT_THROW(sd::make_solver_by_type(sd::CTSolverType::CTIENET_AUG,
+    EXPECT_THROW(disp::make_solver_by_type(disp::CTSolverType::CTIENET_AUG,
                                       make_config()),
                  std::logic_error);
 
     // The text names the dispatch as an internal part of a selector and the selector to use
-    for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
-                                    std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
+    for (const auto& [type, name] : {std::pair{disp::CTSolverType::CTIENET, std::string("CTIENET")},
+                                    std::pair{disp::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
         try {
-            sd::make_solver_by_type(type, make_config());
+            disp::make_solver_by_type(type, make_config());
             FAIL() << "expected std::logic_error";
         } catch (const std::logic_error& e) {
             EXPECT_EQ(typeid(e), typeid(std::logic_error)) << "the class itself, not one that derives from it";
@@ -187,7 +187,7 @@ TEST_F(SolverDispatchTest, IENWithoutGroupsThrows) {
 }
 
 TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
-    auto dispatched = sd::make_solver_by_type(sd::CTSolverType::CTLARS,
+    auto dispatched = disp::make_solver_by_type(disp::CTSolverType::CTLARS,
                                            make_config());
     dispatched->execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -225,21 +225,21 @@ protected:
         support_ = data.support;
     }
 
-    core::CTRexResult run_selector(sd::CTSolverType type,
-                                      sd::CTSolverParams hp = {}) {
+    tc::CTRexResult run_selector(disp::CTSolverType type,
+                                      disp::CTSolverParams hp = {}) {
         ct::MatrixXcd X = X_;  // selector normalizes in place
         ct::VectorXcd y = y_;
-        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
         ctrl.K = 10;
         ctrl.solver_type = type;
         ctrl.solver_params = std::move(hp);
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        core::CTRexSelector selector(Xm, ym, 0.2, ctrl);
+        tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         return selector.select();
     }
 
-    void expect_support_recovered(const core::CTRexResult& res,
+    void expect_support_recovered(const tc::CTRexResult& res,
                                 const char* label) {
         for (auto idx : support_) {
             EXPECT_EQ(res.selected_var(static_cast<Eigen::Index>(idx)), 1)
@@ -249,21 +249,21 @@ protected:
 };
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTENET) {
-    sd::CTSolverParams hp;
+    disp::CTSolverParams hp;
     hp.lambda2 = 0.1;
-    auto res = run_selector(sd::CTSolverType::CTENET, hp);
+    auto res = run_selector(disp::CTSolverType::CTENET, hp);
     expect_support_recovered(res, "CTENET");
 }
 
 TEST_F(SelectorSolverTypeTest, SelectsWithCTOMP) {
-    sd::CTSolverParams hp;
+    disp::CTSolverParams hp;
     hp.exch_tie_alpha = 0.25;
-    auto res = run_selector(sd::CTSolverType::CTOMP, hp);
+    auto res = run_selector(disp::CTSolverType::CTOMP, hp);
     expect_support_recovered(res, "CTOMP");
 }
 
 TEST_F(SelectorSolverTypeTest, TheDefaultSolverIsCTLARS) {
-    EXPECT_EQ(core::CTRexControl{}.solver_type, sd::CTSolverType::CTLARS);
+    EXPECT_EQ(tc::CTRexControl{}.solver_type, disp::CTSolverType::CTLARS);
 }
 
-} /* End of namespace ctrex::test::selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods */

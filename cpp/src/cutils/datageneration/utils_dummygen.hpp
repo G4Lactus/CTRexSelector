@@ -57,8 +57,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cutils::datageneration::dummygen
-namespace ctrex::cutils::datageneration::dummygen {
+// Embedded into namespace ctrex::utils::datageneration::dummygen
+namespace ctrex::utils::datageneration::dummygen {
 
 // ===================================================================================
 
@@ -158,7 +158,7 @@ inline std::mt19937 make_column_engine(std::uint64_t base_seed, std::uint64_t co
 // Work of a loop of seeded engines
 // ============================================
 
-// The unit is that of cutils::openmp::parallel_work_threshold: one entry of a plain pass over a matrix,
+// The unit is that of utils::openmp::parallel_work_threshold: one entry of a plain pass over a matrix,
 // about 0.2 ns. A loop of seeded engines reaches the threshold from a few thousand draws.
 
 /** @brief Cost of one random draw, in entries of a plain pass. */
@@ -310,9 +310,9 @@ inline void generate_dummies(
     std::uint64_t base_seed,
     const DummyDistribution& dist = DummyDistribution::complex_gaussian(),
     std::size_t col_offset = 0,
-    int n_threads = ctrex::cutils::openmp::get_num_threads()
+    int n_threads = ctrex::utils::openmp::get_num_threads()
 ) {
-    using Scalar = ctrex::cutils::types::Scalar;
+    using Scalar = ctrex::utils::types::Scalar;
 
     refuse_other_sizes(D, n, p, "generate_dummies");
 
@@ -323,7 +323,7 @@ inline void generate_dummies(
     // Threads cannot generate duplicates or race on the PRNG state.
 
     // Team of the column loop: the budget, or 1 below the work threshold. A complex entry is two draws.
-    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+    [[maybe_unused]] const int nt = ctrex::utils::openmp::threads_for(
         n_threads, seeded_loop_work(p, 2 * n, seed_seq_engine_work));
 
     // No default label: the compiler reports a type that has no case
@@ -338,11 +338,11 @@ inline void generate_dummies(
             const double inv_sqrt2 = 1.0 / std::sqrt(2.0);
             #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
             for (std::size_t j = 0; j < p; ++j) {
-                ctrex::cutils::openmp::team_probe::record();
+                ctrex::utils::openmp::team_probe::record();
                 std::mt19937 gen = make_column_engine(base_seed, col_offset + j);
                 for (std::size_t i = 0; i < n; ++i) {
                     const auto [re, im] =
-                        ctrex::cutils::random::normal_pair(gen);
+                        ctrex::utils::random::normal_pair(gen);
                     D(i, j) = Scalar(re * inv_sqrt2, im * inv_sqrt2);
                 }
             }
@@ -365,14 +365,14 @@ struct MatchedWeights {
     /** @brief Weight of v: sqrt((1 - kappa) / 2), exactly 0 for a quotient of modulus 1. */
     double along_v = 0.0;
     /** @brief Phase factor h: the square root of quotient / kappa with a nonnegative real part, 1 for 0. */
-    ctrex::cutils::types::Scalar h{1.0, 0.0};
+    ctrex::utils::types::Scalar h{1.0, 0.0};
 };
 
 
 /** @brief Returns the weights of a matched dummy for a quotient of modulus at most 1 (a modulus above 1 counts as
  *  1). Real square roots and divisions alone, in the form of h that does not cancel: the last bits of a
  *  complex square root and of a trigonometric function differ between platforms. */
-[[nodiscard]] inline MatchedWeights matched_weights(const ctrex::cutils::types::Scalar& quotient) {
+[[nodiscard]] inline MatchedWeights matched_weights(const ctrex::utils::types::Scalar& quotient) {
     // A squared modulus below the normal range has no exact root, and such a quotient is 0 up to rounding.
     // The products and their sum are separate statements, so a compiler that contracts within a statement
     // alone fuses nothing here.
@@ -413,11 +413,11 @@ void generate_matched_dummies(
     std::size_t n,
     std::size_t p,
     std::uint64_t base_seed,
-    const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& quotients,
+    const Eigen::Ref<const ctrex::utils::types::VectorXcd>& quotients,
     std::size_t col_offset = 0,
-    int n_threads = ctrex::cutils::openmp::get_num_threads()
+    int n_threads = ctrex::utils::openmp::get_num_threads()
 ) {
-    using Scalar = ctrex::cutils::types::Scalar;
+    using Scalar = ctrex::utils::types::Scalar;
 
     // The source column is taken modulo the number of quotients
     const auto num_quotients = static_cast<std::size_t>(quotients.size());
@@ -434,13 +434,13 @@ void generate_matched_dummies(
     }
 
     // Team of the column loop, as in generate_dummies()
-    [[maybe_unused]] const int nt = ctrex::cutils::openmp::threads_for(
+    [[maybe_unused]] const int nt = ctrex::utils::openmp::threads_for(
         n_threads, seeded_loop_work(p, 2 * n, seed_seq_engine_work));
     const auto rows = static_cast<Eigen::Index>(n);
 
     #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t j = 0; j < p; ++j) {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         const std::size_t column = col_offset + j;
         const MatchedWeights weights =
             matched_weights(quotients(static_cast<Eigen::Index>(column % num_quotients)));
@@ -450,7 +450,7 @@ void generate_matched_dummies(
         Eigen::VectorXd u(rows);
         Eigen::VectorXd v(rows);
         for (Eigen::Index i = 0; i < rows; ++i) {
-            const auto [a, b] = ctrex::cutils::random::normal_pair(gen);
+            const auto [a, b] = ctrex::utils::random::normal_pair(gen);
             u(i) = a;
             v(i) = b;
         }
@@ -494,6 +494,6 @@ void generate_matched_dummies(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cutils::datageneration::dummygen */
+} /* End of namespace ctrex::utils::datageneration::dummygen */
 
 #endif /* CUTILS_DATAGENERATION_UTILS_DUMMYGEN_HPP */

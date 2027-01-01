@@ -19,10 +19,10 @@
 
 #include "../support/eigen_threads.hpp"
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace fx = ctrex::test::support;
-namespace omp_utils = ctrex::cutils::openmp;
+namespace omp_utils = ctrex::utils::openmp;
 
 namespace ctrex::test::utils {
 
@@ -180,10 +180,12 @@ TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
 /** @brief The work of a loop of seeded engines counts every draw and every seeding, in entries of a plain
  *  pass: 5,000 columns of 150 complex entries lie above the threshold, 20 columns of 25 below it. */
 TEST(ThreadBudget, TheWorkOfASeededLoopCountsDrawsAndSeedings) {
-    EXPECT_EQ(dg::seeded_loop_work(3, 10, 100.0), 3.0 * (10.0 * 80.0 + 100.0));
-    EXPECT_EQ(dg::seeded_loop_work(10, 0, dg::seed_seq_engine_work), 320'000.0);
-    EXPECT_GE(dg::seeded_loop_work(5000, 2 * 150, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
-    EXPECT_LT(dg::seeded_loop_work(20, 2 * 25, dg::seed_seq_engine_work), omp_utils::parallel_work_threshold);
+    EXPECT_EQ(dummygen::seeded_loop_work(3, 10, 100.0), 3.0 * (10.0 * 80.0 + 100.0));
+    EXPECT_EQ(dummygen::seeded_loop_work(10, 0, dummygen::seed_seq_engine_work), 320'000.0);
+    EXPECT_GE(dummygen::seeded_loop_work(5000, 2 * 150, dummygen::seed_seq_engine_work),
+              omp_utils::parallel_work_threshold);
+    EXPECT_LT(dummygen::seeded_loop_work(20, 2 * 25, dummygen::seed_seq_engine_work),
+              omp_utils::parallel_work_threshold);
 }
 
 /** @brief The two dummy generators run on one thread by default, also where the OpenMP runtime would give a
@@ -196,9 +198,9 @@ TEST(ThreadBudget, TheDummyGeneratorFollowsItsBudget) {
     quotients << ct::Scalar(1.0, 0.0), ct::Scalar(-0.3, 0.6), ct::Scalar(0.0, 0.0);
     const auto draw = [&](bool matched, ct::MatrixXcd& D, auto... n_threads) {
         if (matched) {
-            dg::generate_matched_dummies(D, n, p, 11, quotients, 0, n_threads...);
+            dummygen::generate_matched_dummies(D, n, p, 11, quotients, 0, n_threads...);
         } else {
-            dg::generate_dummies(D, n, p, 11, dg::DummyDistribution::complex_gaussian(), 0, n_threads...);
+            dummygen::generate_dummies(D, n, p, 11, dummygen::DummyDistribution::complex_gaussian(), 0, n_threads...);
         }
     };
     for (const bool matched : {false, true}) {
@@ -235,18 +237,18 @@ TEST(ThreadBudget, AGeneratorThatSeedingDominatesFormsATeam) {
     ASSERT_LT(static_cast<double>(n * p), omp_utils::parallel_work_threshold);
     ct::MatrixXcd wide(n, p);
     EXPECT_EQ(largest_team_during([&] {
-                  dg::generate_dummies(wide, n, p, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+                  dummygen::generate_dummies(wide, n, p, 11, dummygen::DummyDistribution::complex_gaussian(), 0, 2);
               }), 2);
 
     // 20 * (2 * 150 * 80 + 32,000) = 1.12e6, and 8.8e5 if an entry were one draw
     ct::MatrixXcd narrow(n, 20);
     EXPECT_EQ(largest_team_during([&] {
-                  dg::generate_dummies(narrow, n, 20, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+                  dummygen::generate_dummies(narrow, n, 20, 11, dummygen::DummyDistribution::complex_gaussian(), 0, 2);
               }), 2);
 
     ct::MatrixXcd small(25, 20);
     EXPECT_EQ(largest_team_during([&] {
-                  dg::generate_dummies(small, 25, 20, 11, dg::DummyDistribution::complex_gaussian(), 0, 2);
+                  dummygen::generate_dummies(small, 25, 20, 11, dummygen::DummyDistribution::complex_gaussian(), 0, 2);
               }), 1);
 }
 

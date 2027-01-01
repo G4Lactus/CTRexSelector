@@ -29,7 +29,7 @@
 // Embedded into ctrex::ctsolvers::ad::linear_model::lars_based namespace
 namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 
-namespace fpc = ctrex::cutils::fp_classify;
+namespace fpc = ctrex::utils::fp_classify;
 
 // ============================================================================
 // Constructors
@@ -78,11 +78,11 @@ Eigen::Map<Eigen::MatrixXcd>& CTSolverENET::checked_design(Eigen::Map<Eigen::Mat
                                                            double lambda2) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
-        msg << "CTENET: lambda2 must be >= 0. Got: " << ctrex::cutils::text::number(lambda2);
+        msg << "CTENET: lambda2 must be >= 0. Got: " << ctrex::utils::text::number(lambda2);
         throw std::invalid_argument(msg.str());
     }
     if (!fpc::isfinite(lambda2)) {
-        throw std::invalid_argument("CTENET: lambda2 must be finite. Got: " + ctrex::cutils::text::number(lambda2));
+        throw std::invalid_argument("CTENET: lambda2 must be finite. Got: " + ctrex::utils::text::number(lambda2));
     }
     return X;
 }
@@ -214,7 +214,7 @@ void CTSolverENET::update_correlations_enet() {
     [[maybe_unused]] const int nt = threads_for(static_cast<double>(n) * static_cast<double>(inactives_.size()));
     #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
     for (std::size_t i = 0; i < inactives_.size(); ++i) {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         std::size_t j = inactives_[i];
         Eigen::Index jj = static_cast<Eigen::Index>(j);
         Scalar corr_obs = get_column(j).dot(r_obs);

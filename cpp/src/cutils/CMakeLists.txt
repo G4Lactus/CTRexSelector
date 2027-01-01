@@ -21,17 +21,17 @@
 # 1. Library Target
 # ==================================================================================
 # Create a unified static library for foundational utilities
-add_library(ctrex_cutils STATIC "version.cpp" "buffer_registry.cpp")
+add_library(ctrex_utils STATIC "version.cpp" "buffer_registry.cpp")
 
 # Add alias for consistent naming (mirrors C++ namespace)
-add_library(ctrex::cutils ALIAS ctrex_cutils)
+add_library(ctrex::utils ALIAS ctrex_utils)
 # ==================================================================================
 
 
 # ==================================================================================
 # 2. Include Directories
 # ==================================================================================
-target_include_directories(ctrex_cutils PUBLIC
+target_include_directories(ctrex_utils PUBLIC
     # Build-tree
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
@@ -46,20 +46,20 @@ target_include_directories(ctrex_cutils PUBLIC
 # ==================================================================================
 # As foundational layer, it only depends on external libraries.
 # System OpenMP, Eigen and Cereal are linked PUBLIC, so any module linking
-# ctrex::cutils inherits them.
-target_link_libraries(ctrex_cutils PUBLIC
+# ctrex::utils inherits them.
+target_link_libraries(ctrex_utils PUBLIC
     Eigen3::Eigen
     cereal::cereal
 )
 if(CTREX_WITH_OPENMP)
-    target_link_libraries(ctrex_cutils PUBLIC OpenMP::OpenMP_CXX)
+    target_link_libraries(ctrex_utils PUBLIC OpenMP::OpenMP_CXX)
 endif()
 
 # EIGEN_USE_BLAS is a PUBLIC definition (below), so every consumer of Eigen
 # products needs the BLAS symbols at link time. PRIVATE linkage on a
 # static library still propagates through the link interface ($<LINK_ONLY>).
 if(CTREX_USE_BLAS)
-    target_link_libraries(ctrex_cutils
+    target_link_libraries(ctrex_utils
         PRIVATE
             BLAS::BLAS
     )
@@ -71,9 +71,9 @@ endif()
 # 4. Compiler Settings
 # ==================================================================================
 # Require at least C++20 for the utils module
-target_compile_features(ctrex_cutils PUBLIC cxx_std_20)
+target_compile_features(ctrex_utils PUBLIC cxx_std_20)
 
-target_compile_definitions(ctrex_cutils PUBLIC
+target_compile_definitions(ctrex_utils PUBLIC
     # Only route Eigen through an external BLAS when it is available;
     # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
@@ -81,7 +81,7 @@ target_compile_definitions(ctrex_cutils PUBLIC
     $<$<CXX_COMPILER_ID:MSVC>:NOMINMAX>
 )
 
-target_compile_options(ctrex_cutils PUBLIC
+target_compile_options(ctrex_utils PUBLIC
     # Eigen/GTest-heavy TUs exceed MSVC's default COFF section limit
     $<$<CXX_COMPILER_ID:MSVC>:/bigobj>
 )
@@ -89,14 +89,14 @@ target_compile_options(ctrex_cutils PUBLIC
 # version() returns the number of project(VERSION), its one place
 set_source_files_properties(version.cpp PROPERTIES COMPILE_DEFINITIONS CTREX_VERSION="${PROJECT_VERSION}")
 
-ctrex_set_compile_options(ctrex_cutils)
+ctrex_set_compile_options(ctrex_utils)
 # ==================================================================================
 
 
 # ==================================================================================
 # 4b. Public Header File Set
 # ==================================================================================
-target_sources(ctrex_cutils PUBLIC
+target_sources(ctrex_utils PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
@@ -123,7 +123,7 @@ target_sources(ctrex_cutils PUBLIC
 # ==================================================================================
 # 6. Installation
 # ==================================================================================
-install(TARGETS ctrex_cutils
+install(TARGETS ctrex_utils
     EXPORT CTRexSelectorTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

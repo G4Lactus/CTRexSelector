@@ -31,8 +31,8 @@
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace ct = ctrex::cutils::types;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -543,7 +543,7 @@ TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelect
     auto plain_control = small_control<tc::CTRexControl>();
     plain_control.seed = 5;
     // The one field of the base in which a CTRexGVSControl has a default of its own
-    plain_control.solver_type = tc::sd::CTSolverType::CTENET;
+    plain_control.solver_type = tc::disp::CTSolverType::CTENET;
     auto gvs_control = small_control<tg::CTRexGVSControl>();
     gvs_control.seed = 5;
 

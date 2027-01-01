@@ -25,13 +25,13 @@
 
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace tu = ctrex::ctrex_selector_methods::ad::ctrex_utils;
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace metrics = ctrex::cmetrics;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
-namespace hac = ctrex::cml_methods::clustering::hierarchical;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace metrics = ctrex::metrics;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -58,8 +58,8 @@ protected:
     void draw_design(unsigned seed, double noise_level, std::vector<std::size_t> active) {
         const Eigen::Index num_groups = p_ / grp_size_;
         ct::MatrixXcd base(n_, num_groups), noise(n_, p_);
-        dg::generate_dummies(base, n_, num_groups, seed);
-        dg::generate_dummies(noise, n_, p_, seed + 1);
+        dummygen::generate_dummies(base, n_, num_groups, seed);
+        dummygen::generate_dummies(noise, n_, p_, seed + 1);
 
         std::mt19937 gen(seed + 2);
         rnd::UniformReal phase(0.0, 6.283185);
@@ -357,7 +357,7 @@ TEST_F(CTRexDATest, ValidationThrows) {
     // rho = 1 - height would leave [0, 1]; rejected for BT/PRIOR_GROUPS.
     auto bad_linkage = fx::quiet_control<da::CTRexDAControl>(11);
     bad_linkage.hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::WARD_D2;
+        ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod::WARD_D2;
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_linkage),
                  std::invalid_argument);
 }
@@ -432,7 +432,7 @@ TEST(CTRexDAEstimator, AR1OfProportionalColumnsIsAtMostOne) {
     const Eigen::Index n = 30, p = 8;
     for (unsigned seed = 1; seed <= 20; ++seed) {
         ct::MatrixXcd draws(n, p);
-        dg::generate_dummies(draws, n, p, seed);
+        dummygen::generate_dummies(draws, n, p, seed);
         ct::MatrixXcd X(n, p);
         for (Eigen::Index j = 0; j < p; ++j) { X.col(j) = draws(0, j) * draws.col(0); }
         ct::VectorXcd y = draws.col(1);
@@ -757,7 +757,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     const Eigen::Index p = 4;
     const Eigen::Index T = 3;
     ct::MatrixXcd X(n, p);
-    dg::generate_dummies(X, n, p, 5);
+    dummygen::generate_dummies(X, n, p, 5);
     const ct::VectorXcd y = X.col(0);
 
     // Variable 3 stays at 0.5 while its neighbor 2 rises to 0.5.
@@ -826,7 +826,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     const Eigen::Index num_dummies = 8;
     ct::VectorXd V(2);
     V << 0.5, 0.75;
-    const tu::ExperimentResults rand_exp{phi, phi_last};
+    const er::ExperimentResults rand_exp{phi, phi_last};
     const std::vector<std::pair<Sets, std::string>> levels = {
         {{{1}, {0}, {3}, {2}}, "BT, pair level"},
         {{{}, {}, {}, {}}, "BT, singleton level"}};
@@ -859,7 +859,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
 TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
     const Eigen::Index n = 20;
     ct::MatrixXcd X(n, 2);
-    dg::generate_dummies(X, n, 2, 9);
+    dummygen::generate_dummies(X, n, 2, 9);
     const ct::VectorXcd y = X.col(0);
     for (const auto& [K, expected_ties] : {std::pair{20, 11}, std::pair{25, 10}, std::pair{49, 19}}) {
         const int num_levels = (K + 1) / 2;
@@ -989,7 +989,7 @@ TEST(CTRexDAWindow, OnlyOneColumnHasAnEmptyWindowAndItsVotesAreHalved) {
     }
 
     ct::MatrixXcd X(20, 1);
-    dg::generate_dummies(X, 20, 1, 9);
+    dummygen::generate_dummies(X, 20, 1, 9);
     da::CTRexDAControl ctrl;
     ctrl.da_method = da::DAMethod::AR1;
     DAProbeRun run(X, X.col(0), ctrl);
@@ -1064,7 +1064,7 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
     const Eigen::Index n = 30;
     const Eigen::Index p = 40;
     ct::MatrixXcd X(n, p);
-    dg::generate_dummies(X, n, p, 6);
+    dummygen::generate_dummies(X, n, p, 6);
     const ct::VectorXcd y = X.col(0);
 
     auto setup = [&](double corr_coef, double rho_thresh) {
@@ -1096,7 +1096,7 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 30;
     ct::MatrixXcd X(n, p);
-    dg::generate_dummies(X, n, p, 7);
+    dummygen::generate_dummies(X, n, p, 7);
     const ct::VectorXcd y = X.col(0);
 
     auto coefficient = [&](double corr_coef, std::string& warning) {
@@ -1191,7 +1191,7 @@ protected:
 
     void SetUp() override {
         X_.resize(n_, p_);
-        dg::generate_dummies(X_, n_, p_, 8);
+        dummygen::generate_dummies(X_, n_, p_, 8);
         y_ = X_.col(0);
         V_.resize(2);
         V_ << 0.5, 0.75;
@@ -1296,8 +1296,8 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
     const Eigen::Index p = 20;
     ct::MatrixXcd X(n, p);
     ct::MatrixXcd noise(n, 1);
-    dg::generate_dummies(X, n, p, 105);
-    dg::generate_dummies(noise, n, 1, 205);
+    dummygen::generate_dummies(X, n, p, 105);
+    dummygen::generate_dummies(noise, n, 1, 205);
     const ct::VectorXcd e = noise.col(0);
     const ct::VectorXcd e_perp = e - X * X.householderQr().solve(e);
     ct::VectorXcd y = 3.0 * X.col(0) + 0.01 * e_perp;
@@ -1340,7 +1340,7 @@ TEST(CTRexDASetup, NNNeighborsFollowTheWorkingDesign) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
     ct::MatrixXcd X_plain(n, p);
-    dg::generate_dummies(X_plain, n, p, 9);
+    dummygen::generate_dummies(X_plain, n, p, 9);
     ct::MatrixXcd X_offset = X_plain;
     X_offset.array() += ct::Scalar(0.8, 0.6);
     const ct::VectorXcd y = X_plain.col(0);
@@ -1391,7 +1391,7 @@ TEST(CTRexDASetup, TheTreesFollowTheWorkingDesign) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
     ct::MatrixXcd X_plain(n, p);
-    dg::generate_dummies(X_plain, n, p, 9);
+    dummygen::generate_dummies(X_plain, n, p, 9);
     ct::MatrixXcd X_offset = X_plain;
     X_offset.array() += ct::Scalar(0.8, 0.6);
     const ct::VectorXcd y = X_plain.col(0);
@@ -1421,7 +1421,7 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
     ct::MatrixXcd X_plain(n, p);
-    dg::generate_dummies(X_plain, n, p, 9);
+    dummygen::generate_dummies(X_plain, n, p, 9);
     ct::MatrixXcd X_units = X_plain;
     X_units.col(3) *= 1e-8;
     const ct::VectorXcd y = X_plain.col(0);
@@ -1439,7 +1439,7 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
 
     // Where the selector leaves the scaling to the caller, that column lies below the floor of the correlation,
     // as the residue of a centered constant column does. It is refused with its number.
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
         da::CTRexDAControl ctrl;
         ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
@@ -1460,11 +1460,11 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
 // PRIOR_GROUPS clusters inside each group. The refusal of a column below the floor of the correlation names its number
 // in X there as well, which the user drops, and not its place in the group.
 TEST(CTRexDASetup, ARefusedColumnOfAPriorGroupIsNamedByItsNumberInX) {
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{12, 20}, {40, 20}}) {
         for (const bool real_valued : {false, true}) {
             ct::MatrixXcd X_plain(n, p);
-            dg::generate_dummies(X_plain, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 9);
+            dummygen::generate_dummies(X_plain, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 9);
             if (real_valued) { X_plain = X_plain.real().cast<ct::Scalar>().eval(); }
             const ct::VectorXcd y = X_plain.col(0);
 
@@ -1498,7 +1498,7 @@ TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
     ct::MatrixXcd X(n, p);
-    dg::generate_dummies(X, n, p, 9);
+    dummygen::generate_dummies(X, n, p, 9);
     X.array() += ct::Scalar(0.8, 0.6);
     for (Eigen::Index j = 0; j < p; ++j) { X.col(j) *= static_cast<double>(j + 1); }
     const ct::VectorXcd y = X.col(0);
@@ -1647,8 +1647,8 @@ TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
             const std::string where = "n = " + std::to_string(n) + ", p = " + std::to_string(p) +
                                       (real_valued ? ", real" : ", complex");
             ct::MatrixXcd X(n, p), noise(n, 1);
-            dg::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 41);
-            dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 42);
+            dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 41);
+            dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 42);
             if (real_valued) {
                 X = X.real().cast<ct::Scalar>().eval();
                 noise = noise.real().cast<ct::Scalar>().eval();
@@ -1672,7 +1672,7 @@ TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
                 ct::VectorXcd y_run = y;
                 Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
                 Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
-                ctrex::cutils::logging::ScopedWarningCollector collector;
+                ctrex::utils::logging::ScopedWarningCollector collector;
                 da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
                 (void)selector.select();
                 std::vector<std::string> warnings;
@@ -1701,8 +1701,8 @@ TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
 TEST(NearCopiesOfAColumn, TheFirstPairIsNamedOnce) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{80, 20}, {30, 60}}) {
         ct::MatrixXcd X(n, p), noise(n, 1);
-        dg::generate_dummies(X, n, p, 51);
-        dg::generate_dummies(noise, n, 1, 52);
+        dummygen::generate_dummies(X, n, p, 51);
+        dummygen::generate_dummies(noise, n, 1, 52);
         const ct::VectorXcd y = 3.0 * X.col(1) + noise.col(0);
 
         // Column k becomes column j with another phase and the coherence rho
@@ -1719,7 +1719,7 @@ TEST(NearCopiesOfAColumn, TheFirstPairIsNamedOnce) {
             ct::VectorXcd y_run = y;
             Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
             Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
-            ctrex::cutils::logging::ScopedWarningCollector collector;
+            ctrex::utils::logging::ScopedWarningCollector collector;
             da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
             (void)selector.select();
             std::vector<std::string> found;
@@ -1818,7 +1818,7 @@ TEST_F(CTRexDATest, PriorGroupsReplaceEveryMethod) {
 TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
     const Eigen::Index n = 20;
     ct::MatrixXcd X(n, 1);
-    dg::generate_dummies(X, n, 1, 10);
+    dummygen::generate_dummies(X, n, 1, 10);
     ct::VectorXcd y = 2.0 * X.col(0);
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 1);
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
@@ -1850,13 +1850,13 @@ TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
 // spreads across the cluster again.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
-    namespace sd = tc::sd;
+    namespace disp = tc::disp;
 
     auto run = [&](double alpha) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
-        ctrl.solver_type = sd::CTSolverType::CTOMP;
+        ctrl.solver_type = disp::CTSolverType::CTOMP;
         ctrl.solver_params.exch_tie_alpha = alpha;
         ctrl.da_method = da::DAMethod::AR1;
 
@@ -1897,14 +1897,14 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
 /** @brief Two exact copies of an active column, one with another phase, share the votes of the experiments with a
  *  path solver and with CT-OMP, with and without its tie band. T-Rex+DA then selects neither. */
 TEST(ExactCopiesOfAnActiveColumn, TheyShareTheVotesAndNoneIsSelected) {
-    namespace sd = tc::sd;
+    namespace disp = tc::disp;
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 40}, {50, 80}}) {
-        for (const auto& [solver, band] : {std::pair{sd::CTSolverType::CTLARS, 0.0}, {sd::CTSolverType::CTOMP, 0.0},
-                                           {sd::CTSolverType::CTOMP, 0.25}}) {
+        for (const auto& [solver, band] : {std::pair{disp::CTSolverType::CTLARS, 0.0}, {disp::CTSolverType::CTOMP, 0.0},
+                                           {disp::CTSolverType::CTOMP, 0.25}}) {
             for (unsigned set = 1; set <= 5; ++set) {
                 ct::MatrixXcd X(n, p), noise(n, 1);
-                dg::generate_dummies(X, n, p, set);
-                dg::generate_dummies(noise, n, 1, set + 100);
+                dummygen::generate_dummies(X, n, p, set);
+                dummygen::generate_dummies(noise, n, 1, set + 100);
                 X.col(1) = ct::Scalar(0.6, 0.8) * X.col(0);
                 ct::VectorXcd y = X.col(0) + 0.5 * noise.col(0);
 
@@ -1918,7 +1918,7 @@ TEST(ExactCopiesOfAnActiveColumn, TheyShareTheVotesAndNoneIsSelected) {
                 const auto& result = selector.select();
 
                 SCOPED_TRACE("n = " + std::to_string(n) + ", band " + std::to_string(band) + ", CT-OMP " +
-                             std::to_string(solver == sd::CTSolverType::CTOMP) + ", data set " + std::to_string(set));
+                             std::to_string(solver == disp::CTSolverType::CTOMP) + ", data set " + std::to_string(set));
                 const ct::VectorXd votes = result.Phi_mat.row(result.Phi_mat.rows() - 1);
                 EXPECT_GT(votes(0), 0.0);
                 EXPECT_GT(votes(1), 0.0);
@@ -1933,13 +1933,13 @@ TEST(ExactCopiesOfAnActiveColumn, TheyShareTheVotesAndNoneIsSelected) {
  *  of 0.25, bit for bit. The band acts only where a top pick has a tie, so a run of 0 can be the same, and at least
  *  one of the five data sets has to differ. Solver parameters replaced as a whole have the band off again. */
 TEST_F(CTRexDATest, ADefaultControlRunsCTOMPWithTheTieBand) {
-    namespace sd = tc::sd;
+    namespace disp = tc::disp;
     EXPECT_EQ(tc::CTRexControl{}.solver_params.exch_tie_alpha, 0.0);
 
     auto occurrences = [&](Eigen::Index n, auto&& change) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.max_dummy_multiplier = 3;
-        ctrl.solver_type = sd::CTSolverType::CTOMP;
+        ctrl.solver_type = disp::CTSolverType::CTOMP;
         change(ctrl);
         ct::MatrixXcd X = X_.topRows(n);
         ct::VectorXcd y = y_.head(n);

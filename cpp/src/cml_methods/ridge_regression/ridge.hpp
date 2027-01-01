@@ -36,8 +36,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::ridge_regression
-namespace ctrex::cml_methods::ridge_regression {
+// Embedded into namespace ctrex::ml_methods::ridge
+namespace ctrex::ml_methods::ridge {
 
 // ===================================================================================
 
@@ -58,22 +58,22 @@ public:
      *
      * @throws std::invalid_argument on dimension mismatch, a negative or NaN lambda, or n_threads below 1.
      */
-    static ctrex::cutils::types::VectorXcd solve(
-        const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-        const Eigen::Ref<const ctrex::cutils::types::VectorXcd>& y,
+    static ctrex::utils::types::VectorXcd solve(
+        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+        const Eigen::Ref<const ctrex::utils::types::VectorXcd>& y,
         double lambda,
-        int n_threads = ctrex::cutils::openmp::get_num_threads()
+        int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::cutils::types::MatrixXcd;
-        using ctrex::cutils::types::Scalar;
-        using ctrex::cutils::types::VectorXcd;
+        using ctrex::utils::types::MatrixXcd;
+        using ctrex::utils::types::Scalar;
+        using ctrex::utils::types::VectorXcd;
 
         if (n_threads < 1) {
             throw std::invalid_argument(
                 "Ridge: solve(): n_threads must be >= 1. Got: " + std::to_string(n_threads));
         }
         // Eigen's products run on the budget for the scope of the solve
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         const Eigen::Index n = X.rows();
         const Eigen::Index p = X.cols();
@@ -82,9 +82,9 @@ public:
                 "Ridge: solve(): y must have one entry per row of X. Got: " + std::to_string(y.size()) +
                 " entries and " + std::to_string(n) + " rows.");
         }
-        if (ctrex::cutils::fp_classify::isnan(lambda) || lambda < 0.0) {
+        if (ctrex::utils::fp_classify::isnan(lambda) || lambda < 0.0) {
             throw std::invalid_argument(
-                "Ridge: solve(): lambda must be >= 0. Got: " + ctrex::cutils::text::number(lambda));
+                "Ridge: solve(): lambda must be >= 0. Got: " + ctrex::utils::text::number(lambda));
         }
 
         if (n >= p) {
@@ -104,6 +104,6 @@ public:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::ridge_regression */
+} /* End of namespace ctrex::ml_methods::ridge */
 
 #endif /* CML_METHODS_RIDGE_REGRESSION_RIDGE_HPP */

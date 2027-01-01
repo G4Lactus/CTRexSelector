@@ -14,7 +14,7 @@
 
 #include <Eigen/Dense>
 
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -26,12 +26,12 @@ namespace ctrex::test::ml_methods {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
-namespace hc = ctrex::cml_methods::clustering::hierarchical;
-namespace rnd = ctrex::cutils::random;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace stats = ctrex::cml_methods::stats;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace rnd = ctrex::utils::random;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace stats = ctrex::ml_methods::stats;
 
 /** @brief Fifteen complex Gaussian columns, each with a deviation and a mean of its own. */
 ct::MatrixXcd drawn_columns(Eigen::Index rows, std::uint64_t seed) {
@@ -77,7 +77,8 @@ using Members = std::vector<Eigen::Index>;
 
 /** @brief The height at which two clusters merge, from the distances of their members. Ward takes the squared
  *  distance of the two centers, written with the mean squared distances between and within the clusters. */
-double height_from_the_members(const ct::MatrixXd& dist, hc::LinkageMethod method, const Members& A, const Members& B) {
+double height_from_the_members(const ct::MatrixXd& dist, hac::LinkageMethod method, const Members& A,
+                               const Members& B) {
     double smallest = std::numeric_limits<double>::max(), largest = 0.0, sum = 0.0;
     for (const Eigen::Index i : A) {
         for (const Eigen::Index j : B) {
@@ -95,14 +96,14 @@ double height_from_the_members(const ct::MatrixXd& dist, hc::LinkageMethod metho
         return squares / static_cast<double>(P.size() * Q.size());
     };
     switch (method) {
-        case hc::LinkageMethod::SINGLE:   return smallest;
-        case hc::LinkageMethod::COMPLETE: return largest;
-        case hc::LinkageMethod::AVERAGE:  return sum / (size_a * size_b);
-        case hc::LinkageMethod::WARD_D2: {
+        case hac::LinkageMethod::SINGLE:   return smallest;
+        case hac::LinkageMethod::COMPLETE: return largest;
+        case hac::LinkageMethod::AVERAGE:  return sum / (size_a * size_b);
+        case hac::LinkageMethod::WARD_D2: {
             const double centers = mean_square(A, B) - 0.5 * mean_square(A, A) - 0.5 * mean_square(B, B);
             return std::sqrt(2.0 * size_a * size_b / (size_a + size_b) * centers);
         }
-        case hc::LinkageMethod::WPGMA:    break;  // its height follows the order of the merges, not the members alone
+        case hac::LinkageMethod::WPGMA:    break;  // its height follows the order of the merges, not the members alone
     }
     ADD_FAILURE() << "height_from_the_members() has no rule for this linkage";
     return 0.0;
@@ -126,9 +127,9 @@ struct ClusteringErrors {
 };
 
 /** @brief Follows the merges of hclust() with the members of every cluster and cuts the tree after each of them. */
-ClusteringErrors errors_of_the_clustering(const ct::MatrixXd& dist, hc::LinkageMethod method) {
+ClusteringErrors errors_of_the_clustering(const ct::MatrixXd& dist, hac::LinkageMethod method) {
     const Eigen::Index p = dist.rows();
-    const auto merges = hc::hclust(dist, method);
+    const auto merges = hac::hclust(dist, method);
     std::vector<Members> by_id;          // the members of every cluster id
     std::vector<std::size_t> remaining;  // the ids that no merge has consumed
     for (Eigen::Index i = 0; i < p; ++i) {
@@ -140,7 +141,7 @@ ClusteringErrors errors_of_the_clustering(const ct::MatrixXd& dist, hc::LinkageM
     const auto check_a_cut = [&](double height) {
         std::vector<Members> clusters;
         for (const std::size_t id : remaining) { clusters.push_back(by_id[id]); }
-        errors.cuts += hc::cut_tree_by_height(merges, p, height) != labels_of(clusters, p) ? 1 : 0;
+        errors.cuts += hac::cut_tree_by_height(merges, p, height) != labels_of(clusters, p) ? 1 : 0;
     };
     check_a_cut(0.5 * merges.front().distance);
     for (std::size_t t = 0; t < merges.size(); ++t) {
@@ -188,8 +189,8 @@ TEST(MlMethodsByDefinition, EveryMergeJoinsTheClosestPairAtTheHeightOfItsLinkage
     for (const Eigen::Index rows : {50, 12}) {
         for (std::uint64_t seed = 1; seed <= 5; ++seed) {
             const ct::MatrixXd dist = stats::corr_distance_matrix(drawn_columns(rows, seed));
-            for (const hc::LinkageMethod method : {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                   hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WARD_D2}) {
+            for (const hac::LinkageMethod method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
+                                                   hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD_D2}) {
                 SCOPED_TRACE(std::to_string(rows) + " rows, seed " + std::to_string(seed) + ", linkage " +
                              std::to_string(static_cast<int>(method)));
                 const ClusteringErrors errors = errors_of_the_clustering(dist, method);

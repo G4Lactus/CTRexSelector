@@ -80,7 +80,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 
 // ml_methods includes
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>
 #include <cml_methods/svd/svd.hpp>
 
@@ -147,7 +147,7 @@ enum class GVSLambda2Method {
 struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief A fresh control names the solver CTENET, where the base control names CTLARS. On the IEN track the
      *  selector reads the default solver as CTIENET. */
-    CTRexGVSControl() { solver_type = ctrex_core::sd::CTSolverType::CTENET; }
+    CTRexGVSControl() { solver_type = ctrex_core::disp::CTSolverType::CTENET; }
 
     /** @brief Penalty flavor (default EN). */
     GVSType gvs_type = GVSType::EN;
@@ -168,8 +168,8 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     /** @brief Clustering linkage: SINGLE (the default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused, also
      *  beside prior_groups: its merge heights are no coherence distances, so the cut at 1 - corr_max has no
      *  meaning on them. */
-    ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
+    ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod hc_linkage =
+        ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod::SINGLE;
 
     /** @brief Correlation threshold in (0, 1): the tree is cut at height
      *  1 - corr_max (default 0.5). Distances within 2^-32 of each other are tied, in the tree and at the cut.
@@ -224,7 +224,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  and more than 20 times at 400. Both give the dummies the same law, and a seeded run can differ in its last
      *  bits between the two. With Accelerate the last bits of DIVIDE_AND_CONQUER also follow the place of the stack,
      *  so a run that has to repeat in every environment keeps JACOBI. COMPLEX_GAUSSIAN does not read the field. */
-    ctrex::cml_methods::svd::SVDMethod svd_method = ctrex::cml_methods::svd::SVDMethod::JACOBI;
+    ctrex::ml_methods::svd::SVDMethod svd_method = ctrex::ml_methods::svd::SVDMethod::JACOBI;
 };
 
 
@@ -241,7 +241,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     /** @brief What the lambda2 tuner did to arrive at lambda2_used
      *  (`ran == false`: no rule ran, the value came from the caller or is
      *  the fixed default). */
-    ctrex::cml_methods::model_selection::Lambda2CVDiagnostics lambda2_cv_diagnostics{};
+    ctrex::ml_methods::model_selection::Lambda2CVDiagnostics lambda2_cv_diagnostics{};
 
     /** @brief Penalty of the grouped selection that was applied. */
     GVSType gvs_type = GVSType::EN;
@@ -254,7 +254,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     std::string hc_linkage_used;
 
     /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */
-    ctrex::cutils::types::VectorXi assigned_groups;
+    ctrex::utils::types::VectorXi assigned_groups;
 
     /** @brief Names of the groups, as supplied (empty when none were). */
     std::vector<std::string> group_labels;
@@ -324,7 +324,7 @@ public:
     const std::string& get_hc_linkage_used() const noexcept { return gvs_result_.hc_linkage_used; }
 
     /** @brief Returns the 0-based group id per variable. */
-    const ctrex::cutils::types::VectorXi& get_assigned_groups() const noexcept {
+    const ctrex::utils::types::VectorXi& get_assigned_groups() const noexcept {
         return gvs_result_.assigned_groups;
     }
 
@@ -336,7 +336,7 @@ public:
      *  is the fixed default). select() warns once when the rule returned a
      *  value from the edge of its search, and once when fits of its
      *  cross-validation stopped without convergence. */
-    const ctrex::cml_methods::model_selection::Lambda2CVDiagnostics&
+    const ctrex::ml_methods::model_selection::Lambda2CVDiagnostics&
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
 protected:
@@ -358,12 +358,12 @@ protected:
 
     /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies. Empty under
      *  MATCHED. */
-    std::vector<ctrex::cutils::types::MatrixXcd> cluster_chol_;
+    std::vector<ctrex::utils::types::MatrixXcd> cluster_chol_;
 
     /** @brief Per-cluster real factors F (min(n, 2m) x 2m for m members) of the MATCHED dummies: F^T F is
      *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
      *  the variable clusters_[z][c]. Empty under COMPLEX_GAUSSIAN. */
-    std::vector<ctrex::cutils::types::MatrixXd> matched_cluster_factors_;
+    std::vector<ctrex::utils::types::MatrixXd> matched_cluster_factors_;
 
 private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
@@ -380,7 +380,7 @@ private:
     static void validate_base_fields(const CTRexGVSControl& control);
 
     /** @brief Returns the solver of the control, where the default CTENET stands for CTIENET on the IEN track. */
-    static ctrex_core::sd::CTSolverType resolved_solver_type(const CTRexGVSControl& control);
+    static ctrex_core::disp::CTSolverType resolved_solver_type(const CTRexGVSControl& control);
 
     /** @brief Returns the base part of the control with the resolved solver and with the default lambda2 in
      *  its solver parameters: this selector refuses another value there with a text of its own. */
@@ -390,7 +390,7 @@ private:
      *  CTRexControl::dummy_distribution from an already-seeded engine (blocks
      *  of one experiment share one stream); column j is drawn for the cluster
      *  of variable j. */
-    ctrex::cutils::types::MatrixXcd draw_cluster_dummy_block(
+    ctrex::utils::types::MatrixXcd draw_cluster_dummy_block(
         std::mt19937& rng) const;
 
     CTRexGVSControl gvs_control_;
@@ -405,7 +405,7 @@ private:
     unsigned int resolved_cv_seed_{};
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */
-    std::vector<ctrex::cutils::types::MatrixXcd> retained_raw_dummies_;
+    std::vector<ctrex::utils::types::MatrixXcd> retained_raw_dummies_;
 };
 
 // ===================================================================================

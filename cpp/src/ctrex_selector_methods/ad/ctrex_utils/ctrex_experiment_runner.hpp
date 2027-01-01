@@ -63,8 +63,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_utils
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils {
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::utils
+namespace ctrex::ctrex_selector_methods::ad::utils::experiment_runner {
 
 // ===================================================================================
 
@@ -90,10 +90,10 @@ struct ExperimentSummary {
 struct ExperimentResults {
     /** @brief Cumulative relative occurrences (p x T_stop): vote counts over
      *  the K experiments divided by K once (the correctly rounded m / K). */
-    ctrex::cutils::types::MatrixXd phi_T_mat;
+    ctrex::utils::types::MatrixXd phi_T_mat;
 
     /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
-    ctrex::cutils::types::VectorXd Phi;
+    ctrex::utils::types::VectorXd Phi;
 
     /** @brief The number of experiments whose path holds a dummy. The others ended before one joined, as a
      *  path does where the active variables fit the response without a residual. */
@@ -211,7 +211,7 @@ public:
      */
     void set_design(Eigen::Map<const Eigen::MatrixXcd> X_block,
                    Eigen::Map<const Eigen::VectorXcd> y,
-                   std::vector<ctrex::cutils::types::MatrixXcd> D_blocks) {
+                   std::vector<ctrex::utils::types::MatrixXcd> D_blocks) {
         if (static_cast<int>(D_blocks.size()) != K_) {
             throw std::invalid_argument(
                 "CT-Rex selector (experiment runner): set_design(): D_blocks must hold one dummy block per "
@@ -243,7 +243,7 @@ public:
 
     /** @brief Read-only view of the per-experiment dummy blocks (diagnostic;
      *  used by tests to pin the dummy standardization convention). */
-    const std::vector<ctrex::cutils::types::MatrixXcd>&
+    const std::vector<ctrex::utils::types::MatrixXcd>&
     get_dummy_blocks() const noexcept { return D_blocks_; }
 
     /** @brief Returns the votes of the single experiments of the last run(), at t = 1, ..., T_stop dummies. The
@@ -285,7 +285,7 @@ public:
 
         #pragma omp parallel if(do_parallel) num_threads(outer_threads)
         {
-            ctrex::cutils::openmp::team_probe::record();
+            ctrex::utils::openmp::team_probe::record();
 
             #pragma omp for schedule(dynamic)
             for (int k = 0; k < K_; ++k) {
@@ -326,15 +326,15 @@ protected:
      */
     virtual std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>
     make_solver(int k) {
-        namespace sd = solver_dispatch;
+        namespace disp = solver_dispatch;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(
-            const_cast<ctrex::cutils::types::Scalar*>(X_block_.data()),
+            const_cast<ctrex::utils::types::Scalar*>(X_block_.data()),
             X_block_.rows(), X_block_.cols());
         auto& D = D_blocks_[static_cast<std::size_t>(k)];
         Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
         Eigen::Map<Eigen::VectorXcd> ym(
-            const_cast<ctrex::cutils::types::Scalar*>(y_.data()),
+            const_cast<ctrex::utils::types::Scalar*>(y_.data()),
             y_.size());
 
         // Per-experiment deterministic tie-break seed (user-seeded runs);
@@ -345,13 +345,13 @@ protected:
         long long tie_seed = -1;
         if (tie_seed_base_ >= 0) {
             tie_seed = static_cast<long long>(
-                ctrex::cutils::datageneration::dummygen::mix_seed64(
+                ctrex::utils::datageneration::dummygen::mix_seed64(
                     static_cast<std::uint64_t>(tie_seed_base_),
                     static_cast<std::uint64_t>(k))
                 & 0x7FFFFFFFULL);
         }
 
-        sd::SolverConfig cfg{
+        disp::SolverConfig cfg{
             Xm, Dm, ym,
             /*normalize=*/false, /*intercept=*/false, precentered_, /*verbose=*/false,
             ctrex::ctsolvers::ad::CTSolverScalingMode::L2,
@@ -359,7 +359,7 @@ protected:
             tie_seed,
             max_inner_threads_,
             solver_groups_};
-        return sd::make_solver_by_type(solver_type_, cfg);
+        return disp::make_solver_by_type(solver_type_, cfg);
     }
 
 private:
@@ -432,7 +432,7 @@ private:
     ExperimentResults aggregate_results(
         const std::vector<ExperimentSummary>& summaries,
         std::size_t T_stop) const {
-        using ctrex::cutils::types::MatrixXd;
+        using ctrex::utils::types::MatrixXd;
 
         ExperimentResults results;
         results.phi_T_mat = MatrixXd::Zero(
@@ -473,7 +473,7 @@ private:
      *  (rebound by set_design via placement new). */
     Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
-    std::vector<ctrex::cutils::types::MatrixXcd> D_blocks_{};
+    std::vector<ctrex::utils::types::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
 
     /** @brief Votes of the single experiments of the last run(). */
@@ -492,6 +492,6 @@ private:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils */
+} /* End of namespace ctrex::ctrex_selector_methods::ad::utils::experiment_runner */
 
 #endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_EXPERIMENT_RUNNER_HPP */

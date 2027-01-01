@@ -20,13 +20,13 @@
 #include "../../support/quiet_control.hpp"
 #include "../../support/scripted_path.hpp"
 
-namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::selector_methods {
+namespace ctrex::test::ctrex_selector_methods {
 
 /**
  * @brief Fixture of the resolution of tloop_stagnation_stop: a small design of noise.
@@ -58,36 +58,36 @@ protected:
 
     /** @brief Resolved stagnation flag for a control struct (selector
      *  constructed and destroyed inside; X copy scoped alongside). */
-    bool resolved_stagnation(core::CTRexControl ctrl) {
+    bool resolved_stagnation(tc::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        core::CTRexSelector sel(Xm, ym, 0.2, ctrl);
+        tc::CTRexSelector sel(Xm, ym, 0.2, ctrl);
         return sel.get_tloop_stagnation_stop();
     }
 };
 
 TEST_F(StagnationTest, AutoResolvesBySolverFamily) {
     {
-        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);  // AUTO + default CTLARS
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);  // AUTO + default CTLARS
         EXPECT_FALSE(resolved_stagnation(ctrl))
             << "AUTO must resolve OFF for the LARS family";
     }
     {
-        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
-        ctrl.solver_type = sd::CTSolverType::CTOMP;
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
+        ctrl.solver_type = disp::CTSolverType::CTOMP;
         EXPECT_TRUE(resolved_stagnation(ctrl))
             << "AUTO must resolve ON for greedy solvers";
     }
     {
-        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
-        ctrl.solver_type = sd::CTSolverType::CTOMP;
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
+        ctrl.solver_type = disp::CTSolverType::CTOMP;
         ctrl.tloop_stagnation_stop = false;  // explicit override
         EXPECT_FALSE(resolved_stagnation(ctrl));
     }
     {
-        auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
+        auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
         ctrl.tloop_stagnation_stop = true;  // explicit ON for CTLARS
         EXPECT_TRUE(resolved_stagnation(ctrl));
     }
@@ -129,8 +129,8 @@ TEST(StagnationCount, TheLoopEndsWhereTheCountStaysAndGoesOnWhileItGrows) {
             }
             Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-            auto ctrl = fx::quiet_control<core::CTRexControl>(1234);
-            ctrl.lloop_strategy = core::LLoopStrategy::SKIPL;
+            auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
+            ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
             ctrl.max_dummy_multiplier = 5;
             ctrl.tloop_stagnation_stop = stagnant_steps.has_value();
             if (stagnant_steps) { ctrl.tloop_max_stagnant_steps = *stagnant_steps; }
@@ -141,7 +141,7 @@ TEST(StagnationCount, TheLoopEndsWhereTheCountStaysAndGoesOnWhileItGrows) {
         EXPECT_EQ(run(std::nullopt).T_stop, bound);
         EXPECT_EQ(run(1).T_stop, c.stop_after_1);
         EXPECT_EQ(run(2).T_stop, c.stop_after_2);
-        const core::CTRexResult last = run(3);
+        const tc::CTRexResult last = run(3);
         EXPECT_EQ(last.T_stop, c.stop_after_3);
 
         // Row alignment survives the early break
@@ -154,7 +154,7 @@ TEST(StagnationCount, TheLoopEndsWhereTheCountStaysAndGoesOnWhileItGrows) {
  *  stays below the target, so without the stop the T-loop goes on to its bound of 30 in most data sets. The
  *  stop, which AUTO turns on for CT-OMP, ends it after a few steps. */
 TEST(StagnationTrap, TheStopEndsTheGreedyNoiseTrap) {
-    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);  // the selector warns when the stop is off
+    const ctrex::utils::logging::ScopedWarningsOff quiet(true);  // the selector warns when the stop is off
     constexpr Eigen::Index n = 60;
     constexpr Eigen::Index p = 40;
     constexpr Eigen::Index active = 12;
@@ -175,16 +175,16 @@ TEST(StagnationTrap, TheStopEndsTheGreedyNoiseTrap) {
             ct::MatrixXcd X_copy = X;
             Eigen::Map<Eigen::MatrixXcd> Xm(X_copy.data(), n, p);
             Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
-            auto ctrl = fx::quiet_control<core::CTRexControl>(static_cast<std::int64_t>(data_set));
+            auto ctrl = fx::quiet_control<tc::CTRexControl>(static_cast<std::int64_t>(data_set));
             ctrl.max_dummy_multiplier = 5;
-            ctrl.solver_type = sd::CTSolverType::CTOMP;
+            ctrl.solver_type = disp::CTSolverType::CTOMP;
             ctrl.tloop_max_stagnant_steps = 1;
             if (!stop) { ctrl.tloop_stagnation_stop = false; }
-            core::CTRexSelector selector(Xm, ym, 0.2, ctrl);
+            tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
             (stop ? with_stop : without_stop) += selector.select().T_stop;
         }
     }
     EXPECT_GT(without_stop, 3 * with_stop);
 }
 
-} /* End of namespace ctrex::test::selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods */

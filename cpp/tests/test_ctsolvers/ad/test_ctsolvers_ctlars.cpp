@@ -23,11 +23,11 @@
 #include "../../support/complex_draws.hpp"
 
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
@@ -59,7 +59,7 @@ protected:
         support_ = data.support;
 
         D_.resize(n_, num_dummies_);
-        dg::generate_dummies(D_, n_, num_dummies_, 4711);
+        dummygen::generate_dummies(D_, n_, num_dummies_, 4711);
 
         // Pre-standardize: center and scale X and D, center y
         scaler::scale_X_in_place(X_);
@@ -249,7 +249,7 @@ TEST_F(CTLARSTest, GettersAreConsistent) {
 
 namespace {
 
-namespace fpc = ctrex::cutils::fp_classify;
+namespace fpc = ctrex::utils::fp_classify;
 
 /** @brief CT-LARS probe exposing the numerical tolerance. */
 class ToleranceProbe : public lars::CTSolverLARS {
@@ -291,7 +291,7 @@ TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
 }
 
 TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
-    namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
+    namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
     // X without columns (n x 0) and without rows (0 x p): every solver type refuses
     {
@@ -305,7 +305,7 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
-        EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
+        EXPECT_THROW(omp::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
 
         ct::MatrixXcd X0(0, p_), D0(0, num_dummies_);
         ct::VectorXcd y0(0);
@@ -333,7 +333,7 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         }
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, groups, {.lambda2 = 0.5}), std::invalid_argument);
-        EXPECT_THROW(omp_ns::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
+        EXPECT_THROW(omp::CTSolverOMP(Xm, Dm, ym), std::invalid_argument);
         EXPECT_TRUE(same_bits(X, X0)) << "a refused writer wrote X";
         EXPECT_TRUE(same_bits(D, D0)) << "a refused writer wrote D";
         EXPECT_NO_THROW(lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false}));

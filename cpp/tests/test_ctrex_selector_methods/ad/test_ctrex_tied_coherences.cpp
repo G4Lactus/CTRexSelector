@@ -14,7 +14,7 @@
 
 #include <Eigen/Dense>
 
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
@@ -25,11 +25,11 @@
 
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace hc = ctrex::cml_methods::clustering::hierarchical;
-namespace ct = ctrex::cutils::types;
-namespace lg = ctrex::cutils::logging;
-namespace rnd = ctrex::cutils::random;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace ct = ctrex::utils::types;
+namespace lg = ctrex::utils::logging;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -40,8 +40,8 @@ using Groups = std::vector<std::vector<Eigen::Index>>;
 using Neighborhoods = std::vector<std::vector<std::vector<Eigen::Index>>>;
 
 // The linkages of T-Rex+GVS and T-Rex+DA
-const std::vector<hc::LinkageMethod> all_linkages = {hc::LinkageMethod::SINGLE, hc::LinkageMethod::COMPLETE,
-                                                     hc::LinkageMethod::AVERAGE, hc::LinkageMethod::WPGMA};
+const std::vector<hac::LinkageMethod> all_linkages = {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
+                                                     hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WPGMA};
 const std::vector<dn::ScalingMode> all_scalings = {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE,
                                                    dn::ScalingMode::NONE};
 
@@ -143,7 +143,7 @@ std::vector<std::vector<Eigen::Index>> two_halves(Eigen::Index p) {
     return {level};
 }
 
-std::string name_of(hc::LinkageMethod linkage, dn::ScalingMode scaling, bool center) {
+std::string name_of(hac::LinkageMethod linkage, dn::ScalingMode scaling, bool center) {
     return "linkage " + std::to_string(static_cast<int>(linkage)) + ", scaling " +
            std::to_string(static_cast<int>(scaling)) + (center ? ", center" : ", no center");
 }
@@ -158,7 +158,7 @@ TEST(TiedCoherences, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
     const ct::MatrixXcd X = steering_grid(8, 4, 2, /*first=*/0);
     for (const dn::ScalingMode scaling : all_scalings) {
         auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
-        control.hc_linkage = hc::LinkageMethod::COMPLETE;
+        control.hc_linkage = hac::LinkageMethod::COMPLETE;
         control.scaling_mode = scaling;
         EXPECT_EQ(found_groups(X, control), (Groups{{0, 1}, {2, 3}})) << "scaling " << static_cast<int>(scaling);
     }
@@ -169,7 +169,7 @@ TEST(TiedCoherences, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
 TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
-        for (const hc::LinkageMethod linkage : all_linkages) {
+        for (const hac::LinkageMethod linkage : all_linkages) {
             for (const bool center : {false, true}) {
                 auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
                 control.hc_linkage = linkage;
@@ -191,10 +191,10 @@ TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
 TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
-        for (const hc::LinkageMethod linkage : all_linkages) {
+        for (const hac::LinkageMethod linkage : all_linkages) {
             for (const bool center : {false, true}) {
                 for (const int kind : {0, 1, 2}) {  // BT, PRIOR_GROUPS, NN
-                    if (kind == 2 && linkage != hc::LinkageMethod::SINGLE) { continue; }  // NN reads no linkage
+                    if (kind == 2 && linkage != hac::LinkageMethod::SINGLE) { continue; }  // NN reads no linkage
                     auto control = fx::quiet_control<da::CTRexDAControl>(11);
                     control.da_method = kind == 2 ? da::DAMethod::NN : da::DAMethod::BT;
                     if (kind == 1) { control.prior_groups = two_halves(X.cols()); }
@@ -221,7 +221,7 @@ TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
  *  pair that lies 1e-9 below it. */
 TEST(TiedCoherences, ACoherenceWithinTheToleranceOfCorrMaxIsGrouped) {
     const ct::MatrixXcd X = pairs_next_to_one_half();
-    for (const hc::LinkageMethod linkage : all_linkages) {
+    for (const hac::LinkageMethod linkage : all_linkages) {
         for (const dn::ScalingMode scaling : all_scalings) {
             auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
             control.hc_linkage = linkage;
@@ -293,7 +293,7 @@ TEST(TiedCoherences, OneMergeHeightIsNamedInAWarning) {
     for (const dn::ScalingMode scaling : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE}) {
         auto control = fx::quiet_control<da::CTRexDAControl>(11);
         control.scaling_mode = scaling;
-        control.hc_linkage = hc::LinkageMethod::SINGLE;
+        control.hc_linkage = hac::LinkageMethod::SINGLE;
         const Structure bt = dependency_structure(grid, control);
         ASSERT_EQ(bt.warnings.size(), 1u);
         const std::string start_bt = "CTRexDASelector: da_method = BT: all 11 merges of the column clustering have "
@@ -313,9 +313,9 @@ TEST(TiedCoherences, OneMergeHeightIsNamedInAWarning) {
         EXPECT_TRUE(ends_with(prior.warnings[0], tail_prior)) << prior.warnings[0];
         control.prior_groups.clear();
 
-        control.hc_linkage = hc::LinkageMethod::COMPLETE;
+        control.hc_linkage = hac::LinkageMethod::COMPLETE;
         EXPECT_TRUE(dependency_structure(grid, control).warnings.empty());
-        control.hc_linkage = hc::LinkageMethod::SINGLE;
+        control.hc_linkage = hac::LinkageMethod::SINGLE;
         EXPECT_TRUE(dependency_structure(grid.leftCols(2), control).warnings.empty());
 
         ct::MatrixXcd random(30, 12);

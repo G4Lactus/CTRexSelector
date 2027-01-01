@@ -41,8 +41,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::scaler_methods
-namespace ctrex::cml_methods::scaler_methods {
+// Embedded into namespace ctrex::ml_methods::scaler_methods
+namespace ctrex::ml_methods::scaler_methods {
 
 // ===================================================================================
 
@@ -59,7 +59,7 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
         if (d.size() == 0) { return; }
         const Eigen::Index last = (d.outerSize() - 1) * d.outerStride() + (d.innerSize() - 1) * d.innerStride();
         const std::size_t bytes = (static_cast<std::size_t>(last) + 1) * sizeof(typename Derived::Scalar);
-        if (ctrex::cutils::buffer_registry::is_claimed(d.data(), bytes)) {
+        if (ctrex::utils::buffer_registry::is_claimed(d.data(), bytes)) {
             throw std::logic_error(
                 owner + " shares memory with a matrix that a live CT-Rex selector or CT-solver holds "
                 "preprocessed in place, so a write into it would corrupt both. Transform a copy, or restore() "
@@ -85,12 +85,12 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
  * @throws std::logic_error if a live selector or solver holds memory of x (nothing is written).
  */
 template <typename Derived>
-inline ctrex::cutils::types::VectorXd scale_X_in_place(
+inline ctrex::utils::types::VectorXd scale_X_in_place(
     Eigen::MatrixBase<Derived>& x,
-    double eps = ctrex::cutils::types::epsilon
+    double eps = ctrex::utils::types::epsilon
 ) {
-    using ctrex::cutils::types::Scalar;
-    using ctrex::cutils::types::VectorXd;
+    using ctrex::utils::types::Scalar;
+    using ctrex::utils::types::VectorXd;
 
     const Eigen::Index n = x.rows();
     const Eigen::Index p = x.cols();
@@ -118,7 +118,7 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
         col_stds(j) = col_std;
 
         // 3. Normalize, and protect a constant column. A raw norm that overflows measures nothing.
-        if (ctrex::cutils::fp_classify::isfinite(raw_norm) &&
+        if (ctrex::utils::fp_classify::isfinite(raw_norm) &&
             std::sqrt(centered_squared) <= constant_column_ratio * raw_norm) {
             x.col(j).setConstant(Scalar(eps * sqrt_n, 0.0));
         } else {
@@ -141,15 +141,15 @@ inline ctrex::cutils::types::VectorXd scale_X_in_place(
  * @throws std::logic_error if a live selector or solver holds memory of y (nothing is written).
  */
 template <typename Derived>
-inline ctrex::cutils::types::Scalar center_y_in_place(Eigen::MatrixBase<Derived>& y) {
+inline ctrex::utils::types::Scalar center_y_in_place(Eigen::MatrixBase<Derived>& y) {
     detail::refuse_held_memory(y, "center_y_in_place: y");
-    const ctrex::cutils::types::Scalar mean = y.mean();
+    const ctrex::utils::types::Scalar mean = y.mean();
     y.array() -= mean;
     return mean;
 }
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::scaler_methods */
+} /* End of namespace ctrex::ml_methods::scaler_methods */
 
 #endif /* CML_METHODS_SCALER_METHODS_COMPLEX_SCALER_HPP */

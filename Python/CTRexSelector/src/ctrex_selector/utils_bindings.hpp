@@ -50,11 +50,11 @@ inline void check_sizes(Eigen::Index n, Eigen::Index p, const char* name) {
 }  // namespace ctrex_py
 
 inline void bind_utils_module(py::module& m) {
-    namespace datagen = ctrex::cutils::datageneration::datagen;
-    namespace dg = ctrex::cutils::datageneration::dummygen;
-    namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-    namespace ct = ctrex::cutils::types;
-    namespace openmp = ctrex::cutils::openmp;
+    namespace datagen = ctrex::utils::datageneration::datagen;
+    namespace dummygen = ctrex::utils::datageneration::dummygen;
+    namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+    namespace ct = ctrex::utils::types;
+    namespace openmp = ctrex::utils::openmp;
 
     // ------------------------------------------------------------------
     // Synthetic complex regression data (white circular complex Gaussian X, WCCCG)
@@ -114,18 +114,18 @@ inline void bind_utils_module(py::module& m) {
     // ------------------------------------------------------------------
     m.def("generate_dummies",
           [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
-             const dg::DummyDistribution& dist, std::size_t col_offset,
+             const dummygen::DummyDistribution& dist, std::size_t col_offset,
              std::optional<int> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_dummies");
               ct::MatrixXcd D(n, p);
-              dg::generate_dummies(D, static_cast<std::size_t>(n),
+              dummygen::generate_dummies(D, static_cast<std::size_t>(n),
                                    static_cast<std::size_t>(p), base_seed,
                                    dist, col_offset,
                                    n_threads.value_or(openmp::get_num_threads()));
               return D;
           },
           py::arg("n"), py::arg("p"), py::arg("base_seed"),
-          py::arg("dist") = dg::DummyDistribution::complex_gaussian(),
+          py::arg("dist") = dummygen::DummyDistribution::complex_gaussian(),
           py::arg("col_offset") = 0, py::arg("n_threads") = py::none(),
           "Generate an (n x p) complex dummy matrix with per-column hashed "
           "64-bit seeding. dist is COMPLEX_GAUSSIAN (the default here). "
@@ -154,7 +154,7 @@ inline void bind_utils_module(py::module& m) {
              std::optional<int> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_matched_dummies");
               ct::MatrixXcd D(n, p);
-              dg::generate_matched_dummies(D, static_cast<std::size_t>(n),
+              dummygen::generate_matched_dummies(D, static_cast<std::size_t>(n),
                                            static_cast<std::size_t>(p),
                                            base_seed, ctrex_py::vector_map(quotients, "quotients"), col_offset,
                                            n_threads.value_or(openmp::get_num_threads()));
@@ -168,11 +168,11 @@ inline void bind_utils_module(py::module& m) {
           "len(quotients)], of modulus at most 1. Minus its mean the column "
           "has norm 1 and sum c^2 / sum |c|^2 is the quotient.");
 
-    m.def("mix_seed", &dg::mix_seed, py::arg("base"), py::arg("index"),
+    m.def("mix_seed", &dummygen::mix_seed, py::arg("base"), py::arg("index"),
           "Deterministic per-index seed derivation (MurmurHash3 finalizer, "
           "32-bit).");
 
-    m.def("mix_seed64", &dg::mix_seed64, py::arg("base"), py::arg("index"),
+    m.def("mix_seed64", &dummygen::mix_seed64, py::arg("base"), py::arg("index"),
           "Deterministic per-index seed derivation (splitmix64 finalizer, "
           "64-bit; injective in the index for a fixed base).");
 

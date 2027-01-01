@@ -38,7 +38,7 @@ using MapMatXcd = Eigen::Map<Eigen::MatrixXcd>;
 using MapVecXcd = Eigen::Map<Eigen::VectorXcd>;
 } // anonymous namespace
 
-namespace fpc = ctrex::cutils::fp_classify;
+namespace fpc = ctrex::utils::fp_classify;
 
 // ============================================================================
 // Constructor
@@ -55,11 +55,11 @@ CTSolverIENETAug::CTSolverIENETAug(
     const double lambda2 = options.lambda2;
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         throw std::invalid_argument(
-            concat_msg("CTIENETAug: lambda2 must be >= 0. Got: ", ctrex::cutils::text::number(lambda2)));
+            concat_msg("CTIENETAug: lambda2 must be >= 0. Got: ", ctrex::utils::text::number(lambda2)));
     }
     if (!fpc::isfinite(lambda2)) {
         throw std::invalid_argument(
-            concat_msg("CTIENETAug: lambda2 must be finite. Got: ", ctrex::cutils::text::number(lambda2)));
+            concat_msg("CTIENETAug: lambda2 must be finite. Got: ", ctrex::utils::text::number(lambda2)));
     }
 
     const std::size_t p = static_cast<std::size_t>(X.cols());
@@ -372,7 +372,7 @@ CTSolverIENETAug CTSolverIENETAug::load(
         );
     }
     solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
-        ctrex::cutils::serialization::CheckedInputArchive iarchive(is);
+        ctrex::utils::serialization::CheckedInputArchive iarchive(is);
         solver.load_state(iarchive);
     });
 

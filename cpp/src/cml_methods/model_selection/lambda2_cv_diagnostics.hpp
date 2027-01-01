@@ -31,8 +31,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::model_selection
-namespace ctrex::cml_methods::model_selection {
+// Embedded into namespace ctrex::ml_methods::model_selection
+namespace ctrex::ml_methods::model_selection {
 
 // ===================================================================================
 
@@ -113,7 +113,7 @@ inline void record_grid_pick(Lambda2CVDiagnostics& record, Eigen::Index index, E
 inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, const std::string& rule,
                                          double lambda2) {
     if (!record.at_grid_edge && !record.profile_at_edge) { return {}; }
-    std::string text = "the rule " + rule + " returned lambda2 = " + ctrex::cutils::text::number(lambda2) +
+    std::string text = "the rule " + rule + " returned lambda2 = " + ctrex::utils::text::number(lambda2) +
                        " from the edge of its search.";
     if (record.at_grid_edge) {
         text += " It is the " + std::string(record.grid_index == 0 ? "first" : "last") + " of the " +
@@ -125,7 +125,7 @@ inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, con
     }
     if (record.profile_at_support_cap) {
         text += " The support cap of " + std::to_string(record.support_cap) + " nonzero coefficients ended the "
-                "path (cv_dfmax_ratio = " + ctrex::cutils::text::number(record.dfmax_ratio) +
+                "path (cv_dfmax_ratio = " + ctrex::utils::text::number(record.dfmax_ratio) +
                 "), and a larger ratio moves it.";
     }
     return text + " The value is used as it is. Give lambda2 a value, or leave lambda2_method at its default.";
@@ -142,12 +142,12 @@ inline std::string nonconvergence_message(const Lambda2CVDiagnostics& record, co
     return "the cross-validation of the rule " + rule + " holds " + std::to_string(record.num_nonconverged) +
            (record.num_nonconverged == 1 ? " fit" : " fits") + " that stopped at the limit of the sweeps without "
            "convergence. Columns that are almost equal can cause it. The tolerance does not bound the error of "
-           "lambda2 = " + ctrex::cutils::text::number(lambda2) + " then. The value is used as it is. Give lambda2 a "
+           "lambda2 = " + ctrex::utils::text::number(lambda2) + " then. The value is used as it is. Give lambda2 a "
            "value, or leave lambda2_method at its default.";
 }
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::model_selection */
+} /* End of namespace ctrex::ml_methods::model_selection */
 
 #endif /* CML_METHODS_MODEL_SELECTION_LAMBDA2_CV_DIAGNOSTICS_HPP */

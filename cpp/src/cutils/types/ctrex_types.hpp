@@ -35,7 +35,7 @@
 
 // ===================================================================================
 
-namespace ctrex::cutils::types {
+namespace ctrex::utils::types {
 
 // ===================================================================================
 
@@ -82,7 +82,7 @@ inline Scalar complex_signum(const Scalar& z) {
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cutils::types */
+} /* End of namespace ctrex::utils::types */
 
 
 #endif /* CUTILS_TYPES_CTREX_TYPES_HPP */

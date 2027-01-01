@@ -48,26 +48,26 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_gvs {
 // ============================================================================
 
 // Namespace aliases
-namespace hc = ctrex::cml_methods::clustering::hierarchical;
-namespace ms = ctrex::cml_methods::model_selection;
-namespace stats = ctrex::cml_methods::stats;
-namespace svd = ctrex::cml_methods::svd;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace sd = ctrex_core::sd;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace stats = ctrex::ml_methods::stats;
+namespace svd = ctrex::ml_methods::svd;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace fpc = ctrex::utils::fp_classify;
+namespace disp = ctrex_core::disp;
 
 namespace {
 
 /** @brief Returns the name of a linkage that the selector takes, as R's hclust spells it. */
-std::string linkage_name(hc::LinkageMethod linkage) {
+std::string linkage_name(hac::LinkageMethod linkage) {
     switch (linkage) {
-        case hc::LinkageMethod::SINGLE:   return "single";
-        case hc::LinkageMethod::COMPLETE: return "complete";
-        case hc::LinkageMethod::AVERAGE:  return "average";
-        case hc::LinkageMethod::WPGMA:    return "mcquitty";
-        case hc::LinkageMethod::WARD_D2:  break;  // refused at construction
+        case hac::LinkageMethod::SINGLE:   return "single";
+        case hac::LinkageMethod::COMPLETE: return "complete";
+        case hac::LinkageMethod::AVERAGE:  return "average";
+        case hac::LinkageMethod::WPGMA:    return "mcquitty";
+        case hac::LinkageMethod::WARD_D2:  break;  // refused at construction
     }
     return "unknown";
 }
@@ -137,7 +137,7 @@ ct::MatrixXcd draw_matched_cluster(const ct::MatrixXd& F, Eigen::Index n, std::m
     ct::MatrixXd G(n, F.rows());
     for (Eigen::Index j = 0; j < G.cols(); ++j) {
         for (Eigen::Index i = 0; i < n; i += 2) {
-            const auto [first, second] = ctrex::cutils::random::normal_pair(rng);
+            const auto [first, second] = ctrex::utils::random::normal_pair(rng);
             G(i, j) = first;
             if (i + 1 < n) { G(i + 1, j) = second; }
         }
@@ -157,7 +157,7 @@ ct::MatrixXcd draw_proper_cluster(const ct::MatrixXcd& L, Eigen::Index n, std::m
     ct::MatrixXcd W(n, L.rows());
     for (Eigen::Index j = 0; j < W.cols(); ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
-            const auto [re, im] = ctrex::cutils::random::normal_pair(rng);
+            const auto [re, im] = ctrex::utils::random::normal_pair(rng);
             W(i, j) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
         }
     }
@@ -191,7 +191,7 @@ CTRexGVSSelector::CTRexGVSSelector(
         resolved_cv_seed_ = static_cast<unsigned int>(gvs_control_.cv_seed);
     } else if (user_seed_ >= 0) {
         resolved_cv_seed_ =
-            dg::mix_seed(static_cast<std::uint32_t>(user_seed_), 1u);
+            dummygen::mix_seed(static_cast<std::uint32_t>(user_seed_), 1u);
     } else {
         resolved_cv_seed_ = std::random_device{}();
     }
@@ -206,46 +206,47 @@ ctrex_core::CTRexControl CTRexGVSSelector::base_control_of(const CTRexGVSControl
     ctrex_core::CTRexControl base = control;
     base.solver_type = resolved_solver_type(control);
     // The base would refuse a value that is negative or not finite with a text that names no other field
-    base.solver_params.lambda2 = sd::CTSolverParams{}.lambda2;
+    base.solver_params.lambda2 = disp::CTSolverParams{}.lambda2;
     return base;
 }
 
 
-sd::CTSolverType CTRexGVSSelector::resolved_solver_type(const CTRexGVSControl& control) {
+disp::CTSolverType CTRexGVSSelector::resolved_solver_type(const CTRexGVSControl& control) {
     const bool default_on_ien =
-        control.gvs_type == GVSType::IEN && control.solver_type == sd::CTSolverType::CTENET;
-    return default_on_ien ? sd::CTSolverType::CTIENET : control.solver_type;
+        control.gvs_type == GVSType::IEN && control.solver_type == disp::CTSolverType::CTENET;
+    return default_on_ien ? disp::CTSolverType::CTIENET : control.solver_type;
 }
 
 
 void CTRexGVSSelector::validate_base_fields(const CTRexGVSControl& control) {
     const std::string who = "CTRexGVSSelector: ";
 
-    const sd::CTSolverType solver = resolved_solver_type(control);
+    const disp::CTSolverType solver = resolved_solver_type(control);
     if (control.gvs_type == GVSType::EN) {
-        if (solver != sd::CTSolverType::CTENET && solver != sd::CTSolverType::CTENET_AUG) {
+        if (solver != disp::CTSolverType::CTENET && solver != disp::CTSolverType::CTENET_AUG) {
             throw std::invalid_argument(
                 who + "solver_type must be CTENET (the default) or CTENET_AUG for gvs_type = EN. Got: " +
-                sd::solver_type_name(solver) + ".");
+                disp::solver_type_name(solver) + ".");
         }
-    } else if (solver != sd::CTSolverType::CTIENET && solver != sd::CTSolverType::CTIENET_AUG) {
+    } else if (solver != disp::CTSolverType::CTIENET && solver != disp::CTSolverType::CTIENET_AUG) {
         throw std::invalid_argument(
             who + "solver_type must be CTIENET (which the default CTENET stands for) or CTIENET_AUG for "
-            "gvs_type = IEN. Got: " + sd::solver_type_name(solver) + ".");
+            "gvs_type = IEN. Got: " + disp::solver_type_name(solver) + ".");
     }
 
-    const dg::DummyDistribution::Type dummies = control.dummy_distribution.get_type();
-    if (dummies != dg::DummyDistribution::Type::MATCHED && dummies != dg::DummyDistribution::Type::COMPLEX_GAUSSIAN) {
+    const dummygen::DummyDistribution::Type dummies = control.dummy_distribution.get_type();
+    if (dummies != dummygen::DummyDistribution::Type::MATCHED &&
+        dummies != dummygen::DummyDistribution::Type::COMPLEX_GAUSSIAN) {
         throw std::invalid_argument(who + "dummy_distribution must be MATCHED (the default) or COMPLEX_GAUSSIAN.");
     }
 
-    const sd::CTSolverParams& params = control.solver_params;
-    const sd::CTSolverParams defaults;
+    const disp::CTSolverParams& params = control.solver_params;
+    const disp::CTSolverParams defaults;
     if (!is_default(params.lambda2, defaults.lambda2)) {
         throw std::invalid_argument(
             who + "solver_params.lambda2 is not read by T-Rex+GVS. Set lambda2 of its own control: a value "
             ">= 0, or a negative one for the rule of lambda2_method. Got: solver_params.lambda2 = " +
-            ctrex::cutils::text::number(params.lambda2) + ".");
+            ctrex::utils::text::number(params.lambda2) + ".");
     }
     for (const auto& [name, value, default_value] :
          {std::tuple{"exch_tie_alpha", params.exch_tie_alpha, defaults.exch_tie_alpha},
@@ -253,7 +254,7 @@ void CTRexGVSSelector::validate_base_fields(const CTRexGVSControl& control) {
         if (!is_default(value, default_value)) {
             throw std::invalid_argument(
                 who + "solver_params." + name + " is not read by T-Rex+GVS, which runs no greedy solver. Got: " +
-                ctrex::cutils::text::number(value) + ".");
+                ctrex::utils::text::number(value) + ".");
         }
     }
 }
@@ -279,15 +280,15 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
     if (fpc::isnan(control.corr_max) || control.corr_max <= 0.0 ||
         control.corr_max >= 1.0) {
         throw std::invalid_argument(who + "corr_max must be in (0, 1). Got: " +
-                                    ctrex::cutils::text::number(control.corr_max));
+                                    ctrex::utils::text::number(control.corr_max));
     }
 
     // The merge heights of WARD_D2 are no coherence distances, so a cut at 1 - corr_max has no meaning on them
     switch (control.hc_linkage) {
-        case hc::LinkageMethod::SINGLE:
-        case hc::LinkageMethod::COMPLETE:
-        case hc::LinkageMethod::AVERAGE:
-        case hc::LinkageMethod::WPGMA:
+        case hac::LinkageMethod::SINGLE:
+        case hac::LinkageMethod::COMPLETE:
+        case hac::LinkageMethod::AVERAGE:
+        case hac::LinkageMethod::WPGMA:
             break;
         default:
             throw std::invalid_argument(who + "hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA.");
@@ -298,11 +299,11 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
         throw std::invalid_argument(
             who + "lambda2 must be finite. A value >= 0 is used as it is, a "
             "negative value lets lambda2_method choose it. Got: " +
-            ctrex::cutils::text::number(control.lambda2));
+            ctrex::utils::text::number(control.lambda2));
     }
     if (control.lambda2 > 0.0 && !fpc::isfinite(control.lambda2 * dn::scaled_squared_norm(control.scaling_mode, n))) {
         throw std::invalid_argument(who + "lambda2 must be finite, also times n - 1 under ZSCORE. Got: " +
-                                    ctrex::cutils::text::number(control.lambda2));
+                                    ctrex::utils::text::number(control.lambda2));
     }
 
     // The rules of the IEN geometry consume the group structure, which the EN track does not have in its
@@ -349,7 +350,7 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                 throw std::invalid_argument(
                     who + "cv_dfmax_ratio must be finite for the rules CV_1SE_IEN_CCD and CV_MIN_IEN_CCD. A value "
                     "<= 0 switches the support cap off. Got: cv_dfmax_ratio = " +
-                    ctrex::cutils::text::number(control.cv_dfmax_ratio));
+                    ctrex::utils::text::number(control.cv_dfmax_ratio));
             }
         } else {
             if (control.cv_n_lambda < 2) {
@@ -362,8 +363,8 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& control
                 control.cv_epsilon >= 1.0) {
                 throw std::invalid_argument(
                     who + "cv_epsilon must be in (0, 1) and at least " +
-                    ctrex::cutils::text::number(std::numeric_limits<double>::min()) +
-                    " for the rule CV_1SE_CCD. Got: cv_epsilon = " + ctrex::cutils::text::number(control.cv_epsilon));
+                    ctrex::utils::text::number(std::numeric_limits<double>::min()) +
+                    " for the rule CV_1SE_CCD. Got: cv_epsilon = " + ctrex::utils::text::number(control.cv_epsilon));
             }
         }
     }
@@ -452,11 +453,11 @@ void CTRexGVSSelector::on_select_begin() {
         // Cluster the columns that the solvers see and that the cluster dummies copy: under centering a
         // mean that the columns share forms no group. A constant column is refused at construction then.
         const ct::MatrixXd dist = coherence_distance_matrix();
-        const auto merges = hc::hclust(dist, gvs_control_.hc_linkage, coherence_tie_tolerance);
-        labels = hc::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max, coherence_tie_tolerance);
+        const auto merges = hac::hclust(dist, gvs_control_.hc_linkage, coherence_tie_tolerance);
+        labels = hac::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max, coherence_tie_tolerance);
         gvs_result_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
     }
-    clusters_ = hc::clusters_from_labels(labels);
+    clusters_ = hac::clusters_from_labels(labels);
 
     gvs_result_.gvs_type = gvs_control_.gvs_type;
     gvs_result_.num_groups = clusters_.size();
@@ -469,12 +470,12 @@ void CTRexGVSSelector::on_select_begin() {
     // 2. One factor per cluster for the draws of its dummies, from the working columns as they are (not
     //    centered here): the real factor of the stacked parts for MATCHED, the complex Cholesky factor of the
     //    Hermitian moment matrix for COMPLEX_GAUSSIAN
-    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dummygen::DummyDistribution::Type::MATCHED;
     cluster_chol_.clear();
     matched_cluster_factors_.clear();
     // One Eigen thread from here to the end of the setup: Eigen splits a product by the team size, and the
     // factors of a seeded run do not depend on the thread count
-    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+    const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
     for (const auto& cluster : clusters_) {
         const auto size = static_cast<Eigen::Index>(cluster.size());
         ct::MatrixXcd X_sub(n_, size);
@@ -601,8 +602,8 @@ void CTRexGVSSelector::on_select_begin() {
 ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_block(std::mt19937& rng) const {
     ct::MatrixXcd block(n_, p_);
     // One Eigen thread: a cluster of about 200 columns would give other last bits for another thread count
-    const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
-    const bool matched = ctrex_control_.dummy_distribution.get_type() == dg::DummyDistribution::Type::MATCHED;
+    const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+    const bool matched = ctrex_control_.dummy_distribution.get_type() == dummygen::DummyDistribution::Type::MATCHED;
 
     // Draw order: clusters ascending. Column c of the colored draw of a cluster goes to the position of its
     // c-th member, so dummy column j of the block belongs to the cluster of variable j: the group the IEN
@@ -689,7 +690,7 @@ void CTRexGVSSelector::build_design(Eigen::Index num_dummies,
     //    solver_type of the control with its tolerance, the lambda2 of this
     //    run and, on the IEN track, the 0-based contiguous group ids. Spec
     //    BEFORE set_design (which clears the warm-started solvers).
-    sd::CTSolverParams params = ctrex_control_.solver_params;
+    disp::CTSolverParams params = ctrex_control_.solver_params;
     // lambda2_used is stated for columns of norm 1. The penalty acts on a column by its ratio to ||x_j||^2, which
     // is 1 under L2 and n - 1 under ZSCORE. With this factor the two augmented systems differ by one global
     // factor, which moves no LARS path, so both modes select alike. NONE converts nothing.

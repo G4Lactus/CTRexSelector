@@ -40,7 +40,7 @@
 
 // ===================================================================================
 
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch {
+namespace ctrex::ctrex_selector_methods::ad::utils::solver_dispatch {
 
 // ===================================================================================
 
@@ -231,6 +231,6 @@ inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch */
+} /* End of namespace ctrex::ctrex_selector_methods::ad::utils::solver_dispatch */
 
 #endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_SOLVER_DISPATCH_HPP */

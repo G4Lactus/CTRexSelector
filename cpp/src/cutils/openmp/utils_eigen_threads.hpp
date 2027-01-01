@@ -17,7 +17,7 @@
 
 // ===================================================================================
 
-namespace ctrex::cutils::openmp {
+namespace ctrex::utils::openmp {
 
 /** @brief Sets the thread count of Eigen's own products to a budget for its scope and restores the former
  *  count at the end, so nothing leaks into the host process. Inside a team of a caller it does nothing:
@@ -47,6 +47,6 @@ private:
 };
 
 // ===================================================================================
-} /* End of namespace ctrex::cutils::openmp */
+} /* End of namespace ctrex::utils::openmp */
 
 #endif /* End of CUTILS_OPENMP_UTILS_EIGEN_THREADS_HPP */

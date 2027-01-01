@@ -19,10 +19,10 @@
 
 #include "../support/complex_draws.hpp"
 
-namespace ms = ctrex::cml_methods::model_selection;
-namespace ridge = ctrex::cml_methods::ridge_regression;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace ridge = ctrex::ml_methods::ridge;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ml_methods {

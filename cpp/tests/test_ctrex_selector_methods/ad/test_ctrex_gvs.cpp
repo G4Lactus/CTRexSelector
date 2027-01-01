@@ -22,12 +22,12 @@
 
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
-namespace hcl = ctrex::cml_methods::clustering::hierarchical;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
-namespace stats = ctrex::cml_methods::stats;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
+namespace stats = ctrex::ml_methods::stats;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -51,7 +51,7 @@ public:
     ct::MatrixXcd working_X() const { return *X_; }
 
     /** @brief Returns the solver of the random experiments, resolved at construction. */
-    sd::CTSolverType solver_type() const { return ctrex_control_.solver_type; }
+    disp::CTSolverType solver_type() const { return ctrex_control_.solver_type; }
 
     /** @brief Returns the dummy stream of experiment k in L iteration lloop_iteration. */
     std::mt19937 dummy_stream(int k, int lloop_iteration) const {
@@ -83,8 +83,8 @@ protected:
 
     void SetUp() override {
         ct::MatrixXcd base(n_, n_groups_), noise(n_, p_);
-        dg::generate_dummies(base, n_, n_groups_, 31);
-        dg::generate_dummies(noise, n_, p_, 32);
+        dummygen::generate_dummies(base, n_, n_groups_, 31);
+        dummygen::generate_dummies(noise, n_, p_, 32);
 
         std::mt19937 gen(33);
         rnd::UniformReal phase(0.0, 6.28);
@@ -118,7 +118,7 @@ protected:
     }
 
     tc::CTRexResult run_gvs(tg::GVSType type,
-                               hcl::LinkageMethod linkage,
+                               hac::LinkageMethod linkage,
                                tg::CTRexGVSResult* result_out = nullptr) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
@@ -206,7 +206,7 @@ protected:
 
 TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
     tg::CTRexGVSResult result;
-    run_gvs(tg::GVSType::EN, hcl::LinkageMethod::SINGLE, &result);
+    run_gvs(tg::GVSType::EN, hac::LinkageMethod::SINGLE, &result);
 
     EXPECT_EQ(result.num_groups, static_cast<std::size_t>(n_groups_));
     EXPECT_EQ(result.hc_linkage_used, "single");
@@ -227,8 +227,8 @@ TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
 
 TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
     for (auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
-        for (auto linkage : {hcl::LinkageMethod::SINGLE,
-                             hcl::LinkageMethod::COMPLETE}) {
+        for (auto linkage : {hac::LinkageMethod::SINGLE,
+                             hac::LinkageMethod::COMPLETE}) {
             const auto result = run_gvs(type, linkage);
             const auto hit = groups_hit(result);
 
@@ -293,7 +293,7 @@ TEST_F(CTRexGVSTest, WardLinkageIsRefused) {
     for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = type;
-        ctrl.hc_linkage = hcl::LinkageMethod::WARD_D2;
+        ctrl.hc_linkage = hac::LinkageMethod::WARD_D2;
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
         for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
@@ -421,7 +421,7 @@ TEST_F(CTRexGVSTest, ARuleWhoseFoldsHoldOneRowIsRefusedAtConstruction) {
         ctrl.lambda2_method = method;
         ctrl.lambda2 = lambda2;
         ctrl.cv_n_folds = folds;
-        const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+        const ctrex::utils::logging::ScopedWarningsOff quiet(true);
         try {
             const tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         } catch (const std::invalid_argument& e) {
@@ -572,13 +572,13 @@ TEST(CTRexGVSScalingModeParity, TheInformedTrackWithMoreColumnsThanRows) {
         Eigen::Index n, p;
         std::vector<std::uint64_t> seeds;
     };
-    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+    const ctrex::utils::logging::ScopedWarningsOff quiet(true);
     for (const DataSets& sets : {DataSets{30, 60, {1348, 2368, 4057, 6334}}, DataSets{80, 40, {1000, 1003}}}) {
         const Eigen::Index n = sets.n, p = sets.p, group = 5;
         for (const std::uint64_t seed : sets.seeds) {
             ct::MatrixXcd base(n, p / group), noise(n, p), design(n, p);
-            dg::generate_dummies(base, n, p / group, seed);
-            dg::generate_dummies(noise, n, p, seed + 1);
+            dummygen::generate_dummies(base, n, p / group, seed);
+            dummygen::generate_dummies(noise, n, p, seed + 1);
             std::mt19937 gen(static_cast<std::uint32_t>(seed + 2));
             rnd::UniformReal phase(0.0, 6.28);
             for (Eigen::Index j = 0; j < p; ++j) {
@@ -590,9 +590,9 @@ TEST(CTRexGVSScalingModeParity, TheInformedTrackWithMoreColumnsThanRows) {
             ct::VectorXcd response = signal;
             for (Eigen::Index i = 0; i < n; ++i) { response(i) += fx::draw_complex(normal, gen, noise_sd); }
 
-            for (const auto solver_type : {sd::CTSolverType::CTIENET, sd::CTSolverType::CTIENET_AUG}) {
+            for (const auto solver_type : {disp::CTSolverType::CTIENET, disp::CTSolverType::CTIENET_AUG}) {
                 SCOPED_TRACE("n = " + std::to_string(n) + ", p = " + std::to_string(p) + ", seed " +
-                             std::to_string(seed) + ", " + sd::solver_type_name(solver_type));
+                             std::to_string(seed) + ", " + disp::solver_type_name(solver_type));
                 const auto run = [&](tc::dn::ScalingMode mode) {
                     auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
                     ctrl.K = 20;
@@ -668,7 +668,7 @@ TEST_F(CTRexGVSTest, NoneModeOnUnitL2DesignMatchesL2) {
 TEST_F(CTRexGVSTest, EveryRuleRunsOnTheIenTrackWhenItIsNamed) {
     // The rules are options beside the fixed default. Each one runs its cross-validation on the IEN track, and
     // the run uses the pick of its class at the fold seed of the control.
-    namespace ms = ctrex::cml_methods::model_selection;
+    namespace ms = ctrex::ml_methods::model_selection;
     using Method = tg::GVSLambda2Method;
     Eigen::VectorXi groups(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { groups(j) = true_groups_[static_cast<std::size_t>(j)]; }
@@ -708,15 +708,15 @@ TEST(CTRexGVSRules, UnderCenterARuleFitsAnInterceptInEveryFold) {
     // The working X and y are centered then, but the rows of a fold are not. So a rule without an intercept has the
     // grid of the rule with one and picks another value of it for some of the fold seeds. The two rules of the
     // informed elastic net are counted together, because one fit serves both.
-    namespace ms = ctrex::cml_methods::model_selection;
+    namespace ms = ctrex::ml_methods::model_selection;
     using Method = tg::GVSLambda2Method;
     const double tol = ms::InformedElasticNetCV::default_tolerance;
     const Eigen::Index size = 4;
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{30, 12}, {14, 24}}) {
         ct::MatrixXcd base(n, p / size), own(n, p), error(n, 1), X_raw(n, p);
-        dg::generate_dummies(base, n, p / size, 81);
-        dg::generate_dummies(own, n, p, 82);
-        dg::generate_dummies(error, n, 1, 83);
+        dummygen::generate_dummies(base, n, p / size, 81);
+        dummygen::generate_dummies(own, n, p, 82);
+        dummygen::generate_dummies(error, n, 1, 83);
         Eigen::VectorXi groups(p);
         std::vector<Eigen::Index> prior_groups;
         for (Eigen::Index j = 0; j < p; ++j) {
@@ -759,7 +759,7 @@ TEST(CTRexGVSRules, UnderCenterARuleFitsAnInterceptInEveryFold) {
                 ctrl.cv_n_folds = 5;
                 ctrl.cv_n_lambda2 = 40;
                 ctrl.cv_n_lambda1 = 12;
-                const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                const ctrex::utils::logging::ScopedWarningsOff quiet(true);
                 GVSDummyProbe s(Xm, ym, 0.2, ctrl);
                 s.on_select_begin();
                 EXPECT_NEAR(s.get_lambda2_used(), with, 1e-9 * with)
@@ -836,7 +836,7 @@ TEST_F(CTRexGVSTest, TheSupportCapOfTheTunerFollowsTheControl) {
         ctrl.cv_n_lambda2 = 8;
         ctrl.cv_n_lambda1 = 8;
         ctrl.cv_dfmax_ratio = ratio;
-        ctrex::cutils::logging::ScopedWarningCollector collector;
+        ctrex::utils::logging::ScopedWarningCollector collector;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         s.select();
         warnings = collector.take();
@@ -880,7 +880,7 @@ TEST_F(CTRexGVSTest, APickOnTheEdgeOfTheRidgeGridIsRecordedAndWarned) {
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
         ctrl.cv_n_lambda = n_lambda;
         ctrl.cv_epsilon = epsilon;
-        ctrex::cutils::logging::ScopedWarningCollector collector;
+        ctrex::utils::logging::ScopedWarningCollector collector;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         s.select();
         warnings = collector.take();
@@ -929,9 +929,9 @@ TEST(CTRexGVSRules, FitsWithoutConvergenceAreRecordedAndWarned) {
         for (const double own : {3e-3, 1.0}) {
             SCOPED_TRACE("n = " + std::to_string(n) + ", own part " + std::to_string(own));
             ct::MatrixXcd base(n, p / 2), noise(n, p), error(n, 1), X(n, p);
-            dg::generate_dummies(base, n, p / 2, 71);
-            dg::generate_dummies(noise, n, p, 72);
-            dg::generate_dummies(error, n, 1, 73);
+            dummygen::generate_dummies(base, n, p / 2, 71);
+            dummygen::generate_dummies(noise, n, p, 72);
+            dummygen::generate_dummies(error, n, 1, 73);
             auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
             for (Eigen::Index j = 0; j < p; ++j) {
                 X.col(j) = base.col(j / 2) + own * noise.col(j);
@@ -946,7 +946,7 @@ TEST(CTRexGVSRules, FitsWithoutConvergenceAreRecordedAndWarned) {
             ctrl.cv_epsilon = 1e-9;
             ctrl.cv_n_lambda = 10;
             ctrl.cv_n_folds = 4;
-            ctrex::cutils::logging::ScopedWarningCollector collector;
+            ctrex::utils::logging::ScopedWarningCollector collector;
             tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
             s.select();
             const Eigen::Index count = s.get_lambda2_cv_diagnostics().num_nonconverged;
@@ -987,7 +987,7 @@ TEST_F(CTRexGVSTest, UnderNoneARulePicksForColumnsOfNormOne) {
                     ctrl.cv_n_folds = 5;
                     ctrl.cv_n_lambda2 = 8;
                     ctrl.cv_n_lambda1 = 8;
-                    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                    const ctrex::utils::logging::ScopedWarningsOff quiet(true);
                     tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
                     s.select();
                     return s.get_lambda2_used();
@@ -1020,7 +1020,7 @@ TEST_F(CTRexGVSTest, TheUnitsOfXAndYMoveNoPickOfARule) {
                     ctrl.cv_n_folds = 5;
                     ctrl.cv_n_lambda2 = 8;
                     ctrl.cv_n_lambda1 = 8;
-                    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+                    const ctrex::utils::logging::ScopedWarningsOff quiet(true);
                     GVSDummyProbe s(Xm, ym, 0.2, ctrl);
                     s.on_select_begin();
                     return s.get_lambda2_used();
@@ -1159,7 +1159,7 @@ TEST_F(CTRexGVSTest, TheCrossValidatedRuleDoesNotFollowTheUnitsOfTheResponse) {
 
         // The value is the lambda.1se of the class over the root mean square of the response, both with an
         // intercept exactly when the selector centers
-        ctrex::cml_methods::model_selection::ElasticNetCV cv;
+        ctrex::ml_methods::model_selection::ElasticNetCV cv;
         cv.fit(X_, y_, /*alpha=*/0.0, /*n_folds=*/10, /*n_lambda=*/100, /*lambda_min_ratio=*/1e-3, /*seed=*/5u,
                /*standardize=*/true, /*intercept=*/center);
         const ct::Scalar mean = center ? y_.mean() : ct::Scalar(0.0, 0.0);
@@ -1179,7 +1179,7 @@ TEST_F(CTRexGVSTest, TheCrossValidatedRuleNeedsAResponseWithVariation) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.center = center;
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
-        ctrex::cutils::logging::ScopedWarningCollector collector;
+        ctrex::utils::logging::ScopedWarningCollector collector;
         tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
         try {
             selector.select();
@@ -1204,7 +1204,7 @@ TEST_F(CTRexGVSTest, TheCrossValidatedRuleNeedsAResponseWithVariation) {
     auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
     ctrl.K = 5;
     ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     tg::CTRexGVSSelector selector(Xm, ym, 0.2, ctrl);
     EXPECT_NO_THROW(selector.select());
     EXPECT_GT(selector.get_lambda2_used(), 0.0);
@@ -1217,7 +1217,7 @@ TEST_F(CTRexGVSTest, LambdaOverTheScaleOfTheResponseIsTheRidgeOnColumnsOfNormOne
     ct::VectorXd grid(1);
     grid << lambda;
     // The class iterates: a tolerance of 1e-13 brings its fit to the closed form
-    ctrex::cml_methods::model_selection::ElasticNet ridge;
+    ctrex::ml_methods::model_selection::ElasticNet ridge;
     ridge.fit(X_, y_, grid, /*alpha=*/0.0, /*standardize=*/true, /*intercept=*/true,
               /*max_iter=*/1000000, /*tol=*/1e-13);
     ASSERT_TRUE(ridge.get_converged());
@@ -1253,7 +1253,7 @@ TEST_F(CTRexGVSTest, LambdaOverTheScaleOfTheResponseIsTheRidgeOnColumnsOfNormOne
 // so the SELECTIONS must coincide (same seed => same dummies => same paths).
 // ---------------------------------------------------------------------------
 TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
-    auto run = [&](sd::CTSolverType solver_type) {
+    auto run = [&](disp::CTSolverType solver_type) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
@@ -1269,8 +1269,8 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
         return selector.select();
     };
 
-    const auto res_native = run(sd::CTSolverType::CTENET);
-    const auto res_aug = run(sd::CTSolverType::CTENET_AUG);
+    const auto res_native = run(disp::CTSolverType::CTENET);
+    const auto res_aug = run(disp::CTSolverType::CTENET_AUG);
     EXPECT_GT(res_native.T_stop, 1u);
     EXPECT_GT(res_native.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
@@ -1279,7 +1279,7 @@ TEST_F(CTRexGVSTest, ENSolverRealizationsSelectIdentically) {
 }
 
 TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
-    auto run = [&](sd::CTSolverType solver_type) {
+    auto run = [&](disp::CTSolverType solver_type) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
@@ -1295,8 +1295,8 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
         return selector.select();
     };
 
-    const auto res_aug = run(sd::CTSolverType::CTIENET_AUG);
-    const auto res_native = run(sd::CTSolverType::CTIENET);
+    const auto res_aug = run(disp::CTSolverType::CTIENET_AUG);
+    const auto res_native = run(disp::CTSolverType::CTIENET);
     EXPECT_GT(res_aug.T_stop, 1u);
     EXPECT_GT(res_aug.selected_var.sum(), 0);
     EXPECT_TRUE((res_native.selected_var.array() ==
@@ -1308,7 +1308,7 @@ TEST_F(CTRexGVSTest, IENSolverRealizationsSelectIdentically) {
 // The native solvers are the default of both tracks, through the one field solver_type: its default CTENET
 // stands for CTIENET on the IEN track. The wrappers are the cross-check of their paths.
 TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
-    EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, sd::CTSolverType::CTENET);
+    EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, disp::CTSolverType::CTENET);
 
     auto default_solver_of = [&](tg::GVSType gvs_type) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
@@ -1319,8 +1319,8 @@ TEST_F(CTRexGVSTest, TheNativeSolversAreTheDefaultOfBothTracks) {
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
         return GVSDummyProbe(Xm, ym, 0.2, ctrl).solver_type();
     };
-    EXPECT_EQ(default_solver_of(tg::GVSType::EN), sd::CTSolverType::CTENET);
-    EXPECT_EQ(default_solver_of(tg::GVSType::IEN), sd::CTSolverType::CTIENET);
+    EXPECT_EQ(default_solver_of(tg::GVSType::EN), disp::CTSolverType::CTENET);
+    EXPECT_EQ(default_solver_of(tg::GVSType::IEN), disp::CTSolverType::CTIENET);
 }
 
 // ---------------------------------------------------------------------------
@@ -1415,11 +1415,11 @@ TEST_F(CTRexGVSTest, TheGettersReadTheResult) {
 }
 
 TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
-    const std::vector<std::pair<hcl::LinkageMethod, std::string>> linkages = {
-        {hcl::LinkageMethod::SINGLE, "single"},
-        {hcl::LinkageMethod::COMPLETE, "complete"},
-        {hcl::LinkageMethod::AVERAGE, "average"},
-        {hcl::LinkageMethod::WPGMA, "mcquitty"}};
+    const std::vector<std::pair<hac::LinkageMethod, std::string>> linkages = {
+        {hac::LinkageMethod::SINGLE, "single"},
+        {hac::LinkageMethod::COMPLETE, "complete"},
+        {hac::LinkageMethod::AVERAGE, "average"},
+        {hac::LinkageMethod::WPGMA, "mcquitty"}};
     for (const auto& [linkage, name] : linkages) {
         tg::CTRexGVSResult result;
         run_gvs(tg::GVSType::EN, linkage, &result);
@@ -1603,7 +1603,7 @@ TEST_F(CTRexGVSTest, TheGroupsAreThoseOfTheWorkingDesign) {
 
     // Where the selector leaves the scaling to the caller, that column lies below the floor of the correlation,
     // as the residue of a centered constant column does. It is refused with its number.
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     const auto unscaled = [&] {
         ct::MatrixXcd X = X_units;
         ct::VectorXcd y = y_;
@@ -1670,7 +1670,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             ctrl.lambda2 = 0.1;  // fixed: no cross-validation
             ctrl.prior_groups = interleaved_groups();
             ctrl.center = setting.center;
-            ctrl.dummy_distribution = dg::DummyDistribution::complex_gaussian();  // the dummies of these factors
+            ctrl.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();  // the dummies of these factors
             const std::string where = std::string(setting.name) + ", type " + std::to_string(static_cast<int>(type));
 
             constexpr Eigen::Index layers = 2;
@@ -1751,7 +1751,7 @@ TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjuga
     ctrl.lambda2 = 0.1;  // fixed: no cross-validation
     ctrl.prior_groups = interleaved_groups();
     ctrl.center = true;  // centered dummies: the expected Gram matrix of a block is that of the cluster
-    ctrl.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+    ctrl.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
 
     constexpr Eigen::Index layers = 40;
     GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
@@ -1810,7 +1810,8 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
                                            {false, 0.25, tc::dn::ScalingMode::ZSCORE},
                                            {false, 0.25, tc::dn::ScalingMode::L2, /*prior_groups=*/false}};
     // Both types: the proper draw meets a singular cluster in the last setting and needs its ridge there
-    for (const auto type : {dg::DummyDistribution::Type::MATCHED, dg::DummyDistribution::Type::COMPLEX_GAUSSIAN}) {
+    for (const auto type :
+         {dummygen::DummyDistribution::Type::MATCHED, dummygen::DummyDistribution::Type::COMPLEX_GAUSSIAN}) {
         for (const auto& [center, kept, mode, prior_groups] : settings) {
             ct::MatrixXcd X = X0;
             double share = 0.0;
@@ -1829,7 +1830,7 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
             ctrl.center = center;
             ctrl.scaling_mode = mode;
             ctrl.lloop_strategy = tc::LLoopStrategy::HCONCAT;
-            ctrl.dummy_distribution = dg::DummyDistribution(type);
+            ctrl.dummy_distribution = dummygen::DummyDistribution(type);
             GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
             probe.on_select_begin();
             const std::string where = "share " + std::to_string(share) + ", mode " +
@@ -1871,7 +1872,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     const ct::MatrixXcd X_int = interleaved_design();
 
     auto run = [&](const ct::MatrixXcd& X_in, std::vector<Eigen::Index> prior_groups,
-                   sd::CTSolverType solver_type, Eigen::VectorXi& labels) {
+                   disp::CTSolverType solver_type, Eigen::VectorXi& labels) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 3;
@@ -1892,7 +1893,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     };
 
     for (const bool prior : {true, false}) {
-        for (const auto solver_type : {sd::CTSolverType::CTIENET_AUG, sd::CTSolverType::CTIENET}) {
+        for (const auto solver_type : {disp::CTSolverType::CTIENET_AUG, disp::CTSolverType::CTIENET}) {
             std::vector<Eigen::Index> groups_contiguous, groups_interleaved;
             if (prior) {
                 groups_interleaved = interleaved_groups();
@@ -1902,7 +1903,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
             const auto res_c = run(X_, groups_contiguous, solver_type, labels_c);
             const auto res_i = run(X_int, groups_interleaved, solver_type, labels_i);
             const std::string where = std::string(prior ? "prior groups" : "clustering") + ", solver " +
-                                      sd::solver_type_name(solver_type);
+                                      disp::solver_type_name(solver_type);
 
             // The clusters of the interleaved run are the interleaved groups
             for (Eigen::Index i = 0; i < p_; ++i) {

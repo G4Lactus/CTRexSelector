@@ -88,13 +88,13 @@
 #include <cmetrics/metrics.hpp>
 #include <cutils/random/portable_distributions.hpp>
 
-namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace rates = ctrex::cmetrics;
-namespace rnd = ctrex::cutils::random;
-namespace ct = ctrex::cutils::types;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace metrics = ctrex::metrics;
+namespace rnd = ctrex::utils::random;
+namespace ct = ctrex::utils::types;
 
 namespace {
 
@@ -137,13 +137,13 @@ struct SelectorRun {
 /** @brief Returns the run of the plain selector with CT-LARS on its own copy of X and y. */
 SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
-    core::CTRexControl ctrl;
+    tc::CTRexControl ctrl;
     ctrl.K = n_experiments;
     ctrl.seed = seed;
     ctrl.verbose = false;
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    core::CTRexSelector selector(Xm, ym, tFDR, ctrl);
+    tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
     const auto result = selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -162,7 +162,7 @@ SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t s
     ctrl.seed = seed;
     ctrl.verbose = false;
     ctrl.da_method = da::DAMethod::BT;
-    if (omp) { ctrl.solver_type = sd::CTSolverType::CTOMP; }
+    if (omp) { ctrl.solver_type = disp::CTSolverType::CTOMP; }
     Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
     da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
@@ -201,10 +201,10 @@ int main(int argc, char** argv) {
         //    b_g exp(i theta_j) + f_j z_j (f_j = clean_noise for the first member).
         ct::MatrixXcd base(n, num_groups);
         ct::MatrixXcd noise(n, p);
-        dg::generate_dummies(base, static_cast<std::size_t>(n),
+        dummygen::generate_dummies(base, static_cast<std::size_t>(n),
                              static_cast<std::size_t>(num_groups),
                              static_cast<std::uint64_t>(seed));
-        dg::generate_dummies(noise, static_cast<std::size_t>(n),
+        dummygen::generate_dummies(noise, static_cast<std::size_t>(n),
                              static_cast<std::size_t>(p),
                              static_cast<std::uint64_t>(seed) + 1u);
 
@@ -262,8 +262,8 @@ int main(int argc, char** argv) {
             std::cout << std::left << std::setw(22) << run.name << std::right
                       << std::setw(9) << run.selected.size() << std::fixed
                       << std::setprecision(3) << std::setw(7)
-                      << rates::fdp(run.selected, support) << std::setw(7)
-                      << rates::tpp(run.selected, support) << std::setw(10)
+                      << metrics::fdp(run.selected, support) << std::setw(7)
+                      << metrics::tpp(run.selected, support) << std::setw(10)
                       << run.seconds << std::setw(13) << shadows << std::setw(13) << inactive
                       << "\n";
         }

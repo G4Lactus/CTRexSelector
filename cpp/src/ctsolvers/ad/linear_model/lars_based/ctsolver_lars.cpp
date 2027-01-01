@@ -34,8 +34,8 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // ============================================================================
 
 // Use namespace aliases
-namespace ct = ctrex::cutils::types;
-namespace fpc = ctrex::cutils::fp_classify;
+namespace ct = ctrex::utils::types;
+namespace fpc = ctrex::utils::fp_classify;
 
 
 // ============================================================================
@@ -229,7 +229,7 @@ void CTSolverLARS::update_correlations(
             threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
         #pragma omp parallel for schedule(static) num_threads(nt) if (nt > 1)
         for (std::size_t i = 0; i < num_inactives; ++i) {
-            ctrex::cutils::openmp::team_probe::record();
+            ctrex::utils::openmp::team_probe::record();
             Eigen::Index j = static_cast<Eigen::Index>(inactives_[i]);
             correlations_(j) = get_column(inactives_[i]).dot(r_);
             correlation_compensation_(j) = Scalar(0.0, 0.0);
@@ -348,7 +348,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
     #pragma omp parallel num_threads(nt) if (nt > 1)
     {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
         double local_fraction = 1.0;
         double local_left_sq = 0.0;
 

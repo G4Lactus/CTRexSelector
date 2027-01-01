@@ -18,8 +18,8 @@
 #include <stdexcept>
 #include <string>
 
-// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::region_error
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::region_error {
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::utils::region_error
+namespace ctrex::ctrex_selector_methods::ad::utils::region_error {
 
 /**
  * @brief First error of a parallel region, kept as its kind and its text and thrown again after the region
@@ -96,6 +96,6 @@ private:
     std::string text_;
 };
 
-} // namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::region_error
+} // namespace ctrex::ctrex_selector_methods::ad::utils::region_error
 
 #endif /* End of CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_REGION_ERROR_HPP */

@@ -14,7 +14,7 @@
 
 namespace ctrex::test::utils {
 
-using ctrex::cutils::text::number;
+using ctrex::utils::text::number;
 
 TEST(NumberTextTest, ShortValuesStayShort) {
     EXPECT_EQ(number(0.1), "0.1");

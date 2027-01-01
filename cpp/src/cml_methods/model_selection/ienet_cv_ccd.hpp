@@ -111,8 +111,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::model_selection
-namespace ctrex::cml_methods::model_selection {
+// Embedded into namespace ctrex::ml_methods::model_selection
+namespace ctrex::ml_methods::model_selection {
 
 // ===================================================================================
 
@@ -123,15 +123,15 @@ namespace ctrex::cml_methods::model_selection {
  */
 class InformedElasticNet {
 public:
-    using Scalar = ctrex::cutils::types::Scalar;  ///< std::complex<double>
-    using MatrixXcd = ctrex::cutils::types::MatrixXcd;
-    using VectorXcd = ctrex::cutils::types::VectorXcd;
-    using VectorXd = ctrex::cutils::types::VectorXd;
+    using Scalar = ctrex::utils::types::Scalar;  ///< std::complex<double>
+    using MatrixXcd = ctrex::utils::types::MatrixXcd;
+    using VectorXcd = ctrex::utils::types::VectorXcd;
+    using VectorXd = ctrex::utils::types::VectorXd;
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
      *  @throws std::invalid_argument if @p n_threads is below 1. */
-    explicit InformedElasticNet(int n_threads = ctrex::cutils::openmp::get_num_threads()) {
+    explicit InformedElasticNet(int n_threads = ctrex::utils::openmp::get_num_threads()) {
         set_num_threads(n_threads);
     }
 
@@ -194,7 +194,7 @@ public:
         // The warm start belongs to this fit alone, also when it throws
         const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate(X, y, lambda2, lambda1_grid, max_iter, tol);
         setup_group_penalty(groups, X.cols());
         preprocess(X, y, intercept);
@@ -265,7 +265,7 @@ public:
                 std::to_string(X_new.cols()) + " columns and " + std::to_string(beta_.rows()) + " coefficients.");
         }
         // Eigen's products run on the budget of this object for the scope of the call
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         return (X_new * beta_).rowwise() + a0_.transpose();
     }
 
@@ -530,9 +530,9 @@ private:
             throw std::invalid_argument(
                 "InformedElasticNet: the number of rows of X must be >= 2. Got: " + std::to_string(X.rows()));
         }
-        if (ctrex::cutils::fp_classify::isnan(lambda2) || lambda2 < 0.0) {
+        if (ctrex::utils::fp_classify::isnan(lambda2) || lambda2 < 0.0) {
             throw std::invalid_argument(
-                "InformedElasticNet: lambda2 must be >= 0. Got: " + ctrex::cutils::text::number(lambda2));
+                "InformedElasticNet: lambda2 must be >= 0. Got: " + ctrex::utils::text::number(lambda2));
         }
         if (grid.size() == 0) {
             throw std::invalid_argument("InformedElasticNet: lambda1_grid must not be empty.");
@@ -540,7 +540,7 @@ private:
         if (grid.minCoeff() <= 0.0) {
             throw std::invalid_argument(
                 "InformedElasticNet: every lambda1 must be > 0, because the problem at lambda1 = 0 is "
-                "ill-posed for p > n. Got: " + ctrex::cutils::text::number(grid.minCoeff()));
+                "ill-posed for p > n. Got: " + ctrex::utils::text::number(grid.minCoeff()));
         }
         // without a sweep every coefficient stays at its start
         if (max_iter < 1) {
@@ -548,9 +548,9 @@ private:
                 "InformedElasticNet: max_iter must be >= 1. Got: " + std::to_string(max_iter));
         }
         // no change lies below a tolerance of 0, and every change lies below an infinite one
-        if (!ctrex::cutils::fp_classify::isfinite(tol) || tol <= 0.0) {
+        if (!ctrex::utils::fp_classify::isfinite(tol) || tol <= 0.0) {
             throw std::invalid_argument(
-                "InformedElasticNet: tol must be positive and finite. Got: " + ctrex::cutils::text::number(tol));
+                "InformedElasticNet: tol must be positive and finite. Got: " + ctrex::utils::text::number(tol));
         }
     }
 
@@ -582,7 +582,7 @@ private:
     Eigen::Index num_computed_ = 0;  ///< genuinely fitted path length
     long num_sweeps_ = 0;
     int num_nonconverged_ = 0;
-    int n_threads_ = ctrex::cutils::openmp::get_num_threads();  ///< thread budget of the Eigen products
+    int n_threads_ = ctrex::utils::openmp::get_num_threads();  ///< thread budget of the Eigen products
     bool stopped_on_dfmax_ = false;
 
     /// Optional warm-start path (standardized scale) for the next fit();
@@ -600,10 +600,10 @@ private:
  */
 class InformedElasticNetCV {
 public:
-    using Scalar = ctrex::cutils::types::Scalar;
-    using MatrixXcd = ctrex::cutils::types::MatrixXcd;
-    using VectorXcd = ctrex::cutils::types::VectorXcd;
-    using VectorXd = ctrex::cutils::types::VectorXd;
+    using Scalar = ctrex::utils::types::Scalar;
+    using MatrixXcd = ctrex::utils::types::MatrixXcd;
+    using VectorXcd = ctrex::utils::types::VectorXcd;
+    using VectorXd = ctrex::utils::types::VectorXd;
 
     /** @brief Coordinate-descent tolerance of the tuner. The CV compares predictions on a grid, which needs
      *  fewer digits than a reported path: the fit() of InformedElasticNet keeps 1e-7 (reference: 1e-4). */
@@ -766,7 +766,7 @@ private:
                double dfmax_ratio, bool intercept) {
         // One Eigen thread for both fits: Eigen splits a product by the team size, and the CV numbers are
         // the same for every thread count
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
         if (X.rows() != y.size()) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): y must have one entry per row of X. Got: " +
@@ -794,27 +794,27 @@ private:
                 std::to_string(n_lambda1) + ", n_lambda2 = " + std::to_string(n_lambda2));
         }
         // a ratio of 1 puts every value of a grid on one point, and one on the other side of 1 turns the grid
-        if (!ctrex::cutils::fp_classify::isfinite(lambda2_ratio) || lambda2_ratio <= 1.0) {
+        if (!ctrex::utils::fp_classify::isfinite(lambda2_ratio) || lambda2_ratio <= 1.0) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): lambda2_ratio must be finite and > 1. Got: " +
-                ctrex::cutils::text::number(lambda2_ratio));
+                ctrex::utils::text::number(lambda2_ratio));
         }
         // a subnormal ratio counts as 0: its product with the largest lambda1 can be 0
-        if (ctrex::cutils::fp_classify::isnan(lambda1_min_ratio) || lambda1_min_ratio >= 1.0 ||
+        if (ctrex::utils::fp_classify::isnan(lambda1_min_ratio) || lambda1_min_ratio >= 1.0 ||
             (lambda1_min_ratio >= 0.0 && lambda1_min_ratio < std::numeric_limits<double>::min())) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): lambda1_min_ratio must be in (0, 1) and at least " +
-                ctrex::cutils::text::number(std::numeric_limits<double>::min()) +
-                ", or negative for the automatic one. Got: " + ctrex::cutils::text::number(lambda1_min_ratio));
+                ctrex::utils::text::number(std::numeric_limits<double>::min()) +
+                ", or negative for the automatic one. Got: " + ctrex::utils::text::number(lambda1_min_ratio));
         }
         if (max_iter < 1) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): max_iter must be >= 1. Got: " + std::to_string(max_iter));
         }
-        if (!ctrex::cutils::fp_classify::isfinite(tol) || tol <= 0.0) {
+        if (!ctrex::utils::fp_classify::isfinite(tol) || tol <= 0.0) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): tol must be positive and finite. Got: " +
-                ctrex::cutils::text::number(tol));
+                ctrex::utils::text::number(tol));
         }
         // The fit of a fold needs two rows. Round-robin assignment gives a
         // largest test fold of ceil(n / n_folds); the support cap below is
@@ -863,7 +863,7 @@ private:
                 c_max = 0.0;
             }
         }
-        if (!ctrex::cutils::fp_classify::isfinite(c_max) || c_max == 0.0) {
+        if (!ctrex::utils::fp_classify::isfinite(c_max) || c_max == 0.0) {
             throw std::runtime_error(
                 std::string("InformedElasticNetCV: fit(): the lambda grid anchor is degenerate, because y is ") +
                 (intercept ? "constant" : "zero") + " or (nearly) orthogonal to X.");
@@ -914,8 +914,8 @@ private:
         if (c_max / lambda2_ratio <= 0.0 || c_max * l1mr <= 0.0) {
             throw std::invalid_argument(
                 "InformedElasticNetCV: fit(): the smallest value of a grid underflows to 0. Got: lambda2_ratio = " +
-                ctrex::cutils::text::number(lambda2_ratio) + ", lambda1_min_ratio = " +
-                ctrex::cutils::text::number(l1mr) + ", largest value = " + ctrex::cutils::text::number(c_max));
+                ctrex::utils::text::number(lambda2_ratio) + ", lambda1_min_ratio = " +
+                ctrex::utils::text::number(l1mr) + ", largest value = " + ctrex::utils::text::number(c_max));
         }
 
         lambda1s_.resize(n_lambda1);
@@ -936,7 +936,7 @@ private:
         std::vector<Eigen::Index> perm(static_cast<std::size_t>(n));
         std::iota(perm.begin(), perm.end(), Eigen::Index{0});
         std::mt19937 rng(seed);
-        ctrex::cutils::random::shuffle(perm.begin(), perm.end(), rng);
+        ctrex::utils::random::shuffle(perm.begin(), perm.end(), rng);
         std::vector<std::vector<Eigen::Index>> fold_idx(
             static_cast<std::size_t>(n_folds));
         for (Eigen::Index i = 0; i < n; ++i) {
@@ -1159,6 +1159,6 @@ private:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::model_selection */
+} /* End of namespace ctrex::ml_methods::model_selection */
 
 #endif /* CML_METHODS_MODEL_SELECTION_IENET_CV_CCD_HPP */

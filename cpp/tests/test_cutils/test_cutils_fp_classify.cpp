@@ -12,7 +12,7 @@
 // have to classify a value there as well, so the tests that start from bit patterns run in both builds.
 // Arithmetic that makes a NaN is undefined under fast-math, so its test belongs to the first build alone.
 
-namespace fpc = ctrex::cutils::fp_classify;
+namespace fpc = ctrex::utils::fp_classify;
 
 namespace ctrex::test::utils {
 

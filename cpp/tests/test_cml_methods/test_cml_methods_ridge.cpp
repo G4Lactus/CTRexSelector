@@ -3,9 +3,9 @@
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
 
-namespace ridge = ctrex::cml_methods::ridge_regression;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace ct = ctrex::cutils::types;
+namespace ridge = ctrex::ml_methods::ridge;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ml_methods {
 

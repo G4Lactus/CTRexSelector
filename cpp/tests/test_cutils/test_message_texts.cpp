@@ -10,7 +10,7 @@
 #include <Eigen/Dense>
 
 #include <cmetrics/metrics.hpp>
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
 #include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
@@ -21,12 +21,12 @@
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace hc = ctrex::cml_methods::clustering::hierarchical;
-namespace ms = ctrex::cml_methods::model_selection;
-namespace noise = ctrex::cutils::datageneration::noisegen;
-namespace rnd = ctrex::cutils::random;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
+namespace ms = ctrex::ml_methods::model_selection;
+namespace noisegen = ctrex::utils::datageneration::noisegen;
+namespace rnd = ctrex::utils::random;
 
 namespace ctrex::test::utils {
 
@@ -46,7 +46,7 @@ std::string text_of(Call&& call) {
 /** @brief Returns an n x p complex matrix of seeded draws. */
 ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, n, p, seed);
+    dummygen::generate_dummies(M, n, p, seed);
     return M;
 }
 
@@ -55,16 +55,16 @@ ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
 
 /** @brief A refused real number shows every digit that tells it from the bound, and NaN reads "NaN". */
 TEST(MessageTexts, ARealNumberIsWrittenByNumber) {
-    EXPECT_EQ(text_of([] { (void)noise::snr_linear_to_db(-1e-9); }),
+    EXPECT_EQ(text_of([] { (void)noisegen::snr_linear_to_db(-1e-9); }),
               "snr_linear_to_db: snr_linear must be > 0. Got: -1e-09");
-    EXPECT_EQ(text_of([] { (void)noise::snr_linear_to_db(std::numeric_limits<double>::quiet_NaN()); }),
+    EXPECT_EQ(text_of([] { (void)noisegen::snr_linear_to_db(std::numeric_limits<double>::quiet_NaN()); }),
               "snr_linear_to_db: snr_linear must be > 0. Got: NaN");
     EXPECT_EQ(text_of([] { rnd::UniformReal bounds(2.0, 1.0000001); }),
               "UniformReal: the bounds must be finite with a <= b. Got: a = 2, b = 1.0000001");
 
     const ct::MatrixXcd X = draw(20, 5, 3);
     const ct::VectorXcd y = draw(20, 1, 4).col(0);
-    EXPECT_EQ(text_of([&] { (void)ctrex::cml_methods::ridge_regression::Ridge::solve(X, y, -0.5); }),
+    EXPECT_EQ(text_of([&] { (void)ctrex::ml_methods::ridge::Ridge::solve(X, y, -0.5); }),
               "Ridge: solve(): lambda must be >= 0. Got: -0.5");
     ms::ElasticNetCV enet_cv;
     EXPECT_EQ(text_of([&] { enet_cv.fit(X, y, /*alpha=*/1.5); }), "ElasticNet: alpha must be in [0, 1]. Got: 1.5");
@@ -79,7 +79,7 @@ TEST(MessageTexts, OneTextPerCondition) {
 
     ms::ElasticNetCV enet_cv;
     EXPECT_EQ(text_of([&] { enet_cv.fit(X, y_short); }), "ElasticNetCV: fit(): " + rows);
-    EXPECT_EQ(text_of([&] { (void)ctrex::cml_methods::ridge_regression::Ridge::solve(X, y_short, 1.0); }),
+    EXPECT_EQ(text_of([&] { (void)ctrex::ml_methods::ridge::Ridge::solve(X, y_short, 1.0); }),
               "Ridge: solve(): " + rows);
 
     const ct::VectorXcd y = draw(20, 1, 4).col(0);
@@ -90,9 +90,9 @@ TEST(MessageTexts, OneTextPerCondition) {
 
     const ct::VectorXcd three = draw(3, 1, 5).col(0);
     const ct::VectorXcd four = draw(4, 1, 6).col(0);
-    EXPECT_EQ(text_of([&] { (void)ctrex::cmetrics::fdp_dense(three, four); }),
+    EXPECT_EQ(text_of([&] { (void)ctrex::metrics::fdp_dense(three, four); }),
               "fdp_dense: beta_hat and beta must have the same size. Got: 3 and 4.");
-    EXPECT_EQ(text_of([&] { (void)ctrex::cmetrics::tpp_dense(three, four); }),
+    EXPECT_EQ(text_of([&] { (void)ctrex::metrics::tpp_dense(three, four); }),
               "tpp_dense: beta_hat and beta must have the same size. Got: 3 and 4.");
 }
 
@@ -133,26 +133,26 @@ TEST(MessageTexts, AGetterBeforeFitNamesItself) {
 
 /** @brief A shape that a function refuses is named with the shape it got. */
 TEST(MessageTexts, AShapeIsNamedWithWhatWasGot) {
-    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(3, 2), hc::LinkageMethod::SINGLE); }),
+    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(3, 2), hac::LinkageMethod::SINGLE); }),
               "hclust: the distance matrix must be square. Got: 3 x 2.");
-    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(1, 1), hc::LinkageMethod::SINGLE); }),
+    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(1, 1), hac::LinkageMethod::SINGLE); }),
               "hclust: the number of objects must be >= 2. Got: 1");
-    EXPECT_EQ(text_of([] { (void)hc::hclust(ct::MatrixXd::Zero(3, 3), hc::LinkageMethod::SINGLE, -0.5); }),
+    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(3, 3), hac::LinkageMethod::SINGLE, -0.5); }),
               "hclust: tie_tolerance must be >= 0 and finite. Got: -0.5");
-    EXPECT_EQ(text_of([] { (void)hc::cut_tree_by_height({}, 1, 0.5, -0.5); }),
+    EXPECT_EQ(text_of([] { (void)hac::cut_tree_by_height({}, 1, 0.5, -0.5); }),
               "cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: -0.5");
     EXPECT_EQ(text_of([] {
                   ct::MatrixXd huge = ct::MatrixXd::Constant(3, 3, 1e308);
                   huge.diagonal().setZero();
-                  (void)hc::hclust(huge, hc::LinkageMethod::AVERAGE);
+                  (void)hac::hclust(huge, hac::LinkageMethod::AVERAGE);
               }),
               "hclust: no distance below DBL_MAX is left between two clusters, as after an overflow of a linkage "
               "update. Scale the distances down.");
-    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
+    EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
               "SVD: X must have at least one row and one column. Got: 0 x 3.");
-    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::stats::complex_covariance(draw(1, 3, 7)); }),
+    EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::stats::complex_covariance(draw(1, 3, 7)); }),
               "complex_covariance: the number of rows of X must be >= 2. Got: 1");
-    EXPECT_EQ(text_of([] { (void)ctrex::cml_methods::stats::complex_corr(ct::MatrixXcd::Zero(2, 3)); }),
+    EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::stats::complex_corr(ct::MatrixXcd::Zero(2, 3)); }),
               "complex_corr: cov must be square. Got: 2 x 3.");
 }
 

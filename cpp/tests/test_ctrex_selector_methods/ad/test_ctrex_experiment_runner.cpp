@@ -18,12 +18,12 @@
 #include "../../support/quiet_control.hpp"
 #include "../../support/scripted_path.hpp"
 
-namespace er = ctrex::ctrex_selector_methods::ad::ctrex_utils;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace fdp = ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp;
+namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
@@ -34,7 +34,7 @@ namespace {
 ct::MatrixXcd standardized_matrix(Eigen::Index n, Eigen::Index p,
                                  std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n),
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n),
                          static_cast<std::size_t>(p), seed);
     for (Eigen::Index j = 0; j < p; ++j) {
         M.col(j).array() -= M.col(j).mean();
@@ -257,7 +257,7 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
     seeded.set_tie_seed_base(1234);
     set_design(seeded);
     for (int k = 0; k < K_; ++k) {
-        const std::uint64_t mixed = dg::mix_seed64(1234u, static_cast<std::uint64_t>(k)) & 0x7FFFFFFFULL;
+        const std::uint64_t mixed = dummygen::mix_seed64(1234u, static_cast<std::uint64_t>(k)) & 0x7FFFFFFFULL;
         EXPECT_TRUE(seeded.make_solver(k)->get_rng() == std::mt19937(static_cast<std::uint32_t>(mixed)))
             << "experiment " << k;
     }
@@ -553,7 +553,7 @@ TEST_F(ExperimentRunnerTest, ConstructorThatThrowsAfterTheNormalizationGivesXBac
  *  columns: x1 with |x^H y| = 3, then x2 and two dummies with 2, then x3 with 1. x2 joins in the tie before the
  *  first dummy and is counted, x3 is not active at the stop. */
 TEST(ExperimentRunnerTies, ATiedDummyKeepsTheVoteOfItsExperiment) {
-    using SolverType = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch::CTSolverType;
+    using SolverType = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch::CTSolverType;
     const ct::MatrixXcd identity = ct::MatrixXcd::Identity(12, 12);
     const ct::MatrixXcd X = identity.leftCols(4);
     const ct::MatrixXcd D = identity.middleCols(4, 4);

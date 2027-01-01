@@ -21,17 +21,17 @@
 # ==================================================================================
 # 1. Library Target
 # ==================================================================================
-add_library(ctrex_cml_methods STATIC "ml_methods_compile_check.cpp")
+add_library(ctrex_ml_methods STATIC "ml_methods_compile_check.cpp")
 
 # Add alias for consistent naming (mirrors C++ namespace)
-add_library(ctrex::cml_methods ALIAS ctrex_cml_methods)
+add_library(ctrex::ml_methods ALIAS ctrex_ml_methods)
 # ==================================================================================
 
 
 # ==================================================================================
 # 2. Include Directories
 # ==================================================================================
-target_include_directories(ctrex_cml_methods PUBLIC
+target_include_directories(ctrex_ml_methods PUBLIC
     # Build-tree
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
 
@@ -44,9 +44,9 @@ target_include_directories(ctrex_cml_methods PUBLIC
 # ==================================================================================
 # 3. Link Dependencies
 # ==================================================================================
-target_link_libraries(ctrex_cml_methods PUBLIC
+target_link_libraries(ctrex_ml_methods PUBLIC
     # Internal Dependencies
-    ctrex::cutils
+    ctrex::utils
 
     # External Dependencies
     Eigen3::Eigen
@@ -57,28 +57,28 @@ target_link_libraries(ctrex_cml_methods PUBLIC
 # ==================================================================================
 # 4. Compiler Settings
 # ==================================================================================
-target_compile_features(ctrex_cml_methods PUBLIC cxx_std_20)
+target_compile_features(ctrex_ml_methods PUBLIC cxx_std_20)
 
-target_compile_definitions(ctrex_cml_methods PUBLIC
+target_compile_definitions(ctrex_ml_methods PUBLIC
     # Only route Eigen through an external BLAS when it is available;
     # CTREX_USE_BLAS=OFF (Python builds, Windows default) keeps Eigen self-contained.
     $<$<BOOL:${CTREX_USE_BLAS}>:EIGEN_USE_BLAS>
 )
 
-ctrex_set_compile_options(ctrex_cml_methods)
+ctrex_set_compile_options(ctrex_ml_methods)
 # ==================================================================================
 
 
 # ==================================================================================
 # 4b. Public Header File Set
 # ==================================================================================
-target_sources(ctrex_cml_methods PUBLIC
+target_sources(ctrex_ml_methods PUBLIC
     FILE_SET HEADERS
     BASE_DIRS
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>
         $<INSTALL_INTERFACE:${CTREX_INSTALL_INCLUDE_ROOT}>
     FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/clustering/hierarchical/hclust.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/enet_cv_ccd.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/ienet_cv_ccd.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/model_selection/lambda2_cv_diagnostics.hpp
@@ -94,7 +94,7 @@ target_sources(ctrex_cml_methods PUBLIC
 # ==================================================================================
 # 6. Installation
 # ==================================================================================
-install(TARGETS ctrex_cml_methods
+install(TARGETS ctrex_ml_methods
     EXPORT   CTRexSelectorTargets
     ARCHIVE  DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY  DESTINATION ${CMAKE_INSTALL_LIBDIR}

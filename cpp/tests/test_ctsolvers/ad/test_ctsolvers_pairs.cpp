@@ -42,13 +42,13 @@
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fpc = ctrex::cutils::fp_classify;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fpc = ctrex::utils::fp_classify;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace omp_utils = ctrex::cutils::openmp;
+namespace lg = ctrex::utils::logging;
+namespace omp_utils = ctrex::utils::openmp;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
@@ -83,7 +83,7 @@ struct Design {
 /** @brief Complex Gaussian columns with means far from 0 and unequal spreads. */
 ct::MatrixXcd shifted_columns(Eigen::Index n, Eigen::Index p, std::uint64_t seed, ct::Scalar shift) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     for (Eigen::Index j = 0; j < p; ++j) {
         const double t = static_cast<double>(j % 20);
         M.col(j) *= 0.6 + 0.15 * t;
@@ -98,7 +98,7 @@ Design raw_design(Eigen::Index n, Eigen::Index p, Eigen::Index num_dummies) {
     Design d{shifted_columns(n, p, 15, ct::Scalar(3.0, 1.0)),
              shifted_columns(n, num_dummies, 1015, ct::Scalar(-2.0, 1.5)), {}};
     ct::MatrixXcd noise(n, 1);
-    dg::generate_dummies(noise, static_cast<std::size_t>(n), 1, 2015);
+    dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 2015);
     d.y = ct::Scalar(2.0, 1.0) * d.X.col(0) - 1.5 * d.X.col(5) + ct::Scalar(0.0, 1.0) * d.X.col(10) +
           0.8 * d.X.col(15) + 1.5 * noise.col(0);
     d.y.array() += ct::Scalar(10.0, -4.0);

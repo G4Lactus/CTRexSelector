@@ -15,9 +15,9 @@
 #include <cutils/datageneration/utils_noisegen.hpp>
 #include <cutils/random/portable_distributions.hpp>
 
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace noisegen = ctrex::cutils::datageneration::noisegen;
-namespace rnd = ctrex::cutils::random;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace noisegen = ctrex::utils::datageneration::noisegen;
+namespace rnd = ctrex::utils::random;
 
 namespace ctrex::test::utils {
 

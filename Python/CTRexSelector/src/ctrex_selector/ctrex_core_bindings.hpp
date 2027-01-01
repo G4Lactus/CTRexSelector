@@ -34,7 +34,7 @@ namespace py = pybind11;
 
 namespace tc_bind {
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 
 /** @brief The control argument of the plain selector: a CTRexControl and no derived control. The C++ constructor
  *  refuses a derived one when the program compiles, because its own fields would be dropped. */
@@ -102,7 +102,7 @@ public:
 
 inline void bind_ctrex_core(py::module& m) {
     namespace tc = tc_bind::tc;
-    namespace dg = tc_bind::dg;
+    namespace dummygen = tc_bind::dummygen;
     using ctrex_py::core_getter;
 
     // ------------------------------------------------------------------
@@ -140,65 +140,65 @@ inline void bind_ctrex_core(py::module& m) {
                "Horizontally expand the dummy matrices (reuses earlier draws).")
         .export_values();
 
-    py::class_<dg::DummyDistribution> dummy_dist(m, "DummyDistribution",
+    py::class_<dummygen::DummyDistribution> dummy_dist(m, "DummyDistribution",
             "The kind of the dummies that a selector draws (default MATCHED).");
     // The values stay in DummyDistribution.Type: a selector takes a DummyDistribution and not its type.
-    py::enum_<dg::DummyDistribution::Type>(dummy_dist, "Type",
+    py::enum_<dummygen::DummyDistribution::Type>(dummy_dist, "Type",
             "Dummy distribution type enumeration.")
-        .value("MATCHED", dg::DummyDistribution::Type::MATCHED,
+        .value("MATCHED", dummygen::DummyDistribution::Type::MATCHED,
                "Each dummy holds the circularity quotient of a column of X "
                "exactly and is random otherwise. In T-Rex+GVS a Gaussian draw "
                "with the covariance and the pseudo-covariance of the cluster.")
         .value("COMPLEX_GAUSSIAN",
-               dg::DummyDistribution::Type::COMPLEX_GAUSSIAN,
+               dummygen::DummyDistribution::Type::COMPLEX_GAUSSIAN,
                "Proper (circularly-symmetric) complex Gaussian CN(0, 1), "
                "whatever X is. In T-Rex+GVS a proper draw with the covariance "
                "of the cluster.");
     dummy_dist
         .def(py::init<>(), "The default, MATCHED.")
-        .def(py::init<dg::DummyDistribution::Type>(), py::arg("type"))
-        .def_static("matched", &dg::DummyDistribution::matched,
+        .def(py::init<dummygen::DummyDistribution::Type>(), py::arg("type"))
+        .def_static("matched", &dummygen::DummyDistribution::matched,
                     "The matched type: a dummy follows a column of X, and in "
                     "T-Rex+GVS its cluster.")
-        .def_static("complex_gaussian", &dg::DummyDistribution::complex_gaussian,
+        .def_static("complex_gaussian", &dummygen::DummyDistribution::complex_gaussian,
                     "The proper complex Gaussian type: CN(0, 1) dummies, "
                     "whatever X is.")
-        .def_readwrite("type", &dg::DummyDistribution::type,
+        .def_readwrite("type", &dummygen::DummyDistribution::type,
                        "Distribution type (default MATCHED).")
-        .def("get_type", &dg::DummyDistribution::get_type,
+        .def("get_type", &dummygen::DummyDistribution::get_type,
              "Distribution type.");
 
     // ------------------------------------------------------------------
     // Solver dispatch surface
     // ------------------------------------------------------------------
-    namespace sd = tc::sd;
+    namespace disp = tc::disp;
 
-    py::enum_<sd::CTSolverType>(m, "CTSolverType",
+    py::enum_<disp::CTSolverType>(m, "CTSolverType",
             "Solver used for the K random experiments.")
-        .value("CTLARS", sd::CTSolverType::CTLARS,
+        .value("CTLARS", disp::CTSolverType::CTLARS,
                "Complex terminating LARS (default of the plain selector and "
                "of T-Rex+DA).")
-        .value("CTENET", sd::CTSolverType::CTENET,
+        .value("CTENET", disp::CTSolverType::CTENET,
                "CT-ENET, a heuristic in the style of the elastic net: a "
                "ridge-modified CT-LARS path (default of T-Rex+GVS).")
-        .value("CTENET_AUG", sd::CTSolverType::CTENET_AUG,
+        .value("CTENET_AUG", disp::CTSolverType::CTENET_AUG,
                "The cross-check of CTENET: CT-LARS on the row-augmented "
                "system.")
-        .value("CTIENET", sd::CTSolverType::CTIENET,
+        .value("CTIENET", disp::CTSolverType::CTIENET,
                "CT-IENET, a heuristic in the style of the informed elastic "
                "net: a CT-LARS path with the group penalty (T-Rex+GVS only).")
-        .value("CTIENET_AUG", sd::CTSolverType::CTIENET_AUG,
+        .value("CTIENET_AUG", disp::CTSolverType::CTIENET_AUG,
                "The cross-check of CTIENET: CT-LARS on the group-augmented "
                "system (T-Rex+GVS only).")
-        .value("CTOMP", sd::CTSolverType::CTOMP,
+        .value("CTOMP", disp::CTSolverType::CTOMP,
                "Complex terminating orthogonal matching pursuit, a step-wise "
                "solver.")
         .export_values();
 
-    py::class_<sd::CTSolverParams> params(m, "CTSolverParams",
+    py::class_<disp::CTSolverParams> params(m, "CTSolverParams",
             "Solver-specific hyperparameters travelling alongside the type.");
     params
-        .def_readwrite("lambda2", &sd::CTSolverParams::lambda2,
+        .def_readwrite("lambda2", &disp::CTSolverParams::lambda2,
                        "Ridge or group penalty of the elastic-net solvers, >= 0 "
                        "(default 0.1), stated for columns of norm 1. The "
                        "selector applies it times 1 under L2, times n - 1 "
@@ -206,21 +206,21 @@ inline void bind_ctrex_core(py::module& m) {
                        "not finite, also after this product, is refused at "
                        "construction. T-Rex+GVS reads the lambda2 of its own "
                        "control and refuses any value but the default here.")
-        .def_readwrite("tol", &sd::CTSolverParams::tol,
+        .def_readwrite("tol", &disp::CTSolverParams::tol,
                        "Numerical tolerance of the solver, positive and "
                        "finite (default machine epsilon).")
-        .def_readwrite("exch_tie_alpha", &sd::CTSolverParams::exch_tie_alpha,
+        .def_readwrite("exch_tie_alpha", &disp::CTSolverParams::exch_tie_alpha,
                        "Width of the exchangeable-tie band of CTOMP, finite "
                        "and >= 0 (default 0 = off). A CTRexDAControl starts "
                        "at 0.25, and a caller who replaces its solver_params "
                        "as a whole sets 0 again. The other solvers do not "
                        "read it. T-Rex+GVS refuses any value but the default.")
-        .def_readwrite("exch_tie_floor", &sd::CTSolverParams::exch_tie_floor,
+        .def_readwrite("exch_tie_floor", &disp::CTSolverParams::exch_tie_floor,
                        "Minimum |correlation| of an exchangeable-tie "
                        "candidate, in [0, 1) (default 0.5), read when "
                        "exch_tie_alpha > 0. "
                        "T-Rex+GVS refuses any value but the default.");
-    ctrex_py::def_keyword_init<sd::CTSolverParams>(params, "CTSolverParams");
+    ctrex_py::def_keyword_init<disp::CTSolverParams>(params, "CTSolverParams");
 
     // ------------------------------------------------------------------
     // Control

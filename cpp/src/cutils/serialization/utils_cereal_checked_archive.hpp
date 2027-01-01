@@ -26,7 +26,7 @@
 
 // ===================================================================================
 
-namespace ctrex::cutils::serialization {
+namespace ctrex::utils::serialization {
 
 /**
  * @brief Reads the files of cereal::PortableBinaryOutputArchive. The stream has to be a file or a string stream,
@@ -111,13 +111,13 @@ void CEREAL_LOAD_FUNCTION_NAME(CheckedInputArchive& ar, cereal::BinaryData<T>& b
 }
 
 // ===================================================================================
-} /* End of namespace ctrex::cutils::serialization */
+} /* End of namespace ctrex::utils::serialization */
 
 // ===================================================================================
 
 /** @brief The archive that writes the files of CheckedInputArchive. cereal needs the pair to read an enumeration. */
 template <>
-struct cereal::traits::detail::get_output_from_input<ctrex::cutils::serialization::CheckedInputArchive> {
+struct cereal::traits::detail::get_output_from_input<ctrex::utils::serialization::CheckedInputArchive> {
     using type = cereal::PortableBinaryOutputArchive;
 };
 

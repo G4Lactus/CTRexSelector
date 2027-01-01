@@ -14,7 +14,7 @@
 
 // CTRexSelector includes
 #include <cmetrics/metrics.hpp>
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
@@ -25,7 +25,7 @@
 // ===================================================================================
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace datagen = ctrex::cutils::datageneration::datagen;
+namespace datagen = ctrex::utils::datageneration::datagen;
 
 int main() {
     constexpr Eigen::Index n = 80;
@@ -46,7 +46,7 @@ int main() {
     const auto result = selector.select();
 
     const bool ok = result.T_stop >= 1 && result.selected_var.size() == p;
-    std::printf("smoke: version %s, T_stop %zu, selected %zu of %td, %s\n", ctrex::cutils::version().c_str(),
+    std::printf("smoke: version %s, T_stop %zu, selected %zu of %td, %s\n", ctrex::utils::version().c_str(),
                 static_cast<std::size_t>(result.T_stop), result.selected_indices.size(), p,
                 ok ? "ok" : "WRONG SHAPE");
     return ok ? 0 : 1;

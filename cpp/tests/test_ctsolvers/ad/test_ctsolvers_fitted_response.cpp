@@ -33,11 +33,11 @@ namespace ctrex::test::ctsolvers {
 
 namespace {
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fpc = ctrex::cutils::fp_classify;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fpc = ctrex::utils::fp_classify;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
+namespace lg = ctrex::utils::logging;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
 using MatMap = Eigen::Map<Eigen::MatrixXcd>;
@@ -87,7 +87,7 @@ struct Data {
 /** @brief Seeded complex Gaussian columns. */
 ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
     ct::MatrixXcd M(n, p);
-    dg::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
+    dummygen::generate_dummies(M, static_cast<std::size_t>(n), static_cast<std::size_t>(p), seed);
     return M;
 }
 

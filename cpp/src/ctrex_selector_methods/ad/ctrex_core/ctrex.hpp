@@ -68,10 +68,10 @@ namespace ctrex::ctrex_selector_methods::ad::ctrex_core {
 // ===================================================================================
 
 // Namespace alias for the data normalizer (scaling modes, parameters)
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
 
 // Namespace alias for the solver dispatch layer (solver types, hyperparams)
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
 
 // ===================================================================================
 
@@ -83,13 +83,13 @@ namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
  * target. The stagnation stop ends it and is on for CT-OMP by default
  * (CTRexControl::tloop_stagnation_stop).
  */
-inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
+inline constexpr bool is_greedy_solver(disp::CTSolverType st) noexcept {
     switch (st) {
-        case sd::CTSolverType::CTLARS:
-        case sd::CTSolverType::CTENET:
-        case sd::CTSolverType::CTENET_AUG:
-        case sd::CTSolverType::CTIENET:
-        case sd::CTSolverType::CTIENET_AUG:
+        case disp::CTSolverType::CTLARS:
+        case disp::CTSolverType::CTENET:
+        case disp::CTSolverType::CTENET_AUG:
+        case disp::CTSolverType::CTIENET:
+        case disp::CTSolverType::CTIENET_AUG:
             return false;
         default:
             return true;  // CTOMP and any future greedy family member
@@ -98,7 +98,7 @@ inline constexpr bool is_greedy_solver(sd::CTSolverType st) noexcept {
 
 /** @brief Refuses a solver that needs the groups of T-Rex+GVS (CTIENET, CTIENET_AUG), under the name of the
  *  selector that cannot run it. Throws std::invalid_argument, and returns for every other solver. */
-void refuse_foreign_solver(sd::CTSolverType solver_type, const char* selector);
+void refuse_foreign_solver(disp::CTSolverType solver_type, const char* selector);
 
 // ===================================================================================
 
@@ -138,7 +138,7 @@ struct CTRexControl {
      *  COMPLEX_GAUSSIAN is the proper complex Gaussian dummy of the published selector, in T-Rex+GVS with the
      *  covariance of its cluster alone. It holds the target FDR for proper columns and can exceed it for others,
      *  the far end being a real-valued X with real-valued noise. */
-    ctrex::cutils::datageneration::dummygen::DummyDistribution dummy_distribution{};
+    ctrex::utils::datageneration::dummygen::DummyDistribution dummy_distribution{};
 
     /** @brief L-loop strategy (default STANDARD). */
     LLoopStrategy lloop_strategy = LLoopStrategy::STANDARD;
@@ -186,12 +186,12 @@ struct CTRexControl {
      *  selector and T-Rex+DA refuse CTIENET and CTIENET_AUG, which need groups. T-Rex+GVS takes CTENET or
      *  CTENET_AUG with gvs_type = EN and CTIENET or CTIENET_AUG with gvs_type = IEN, where the default
      *  CTENET stands for CTIENET. It refuses any other solver. */
-    sd::CTSolverType solver_type = sd::CTSolverType::CTLARS;
+    disp::CTSolverType solver_type = disp::CTSolverType::CTLARS;
 
     /** @brief Solver hyperparameters. Each field of CTSolverParams says which selector reads it: the plain
      *  selector and T-Rex+DA read all of them. T-Rex+GVS reads `tol` alone and refuses another value than
      *  the default in the others. */
-    sd::CTSolverParams solver_params{};
+    disp::CTSolverParams solver_params{};
 
     /** @brief Stagnation stop: ends the T-loop after tloop_max_stagnant_steps steps whose count of selected variables
      *  does not grow. AUTO (nullopt, default) is on for CT-OMP, with which the T-loop can run on to its bound,
@@ -227,7 +227,7 @@ concept DerivedCTRexControl =
  * @brief Returns the 0-based indices of the selected variables, ascending:
  * the positions of the entries 1 of a selection indicator.
  */
-inline std::vector<std::size_t> selected_indices_of(const ctrex::cutils::types::VectorXi& selected_var) {
+inline std::vector<std::size_t> selected_indices_of(const ctrex::utils::types::VectorXi& selected_var) {
     std::vector<std::size_t> indices;
     for (Eigen::Index j = 0; j < selected_var.size(); ++j) {
         if (selected_var(j) == 1) { indices.push_back(static_cast<std::size_t>(j)); }
@@ -241,7 +241,7 @@ inline std::vector<std::size_t> selected_indices_of(const ctrex::cutils::types::
  */
 struct CTRexResult {
     /** @brief 0/1 selection indicator over the p original variables. */
-    ctrex::cutils::types::VectorXi selected_var;
+    ctrex::utils::types::VectorXi selected_var;
 
     /** @brief 0-based indices of the selected variables, ascending. */
     std::vector<std::size_t> selected_indices;
@@ -252,7 +252,7 @@ struct CTRexResult {
 
     /** @brief Number of selected variables per (T, V) cell. It has T_stop - 1 rows when T_stop > 1,
      *  because the selection leaves the final T out, else one row, and V_len columns. */
-    ctrex::cutils::types::MatrixXd R_mat;
+    ctrex::utils::types::MatrixXd R_mat;
 
     /** @brief Final T_stop reached by the T-loop. The selection is taken at
      *  T_star, which lies below T_stop when the T-loop ran. */
@@ -270,19 +270,19 @@ struct CTRexResult {
     std::size_t dummy_multiplier_L{};
 
     /** @brief Estimated FDP per (T, V) cell (T_stop x V_len). */
-    ctrex::cutils::types::MatrixXd FDP_hat_mat;
+    ctrex::utils::types::MatrixXd FDP_hat_mat;
 
     /** @brief Relative occurrences per T (T_stop x p). */
-    ctrex::cutils::types::MatrixXd Phi_mat;
+    ctrex::utils::types::MatrixXd Phi_mat;
 
     /** @brief Deflated occurrences at the final T (p): capped at 1 from
      *  above, negative values kept. For T_stop > 1 this is not the step
      *  of the selection, which is taken at T_star < T_stop. */
-    ctrex::cutils::types::VectorXd Phi_prime;
+    ctrex::utils::types::VectorXd Phi_prime;
 
     /** @brief Voting grid of the T-Rex paper: (K + 2i) / (2K) for
      *  i = 0, 1, ... while below 1 (ends at 1 - 1/K or 1 - 1/(2K)). */
-    ctrex::cutils::types::VectorXd voting_grid;
+    ctrex::utils::types::VectorXd voting_grid;
 
     /** @brief Mean of the FDP estimate of the selection over the K random experiments: the mean of the K
      *  jackknife pseudo-values at the cell (T_star, v_thresh), cut to [0, 1]. Each of them leaves one experiment
@@ -319,13 +319,13 @@ struct CTRexResult {
  */
 struct StepEvaluation {
     /** @brief Relative occurrences fed to the accumulators (p). */
-    ctrex::cutils::types::VectorXd Phi;
+    ctrex::utils::types::VectorXd Phi;
 
     /** @brief Deflated occurrences Phi_prime (p). */
-    ctrex::cutils::types::VectorXd Phi_prime;
+    ctrex::utils::types::VectorXd Phi_prime;
 
     /** @brief Estimated FDP over the voting grid (V_len). */
-    ctrex::cutils::types::VectorXd FDP_hat;
+    ctrex::utils::types::VectorXd FDP_hat;
 };
 
 
@@ -456,20 +456,20 @@ public:
     // ==========================================================================
 
     /** @brief Returns the column means removed from X (p; zero without centering). */
-    const ctrex::cutils::types::VectorXcd& get_X_means() const noexcept { return norm_params_.X_means; }
+    const ctrex::utils::types::VectorXcd& get_X_means() const noexcept { return norm_params_.X_means; }
 
     /** @brief Returns the column scales divided out of X (p; one under ScalingMode::NONE). */
-    const ctrex::cutils::types::VectorXd& get_X_scales() const noexcept { return norm_params_.X_scales; }
+    const ctrex::utils::types::VectorXd& get_X_scales() const noexcept { return norm_params_.X_scales; }
 
     /** @brief Returns the mean removed from y (zero without centering). */
-    ctrex::cutils::types::Scalar get_y_mean() const noexcept { return norm_params_.y_mean; }
+    ctrex::utils::types::Scalar get_y_mean() const noexcept { return norm_params_.y_mean; }
 
     // ==========================================================================
     // Getters: the result (CTRexResult, field by field; empty or 0 before select())
     // ==========================================================================
 
     /** @brief Returns the 0/1 selection indicator (CTRexResult::selected_var). */
-    const ctrex::cutils::types::VectorXi& get_selected_var() const noexcept { return result_.selected_var; }
+    const ctrex::utils::types::VectorXi& get_selected_var() const noexcept { return result_.selected_var; }
 
     /** @brief Returns the 0-based indices of the selected variables, ascending. */
     const std::vector<std::size_t>& get_selected_indices() const noexcept { return result_.selected_indices; }
@@ -490,22 +490,22 @@ public:
     std::size_t get_T_star() const noexcept { return result_.T_star; }
 
     /** @brief Returns the voting grid. */
-    const ctrex::cutils::types::VectorXd& get_voting_grid() const noexcept { return result_.voting_grid; }
+    const ctrex::utils::types::VectorXd& get_voting_grid() const noexcept { return result_.voting_grid; }
 
     /** @brief Returns the winning voting threshold. */
     double get_v_thresh() const noexcept { return result_.v_thresh; }
 
     /** @brief Returns the estimated FDP per (T, V) cell. */
-    const ctrex::cutils::types::MatrixXd& get_FDP_hat_mat() const noexcept { return result_.FDP_hat_mat; }
+    const ctrex::utils::types::MatrixXd& get_FDP_hat_mat() const noexcept { return result_.FDP_hat_mat; }
 
     /** @brief Returns the relative occurrences per T. */
-    const ctrex::cutils::types::MatrixXd& get_Phi_mat() const noexcept { return result_.Phi_mat; }
+    const ctrex::utils::types::MatrixXd& get_Phi_mat() const noexcept { return result_.Phi_mat; }
 
     /** @brief Returns the number of selected variables per (T, V) cell. */
-    const ctrex::cutils::types::MatrixXd& get_R_mat() const noexcept { return result_.R_mat; }
+    const ctrex::utils::types::MatrixXd& get_R_mat() const noexcept { return result_.R_mat; }
 
     /** @brief Returns the deflated occurrences at the final T. */
-    const ctrex::cutils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
+    const ctrex::utils::types::VectorXd& get_Phi_prime() const noexcept { return result_.Phi_prime; }
 
     /** @brief Returns the mean of the FDP estimate of the selection over the random experiments
      *  (CTRexResult::mean_FDP_hat). */
@@ -559,10 +559,10 @@ protected:
      * @param V Voting grid.
      */
     virtual StepEvaluation evaluate_experiment(
-        const ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentResults& rand_exp,
+        const ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentResults& rand_exp,
         Eigen::Index T_stop,
         Eigen::Index num_dummies,
-        const ctrex::cutils::types::VectorXd& V);
+        const ctrex::utils::types::VectorXd& V);
 
     /** @brief Seed per-T accumulators with the final L-loop evaluation (row 0).
      *  Default: no-op. ctrex_da seeds its per-rho BT accumulators. */
@@ -592,7 +592,7 @@ protected:
     /** @brief The occurrences (p x T_star) that an FDP estimate reads, from the vote counts (p x T_star) of a
      *  number of experiments. */
     using OccurrencesOfVotes =
-        std::function<ctrex::cutils::types::MatrixXd(const ctrex::cutils::types::MatrixXd& votes, double experiments)>;
+        std::function<ctrex::utils::types::MatrixXd(const ctrex::utils::types::MatrixXd& votes, double experiments)>;
 
     /** @brief Jackknife of the FDP estimate at the selected cell (index @p v_index of the voting grid). Sets
      *  mean_FDP_hat, cut to [0, 1], and sd_FDP_hat of @p result, and leaves both at 0 for an empty selection. Every
@@ -600,7 +600,7 @@ protected:
      *  T_star of @p Phi_mat, the occurrences of the full run with one row per T, holds the selected variables and
      *  those above 0.5 fixed. */
     void jackknife_selected_cell(CTRexResult& result, Eigen::Index v_index,
-                                 const ctrex::cutils::types::MatrixXd& Phi_mat,
+                                 const ctrex::utils::types::MatrixXd& Phi_mat,
                                  const OccurrencesOfVotes& occurrences) const;
 
     /** @brief Returns the voting grid of the T-Rex paper: point i is the one
@@ -608,13 +608,13 @@ protected:
      *  It ends at 1 - 1/K (even K) or 1 - 1/(2K) (odd K) and has
      *  floor((K - 1) / 2) + 1 points; a vote share m / K on a point is the
      *  identical double. */
-    ctrex::cutils::types::VectorXd create_voting_grid() const;
+    ctrex::utils::types::VectorXd create_voting_grid() const;
 
     /** @brief Returns the index of the L-loop's reference level in the grid
      *  V: the last point <= CTRexControl::opt_thresh; 0 when the threshold lies
      *  below the grid (or is NaN), the last index for a threshold >= 1.
      *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
-    Eigen::Index optimization_point_index(const ctrex::cutils::types::VectorXd& V) const;
+    Eigen::Index optimization_point_index(const ctrex::utils::types::VectorXd& V) const;
 
     /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.
      *
@@ -637,11 +637,11 @@ protected:
     /** @brief Coherence distance matrix 1 - |rho| of the columns of the working design, the one that the
      *  solvers see: the centered columns under CTRexControl::center, the columns as given otherwise. The scale
      *  of a column does not change its coherence. The derived selectors group and cluster on it. */
-    ctrex::cutils::types::MatrixXd coherence_distance_matrix() const;
+    ctrex::utils::types::MatrixXd coherence_distance_matrix() const;
 
     /** @brief Same as coherence_distance_matrix() for a subset of the columns. The coherence of a pair depends
      *  on its two columns alone, so a subset is clustered on its own distance matrix. */
-    ctrex::cutils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
+    ctrex::utils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
 
     /** @brief Two coherence distances that differ by at most 2^-32 are tied, in
      *  the clustering, the cuts and the neighbor thresholds of the derived selectors. Equal coherences differ
@@ -659,7 +659,7 @@ protected:
     Eigen::Map<Eigen::MatrixXcd>* X_{};
 
     /** @brief Working copy of the response, centered only under CTRexControl::center. */
-    ctrex::cutils::types::VectorXcd y_centered_;
+    ctrex::utils::types::VectorXcd y_centered_;
 
     /** @brief Normalization parameters (means/scales of X, mean of y). */
     dn::NormalizationParams norm_params_;
@@ -674,7 +674,7 @@ protected:
 
     /** @brief Circularity quotients of the working columns of X (p), which the dummies of build_design() take over.
      *  Empty unless CTRexControl::dummy_distribution is MATCHED. T-Rex+GVS does not read them. */
-    ctrex::cutils::types::VectorXcd dummy_quotients_;
+    ctrex::utils::types::VectorXcd dummy_quotients_;
 
     /** @brief True after restore() gave X back before a run. */
     bool released_{false};
@@ -710,10 +710,10 @@ protected:
     bool verbose_{};
 
     /** @brief Experiment driver (owns dummy blocks and warm-started solvers). */
-    std::unique_ptr<ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentRunner> runner_;
+    std::unique_ptr<ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentRunner> runner_;
 
     /** @brief Retained standardized dummy blocks for HCONCAT expansion. */
-    std::vector<ctrex::cutils::types::MatrixXcd> retained_dummies_;
+    std::vector<ctrex::utils::types::MatrixXcd> retained_dummies_;
 
     /** @brief Name of the selector that was built. It starts the texts of the checks and the warnings. */
     std::string selector_name_;

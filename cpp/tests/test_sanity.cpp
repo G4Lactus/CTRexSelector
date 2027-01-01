@@ -3,11 +3,11 @@
 #include <cutils/version.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 
 // The library reports the version of the CMake project
 TEST(SanityCheck, Version) {
-    EXPECT_EQ(ctrex::cutils::version(), CTREX_TEST_PROJECT_VERSION);
+    EXPECT_EQ(ctrex::utils::version(), CTREX_TEST_PROJECT_VERSION);
 }
 
 // Complex type aliases and signum behave as expected

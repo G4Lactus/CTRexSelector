@@ -40,20 +40,20 @@
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace ct = ctrex::cutils::types;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace ct = ctrex::utils::types;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
-namespace er = ctrex::ctrex_selector_methods::ad::ctrex_utils;
+namespace er = ctrex::ctrex_selector_methods::ad::utils::experiment_runner;
 namespace fx = ctrex::test::support;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace lg = ctrex::cutils::logging;
-namespace rnd = ctrex::cutils::random;
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+namespace lg = ctrex::utils::logging;
+namespace rnd = ctrex::utils::random;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 using ctrex::ctsolvers::ad::CTSolverBase;
-using ctrex::cutils::datageneration::dummygen::DummyDistribution;
-using sd::CTSolverType;
+using ctrex::utils::datageneration::dummygen::DummyDistribution;
+using disp::CTSolverType;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -198,7 +198,7 @@ public:
     }
 
     /** @brief Returns the name of the solver type in the resolved control. */
-    std::string solver_type() const { return sd::solver_type_name(this->ctrex_control_.solver_type); }
+    std::string solver_type() const { return disp::solver_type_name(this->ctrex_control_.solver_type); }
 
     /** @brief Returns the records of the solvers, in the order in which they were built. */
     const std::vector<SolverRecord>& records() const { return recording_runner_->records; }
@@ -393,7 +393,7 @@ std::string unfit_solver_text(tg::GVSType track, CTSolverType got) {
         ? "CTRexGVSSelector: solver_type must be CTENET (the default) or CTENET_AUG for gvs_type = EN."
         : "CTRexGVSSelector: solver_type must be CTIENET (which the default CTENET stands for) or CTIENET_AUG "
           "for gvs_type = IEN.";
-    return must + " Got: " + sd::solver_type_name(got) + ".";
+    return must + " Got: " + disp::solver_type_name(got) + ".";
 }
 
 /** @brief The solver types that do not fit a track, one outside of the enumeration included. */
@@ -557,11 +557,11 @@ concept NamesTheSolverOfTheIENTrack = requires(Control& control) { control.ien_s
 /** @brief The control of T-Rex+GVS names CTENET by default, in the field of the base control and in no other
  *  field. The other two selectors keep CTLARS. */
 TEST(SolverOfTRexGVS, TheControlNamesCTENETByDefaultInOneField) {
-    EXPECT_STREQ(sd::solver_type_name(tg::CTRexGVSControl{}.solver_type), "CTENET");
+    EXPECT_STREQ(disp::solver_type_name(tg::CTRexGVSControl{}.solver_type), "CTENET");
     EXPECT_FALSE(NamesTheSolverOfTheENTrack<tg::CTRexGVSControl>) << "the control has a field en_solver";
     EXPECT_FALSE(NamesTheSolverOfTheIENTrack<tg::CTRexGVSControl>) << "the control has a field ien_solver";
-    EXPECT_STREQ(sd::solver_type_name(tc::CTRexControl{}.solver_type), "CTLARS");
-    EXPECT_STREQ(sd::solver_type_name(da::CTRexDAControl{}.solver_type), "CTLARS");
+    EXPECT_STREQ(disp::solver_type_name(tc::CTRexControl{}.solver_type), "CTLARS");
+    EXPECT_STREQ(disp::solver_type_name(da::CTRexDAControl{}.solver_type), "CTLARS");
 }
 
 /** @brief Every experiment runs the solver that solver_type names, and the control of the built selector holds
@@ -573,9 +573,9 @@ TEST(SolverOfTRexGVS, TheNamedSolverRunsAndTheBuiltSelectorHoldsIt) {
         SCOPED_TRACE("expected solver: " + reported_name(expected));
         Copy c(d);
         Recorded<tg::CTRexGVSSelector> selector(c.X_map, c.y_map, 0.2, control);
-        EXPECT_EQ(selector.solver_type(), sd::solver_type_name(expected)) << "before select()";
+        EXPECT_EQ(selector.solver_type(), disp::solver_type_name(expected)) << "before select()";
         selector.select();
-        EXPECT_EQ(selector.solver_type(), sd::solver_type_name(expected)) << "after select()";
+        EXPECT_EQ(selector.solver_type(), disp::solver_type_name(expected)) << "after select()";
         EXPECT_GE(selector.records().size(), control.K);
         EXPECT_EQ(values_of(selector.records(), &SolverRecord::name), std::set<std::string>{reported_name(expected)});
     };
@@ -618,7 +618,7 @@ TEST(SolverOfTRexGVS, ASolverThatDoesNotFitTheTrackIsRefused) {
     for (const Track& track : tracks()) {
         for (const CTSolverType unfit : unfit_solvers(track.type)) {
             for (const bool center : {false, true}) {
-                SCOPED_TRACE(std::string(track.name) + ", " + sd::solver_type_name(unfit) +
+                SCOPED_TRACE(std::string(track.name) + ", " + disp::solver_type_name(unfit) +
                              (center ? ", center" : ", no center"));
                 auto control = track_control(track.type);
                 control.center = center;
@@ -792,7 +792,7 @@ TEST(FieldsThatTRexGVSDoesNotRead, ATieBandIsRefused) {
 TEST(FieldsThatTRexGVSDoesNotRead, TheChecksComeInTheirOrder) {
     const lg::ScopedWarningsOff quiet(true);
     const Data d = small_grouped_data();
-    const sd::CTSolverParams defaults;
+    const disp::CTSolverParams defaults;
     for (const Track& track : tracks()) {
         SCOPED_TRACE(track.name);
         auto control = track_control(track.type);
@@ -918,7 +918,7 @@ concept HoldsGroups = requires(Params& params) { params.groups; };
 
 /** @brief The public solver parameters hold no groups: no selector reads them there. */
 TEST(GroupsOfTRexGVS, TheSolverParametersHoldNoGroups) {
-    EXPECT_FALSE(HoldsGroups<sd::CTSolverParams>) << "CTSolverParams has a field groups";
+    EXPECT_FALSE(HoldsGroups<disp::CTSolverParams>) << "CTSolverParams has a field groups";
 }
 
 /** @brief T-Rex+GVS hands its groups to both solvers of the IEN track: the groups of the clustering, and the

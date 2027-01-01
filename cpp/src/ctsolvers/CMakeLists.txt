@@ -78,7 +78,7 @@ target_include_directories(ctrex_ctsolvers PUBLIC
 # ==============================================================================
 target_link_libraries(ctrex_ctsolvers
     PUBLIC
-        ctrex::cutils                   # Brings Eigen, cereal, OpenMP and the BLAS
+        ctrex::utils                   # Brings Eigen, cereal, OpenMP and the BLAS
 )
 # ==============================================================================
 

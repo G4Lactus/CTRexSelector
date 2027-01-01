@@ -19,10 +19,10 @@
 
 #include "../../support/complex_draws.hpp"
 
-namespace omp_ns = ctrex::ctsolvers::ad::linear_model::omp_based;
-namespace scaler = ctrex::cml_methods::scaler_methods;
-namespace ct = ctrex::cutils::types;
-namespace rnd = ctrex::cutils::random;
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
+namespace scaler = ctrex::ml_methods::scaler_methods;
+namespace ct = ctrex::utils::types;
+namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctsolvers {
@@ -85,11 +85,11 @@ protected:
         scaler::center_y_in_place(y_);
     }
 
-    omp_ns::CTSolverOMP make_solver() {
+    omp::CTSolverOMP make_solver() {
         Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
-        return omp_ns::CTSolverOMP(Xm, Dm, ym, {.normalize = false, .intercept = false});
+        return omp::CTSolverOMP(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
     ct::MatrixXcd full_design() const {
@@ -119,7 +119,7 @@ protected:
         Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
         Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
         for (int seed = 1; seed <= 32; ++seed) {
-            omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.normalize = false, .intercept = false, .tie_seed = seed,
+            omp::CTSolverOMP solver(Xm, Dm, ym, {.normalize = false, .intercept = false, .tie_seed = seed,
                                                     .exch_tie_alpha = alpha, .exch_tie_floor = floor});
             solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
             picks.insert(solver.get_actions()[0][0]);
@@ -304,7 +304,7 @@ TEST_F(CTOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D.cols());
                 Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
                 const double alpha = set % 2 == 0 ? 0.25 : 0.0;
-                omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = alpha});
+                omp::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = alpha});
                 solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
                 const std::vector<int> first = solver.get_actions()[0];
                 picks.insert(first.at(0));
@@ -337,7 +337,7 @@ TEST_F(CTOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
             const auto actions = [&](ct::MatrixXcd X_run, ct::MatrixXcd D_run, ct::VectorXcd y_run, int seed) {
                 Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D_run.cols());
                 Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
-                omp_ns::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = 0.25});
+                omp::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = 0.25});
                 solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
                 return solver.get_actions();
             };
@@ -385,7 +385,7 @@ TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
 
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    auto loaded = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+    auto loaded = omp::CTSolverOMP::load(path, Xm, Dm);
     loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
     EXPECT_EQ(loaded.get_num_steps(), cold.get_num_steps());
@@ -418,18 +418,18 @@ TEST_F(CTOMPTest, ALoadedSolverKeepsTheTieBand) {
         never_saved.execute_step(/*T_stop=*/5, /*early_stop=*/true);
         run_to_the_first_dummy().save(path);
 
-        auto loaded = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        auto loaded = omp::CTSolverOMP::load(path, Xm, Dm);
         loaded.execute_step(/*T_stop=*/5, /*early_stop=*/true);
         EXPECT_EQ(loaded.get_actions(), never_saved.get_actions());
         EXPECT_TRUE(loaded.get_beta_path().dense() == never_saved.get_beta_path().dense());
         EXPECT_EQ(loaded.get_rss(), never_saved.get_rss());
 
-        auto without_band = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        auto without_band = omp::CTSolverOMP::load(path, Xm, Dm);
         without_band.set_exchangeable_tie(0.0);
         without_band.execute_step(/*T_stop=*/5, /*early_stop=*/true);
         if (without_band.get_actions() != never_saved.get_actions()) { ++other_without_band; }
 
-        auto with_default_floor = omp_ns::CTSolverOMP::load(path, Xm, Dm);
+        auto with_default_floor = omp::CTSolverOMP::load(path, Xm, Dm);
         with_default_floor.set_exchangeable_tie(alpha);
         with_default_floor.execute_step(/*T_stop=*/5, /*early_stop=*/true);
         if (with_default_floor.get_actions() != never_saved.get_actions()) { ++other_with_default_floor; }

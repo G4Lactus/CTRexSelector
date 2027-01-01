@@ -30,8 +30,8 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace rates = ctrex::cmetrics;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace metrics = ctrex::metrics;
 
 namespace {
 
@@ -101,8 +101,8 @@ int main(int argc, char** argv) {
         for (auto idx : selected) { std::cout << idx << " "; }
         std::cout << "\nTrue support      : ";
         for (auto idx : data.support) { std::cout << idx << " "; }
-        std::cout << "\nFDP = " << rates::fdp(selected, data.support)
-                  << ", TPP = " << rates::tpp(selected, data.support)
+        std::cout << "\nFDP = " << metrics::fdp(selected, data.support)
+                  << ", TPP = " << metrics::tpp(selected, data.support)
                   << "\n";
     } catch (const std::exception& error) {
         std::cerr << "demo_ctrex: " << error.what() << "\n" << usage << "\n";

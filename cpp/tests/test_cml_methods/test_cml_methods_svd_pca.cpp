@@ -11,10 +11,10 @@
 #include <cml_methods/pca/pca.hpp>
 #include <cml_methods/svd/svd.hpp>
 
-namespace svd = ctrex::cml_methods::svd;
-namespace pca = ctrex::cml_methods::pca;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace ct = ctrex::cutils::types;
+namespace svd = ctrex::ml_methods::svd;
+namespace pca = ctrex::ml_methods::pca;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ml_methods {
 
@@ -24,7 +24,7 @@ protected:
 
     void SetUp() override {
         X_.resize(40, 12);
-        dg::generate_dummies(X_, 40, 12, 21);
+        dummygen::generate_dummies(X_, 40, 12, 21);
     }
 };
 
@@ -54,7 +54,7 @@ TEST_F(ComplexSVDTest, BothMethodsReconstructTallAndWideMatrices) {
     for (const auto method : {svd::SVDMethod::JACOBI, svd::SVDMethod::DIVIDE_AND_CONQUER}) {
         for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{60, 40}, {25, 45}}) {
             ct::MatrixXcd X(n, p);
-            dg::generate_dummies(X, n, p, 5);
+            dummygen::generate_dummies(X, n, p, 5);
             const auto result = svd::SVD::compute(X, method);
             const std::string what = std::to_string(n) + " x " + std::to_string(p) + ", method " +
                                      std::to_string(static_cast<int>(method));
@@ -76,7 +76,7 @@ TEST_F(ComplexSVDTest, BothMethodsReconstructTallAndWideMatrices) {
 
 TEST_F(ComplexSVDTest, JacobiIsTheDefaultMethod) {
     ct::MatrixXcd X(60, 40);
-    dg::generate_dummies(X, 60, 40, 5);
+    dummygen::generate_dummies(X, 60, 40, 5);
     const auto by_default = svd::SVD::compute(X);
     const auto jacobi = svd::SVD::compute(X, svd::SVDMethod::JACOBI);
     const auto divide = svd::SVD::compute(X, svd::SVDMethod::DIVIDE_AND_CONQUER);

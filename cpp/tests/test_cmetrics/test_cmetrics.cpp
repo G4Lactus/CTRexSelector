@@ -6,10 +6,12 @@
 #include <cmetrics/metrics.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace metrics = ctrex::cmetrics;
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 
-namespace ctrex::test::cmetrics {
+namespace ctrex::test::metrics {
+
+// Inside the test namespace, whose last level has the same name
+namespace metrics = ctrex::metrics;
 
 TEST(MetricsTest, CountsOnIndexSets) {
     const std::vector<std::size_t> selected = {0, 2, 5, 7};
@@ -127,4 +129,4 @@ TEST(MetricsTest, ASelectionUnderTheNullModelHasTheFdpOne) {
     EXPECT_EQ(metrics::fdp_dense(beta_hat, zero), 1.0);
 }
 
-} /* End of namespace ctrex::test::cmetrics */
+} /* End of namespace ctrex::test::metrics */

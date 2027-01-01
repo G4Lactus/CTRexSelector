@@ -72,14 +72,14 @@ namespace ctrex::ctsolvers::ad {
 // ===================================================================================
 
 /** @brief Complex scalar type shared by all solvers. */
-using Scalar = ctrex::cutils::types::Scalar;
+using Scalar = ctrex::utils::types::Scalar;
 
 // ===================================================================================
 
 /** @brief The guard of Eigen's thread count (cutils/openmp/utils_eigen_threads.hpp). A solver step runs
  *  Eigen's own products on one thread whatever its budget: Eigen splits a product by its team size, so the
  *  last bits would move with the thread count. The budget of a solver is for its own regions. */
-using EigenThreadBudgetGuard = ctrex::cutils::openmp::EigenThreadBudgetGuard;
+using EigenThreadBudgetGuard = ctrex::utils::openmp::EigenThreadBudgetGuard;
 
 // ===================================================================================
 
@@ -265,8 +265,8 @@ protected:
     /** @brief Claims on the caller's X and D while this solver holds them preprocessed in place: taken in
      *  preprocess(), released by restore() and by the destructor. A reader and a loaded solver hold none.
      *  See cutils/buffer_registry.hpp. */
-    mutable ctrex::cutils::buffer_registry::BufferClaim claim_x_{};
-    mutable ctrex::cutils::buffer_registry::BufferClaim claim_d_{};
+    mutable ctrex::utils::buffer_registry::BufferClaim claim_x_{};
+    mutable ctrex::utils::buffer_registry::BufferClaim claim_d_{};
 
     /** @brief True after restore() gave X and D back: the state of the solver fits them standardized, so a
      *  step refuses until reconnect() binds matrices again. */
@@ -1199,7 +1199,7 @@ protected:
                 solver.concat_msg(solver.message_tag(), ": load(): cannot open '", filename, "' for reading."));
         }
         solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
-            ctrex::cutils::serialization::CheckedInputArchive iarchive(is);
+            ctrex::utils::serialization::CheckedInputArchive iarchive(is);
             iarchive(solver);
             solver.check_loaded_standardization();
         });

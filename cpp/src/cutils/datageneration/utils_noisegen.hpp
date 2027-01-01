@@ -33,8 +33,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cutils::datageneration::noisegen
-namespace ctrex::cutils::datageneration::noisegen {
+// Embedded into namespace ctrex::utils::datageneration::noisegen
+namespace ctrex::utils::datageneration::noisegen {
 
 // ===================================================================================
 
@@ -60,9 +60,9 @@ inline double snr_db_to_linear(double snr_db) {
  * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
  */
 inline double snr_linear_to_db(double snr_linear) {
-    if (ctrex::cutils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
+    if (ctrex::utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
         throw std::invalid_argument("snr_linear_to_db: snr_linear must be > 0. Got: " +
-                                    ctrex::cutils::text::number(snr_linear));
+                                    ctrex::utils::text::number(snr_linear));
     }
     return 10.0 * std::log10(snr_linear);
 }
@@ -75,7 +75,7 @@ inline double snr_linear_to_db(double snr_linear) {
  *
  * @return Mean squared modulus of the entries.
  */
-inline double signal_power(const ctrex::cutils::types::VectorXcd& y) {
+inline double signal_power(const ctrex::utils::types::VectorXcd& y) {
     if (y.size() == 0) {
         throw std::invalid_argument("signal_power: y must have at least one entry. Got: 0 entries.");
     }
@@ -94,12 +94,12 @@ inline double signal_power(const ctrex::cutils::types::VectorXcd& y) {
  * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
  */
 inline double noise_power_for_snr(
-    const ctrex::cutils::types::VectorXcd& y_true,
+    const ctrex::utils::types::VectorXcd& y_true,
     double snr_linear
 ) {
-    if (ctrex::cutils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
+    if (ctrex::utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
         throw std::invalid_argument("noise_power_for_snr: snr_linear must be > 0. Got: " +
-                                    ctrex::cutils::text::number(snr_linear));
+                                    ctrex::utils::text::number(snr_linear));
     }
     return signal_power(y_true) / snr_linear;
 }
@@ -119,17 +119,17 @@ inline double noise_power_for_snr(
  *
  * @throws std::invalid_argument if noise_power is negative or not finite.
  */
-inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
+inline ctrex::utils::types::VectorXcd generate_ccg_noise(
     Eigen::Index n,
     double noise_power,
     unsigned int seed
 ) {
-    using ctrex::cutils::types::Scalar;
-    using ctrex::cutils::types::VectorXcd;
+    using ctrex::utils::types::Scalar;
+    using ctrex::utils::types::VectorXcd;
 
-    if (!ctrex::cutils::fp_classify::isfinite(noise_power) || noise_power < 0.0) {
+    if (!ctrex::utils::fp_classify::isfinite(noise_power) || noise_power < 0.0) {
         throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0 and finite. Got: " +
-                                    ctrex::cutils::text::number(noise_power));
+                                    ctrex::utils::text::number(noise_power));
     }
 
     const double component_sd = std::sqrt(noise_power / 2.0);
@@ -137,7 +137,7 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
 
     VectorXcd z(n);
     for (Eigen::Index i = 0; i < n; ++i) {
-        const auto [re, im] = ctrex::cutils::random::normal_pair(gen);
+        const auto [re, im] = ctrex::utils::random::normal_pair(gen);
         z(i) = Scalar(component_sd * re, component_sd * im);
     }
     return z;
@@ -145,6 +145,6 @@ inline ctrex::cutils::types::VectorXcd generate_ccg_noise(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cutils::datageneration::noisegen */
+} /* End of namespace ctrex::utils::datageneration::noisegen */
 
 #endif /* CUTILS_DATAGENERATION_UTILS_NOISEGEN_HPP */

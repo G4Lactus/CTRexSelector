@@ -38,7 +38,7 @@
 
 // ===================================================================================
 
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer {
+namespace ctrex::ctrex_selector_methods::ad::utils::data_normalizer {
 
 // ===================================================================================
 
@@ -71,15 +71,15 @@ enum class ScalingMode {
  */
 struct NormalizationParams {
     /** @brief Complex means of each column in X. */
-    ctrex::cutils::types::VectorXcd X_means;
+    ctrex::utils::types::VectorXcd X_means;
 
     /** @brief Per-column real scale divisor actually applied (the L2 norm in
      *  ScalingMode::L2, the sample SD in ScalingMode::ZSCORE). Used as-is by
      *  denormalize_X to invert the scaling regardless of mode. */
-    ctrex::cutils::types::VectorXd X_scales;
+    ctrex::utils::types::VectorXd X_scales;
 
     /** @brief Complex mean of y. */
-    ctrex::cutils::types::Scalar y_mean{};
+    ctrex::utils::types::Scalar y_mean{};
 };
 
 
@@ -134,10 +134,10 @@ inline constexpr double constant_mean_level_ratio = 1.0 - 1e-6;
  * ScalingMode::NONE (0 in the other modes).
  */
 Eigen::Index validate_X(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
     bool center,
     ScalingMode mode = ScalingMode::L2,
-    int n_threads = ctrex::cutils::openmp::get_num_threads(),
+    int n_threads = ctrex::utils::openmp::get_num_threads(),
     const char* owner = "validate_X");
 
 /**
@@ -150,18 +150,18 @@ Eigen::Index validate_X(
  * @param X Complex matrix (n x p) with finite entries.
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
-ctrex::cutils::types::VectorXcd relative_column_means(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-    int n_threads = ctrex::cutils::openmp::get_num_threads());
+ctrex::utils::types::VectorXcd relative_column_means(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+    int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /** @brief Returns the circularity quotient of each column of X, sum c^2 / sum |c|^2 with c the column minus its
  *  mean: 1 for a real column, -1 for a purely imaginary one, near 0 for a proper one, of modulus at most 1.
  *  0 for a zero column and for a constant one, by the test of validate_X() under centering.
  *  @param X Complex matrix (n x p) with finite entries, read only.
  *  @param n_threads Thread budget of the column pass (default: the budget of the library). */
-[[nodiscard]] ctrex::cutils::types::VectorXcd circularity_quotients(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
-    int n_threads = ctrex::cutils::openmp::get_num_threads());
+[[nodiscard]] ctrex::utils::types::VectorXcd circularity_quotients(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+    int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /**
  * @brief Leaves each column the given share of its mean: subtracts (1 - share) * mean_j in place.
@@ -171,9 +171,9 @@ ctrex::cutils::types::VectorXcd relative_column_means(
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void shrink_column_means(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
     double share,
-    int n_threads = ctrex::cutils::openmp::get_num_threads());
+    int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /**
  * @brief Scales (and optionally centers) the columns of X in place, storing
@@ -194,11 +194,11 @@ void shrink_column_means(
  * @param owner Name that starts the error texts.
  */
 void normalize_X(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
     NormalizationParams& params,
     bool center,
     ScalingMode mode = ScalingMode::L2,
-    int n_threads = ctrex::cutils::openmp::get_num_threads(),
+    int n_threads = ctrex::utils::openmp::get_num_threads(),
     const char* owner = "normalize_X");
 
 /**
@@ -215,10 +215,10 @@ void normalize_X(
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void normalize_matrix(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> M,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
     bool center,
     ScalingMode mode = ScalingMode::L2,
-    int n_threads = ctrex::cutils::openmp::get_num_threads());
+    int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /**
  * @brief Reverses the column normalization: X = X_normalized * scale + mean.
@@ -227,19 +227,19 @@ void normalize_matrix(
  * @param params Parameters from a prior normalize_X call.
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
-void denormalize_X(Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+void denormalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
                   const NormalizationParams& params,
-                  int n_threads = ctrex::cutils::openmp::get_num_threads());
+                  int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /** @brief Centers y in place when @p center says so, stores its mean in @p params (zero without centering) and
  *  returns whether y has variation (true without centering). A response without variation is set to zero:
  *  what centering leaves of it is rounding, by the test of the solvers (center_response()). An entry that
  *  is not finite throws std::invalid_argument with its 0-based index, behind @p owner, before y is written. */
-[[nodiscard]] bool center_y(ctrex::cutils::types::VectorXcd& y, NormalizationParams& params,
+[[nodiscard]] bool center_y(ctrex::utils::types::VectorXcd& y, NormalizationParams& params,
                             bool center, const char* owner = "center_y");
 
 // ===================================================================================
 
-} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer */
+} /* End of namespace ctrex::ctrex_selector_methods::ad::utils::data_normalizer */
 
 #endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_DATA_NORMALIZER_HPP */

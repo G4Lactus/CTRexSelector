@@ -97,7 +97,7 @@ back.
 #include <cutils/datageneration/utils_dummygen.hpp>
 
 Eigen::MatrixXcd dummies(300, 500);
-ctrex::cutils::datageneration::dummygen::generate_dummies(dummies, 300, 500, 7);  // proper complex Gaussian, seed 7
+ctrex::utils::datageneration::dummygen::generate_dummies(dummies, 300, 500, 7);  // proper complex Gaussian, seed 7
 Eigen::Map<Eigen::MatrixXcd> D(dummies.data(), dummies.rows(), dummies.cols());
 
 ctrex::ctsolvers::ad::CTSolverOptions options;

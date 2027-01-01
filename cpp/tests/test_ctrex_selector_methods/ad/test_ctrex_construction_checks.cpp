@@ -31,9 +31,9 @@
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace datagen = ctrex::cutils::datageneration::datagen;
-namespace ct = ctrex::cutils::types;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace datagen = ctrex::utils::datageneration::datagen;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::ctrex_selector_methods {
 
@@ -159,7 +159,7 @@ TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefuse
         EXPECT_NO_THROW({ const tc::CTRexSelector third(beside, c.y_map, 0.1, control); });
     }
     EXPECT_TRUE(c.X.isApprox(c.X_before, 1e-12));
-    EXPECT_FALSE(ctrex::cutils::buffer_registry::is_claimed(
+    EXPECT_FALSE(ctrex::utils::buffer_registry::is_claimed(
         c.X.data(), static_cast<std::size_t>(c.X.size()) * sizeof(ct::Scalar)));
 }
 
@@ -337,9 +337,9 @@ TEST(ConstructionChecks, TheBaseControlIsCheckedInFull) {
  *  at construction with one text, not only in the dispatch of the first random experiment. */
 template <class Kind>
 void expect_a_grouped_solver_is_refused(const Data& d) {
-    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
-    for (const auto& [type, name] : {std::pair{sd::CTSolverType::CTIENET, std::string("CTIENET")},
-                                    std::pair{sd::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
+    namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
+    for (const auto& [type, name] : {std::pair{disp::CTSolverType::CTIENET, std::string("CTIENET")},
+                                    std::pair{disp::CTSolverType::CTIENET_AUG, std::string("CTIENET_AUG")}}) {
         auto control = valid_control<Kind>();
         control.solver_type = type;
         expect_refused<Kind>(d, control, "solver_type = " + name +
@@ -440,7 +440,7 @@ TEST(ConstructionChecks, ALambda2ThatOverflowsUnderZScoreIsRefused) {
  *  not finite or whose floor lies outside [0, 1), also for a solver that does not read the band. T-Rex+GVS
  *  refuses the same values with its own text, because it does not read the two fields. */
 TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
-    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
     const Data d;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
@@ -449,7 +449,7 @@ TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
     const std::vector<std::pair<double, std::string>> bad_floors{
         {7.0, "7"}, {1.0, "1"}, {-0.1, "-0.1"}, {nan, "NaN"}, {inf, "Inf"}};
     const auto check = [&]<class Kind>(const Kind&) {
-        for (const auto type : {sd::CTSolverType::CTLARS, sd::CTSolverType::CTOMP}) {
+        for (const auto type : {disp::CTSolverType::CTLARS, disp::CTSolverType::CTOMP}) {
             auto control = valid_control<Kind>();
             control.solver_type = type;
             for (const auto& [value, number] : bad_alphas) {
@@ -484,13 +484,13 @@ TEST(ConstructionChecks, ATieBandOutOfRangeIsRefusedAtConstruction) {
 /** @brief The warning about a stagnation stop that is switched off for a greedy solver is a warning and no
  *  progress line: it comes without verbose. The default (not set) gives none, and the switch mutes it. */
 TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
-    namespace lg = ctrex::cutils::logging;
-    namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+    namespace lg = ctrex::utils::logging;
+    namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
     const Data d;
     auto build = [&](bool set_off) {
         Copy c(d);
         auto control = valid_control<Plain>();
-        control.solver_type = sd::CTSolverType::CTOMP;
+        control.solver_type = disp::CTSolverType::CTOMP;
         if (set_off) { control.tloop_stagnation_stop = false; }
         ASSERT_FALSE(control.verbose);
         const tc::CTRexSelector selector(c.X_map, c.y_map, 0.1, control);
@@ -516,8 +516,8 @@ TEST(ConstructionChecks, TheStagnationWarningDoesNotWaitForVerbose) {
 /** @brief SKIPL warns once from a multiplier of 10 on, for a path solver without the stagnation stop. A smaller
  *  multiplier, the stop, a greedy solver (which has the stop by default) and STANDARD give no warning. */
 TEST(ConstructionChecks, SkiplWarnsWhereTheTLoopRunsDeep) {
-    namespace lg = ctrex::cutils::logging;
-    using Solver = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch::CTSolverType;
+    namespace lg = ctrex::utils::logging;
+    using Solver = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch::CTSolverType;
     using Strategy = tc::LLoopStrategy;
     const Data d;
     auto warnings = [&](Strategy strategy, std::size_t multiplier, bool stop, Solver solver) {
@@ -601,7 +601,7 @@ std::vector<std::string> warnings_of(const Data& data, bool center = false) {
     Copy c(data);
     auto control = valid_control<Kind>();
     control.center = center;
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     const typename Kind::Selector selector(c.X_map, c.y_map, 0.1, control);
     return collector.take();
 }
@@ -643,7 +643,7 @@ void expect_the_mean_warnings() {
 
     EXPECT_TRUE(warnings_of<Kind>(with_a_mean, /*center=*/true).empty()) << name;
     EXPECT_TRUE(warnings_of<Kind>(partly_centered, /*center=*/true).empty()) << name;
-    const ctrex::cutils::logging::ScopedWarningsOff quiet(true);
+    const ctrex::utils::logging::ScopedWarningsOff quiet(true);
     EXPECT_TRUE(warnings_of<Kind>(with_a_mean).empty()) << name;
 }
 
@@ -820,7 +820,7 @@ std::vector<std::string> residue_warnings(const Data& data, dn::ScalingMode mode
     Copy c(data);
     auto control = valid_control<Kind>();
     control.scaling_mode = mode;
-    ctrex::cutils::logging::ScopedWarningCollector collector;
+    ctrex::utils::logging::ScopedWarningCollector collector;
     const typename Kind::Selector selector(c.X_map, c.y_map, 0.1, control);
     std::vector<std::string> out;
     for (const std::string& text : collector.take()) {

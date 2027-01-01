@@ -42,8 +42,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::stats
-namespace ctrex::cml_methods::stats {
+// Embedded into namespace ctrex::ml_methods::stats
+namespace ctrex::ml_methods::stats {
 
 // ===================================================================================
 
@@ -56,8 +56,8 @@ namespace ctrex::cml_methods::stats {
  *
  * @return Hermitian (p x p) complex matrix.
  */
-inline ctrex::cutils::types::MatrixXcd hermitian_second_moment(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
+inline ctrex::utils::types::MatrixXcd hermitian_second_moment(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X
 ) {
     const Eigen::Index n = X.rows();
     if (n < 2) {
@@ -75,10 +75,10 @@ inline ctrex::cutils::types::MatrixXcd hermitian_second_moment(
  *
  * @return Hermitian (p x p) complex covariance matrix.
  */
-inline ctrex::cutils::types::MatrixXcd complex_covariance(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X
+inline ctrex::utils::types::MatrixXcd complex_covariance(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X
 ) {
-    using ctrex::cutils::types::MatrixXcd;
+    using ctrex::utils::types::MatrixXcd;
     const Eigen::Index n = X.rows();
     if (n < 2) {
         throw std::invalid_argument(
@@ -115,13 +115,13 @@ inline ctrex::cutils::types::MatrixXcd complex_covariance(
  * @throws std::invalid_argument for non-square input, a list of numbers of another length, or a column with
  * non-finite or (near-)zero variance.
  */
-inline ctrex::cutils::types::MatrixXcd complex_corr(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov,
+inline ctrex::utils::types::MatrixXcd complex_corr(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& cov,
     const std::vector<Eigen::Index>& column_numbers = {}
 ) {
-    using ctrex::cutils::types::MatrixXcd;
-    using ctrex::cutils::types::VectorXd;
-    namespace fpc = ctrex::cutils::fp_classify;
+    using ctrex::utils::types::MatrixXcd;
+    using ctrex::utils::types::VectorXd;
+    namespace fpc = ctrex::utils::fp_classify;
 
     const Eigen::Index p = cov.rows();
     if (cov.cols() != p) {
@@ -183,11 +183,11 @@ inline ctrex::cutils::types::MatrixXcd complex_corr(
  *
  * @return Symmetric real distance matrix (p x p).
  */
-inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& cov,
+inline ctrex::utils::types::MatrixXd coherence_distance_from_moment(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& cov,
     const std::vector<Eigen::Index>& column_numbers = {}
 ) {
-    using ctrex::cutils::types::MatrixXd;
+    using ctrex::utils::types::MatrixXd;
 
     const auto corr = complex_corr(cov, column_numbers);
     const Eigen::Index p = corr.rows();
@@ -217,8 +217,8 @@ inline ctrex::cutils::types::MatrixXd coherence_distance_from_moment(
  *
  * @return Symmetric real distance matrix (p x p).
  */
-inline ctrex::cutils::types::MatrixXd corr_distance_matrix(
-    const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+inline ctrex::utils::types::MatrixXd corr_distance_matrix(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
     const std::vector<Eigen::Index>& column_numbers = {}
 ) {
     return coherence_distance_from_moment(hermitian_second_moment(X), column_numbers);
@@ -226,6 +226,6 @@ inline ctrex::cutils::types::MatrixXd corr_distance_matrix(
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::stats */
+} /* End of namespace ctrex::ml_methods::stats */
 
 #endif /* CML_METHODS_STATS_COMPLEX_MOMENTS_HPP */

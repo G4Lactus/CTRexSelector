@@ -16,8 +16,8 @@ function(add_ctrex_test TEST_NAME)
         PRIVATE
             GTest::gtest_main
             GTest::gtest
-            ctrex::cutils
-            ctrex::cml_methods
+            ctrex::utils
+            ctrex::ml_methods
             ctrex::ctsolvers
             ctrex::ctrex_selector_methods
     )
@@ -123,7 +123,7 @@ function(add_ctrex_refused_control CASE)
             test_ctrex_selector_methods/ad/compile_refusals/refused_control.cpp)
     endif()
     target_link_libraries(${target}
-        PRIVATE ctrex::cutils ctrex::cml_methods ctrex::ctsolvers ctrex::ctrex_selector_methods)
+        PRIVATE ctrex::utils ctrex::ml_methods ctrex::ctsolvers ctrex::ctrex_selector_methods)
     target_compile_features(${target} PRIVATE cxx_std_20)
     target_compile_definitions(${target} PRIVATE CTREX_REFUSAL_CASE=${CASE})
     if(NOT CASE EQUAL 0)

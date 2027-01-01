@@ -56,8 +56,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cutils::random
-namespace ctrex::cutils::random {
+// Embedded into namespace ctrex::utils::random
+namespace ctrex::utils::random {
 
 // ===================================================================================
 
@@ -233,10 +233,10 @@ public:
      * @throws std::invalid_argument if a bound is not finite (NaN included) or a > b.
      */
     UniformReal(double a, double b) : a_(a), b_(b) {
-        namespace fpc = ctrex::cutils::fp_classify;
+        namespace fpc = ctrex::utils::fp_classify;
         if (!fpc::isfinite(a) || !fpc::isfinite(b) || a > b) {
             throw std::invalid_argument("UniformReal: the bounds must be finite with a <= b. Got: a = " +
-                                        ctrex::cutils::text::number(a) + ", b = " + ctrex::cutils::text::number(b));
+                                        ctrex::utils::text::number(a) + ", b = " + ctrex::utils::text::number(b));
         }
     }
 
@@ -310,6 +310,6 @@ private:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cutils::random */
+} /* End of namespace ctrex::utils::random */
 
 #endif /* CUTILS_RANDOM_PORTABLE_DISTRIBUTIONS_HPP */

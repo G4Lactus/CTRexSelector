@@ -41,23 +41,23 @@
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
-namespace dn = ctrex::ctrex_selector_methods::ad::ctrex_utils::data_normalizer;
-namespace sd = ctrex::ctrex_selector_methods::ad::ctrex_utils::solver_dispatch;
+namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
+namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
-namespace bufreg = ctrex::cutils::buffer_registry;
-namespace dg = ctrex::cutils::datageneration::dummygen;
-namespace fpc = ctrex::cutils::fp_classify;
-namespace lg = ctrex::cutils::logging;
-namespace rnd = ctrex::cutils::random;
-namespace svd = ctrex::cml_methods::svd;
-namespace ct = ctrex::cutils::types;
+namespace bufreg = ctrex::utils::buffer_registry;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
+namespace fpc = ctrex::utils::fp_classify;
+namespace lg = ctrex::utils::logging;
+namespace rnd = ctrex::utils::random;
+namespace svd = ctrex::ml_methods::svd;
+namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
 namespace ctrex::test::ctrex_selector_methods {
 
 namespace {
 
-using DummyType = dg::DummyDistribution::Type;
+using DummyType = dummygen::DummyDistribution::Type;
 using MatMap = Eigen::Map<Eigen::MatrixXcd>;
 using VecMap = Eigen::Map<Eigen::VectorXcd>;
 using Clusters = std::vector<std::vector<Eigen::Index>>;
@@ -456,14 +456,14 @@ void expect_the_draws(const BuiltBlocks& built, const tc::CTRexControl& control,
 
 /** @brief The two tracks, and the solvers of a track. The default solver comes first. */
 const std::vector<tg::GVSType> both_tracks = {tg::GVSType::EN, tg::GVSType::IEN};
-std::vector<sd::CTSolverType> solvers_of(tg::GVSType track) {
-    if (track == tg::GVSType::EN) { return {sd::CTSolverType::CTENET, sd::CTSolverType::CTENET_AUG}; }
-    return {sd::CTSolverType::CTIENET, sd::CTSolverType::CTIENET_AUG};
+std::vector<disp::CTSolverType> solvers_of(tg::GVSType track) {
+    if (track == tg::GVSType::EN) { return {disp::CTSolverType::CTENET, disp::CTSolverType::CTENET_AUG}; }
+    return {disp::CTSolverType::CTIENET, disp::CTSolverType::CTIENET_AUG};
 }
 
 /** @brief Returns the control with proper complex Gaussian dummies. */
 tg::CTRexGVSControl with_gaussian_dummies(tg::CTRexGVSControl control) {
-    control.dummy_distribution = dg::DummyDistribution::complex_gaussian();
+    control.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
     return control;
 }
 
@@ -510,7 +510,7 @@ void expect_the_same_run(const FinishedRun& a, const FinishedRun& b) {
 TEST(MatchedClusterTypes, MatchedIsTheDefaultOfTRexGVS) {
     EXPECT_EQ(tg::CTRexGVSControl{}.dummy_distribution.get_type(), DummyType::MATCHED);
     EXPECT_EQ(tc::CTRexControl{}.dummy_distribution.get_type(), DummyType::MATCHED);
-    EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, sd::CTSolverType::CTENET);
+    EXPECT_EQ(tg::CTRexGVSControl{}.solver_type, disp::CTSolverType::CTENET);
 }
 
 /** @brief Both types run with the four solvers, with and without center. On a real X the default run and the one that
@@ -519,16 +519,16 @@ TEST(MatchedClusterTypes, BothTypesRunOnBothTracks) {
     const Data d = with_an_active_variable(
         grouped_data(40, std::vector<Kind>(6, Kind::REAL), interleaved_groups, 111));
     for (const tg::GVSType track : both_tracks) {
-        for (const sd::CTSolverType solver : solvers_of(track)) {
+        for (const disp::CTSolverType solver : solvers_of(track)) {
             for (const bool center : {true, false}) {
-                SCOPED_TRACE(std::string(sd::solver_type_name(solver)) + (center ? ", center" : ", no center"));
+                SCOPED_TRACE(std::string(disp::solver_type_name(solver)) + (center ? ", center" : ", no center"));
                 tg::CTRexGVSControl control = small_control(center);
                 control.K = 10;
                 control.gvs_type = track;
                 control.solver_type = solver;
                 control.max_dummy_multiplier = 2;
                 const FinishedRun by_default = finished_run(d, control);
-                control.dummy_distribution = dg::DummyDistribution::matched();
+                control.dummy_distribution = dummygen::DummyDistribution::matched();
                 const FinishedRun matched = finished_run(d, control);
                 const FinishedRun gaussian = finished_run(d, with_gaussian_dummies(control));
                 expect_the_same_run(by_default, matched);
@@ -557,8 +557,8 @@ TEST(MatchedClusterTypes, BothTypesAreAcceptedAndTheOtherRefusalsKeepTheirOrder)
                          std::to_string(static_cast<int>(type)));
             tg::CTRexGVSControl control = small_control(/*center=*/true);
             control.gvs_type = track;
-            control.solver_type = sd::CTSolverType::CTOMP;
-            control.dummy_distribution = dg::DummyDistribution(type);
+            control.solver_type = disp::CTSolverType::CTOMP;
+            control.dummy_distribution = dummygen::DummyDistribution(type);
             control.solver_params.lambda2 = nan_value;
             control.solver_params.exch_tie_alpha = nan_value;
             const auto expect_refusal_of = [&](const std::string& field) {
@@ -575,9 +575,9 @@ TEST(MatchedClusterTypes, BothTypesAreAcceptedAndTheOtherRefusalsKeepTheirOrder)
             expect_refusal_of("solver_type");
             control.solver_type = solvers_of(track).back();
             expect_refusal_of("solver_params.lambda2");
-            control.solver_params.lambda2 = sd::CTSolverParams{}.lambda2;
+            control.solver_params.lambda2 = disp::CTSolverParams{}.lambda2;
             expect_refusal_of("solver_params.exch_tie_alpha");
-            control.solver_params.exch_tie_alpha = sd::CTSolverParams{}.exch_tie_alpha;
+            control.solver_params.exch_tie_alpha = disp::CTSolverParams{}.exch_tie_alpha;
             EXPECT_NO_THROW(tg::CTRexGVSSelector(X_map, y_map, 0.2, control));
             d.X = original.X;  // the scaling of a selector and back moves last bits
         }
@@ -596,7 +596,7 @@ TEST(MatchedClusterTypes, ATypeOutsideTheEnumerationIsRefused) {
             SCOPED_TRACE("track " + std::to_string(static_cast<int>(track)) + ", type " + std::to_string(type));
             tg::CTRexGVSControl control = small_control(/*center=*/true);
             control.gvs_type = track;
-            control.dummy_distribution = dg::DummyDistribution(static_cast<DummyType>(type));
+            control.dummy_distribution = dummygen::DummyDistribution(static_cast<DummyType>(type));
             const auto text_of_the_refusal = [&] {
                 std::string text = "accepted";
                 try {
@@ -614,7 +614,7 @@ TEST(MatchedClusterTypes, ATypeOutsideTheEnumerationIsRefused) {
             EXPECT_EQ(text_of_the_refusal(), expected);
             control.solver_params.lambda2 = 50.0;
             EXPECT_EQ(text_of_the_refusal(), expected);
-            control.solver_type = sd::CTSolverType::CTOMP;
+            control.solver_type = disp::CTSolverType::CTOMP;
             EXPECT_EQ(text_of_the_refusal().rfind("CTRexGVSSelector: solver_type ", 0), 0u);
         }
     }
@@ -634,9 +634,9 @@ TEST(MatchedClusterTypes, ASingleRowIsRefusedAtConstruction) {
                 const VecMap y_map(copy.y.data(), 1);
                 tg::CTRexGVSControl control = small_control(/*center=*/false);
                 control.gvs_type = track;
-                control.dummy_distribution = dg::DummyDistribution(type);
+                control.dummy_distribution = dummygen::DummyDistribution(type);
                 if (given) { control.prior_groups = d.groups; }
-                for (const sd::CTSolverType solver : {solvers_of(track).front(), sd::CTSolverType::CTOMP}) {
+                for (const disp::CTSolverType solver : {solvers_of(track).front(), disp::CTSolverType::CTOMP}) {
                     control.solver_type = solver;
                     try {
                         const tg::CTRexGVSSelector selector(X_map, y_map, 0.2, control);
@@ -688,7 +688,7 @@ TEST(MatchedClusterTypes, OnlyTheFactorsOfTheTypeInUseAreFormed) {
             tg::CTRexGVSControl control = small_control(/*center=*/true);
             control.gvs_type = track;
             control.prior_groups = d.groups;
-            control.dummy_distribution = dg::DummyDistribution(type);
+            control.dummy_distribution = dummygen::DummyDistribution(type);
             ClusterProbe probe(X_map, y_map, 0.2, control);
             probe.on_select_begin();
             const bool matched = type == DummyType::MATCHED;
@@ -1398,7 +1398,7 @@ TEST(MatchedClusterSVD, AMethodOutsideTheEnumerationIsRefused) {
         for (const int method : {2, -1}) {
             SCOPED_TRACE("type " + std::to_string(static_cast<int>(type)) + ", method " + std::to_string(method));
             tg::CTRexGVSControl control = small_control(/*center=*/true);
-            control.dummy_distribution = dg::DummyDistribution(type);
+            control.dummy_distribution = dummygen::DummyDistribution(type);
             control.svd_method = static_cast<svd::SVDMethod>(method);
             const auto text_of_the_refusal = [&] {
                 std::string text = "accepted";
@@ -1472,7 +1472,7 @@ NullsBeforeTheFirstDummy mean_nulls_before_the_first_dummy(std::uint64_t first, 
         tg::CTRexGVSControl control = small_control(/*center=*/true);
         control.seed = static_cast<std::int64_t>(first) + number;
         control.prior_groups = d.groups;
-        control.dummy_distribution = dg::DummyDistribution(type);
+        control.dummy_distribution = dummygen::DummyDistribution(type);
         const BuiltBlocks built = built_blocks(d, control, {{1, 1}});
         for (const ct::MatrixXcd& block : built.blocks) {
             const NullsBeforeTheFirstDummy nulls = nulls_before_the_first_dummy(d, built.X, block);

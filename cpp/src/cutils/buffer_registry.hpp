@@ -20,7 +20,7 @@
  *  transformation of the same bytes moves the data by rounding, so a writer claims its bytes while it
  *  holds them, and a second claim on any of them throws. A claim is an address range, so two views that
  *  share memory meet. Readers never claim. Port of the reference's utils/buffer_registry.hpp. */
-namespace ctrex::cutils::buffer_registry {
+namespace ctrex::utils::buffer_registry {
 
 // =================================================================================
 
@@ -91,6 +91,6 @@ private:
 };
 
 // =================================================================================
-} /* End of namespace ctrex::cutils::buffer_registry */
+} /* End of namespace ctrex::utils::buffer_registry */
 
 #endif /* End of CUTILS_BUFFER_REGISTRY_HPP */

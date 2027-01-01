@@ -34,8 +34,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::cml_methods::pca
-namespace ctrex::cml_methods::pca {
+// Embedded into namespace ctrex::ml_methods::pca
+namespace ctrex::ml_methods::pca {
 
 // ===================================================================================
 
@@ -44,13 +44,13 @@ namespace ctrex::cml_methods::pca {
  */
 struct PCAResult {
     /** @brief Principal component scores Z = U diag(S) (n x r). */
-    ctrex::cutils::types::MatrixXcd Z;
+    ctrex::utils::types::MatrixXcd Z;
 
     /** @brief Principal directions / loadings V (p x r). */
-    ctrex::cutils::types::MatrixXcd V;
+    ctrex::utils::types::MatrixXcd V;
 
     /** @brief Explained variance per component: S_k^2 / (n - 1). */
-    ctrex::cutils::types::VectorXd explained_variance;
+    ctrex::utils::types::VectorXd explained_variance;
 };
 
 
@@ -74,18 +74,18 @@ public:
      *         [1, min(n, p)].
      */
     static PCAResult compute(
-        const Eigen::Ref<const ctrex::cutils::types::MatrixXcd>& X,
+        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
         Eigen::Index n_components = -1,
-        ctrex::cml_methods::svd::SVDMethod method = ctrex::cml_methods::svd::SVDMethod::JACOBI,
-        int n_threads = ctrex::cutils::openmp::get_num_threads()
+        ctrex::ml_methods::svd::SVDMethod method = ctrex::ml_methods::svd::SVDMethod::JACOBI,
+        int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::cutils::types::MatrixXcd;
+        using ctrex::utils::types::MatrixXcd;
 
         if (n_threads < 1) {
             throw std::invalid_argument("PCA: n_threads must be >= 1. Got: " + std::to_string(n_threads));
         }
         // Eigen's products run on the budget for the scope of the call
-        const ctrex::cutils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
+        const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads);
 
         const Eigen::Index n = X.rows();
         if (n < 2) {
@@ -110,7 +110,7 @@ public:
             Xc.col(j).array() -= Xc.col(j).mean();
         }
 
-        auto svd_result = ctrex::cml_methods::svd::SVD::compute(Xc, method, n_threads);
+        auto svd_result = ctrex::ml_methods::svd::SVD::compute(Xc, method, n_threads);
 
         const Eigen::Index r = n_components == -1 ? svd_result.S.size() : n_components;
 
@@ -127,6 +127,6 @@ public:
 
 // ===================================================================================
 
-} /* End of namespace ctrex::cml_methods::pca */
+} /* End of namespace ctrex::ml_methods::pca */
 
 #endif /* CML_METHODS_PCA_PCA_HPP */

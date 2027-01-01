@@ -11,7 +11,7 @@
 #include <cutils/serialization/utils_cereal_eigen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
+namespace ct = ctrex::utils::types;
 
 namespace ctrex::test::utils {
 
@@ -105,7 +105,7 @@ TEST(SerializationTest, AComplexEntryKeepsItsPartsInEitherByteOrder) {
 
         // The archive that checks the lengths reads the same file to the same entries
         ct::MatrixXcd checked;
-        ctrex::cutils::serialization::CheckedInputArchive checked_iar(matrix);
+        ctrex::utils::serialization::CheckedInputArchive checked_iar(matrix);
         checked_iar(checked);
         EXPECT_TRUE(checked == m);
     }

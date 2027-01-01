@@ -17,8 +17,8 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ct = ctrex::cutils::types;
-namespace dg = ctrex::cutils::datageneration::dummygen;
+namespace ct = ctrex::utils::types;
+namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 
 namespace ctrex::test::ctsolvers {
@@ -45,7 +45,7 @@ struct Data {
 
     static ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
         ct::MatrixXcd M(n, p);
-        dg::generate_dummies(M, n, p, seed);
+        dummygen::generate_dummies(M, n, p, seed);
         return M;
     }
 };

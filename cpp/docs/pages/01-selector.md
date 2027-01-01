@@ -133,7 +133,7 @@ Every number of threads is 1 by default, and a selection does not depend on it.
   `max_outer_threads` threads. That number has to be set as well, because its default is 1.
 * `max_inner_threads` is the number of threads of the solvers and of the passes over the columns. A pass takes more than
   one thread only from 1,000,000 entries on, and a solver stays on one thread while the experiments run in parallel.
-* `ctrex::cutils::openmp::set_num_threads()` sets the budget of the machine learning functions, which are called without
+* `ctrex::utils::openmp::set_num_threads()` sets the budget of the machine learning functions, which are called without
   a selector.
 
 An exception inside an experiment reaches the caller.
@@ -141,4 +141,4 @@ An exception inside an experiment reaches the caller.
 ## Messages
 
 The progress lines are on by default, and `verbose = false` switches them off. Warnings do not follow `verbose`.
-`ctrex::cutils::logging::set_warnings_enabled(false)` switches them off for the whole process.
+`ctrex::utils::logging::set_warnings_enabled(false)` switches them off for the whole process.

@@ -24,8 +24,8 @@
 
 // ===================================================================================
 
-// Embedded into namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp_jackknife
-namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp_jackknife {
+// Embedded into namespace ctrex::ctrex_selector_methods::ad::utils::fdp_jackknife
+namespace ctrex::ctrex_selector_methods::ad::utils::fdp_jackknife {
 
 // ===================================================================================
 
@@ -47,7 +47,7 @@ struct JackknifeResult {
 /** @brief Adds the votes of one experiment at the first T stopping times to a p x T matrix of counts, each
  *  with the weight +1 (counted) or -1 (left out). The counts are whole numbers and exact. */
 inline void add_votes(const std::vector<std::vector<std::size_t>>& experiment, double weight,
-                      ctrex::cutils::types::MatrixXd& votes) {
+                      ctrex::utils::types::MatrixXd& votes) {
     for (Eigen::Index t = 0; t < votes.cols() && t < static_cast<Eigen::Index>(experiment.size()); ++t) {
         for (const std::size_t j : experiment[static_cast<std::size_t>(t)]) {
             votes(static_cast<Eigen::Index>(j), t) += weight;
@@ -67,7 +67,7 @@ JackknifeResult jackknife_over_experiments(const ExperimentRecords& records, Eig
     if (records.size() < 2) { return {}; }
     const auto K = static_cast<double>(records.size());
 
-    ctrex::cutils::types::MatrixXd votes = ctrex::cutils::types::MatrixXd::Zero(p, T);
+    ctrex::utils::types::MatrixXd votes = ctrex::utils::types::MatrixXd::Zero(p, T);
     for (const auto& experiment : records) { add_votes(experiment, 1.0, votes); }
     const double theta = estimate(votes, K);
 
@@ -89,6 +89,6 @@ JackknifeResult jackknife_over_experiments(const ExperimentRecords& records, Eig
 
 // ===================================================================================
 
-} /* End of namespace ctrex::ctrex_selector_methods::ad::ctrex_utils::fdp_jackknife */
+} /* End of namespace ctrex::ctrex_selector_methods::ad::utils::fdp_jackknife */
 
 #endif /* CTREX_SELECTOR_METHODS_AD_CTREX_UTILS_CTREX_FDP_JACKKNIFE_HPP */

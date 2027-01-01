@@ -23,7 +23,7 @@
     #include <omp.h>
 #endif
 
-namespace ctrex::cutils::logging {
+namespace ctrex::utils::logging {
 
 /** @brief Returns the process-wide switch of the warning stream (default: on). */
 inline std::atomic<bool>& warnings_enabled_flag() noexcept {
@@ -259,7 +259,7 @@ inline ScopedWarningCollector::~ScopedWarningCollector() {
     }
 }
 
-} // namespace ctrex::cutils::logging
+} // namespace ctrex::utils::logging
 
 /** @brief A progress line of the library, formatted in a stream of its own in the classic locale and handed
  *  to emit_info(). A manipulator such as std::fixed stays in the line, and a global locale of the program
@@ -268,17 +268,17 @@ inline ScopedWarningCollector::~ScopedWarningCollector() {
     std::ostringstream ctrex_info_stream_; \
     ctrex_info_stream_.imbue(std::locale::classic()); \
     ctrex_info_stream_ << msg; \
-    ctrex::cutils::logging::emit_info(ctrex_info_stream_.str()); \
+    ctrex::utils::logging::emit_info(ctrex_info_stream_.str()); \
 } while(0)
 
 /** @brief A warning of the library: printed, or collected while a ScopedWarningCollector is open. Its text
  *  is formatted in the classic locale, as a progress line. */
 #define CTREX_WARN(msg) do { \
-    if (ctrex::cutils::logging::warnings_enabled()) { \
+    if (ctrex::utils::logging::warnings_enabled()) { \
         std::ostringstream ctrex_warn_stream_; \
         ctrex_warn_stream_.imbue(std::locale::classic()); \
         ctrex_warn_stream_ << msg; \
-        ctrex::cutils::logging::emit_warning(ctrex_warn_stream_.str()); \
+        ctrex::utils::logging::emit_warning(ctrex_warn_stream_.str()); \
     } \
 } while(0)
 

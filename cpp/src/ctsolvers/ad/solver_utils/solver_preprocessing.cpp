@@ -38,12 +38,12 @@ double scaled_squared_norm(CTSolverScalingMode mode, Eigen::Index n) noexcept {
 
 
 void preprocess_mat_statistics(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
     bool center,
     bool normalize,
     double eps,
-    ctrex::cutils::types::VectorXcd& X_means,
-    ctrex::cutils::types::VectorXd& X_scales,
+    ctrex::utils::types::VectorXcd& X_means,
+    ctrex::utils::types::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
     CTSolverScalingMode mode,
     int n_threads
@@ -66,7 +66,7 @@ void preprocess_mat_statistics(
     // is left alone: a write here would race when a caller's team runs this.
     #pragma omp parallel num_threads(nt) if (nt > 1)
     {
-        ctrex::cutils::openmp::team_probe::record();
+        ctrex::utils::openmp::team_probe::record();
 
         // --------------------------------------------------------------------
         // Phase 1: Centering (complex column means)
@@ -146,11 +146,11 @@ void preprocess_mat_statistics(
 
 
 void restore_mat_statistics(
-    Eigen::Ref<ctrex::cutils::types::MatrixXcd> X,
+    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
     bool centered,
-    const ctrex::cutils::types::VectorXcd& X_means,
+    const ctrex::utils::types::VectorXcd& X_means,
     bool normalized,
-    const ctrex::cutils::types::VectorXd& X_scales,
+    const ctrex::utils::types::VectorXd& X_scales,
     int n_threads
 ) {
     Eigen::Index pcols = X.cols();
@@ -174,8 +174,8 @@ void restore_mat_statistics(
 }
 
 
-bool center_response(Eigen::Ref<ctrex::cutils::types::VectorXcd> y,
-                     ctrex::cutils::types::Scalar& y_mean, double eps) {
+bool center_response(Eigen::Ref<ctrex::utils::types::VectorXcd> y,
+                     ctrex::utils::types::Scalar& y_mean, double eps) {
     y_mean = y.mean();
     y.array() -= y_mean;
 

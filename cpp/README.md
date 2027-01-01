@@ -18,8 +18,8 @@ This program draws synthetic data and selects variables at a target FDR of 0.1.
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
 
-namespace core = ctrex::ctrex_selector_methods::ad::ctrex_core;
-namespace datagen = ctrex::cutils::datageneration::datagen;
+namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
+namespace datagen = ctrex::utils::datageneration::datagen;
 
 int main() {
     // Synthetic data: 300 rows, 500 columns, seed 42
@@ -27,11 +27,11 @@ int main() {
     Eigen::Map<Eigen::MatrixXcd> X(data.X.data(), data.X.rows(), data.X.cols());
     Eigen::Map<Eigen::VectorXcd> y(data.y.data(), data.y.size());
 
-    core::CTRexControl control;
+    tc::CTRexControl control;
     control.seed = 42;
     control.verbose = false;
-    core::CTRexSelector selector(X, y, 0.1, control);  // target FDR 0.1
-    const core::CTRexResult result = selector.select();
+    tc::CTRexSelector selector(X, y, 0.1, control);  // target FDR 0.1
+    const tc::CTRexResult result = selector.select();
 
     for (const std::size_t j : result.selected_indices) { std::cout << j << " "; }  // 0-based
     std::cout << "\n";
@@ -162,7 +162,7 @@ own](docs/pages/05-solvers.md#a-solver-without-a-selector).
 | ------------------------------------ | -------------------------------------------- | ---------------------------- |
 | `scaler_methods/complex_scaler.hpp`  | `scale_X_in_place`, `center_y_in_place`      | centering and scaling        |
 | `stats/complex_moments.hpp`          | `complex_covariance`, `corr_distance_matrix` | moments, coherence distance  |
-| `clustering/hierarchical/hclust.hpp` | `hclust`, `cut_tree_by_height`               | hierarchical clustering      |
+| `agglomerative_cluster.hpp`          | `hclust`, `cut_tree_by_height`               | hierarchical clustering      |
 | `ridge_regression/ridge.hpp`         | `Ridge`                                      | ridge regression             |
 | `model_selection/enet_cv_ccd.hpp`    | `ElasticNet`                                 | elastic net                  |
 | `model_selection/ienet_cv_ccd.hpp`   | `InformedElasticNet`                         | informed elastic net         |
@@ -170,17 +170,20 @@ own](docs/pages/05-solvers.md#a-solver-without-a-selector).
 | `pca/pca.hpp`                        | `PCA`                                        | principal component analysis |
 | `cmetrics/metrics.hpp`               | `fdp`, `tpp`, `precision`, `f1`, `summary`   | metrics of a selection       |
 
-The paths in the table start at `src/cml_methods/`, and the one of the metrics starts at `src/`. The two elastic nets
-run a cyclic coordinate descent, and the classes `ElasticNetCV` and `InformedElasticNetCV` choose their penalty by
-cross-validation. `hclust` offers single, complete, average and Ward linkage and the weighted pair group method with
-arithmetic mean (WPGMA). The metrics compare a selection with the true support, and `summary` returns the counts and the
-rates in one pass. The F1 score is the harmonic mean of the precision and the share of the active variables that are
-found.
+The paths in the table start at `src/cml_methods/`, and the one of the metrics starts at `src/`. The clustering header
+lies in `clustering/hierarchical/agglomerative/`. The namespaces are `ctrex::ml_methods` and `ctrex::metrics`, without
+the leading c of the folders.
+
+The two elastic nets run a cyclic coordinate descent, and the classes `ElasticNetCV` and `InformedElasticNetCV` choose
+their penalty by cross-validation. `hclust` offers single, complete, average and Ward linkage and the weighted pair
+group method with arithmetic mean (WPGMA). The metrics compare a selection with the true support, and `summary` returns
+the counts and the rates in one pass. The F1 score is the harmonic mean of the precision and the share of the active
+variables that are found.
 
 ### Utilities (`src/cutils/`)
 
 Synthetic data, seeded dummies, portable random draws, the thread budget, the logger and the checks for values that are
-not finite.
+not finite. The namespace is `ctrex::utils`.
 
 ---
 

@@ -25,7 +25,7 @@
 namespace py = pybind11;
 
 inline void bind_metrics_module(py::module& m) {
-    namespace metrics = ctrex::cmetrics;
+    namespace metrics = ctrex::metrics;
     using ctrex_py::ComplexArray;
     using ctrex_py::vector_map;
 

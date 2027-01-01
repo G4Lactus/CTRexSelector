@@ -96,7 +96,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 
 // ml_methods includes
-#include <cml_methods/clustering/hierarchical/hclust.hpp>
+#include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 
 // utils includes
 #include <cutils/types/ctrex_types.hpp>
@@ -179,8 +179,8 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
      *  merge heights are not correlation distances in [0, 1], which the
      *  rho = 1 - height grid mapping requires. Distances within 2^-32 of each
      *  other are tied, in the tree, at its cuts and at the thresholds of NN. */
-    ctrex::cml_methods::clustering::hierarchical::LinkageMethod hc_linkage =
-        ctrex::cml_methods::clustering::hierarchical::LinkageMethod::SINGLE;
+    ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod hc_linkage =
+        ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod::SINGLE;
 
     /** @brief Number of rho-grid points, in [2, p] for BT and PRIOR_GROUPS and in [1, p] for NN;
      *  0 -> min(20, p). AR1 ignores it. One point is refused for BT and PRIOR_GROUPS: it is rho = 1, where a
@@ -216,7 +216,7 @@ struct CTRexDAResult : ctrex_core::CTRexResult {
 
     /** @brief Grid of correlation thresholds of BT, NN and PRIOR_GROUPS,
      *  ascending. Empty for AR1 and before a run. */
-    ctrex::cutils::types::VectorXd rho_grid;
+    ctrex::utils::types::VectorXd rho_grid;
 
     /** @brief Dependency-aware method of the run. PRIOR_GROUPS when prior
      *  groups were supplied. */
@@ -227,13 +227,13 @@ struct CTRexDAResult : ctrex_core::CTRexResult {
     double corr_coef_used{};
 
     /** @brief Per-rho estimated FDP arrays (each T_rows x V_len); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> FDP_hat_array_bt;
+    std::vector<ctrex::utils::types::MatrixXd> FDP_hat_array_bt;
 
     /** @brief Per-rho relative-occurrence arrays (each T_rows x p); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> Phi_array_bt;
+    std::vector<ctrex::utils::types::MatrixXd> Phi_array_bt;
 
     /** @brief Per-rho selection-count arrays (each T_rows x V_len); BT-style only. */
-    std::vector<ctrex::cutils::types::MatrixXd> R_array_bt;
+    std::vector<ctrex::utils::types::MatrixXd> R_array_bt;
 };
 
 
@@ -280,23 +280,23 @@ public:
     double get_corr_coef_used() const noexcept { return da_result_.corr_coef_used; }
 
     /** @brief Returns the grid of correlation thresholds (empty for AR1). */
-    const ctrex::cutils::types::VectorXd& get_rho_grid() const noexcept { return da_result_.rho_grid; }
+    const ctrex::utils::types::VectorXd& get_rho_grid() const noexcept { return da_result_.rho_grid; }
 
     /** @brief Returns the correlation threshold of the selected cell, or NO_RHO_THRESH without one. */
     double get_rho_thresh() const noexcept { return da_result_.rho_thresh; }
 
     /** @brief Returns the FDP estimates of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
-    const std::vector<ctrex::cutils::types::MatrixXd>& get_FDP_hat_array_bt() const noexcept {
+    const std::vector<ctrex::utils::types::MatrixXd>& get_FDP_hat_array_bt() const noexcept {
         return da_result_.FDP_hat_array_bt;
     }
 
     /** @brief Returns the deflated relative occurrences of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
-    const std::vector<ctrex::cutils::types::MatrixXd>& get_Phi_array_bt() const noexcept {
+    const std::vector<ctrex::utils::types::MatrixXd>& get_Phi_array_bt() const noexcept {
         return da_result_.Phi_array_bt;
     }
 
     /** @brief Returns the numbers of selected variables of BT, NN and PRIOR_GROUPS, one matrix per threshold. */
-    const std::vector<ctrex::cutils::types::MatrixXd>& get_R_array_bt() const noexcept {
+    const std::vector<ctrex::utils::types::MatrixXd>& get_R_array_bt() const noexcept {
         return da_result_.R_array_bt;
     }
 
@@ -310,10 +310,10 @@ protected:
 
     /** @brief Deflate the occurrences; BT-style: build & stash per-rho arrays. */
     ctrex_core::StepEvaluation evaluate_experiment(
-        const ctrex::ctrex_selector_methods::ad::ctrex_utils::ExperimentResults& rand_exp,
+        const ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentResults& rand_exp,
         Eigen::Index T_stop,
         Eigen::Index num_dummies,
-        const ctrex::cutils::types::VectorXd& V) override;
+        const ctrex::utils::types::VectorXd& V) override;
 
     /** @brief Seed the per-rho BT accumulators with the final L-loop evaluation. */
     void init_T_accumulators(const ctrex_core::StepEvaluation& eval) override;
@@ -371,13 +371,13 @@ protected:
      *  2 - min |Phi_j - Phi_k| over the window of j, divides row j of every step and Phi_j. Both hold shares
      *  m / experiments, and the quotients are formed from the vote counts m. The number of experiments is K in a
      *  run and K - 1 in its jackknife. Read with another number, the counts are wrong. */
-    void da_correct_2d(ctrex::cutils::types::MatrixXd& phi_T_mat,
-                     ctrex::cutils::types::VectorXd& Phi,
+    void da_correct_2d(ctrex::utils::types::MatrixXd& phi_T_mat,
+                     ctrex::utils::types::VectorXd& Phi,
                      double experiments) const;
 
     /** @brief Returns the deflated history (p x T) of one level of the correlation grid, from the vote counts of
      *  a number of experiments (see da_correct_2d()). The group of j is its neighbors at that level. */
-    ctrex::cutils::types::MatrixXd deflate_rho_level(const ctrex::cutils::types::MatrixXd& vote_history,
+    ctrex::utils::types::MatrixXd deflate_rho_level(const ctrex::utils::types::MatrixXd& vote_history,
                                                      double experiments, std::size_t level) const;
 
     // ==========================================================================
@@ -386,11 +386,11 @@ protected:
 
     /** @brief Outcome of the BT-style 3-D selection. */
     struct BTSelection {
-        ctrex::cutils::types::VectorXi selected_var;
+        ctrex::utils::types::VectorXi selected_var;
         double v_thresh{};
         Eigen::Index v_index{-1};
         double rho_thresh = NO_RHO_THRESH;
-        std::vector<ctrex::cutils::types::MatrixXd> R_array;
+        std::vector<ctrex::utils::types::MatrixXd> R_array;
         Eigen::Index R_mat_index{-1};
         std::size_t T_star{};
     };
@@ -400,7 +400,7 @@ protected:
      *  the 1-based T of the winning cell and v_index and R_mat_index as the
      *  indices of its levels. Without a feasible cell it is empty, v_thresh is
      *  1, T_star is 0, rho_thresh is NO_RHO_THRESH and both indices are -1. */
-    BTSelection select_variables_bt(const ctrex::cutils::types::VectorXd& V,
+    BTSelection select_variables_bt(const ctrex::utils::types::VectorXd& V,
                                   Eigen::Index T_stop) const;
 
 private:
@@ -445,20 +445,20 @@ protected:
 
     // --- Per-rho T-loop accumulators (BT-style) -----------------------------
     /** @brief Per rho: occurrences per T iteration (T_rows x p). */
-    std::vector<ctrex::cutils::types::MatrixXd> phi_acc_bt_;
+    std::vector<ctrex::utils::types::MatrixXd> phi_acc_bt_;
 
     /** @brief Per rho: estimated FDP per T iteration (T_rows x V_len). */
-    std::vector<ctrex::cutils::types::MatrixXd> fdp_acc_bt_;
+    std::vector<ctrex::utils::types::MatrixXd> fdp_acc_bt_;
 
 private:
     CTRexDAResult da_result_{};
 
     // --- BT stash from the most recent evaluate_experiment() -----------------
     /** @brief Deflated occurrences per rho (p x rho_len). */
-    ctrex::cutils::types::MatrixXd Phi_bt_last_;
+    ctrex::utils::types::MatrixXd Phi_bt_last_;
 
     /** @brief Estimated FDP per rho (V_len x rho_len). */
-    ctrex::cutils::types::MatrixXd FDP_hat_bt_last_;
+    ctrex::utils::types::MatrixXd FDP_hat_bt_last_;
 };
 
 // ===================================================================================

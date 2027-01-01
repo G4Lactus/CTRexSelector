@@ -22,7 +22,7 @@
 
 // =================================================================================
 
-namespace ctrex::cutils::text {
+namespace ctrex::utils::text {
 
 // =================================================================================
 
@@ -32,7 +32,7 @@ namespace ctrex::cutils::text {
  * third. The values that are not finite read "NaN", "Inf" and "-Inf". Port of the reference's number().
  */
 [[nodiscard]] inline std::string number(double value) {
-    namespace fpc = ctrex::cutils::fp_classify;
+    namespace fpc = ctrex::utils::fp_classify;
     if (fpc::isnan(value)) { return "NaN"; }
     if (fpc::isinf(value)) { return value > 0.0 ? "Inf" : "-Inf"; }
     std::string text;
@@ -60,7 +60,7 @@ namespace ctrex::cutils::text {
 
 // =================================================================================
 
-} /* End of namespace ctrex::cutils::text */
+} /* End of namespace ctrex::utils::text */
 
 // =================================================================================
 #endif /* End of CUTILS_NUMBER_TEXT_HPP */
