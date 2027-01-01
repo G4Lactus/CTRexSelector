@@ -151,7 +151,7 @@ public:
 class NeighborScanProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
-    using da::CTRexDASelector::gr_j_list_;
+    using da::CTRexDASelector::da_setup_;
     using da::CTRexDASelector::on_select_begin;
 };
 
@@ -385,7 +385,7 @@ TEST(CTRexThreadBudget, TheNeighborScanOfTRexDAFollowsTheInnerBudget) {
         control.max_inner_threads = max_inner_threads;
         NeighborScanProbe selector(Xm, ym, 0.2, control);
         largest_team = largest_team_during([&] { selector.on_select_begin(); });
-        return selector.gr_j_list_;
+        return selector.da_setup_.gr_j_list;
     };
 
     int serial_team = 0;

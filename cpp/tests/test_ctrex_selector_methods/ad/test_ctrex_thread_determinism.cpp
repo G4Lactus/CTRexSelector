@@ -133,8 +133,7 @@ class ClusterDummyProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
-    using tg::CTRexGVSSelector::cholesky_lower_list_;
-    using tg::CTRexGVSSelector::clusters_list_;
+    using tg::CTRexGVSSelector::gvs_setup_;
     using tg::CTRexGVSSelector::on_select_begin;
     const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
 };
@@ -215,8 +214,8 @@ TEST(CTRexThreadDeterminismTest, ClusterDummiesForEveryEigenThreadCount) {
         ClusterDummyProbe selector(Xm, ym, 0.2, control);
         selector.on_select_begin();
         selector.prepare_dummies_for_L_step(X.cols(), /*L_iter=*/1);
-        EXPECT_EQ(selector.clusters_list_.size(), 1u);
-        return Drawn{selector.cholesky_lower_list_.front(), selector.dummy_blocks().front()};
+        EXPECT_EQ(selector.gvs_setup_.clusters_list.size(), 1u);
+        return Drawn{selector.gvs_setup_.cholesky_lower_list.front(), selector.dummy_blocks().front()};
     };
 
     const Drawn one = draw_under(1);

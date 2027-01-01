@@ -42,8 +42,7 @@ public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::on_select_begin;
     using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
-    using tg::CTRexGVSSelector::clusters_list_;
-    using tg::CTRexGVSSelector::cholesky_lower_list_;
+    using tg::CTRexGVSSelector::gvs_setup_;
 
     /** @brief Returns the dummy blocks the runner holds. */
     const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
@@ -1416,6 +1415,45 @@ TEST_F(CTRexGVSTest, TheGettersReadTheResult) {
     EXPECT_EQ(result.v_thresh, returned.v_thresh);
 }
 
+/** @brief After the setup the result holds the groups of the setup, supplied or found by the clustering, and the
+ *  setup holds one factor per group for the kind of the dummies in use. */
+TEST_F(CTRexGVSTest, TheResultHoldsTheGroupsOfTheSetup) {
+    for (const bool supplied : {true, false}) {
+        for (const bool matched : {true, false}) {
+            SCOPED_TRACE(std::string(supplied ? "prior groups, " : "clustering, ") +
+                         (matched ? "MATCHED" : "COMPLEX_GAUSSIAN"));
+            auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
+            ctrl.lambda2 = 0.1;  // fixed: no cross-validation
+            if (!matched) { ctrl.dummy_distribution = dummygen::DummyDistribution::complex_gaussian(); }
+            if (supplied) {
+                ctrl.prior_groups = interleaved_groups();
+                for (Eigen::Index m = 0; m < n_groups_; ++m) {
+                    ctrl.group_labels.push_back("block " + std::to_string(m));
+                }
+            }
+            ct::MatrixXcd X = X_;
+            ct::VectorXcd y = y_;
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
+            GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
+            probe.on_select_begin();
+
+            const tg::GVSSetupResult& setup = probe.gvs_setup_;
+            const tg::CTRexGVSResult& result = probe.get_result();
+            EXPECT_EQ(setup.num_groups, static_cast<std::size_t>(n_groups_));
+            EXPECT_EQ(setup.hc_linkage_used, supplied ? "prior" : "single");
+            EXPECT_EQ(result.num_groups, setup.num_groups);
+            EXPECT_EQ(result.group_labels, setup.group_labels);
+            EXPECT_EQ(result.hc_linkage_used, setup.hc_linkage_used);
+            ASSERT_EQ(setup.assigned_groups.size(), p_);
+            ASSERT_EQ(result.assigned_groups.size(), p_);
+            EXPECT_EQ(result.assigned_groups, setup.assigned_groups);
+            EXPECT_EQ(matched ? setup.matched_cluster_factors.size() : setup.cholesky_lower_list.size(),
+                      setup.num_groups);
+        }
+    }
+}
+
 TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
     const std::vector<std::pair<hac::LinkageMethod, std::string>> linkages = {
         {hac::LinkageMethod::SINGLE, "single"},
@@ -1683,17 +1721,17 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
 
             // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
             // factor is the one of these columns of the working design.
-            ASSERT_EQ(probe.clusters_list_.size(), static_cast<std::size_t>(n_groups_));
+            ASSERT_EQ(probe.gvs_setup_.clusters_list.size(), static_cast<std::size_t>(n_groups_));
             const ct::MatrixXcd X_work = probe.working_X();
             for (Eigen::Index m = 0; m < n_groups_; ++m) {
-                const auto& members = probe.clusters_list_[static_cast<std::size_t>(m)];
+                const auto& members = probe.gvs_setup_.clusters_list[static_cast<std::size_t>(m)];
                 ASSERT_EQ(members.size(), static_cast<std::size_t>(group_size_));
                 ct::MatrixXcd X_m(n_, group_size_);
                 for (Eigen::Index c = 0; c < group_size_; ++c) {
                     ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * n_groups_);
                     X_m.col(c) = X_work.col(m + c * n_groups_);
                 }
-                const ct::MatrixXcd& chol = probe.cholesky_lower_list_[static_cast<std::size_t>(m)];
+                const ct::MatrixXcd& chol = probe.gvs_setup_.cholesky_lower_list[static_cast<std::size_t>(m)];
                 EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitian_second_moment(X_m), 1e-12))
                     << where << ", group " << m;
             }
@@ -1714,7 +1752,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                             }
                         }
                         const ct::MatrixXcd colored =
-                            W * probe.cholesky_lower_list_[static_cast<std::size_t>(m)].adjoint();
+                            W * probe.gvs_setup_.cholesky_lower_list[static_cast<std::size_t>(m)].adjoint();
                         for (Eigen::Index c = 0; c < group_size_; ++c) {
                             expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
                         }

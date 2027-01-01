@@ -91,15 +91,14 @@ class GroupsProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::on_select_begin;
-    using tg::CTRexGVSSelector::clusters_list_;
+    using tg::CTRexGVSSelector::gvs_setup_;
 };
 
 class NeighborsProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
     using da::CTRexDASelector::setup_da;
-    using da::CTRexDASelector::gr_j_list_;
-    using da::CTRexDASelector::rho_grid_;
+    using da::CTRexDASelector::da_setup_;
 };
 
 /** @brief Returns the groups that T-Rex+GVS finds on a copy of X, with a fixed lambda2. */
@@ -111,7 +110,7 @@ Groups found_groups(ct::MatrixXcd X, tg::CTRexGVSControl control) {
     const lg::ScopedWarningsOff quiet(true);  // of a design that the caller scales
     GroupsProbe probe(X_map, y_map, 0.2, control);
     probe.on_select_begin();
-    return probe.clusters_list_;
+    return probe.gvs_setup_.clusters_list;
 }
 
 /** @brief The dependency structure of T-Rex+DA on a copy of X, and the warnings of its setup that name da_method. */
@@ -132,8 +131,8 @@ Structure dependency_structure(ct::MatrixXcd X, const da::CTRexDAControl& contro
     for (const std::string& warning : collector.take()) {
         if (warning.rfind("CTRexDASelector: da_method = ", 0) == 0) { out.warnings.push_back(warning); }
     }
-    out.neighbors = probe.gr_j_list_;
-    out.rho_grid = probe.rho_grid_;
+    out.neighbors = probe.da_setup_.gr_j_list;
+    out.rho_grid.assign(probe.da_setup_.rho_grid.begin(), probe.da_setup_.rho_grid.end());
     return out;
 }
 

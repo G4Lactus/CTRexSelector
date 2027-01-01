@@ -229,6 +229,36 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
 };
 
 
+/** @brief What the setup of T-Rex+GVS computes once before the experiments: the groups of the run and one factor per
+ *  group for the draws of its dummies. */
+struct GVSSetupResult {
+    /** @brief Variables of each group, 0-based (M lists). Column c of the draw of group z belongs to the variable
+     *  clusters_list[z][c]. */
+    std::vector<std::vector<Eigen::Index>> clusters_list;
+
+    /** @brief Complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies, one per group. Empty under
+     *  MATCHED. */
+    std::vector<ct::MatrixXcd> cholesky_lower_list;
+
+    /** @brief Real factors F (min(n, 2m) x 2m) of the MATCHED dummies, one per group of m members: F^T F is
+     *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
+     *  the variable clusters_list[z][c]. Empty under COMPLEX_GAUSSIAN. */
+    std::vector<ct::MatrixXd> matched_cluster_factors;
+
+    /** @brief Number of groups M. */
+    std::size_t num_groups = 0;
+
+    /** @brief Names of the groups, as supplied (empty when none were). */
+    std::vector<std::string> group_labels;
+
+    /** @brief "prior" for supplied groups, else the linkage of the clustering. */
+    std::string hc_linkage_used;
+
+    /** @brief 0-based group of each variable (length p). */
+    ct::VectorXi assigned_groups;
+};
+
+
 /**
  * @brief Result of the GVS Complex T-Rex selection: the fields of CTRexResult
  * and the grouping and lambda2 of the run.
@@ -341,8 +371,7 @@ public:
     get_lambda2_cv_diagnostics() const noexcept { return gvs_result_.lambda2_cv_diagnostics; }
 
 protected:
-    /** @brief Grouping (Route 1 prior labels or Route 2 HAC), the factors of
-     *  the cluster dummies, and lambda2 CV. */
+    /** @brief setup_gvs(), which finds the groups and forms the factors of their dummies, then lambda2. */
     void on_select_begin() override;
 
     /** @brief Cluster-MVN dummies (with the mean share of the base, realized norms kept) +
@@ -352,19 +381,20 @@ protected:
     /** @brief Widens the base result into the GVS result. */
     void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
-    /** @brief Per-cluster variable indices (cluster order). Index c of the
-     *  factor of cluster z and column c of its colored dummy draw belong to
-     *  the variable clusters_list_[z][c]. */
-    std::vector<std::vector<Eigen::Index>> clusters_list_;
+    /** @brief The groups by one of the two routes, their copy in the result, then finalize_setup(). */
+    void setup_gvs();
 
-    /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies. Empty under
-     *  MATCHED. */
-    std::vector<ct::MatrixXcd> cholesky_lower_list_;
+    /** @brief Route 1: the groups of CTRexGVSControl::prior_groups. */
+    void setup_gvs_prior_groups();
 
-    /** @brief Per-cluster real factors F (min(n, 2m) x 2m for m members) of the MATCHED dummies: F^T F is
-     *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
-     *  the variable clusters_list_[z][c]. Empty under COMPLEX_GAUSSIAN. */
-    std::vector<ct::MatrixXd> matched_cluster_factors_;
+    /** @brief Route 2: the clustering of the working design, cut at 1 - corr_max. */
+    void setup_gvs_cluster();
+
+    /** @brief One factor per group for the draws of its dummies, under one Eigen thread. */
+    void finalize_setup();
+
+    /** @brief The groups of the run and the factors of their dummies, filled by setup_gvs(). */
+    GVSSetupResult gvs_setup_;
 
 private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base

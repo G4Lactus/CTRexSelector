@@ -202,6 +202,32 @@ struct CTRexDAControl : ctrex_core::CTRexControl {
 };
 
 
+/** @brief What the setup of T-Rex+DA computes once before the experiments: the neighbors of every variable on a
+ *  grid of correlation thresholds (BT, NN, PRIOR_GROUPS) or the window of AR1. */
+struct DASetupResult {
+    /** @brief True for BT, NN and PRIOR_GROUPS, which calibrate over T, v and rho. */
+    bool use_bt_style = false;
+
+    /** @brief gr_j_list[j][r]: the neighbors of variable j at threshold r. Empty for AR1. */
+    std::vector<std::vector<std::vector<Eigen::Index>>> gr_j_list;
+
+    /** @brief Grid of correlation thresholds, ascending. Empty for AR1. */
+    ct::VectorXd rho_grid;
+
+    /** @brief Number of thresholds on the grid, 0 for AR1. */
+    std::size_t rho_grid_len = 0;
+
+    /** @brief 0-based index of the threshold at 75% of the grid. */
+    std::size_t opt_point_bt = 0;
+
+    /** @brief Coefficient of AR1, as supplied or estimated. 0 for the other methods. */
+    double corr_coef_used = 0.0;
+
+    /** @brief Half-width of the window of AR1, 0 for the other methods. */
+    std::size_t kap = 0;
+};
+
+
 /** @brief Result of the dependency-aware Complex T-Rex selection: the fields of CTRexResult and the
  *  dependency-aware ones. For BT, NN and PRIOR_GROUPS, FDP_hat_mat, Phi_mat and Phi_prime belong to the 75% point
  *  of the grid, and R_mat to rho_thresh (to the 75% point when no cell meets the target). mean_FDP_hat and
@@ -421,26 +447,8 @@ private:
 protected:
     CTRexDAControl da_control_;
 
-    /** @brief True for BT / NN / PRIOR_GROUPS (3-D calibration). */
-    bool use_bt_style_ = false;
-
-    /** @brief Neighbor indices per variable per rho level (BT-style). */
-    std::vector<std::vector<std::vector<Eigen::Index>>> gr_j_list_;
-
-    /** @brief The rho calibration grid (ascending). */
-    std::vector<double> rho_grid_;
-
-    /** @brief Number of rho grid points. */
-    std::size_t rho_grid_len_ = 0;
-
-    /** @brief 0-based 75%-operating-point index into the rho grid. */
-    std::size_t opt_point_bt_ = 0;
-
-    /** @brief Estimated/given correlation coefficient (AR1). */
-    double corr_coef_used_ = 0.0;
-
-    /** @brief AR1 window half-width. */
-    std::size_t kap_ = 0;
+    /** @brief The neighbors or the window of the run, filled by setup_da(). */
+    DASetupResult da_setup_;
 
     // --- Per-rho T-loop accumulators (BT-style) -----------------------------
     /** @brief Per rho: occurrences per T iteration (T_rows x p). */

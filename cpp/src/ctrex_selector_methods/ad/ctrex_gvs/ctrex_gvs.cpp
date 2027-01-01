@@ -435,60 +435,78 @@ void CTRexGVSSelector::resolve_and_validate_gvs_control(CTRexGVSControl& gvs_con
 
 
 // ============================================================================
-// on_select_begin: clustering, cluster factors, lambda2
+// Setup: the groups and the factors of their dummies
 // ============================================================================
 
-void CTRexGVSSelector::on_select_begin() {
-    // 1. Grouping. Route 1 (prior_groups non-empty, checked at
-    //    construction): the user labels are hard oracle groups — the
-    //    clustering is skipped entirely. Route 2 (default): hierarchical
-    //    clustering on the coherence distance of the working design,
-    //    fixed cut at height 1 - corr_max.
-
-    // 1-based labels of the clustering helpers; the result holds the 0-based ids
-    std::vector<int> labels;
+void CTRexGVSSelector::setup_gvs() {
     if (!gvs_control_.prior_groups.empty()) {
-        labels.assign(static_cast<std::size_t>(p_), 0);
-        for (Eigen::Index j = 0; j < p_; ++j) {
-            labels[static_cast<std::size_t>(j)] =
-                static_cast<int>(gvs_control_.prior_groups[static_cast<std::size_t>(j)]) + 1;
-        }
-        gvs_result_.hc_linkage_used = "prior";
+        setup_gvs_prior_groups();
     } else {
-        // Cluster the columns that the solvers see and that the cluster dummies copy: under centering a
-        // mean that the columns share forms no group. A constant column is refused at construction then.
-        const ct::MatrixXd dist = corr_distance_matrix();
-        const auto merges = hac::agglomerative_cluster(dist, gvs_control_.hc_linkage, corr_tie_tolerance);
-        labels = hac::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max, corr_tie_tolerance);
-        gvs_result_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
+        setup_gvs_cluster();
     }
-    clusters_list_ = hac::group_indices_by_label(labels);
 
+    gvs_setup_.num_groups = gvs_setup_.clusters_list.size();
+    gvs_setup_.group_labels = gvs_control_.group_labels;
+    gvs_setup_.assigned_groups.resize(p_);
+    for (std::size_t z = 0; z < gvs_setup_.num_groups; ++z) {
+        for (const Eigen::Index j : gvs_setup_.clusters_list[z]) {
+            gvs_setup_.assigned_groups(j) = static_cast<int>(z);
+        }
+    }
+
+    // The result takes the groups before the factors are formed, so it holds them also when a factor throws
     gvs_result_.gvs_type = gvs_control_.gvs_type;
-    gvs_result_.num_groups = clusters_list_.size();
-    gvs_result_.group_labels = gvs_control_.group_labels;
-    gvs_result_.assigned_groups.resize(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) {
-        gvs_result_.assigned_groups(j) = labels[static_cast<std::size_t>(j)] - 1;
-    }
+    gvs_result_.num_groups = gvs_setup_.num_groups;
+    gvs_result_.group_labels = gvs_setup_.group_labels;
+    gvs_result_.hc_linkage_used = gvs_setup_.hc_linkage_used;
+    gvs_result_.assigned_groups = gvs_setup_.assigned_groups;
 
-    // 2. One factor per cluster for the draws of its dummies, from the working columns as they are (not
-    //    centered here): the real factor of the stacked parts for MATCHED, the complex Cholesky factor of the
-    //    Hermitian moment matrix for COMPLEX_GAUSSIAN
+    finalize_setup();
+}
+
+
+void CTRexGVSSelector::setup_gvs_prior_groups() {
+    // The supplied ids, checked at construction, are the groups. The clustering helpers count labels from 1.
+    std::vector<int> labels(static_cast<std::size_t>(p_), 0);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        labels[static_cast<std::size_t>(j)] =
+            static_cast<int>(gvs_control_.prior_groups[static_cast<std::size_t>(j)]) + 1;
+    }
+    gvs_setup_.hc_linkage_used = "prior";
+    gvs_setup_.clusters_list = hac::group_indices_by_label(labels);
+}
+
+
+void CTRexGVSSelector::setup_gvs_cluster() {
+    // Cluster the columns that the solvers see and that the cluster dummies copy: under centering a
+    // mean that the columns share forms no group. A constant column is refused at construction then.
+    const ct::MatrixXd dist = corr_distance_matrix();
+    const auto merges = hac::agglomerative_cluster(dist, gvs_control_.hc_linkage, corr_tie_tolerance);
+    const std::vector<int> labels =
+        hac::cut_tree_by_height(merges, p_, 1.0 - gvs_control_.corr_max, corr_tie_tolerance);
+    gvs_setup_.hc_linkage_used = linkage_name(gvs_control_.hc_linkage);
+    gvs_setup_.clusters_list = hac::group_indices_by_label(labels);
+}
+
+
+void CTRexGVSSelector::finalize_setup() {
+    // One factor per cluster for the draws of its dummies, from the working columns as they are (not
+    // centered here): the real factor of the stacked parts for MATCHED, the complex Cholesky factor of the
+    // Hermitian moment matrix for COMPLEX_GAUSSIAN
     const bool matched = ctrex_control_.dummy_distribution.get_type() == dummygen::DummyDistribution::Type::MATCHED;
-    cholesky_lower_list_.clear();
-    matched_cluster_factors_.clear();
-    // One Eigen thread from here to the end of the setup: Eigen splits a product by the team size, and the
-    // factors of a seeded run do not depend on the thread count
+    gvs_setup_.cholesky_lower_list.clear();
+    gvs_setup_.matched_cluster_factors.clear();
+    // One Eigen thread: Eigen splits a product by the team size, and the factors of a seeded run do not
+    // depend on the thread count
     const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
-    for (const auto& cluster : clusters_list_) {
+    for (const auto& cluster : gvs_setup_.clusters_list) {
         const auto size = static_cast<Eigen::Index>(cluster.size());
         ct::MatrixXcd X_sub(n_, size);
         for (Eigen::Index c = 0; c < size; ++c) {
             X_sub.col(c) = X_->col(cluster[static_cast<std::size_t>(c)]);
         }
         if (matched) {
-            matched_cluster_factors_.push_back(matched_cluster_factor(X_sub, gvs_control_.svd_method));
+            gvs_setup_.matched_cluster_factors.push_back(matched_cluster_factor(X_sub, gvs_control_.svd_method));
             continue;
         }
         ct::MatrixXcd sigma = stats::hermitian_second_moment(X_sub);
@@ -509,14 +527,26 @@ void CTRexGVSSelector::on_select_begin() {
                     " columns cannot be factorized, also with a ridge on its diagonal.");
             }
         }
-        cholesky_lower_list_.push_back(llt.matrixL());
+        gvs_setup_.cholesky_lower_list.push_back(llt.matrixL());
     }
+}
 
-    // 3. lambda2: given, the fixed default, or the pick of a rule with seed-deterministic folds. Each of them is
-    //    stated for columns of norm 1, and lambda2_used reports it so in every scaling mode.
-    //    prepare_dummies_for_L_step() converts it once to the working columns. The system under ZSCORE is then the
-    //    one under L2 times one factor, and a LARS path does not change under it. The tests Lambda2OfASelector and
-    //    CTRexGVSScalingModeParity pin T_stop, the votes and the selection of both tracks in both domains.
+
+// ============================================================================
+// on_select_begin: the setup, then lambda2
+// ============================================================================
+
+void CTRexGVSSelector::on_select_begin() {
+    setup_gvs();
+
+    // One Eigen thread for the rules of lambda2, as for the factors of finalize_setup()
+    const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
+
+    // lambda2: given, the fixed default, or the pick of a rule with seed-deterministic folds. Each of them is
+    // stated for columns of norm 1, and lambda2_used reports it so in every scaling mode.
+    // prepare_dummies_for_L_step() converts it once to the working columns. The system under ZSCORE is then the
+    // one under L2 times one factor, and a LARS path does not change under it. The tests Lambda2OfASelector and
+    // CTRexGVSScalingModeParity pin T_stop, the votes and the selection of both tracks in both domains.
 
     // AUTO names no rule: it stands for the fixed default_lambda2. The
     // constructor refuses the IEN-geometry rules on the EN track.
@@ -539,7 +569,7 @@ void CTRexGVSSelector::on_select_begin() {
         // Cross-validation of the informed elastic-net criterion over a grid of lambda2, with the best lambda_1
         // for each value. It scales the columns to norm 1 itself, so its pick is stated for them. The lengths of
         // the two grids are cv_n_lambda2 and cv_n_lambda1, and the support cap follows cv_dfmax_ratio.
-        const ct::VectorXi& groups0 = gvs_result_.assigned_groups;
+        const ct::VectorXi& groups0 = gvs_setup_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
@@ -594,7 +624,7 @@ void CTRexGVSSelector::on_select_begin() {
     }
 
     if (verbose_) {
-        CTREX_INFO("[CTRexGVS] " << gvs_result_.num_groups
+        CTREX_INFO("[CTRexGVS] " << gvs_setup_.num_groups
                    << " clusters, lambda2 = " << gvs_result_.lambda2_used);
     }
 }
@@ -613,11 +643,11 @@ ct::MatrixXcd CTRexGVSSelector::draw_cluster_dummy_layer(std::mt19937& rng) cons
     // Draw order: clusters ascending. Column c of the colored draw of a cluster goes to the position of its
     // c-th member, so dummy column j of the block belongs to the cluster of variable j: the group the IEN
     // solvers assign to dummy column j of every layer.
-    for (std::size_t z = 0; z < clusters_list_.size(); ++z) {
-        const auto& members = clusters_list_[z];
+    for (std::size_t z = 0; z < gvs_setup_.clusters_list.size(); ++z) {
+        const auto& members = gvs_setup_.clusters_list[z];
         const auto size = static_cast<Eigen::Index>(members.size());
-        const ct::MatrixXcd colored = matched ? draw_matched_cluster(matched_cluster_factors_[z], n_, rng)
-                                              : draw_proper_cluster(cholesky_lower_list_[z], n_, rng);
+        const ct::MatrixXcd colored = matched ? draw_matched_cluster(gvs_setup_.matched_cluster_factors[z], n_, rng)
+                                              : draw_proper_cluster(gvs_setup_.cholesky_lower_list[z], n_, rng);
         for (Eigen::Index c = 0; c < size; ++c) {
             block.col(members[static_cast<std::size_t>(c)]) = colored.col(c);
         }
@@ -702,7 +732,7 @@ void CTRexGVSSelector::prepare_dummies_for_L_step(Eigen::Index num_dummies,
     // Lambda2OfASelector pins it for both tracks, n >= p and p > n.
     params.lambda2 = gvs_result_.lambda2_used * dn::scaled_squared_norm(ctrex_control_.scaling_mode, n_);
     ct::VectorXi groups;
-    if (gvs_control_.gvs_type == GVSType::IEN) { groups = gvs_result_.assigned_groups; }
+    if (gvs_control_.gvs_type == GVSType::IEN) { groups = gvs_setup_.assigned_groups; }
     experiment_runner_->set_solver(ctrex_control_.solver_type, params, std::move(groups));
 
     // 4. Shared design: the PLAIN working X and the working response

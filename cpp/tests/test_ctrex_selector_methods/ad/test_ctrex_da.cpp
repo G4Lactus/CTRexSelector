@@ -457,13 +457,7 @@ public:
     using da::CTRexDASelector::setup_da;
     using da::CTRexDASelector::da_correct;
     using da::CTRexDASelector::evaluate_step;
-    using da::CTRexDASelector::use_bt_style_;
-    using da::CTRexDASelector::gr_j_list_;
-    using da::CTRexDASelector::rho_grid_;
-    using da::CTRexDASelector::rho_grid_len_;
-    using da::CTRexDASelector::opt_point_bt_;
-    using da::CTRexDASelector::corr_coef_used_;
-    using da::CTRexDASelector::kap_;
+    using da::CTRexDASelector::da_setup_;
     using da::CTRexDASelector::phi_acc_bt_;
     using da::CTRexDASelector::fdp_acc_bt_;
     using da::CTRexDASelector::BTSelection;
@@ -511,19 +505,19 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
     DASetupProbe probe(Xm, ym, 0.2, ctrl);
     probe.setup_da();
 
-    ASSERT_TRUE(probe.use_bt_style_);
-    const std::size_t grid_len = probe.rho_grid_len_;
+    ASSERT_TRUE(probe.da_setup_.use_bt_style);
+    const std::size_t grid_len = probe.da_setup_.rho_grid_len;
     ASSERT_EQ(grid_len, std::min<std::size_t>(20, static_cast<std::size_t>(p_)));
-    ASSERT_EQ(probe.rho_grid_.size(), grid_len);
+    ASSERT_EQ(probe.da_setup_.rho_grid.size(), static_cast<Eigen::Index>(grid_len));
     for (std::size_t r = 1; r < grid_len; ++r) {
-        EXPECT_LE(probe.rho_grid_[r - 1], probe.rho_grid_[r]);
+        EXPECT_LE(probe.da_setup_.rho_grid[r - 1], probe.da_setup_.rho_grid[r]);
     }
-    EXPECT_DOUBLE_EQ(probe.rho_grid_.back(), 1.0);
+    EXPECT_DOUBLE_EQ(probe.da_setup_.rho_grid[grid_len - 1], 1.0);
 
     bool any_nonempty = false;
     for (Eigen::Index j = 0; j < p_; ++j) {
         for (std::size_t r = 0; r < grid_len; ++r) {
-            const auto& mates = probe.gr_j_list_[static_cast<std::size_t>(j)][r];
+            const auto& mates = probe.da_setup_.gr_j_list[static_cast<std::size_t>(j)][r];
             if (!mates.empty()) { any_nonempty = true; }
             // Hard constraint: mates never leave the prior group.
             for (const auto k : mates) {
@@ -535,8 +529,7 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
             EXPECT_LE(mates.size(), static_cast<std::size_t>(group_size_ - 1));
         }
         // rho = 1 anchor: all neighborhoods empty (conservative Psi = 1/2).
-        EXPECT_TRUE(probe.gr_j_list_[static_cast<std::size_t>(j)]
-                                    [grid_len - 1].empty());
+        EXPECT_TRUE(probe.da_setup_.gr_j_list[static_cast<std::size_t>(j)][grid_len - 1].empty());
     }
     EXPECT_TRUE(any_nonempty)
         << "Sub-clustering produced no neighborhoods at any grid point.";
@@ -561,9 +554,9 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
     probe.setup_da();
 
     for (Eigen::Index j = 0; j < p_; ++j) {
-        for (std::size_t r = 0; r < probe.rho_grid_len_; ++r) {
+        for (std::size_t r = 0; r < probe.da_setup_.rho_grid_len; ++r) {
             for (const auto k :
-                 probe.gr_j_list_[static_cast<std::size_t>(j)][r]) {
+                 probe.da_setup_.gr_j_list[static_cast<std::size_t>(j)][r]) {
                 EXPECT_EQ(k / group_size_, j / group_size_);
                 EXPECT_EQ(k % 2, j % 2)
                     << "Neighborhood ignored the refinement level.";
@@ -597,16 +590,16 @@ std::size_t expect_every_grid_point_keeps_its_merge(const DASetupProbe& probe,
                                               const std::vector<std::vector<Eigen::Index>>& groups,
                                               const std::vector<std::vector<hac::MergeStep>>& merges) {
     std::size_t checked = 0;
-    for (std::size_t r = 0; r + 1 < probe.rho_grid_len_; ++r) {
+    for (std::size_t r = 0; r + 1 < probe.da_setup_.rho_grid_len; ++r) {
         bool found = false;
         for (std::size_t g = 0; g < groups.size() && !found; ++g) {
             const auto size = static_cast<Eigen::Index>(groups[g].size());
             for (const auto& step : merges[g]) {
-                if (1.0 - step.distance != probe.rho_grid_[r]) { continue; }
+                if (1.0 - step.distance != probe.da_setup_.rho_grid[r]) { continue; }
                 const auto& cols = groups[g];
                 const Eigen::Index a = cols[static_cast<std::size_t>(cluster_member(merges[g], size, step.cluster1))];
                 const Eigen::Index b = cols[static_cast<std::size_t>(cluster_member(merges[g], size, step.cluster2))];
-                const auto& mates = probe.gr_j_list_[static_cast<std::size_t>(a)][r];
+                const auto& mates = probe.da_setup_.gr_j_list[static_cast<std::size_t>(a)][r];
                 EXPECT_NE(std::find(mates.begin(), mates.end(), b), mates.end())
                     << "grid point " << r << " lost the merge of columns " << a << " and " << b
                     << " at height " << step.distance;
@@ -665,10 +658,10 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     const double height = merges[1].distance;
     ASSERT_LT(1.0 - (1.0 - height), height);
 
-    ASSERT_EQ(run.probe.rho_grid_len_, 3u);
+    ASSERT_EQ(run.probe.da_setup_.rho_grid_len, 3u);
     EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run.probe, {{0, 1, 2}}, {merges}), 2u);
     for (std::size_t j = 0; j < 3; ++j) {
-        EXPECT_EQ(run.probe.gr_j_list_[j][0].size(), 2u) << "column " << j;
+        EXPECT_EQ(run.probe.da_setup_.gr_j_list[j][0].size(), 2u) << "column " << j;
     }
 }
 
@@ -693,7 +686,7 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     ASSERT_LT(1.0 - (1.0 - height), height);
 
     // Three pooled heights and the anchor.
-    ASSERT_EQ(run.probe.rho_grid_len_, 4u);
+    ASSERT_EQ(run.probe.da_setup_.rho_grid_len, 4u);
     EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run.probe, groups, merges), 3u);
 }
 
@@ -718,10 +711,10 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
         l2.probe.setup_da();
         z.probe.setup_da();
 
-        ASSERT_EQ(l2.probe.rho_grid_len_, z.probe.rho_grid_len_);
-        EXPECT_EQ(l2.probe.gr_j_list_, z.probe.gr_j_list_) << "prior groups " << prior_groups;
-        for (std::size_t r = 0; r < l2.probe.rho_grid_len_; ++r) {
-            EXPECT_NEAR(l2.probe.rho_grid_[r], z.probe.rho_grid_[r], 1e-12) << "grid point " << r;
+        ASSERT_EQ(l2.probe.da_setup_.rho_grid_len, z.probe.da_setup_.rho_grid_len);
+        EXPECT_EQ(l2.probe.da_setup_.gr_j_list, z.probe.da_setup_.gr_j_list) << "prior groups " << prior_groups;
+        for (std::size_t r = 0; r < l2.probe.da_setup_.rho_grid_len; ++r) {
+            EXPECT_NEAR(l2.probe.da_setup_.rho_grid[r], z.probe.da_setup_.rho_grid[r], 1e-12) << "grid point " << r;
         }
 
         for (const DAProbeRun* run : {&l2, &z}) {
@@ -741,7 +734,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
                     hac::agglomerative_cluster(run->probe.corr_distance_matrix(cols), hac::LinkageMethod::SINGLE));
             }
             EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run->probe, groups, merges),
-                      run->probe.rho_grid_len_ - 1);
+                      run->probe.da_setup_.rho_grid_len - 1);
         }
     }
 }
@@ -810,7 +803,7 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     };
     // AR1 through da_correct: the history and Phi, deflated in place. A half-width of 1 holds the direct neighbors.
     DAProbeRun ar1_run(X, y, control(da::DAMethod::AR1));
-    ar1_run.probe.kap_ = 1;
+    ar1_run.probe.da_setup_.kap = 1;
     ct::MatrixXd ar1 = phi;
     ct::VectorXd ar1_Phi = phi_last;
     ar1_run.probe.da_correct(ar1, ar1_Phi, static_cast<double>(ar1_run.probe.get_K()));
@@ -834,10 +827,10 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         {{{}, {}, {}, {}}, "BT, singleton level"}};
     for (std::size_t r = 0; r < levels.size(); ++r) {
         DAProbeRun run(X, y, control(da::DAMethod::BT));
-        run.probe.use_bt_style_ = true;
-        run.probe.rho_grid_len_ = 2;
-        run.probe.gr_j_list_ = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
-        run.probe.opt_point_bt_ = r;
+        run.probe.da_setup_.use_bt_style = true;
+        run.probe.da_setup_.rho_grid_len = 2;
+        run.probe.da_setup_.gr_j_list = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
+        run.probe.da_setup_.opt_point_bt = r;
         const auto view = run.probe.evaluate_step(exp_results, T, num_dummies, voting_grid);
 
         const auto& [sets, what] = levels[r];
@@ -872,12 +865,12 @@ TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
         ctrl.K = static_cast<std::size_t>(K);
         ctrl.da_method = da::DAMethod::AR1;
         DAProbeRun ar1(X, y, ctrl);
-        ar1.probe.kap_ = 1;
+        ar1.probe.da_setup_.kap = 1;
         ctrl.da_method = da::DAMethod::BT;
         DAProbeRun bt(X, y, ctrl);
-        bt.probe.use_bt_style_ = true;
-        bt.probe.rho_grid_len_ = 1;
-        bt.probe.gr_j_list_ = {{{1}}, {{0}}};
+        bt.probe.da_setup_.use_bt_style = true;
+        bt.probe.da_setup_.rho_grid_len = 1;
+        bt.probe.da_setup_.gr_j_list = {{{1}}, {{0}}};
 
         int ties = 0;
         for (int m = 0; m <= K; ++m) {
@@ -996,7 +989,7 @@ TEST(CTRexDAWindow, OnlyOneColumnHasAnEmptyWindowAndItsVotesAreHalved) {
     ctrl.da_method = da::DAMethod::AR1;
     DAProbeRun run(X, X.col(0), ctrl);
     run.probe.setup_da();
-    ASSERT_EQ(run.probe.kap_, 1U);
+    ASSERT_EQ(run.probe.da_setup_.kap, 1U);
     ct::MatrixXd history{{0.25, 0.75, 1.0}};
     ct::VectorXd Phi = history.col(2);
     run.probe.da_correct(history, Phi, 20.0);
@@ -1020,10 +1013,10 @@ TEST(CTRexDAWindow, AR1DoesNotDependOnThePhasesOfTheColumns) {
         ctrl.da_method = da::DAMethod::AR1;
         DAProbeRun of_drawn(X, y, ctrl), of_turned(turned, y, ctrl);
         const tc::CTRexResult drawn_result = of_drawn.probe.select(), turned_result = of_turned.probe.select();
-        EXPECT_NEAR(of_drawn.probe.corr_coef_used_, 0.5, 0.05) << where;
-        EXPECT_NEAR(of_turned.probe.corr_coef_used_, of_drawn.probe.corr_coef_used_, 1e-12) << where;
-        EXPECT_EQ(of_drawn.probe.kap_, 6U) << where;
-        EXPECT_EQ(of_turned.probe.kap_, 6U) << where;
+        EXPECT_NEAR(of_drawn.probe.da_setup_.corr_coef_used, 0.5, 0.05) << where;
+        EXPECT_NEAR(of_turned.probe.da_setup_.corr_coef_used, of_drawn.probe.da_setup_.corr_coef_used, 1e-12) << where;
+        EXPECT_EQ(of_drawn.probe.da_setup_.kap, 6U) << where;
+        EXPECT_EQ(of_turned.probe.da_setup_.kap, 6U) << where;
         EXPECT_FALSE(drawn_result.selected_indices.empty()) << where;
         EXPECT_EQ(turned_result.selected_indices, drawn_result.selected_indices) << where;
         EXPECT_EQ(turned_result.Phi_mat, drawn_result.Phi_mat) << where;
@@ -1076,7 +1069,7 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
         ctrl.rho_thresh_da = rho_thresh;
         DAProbeRun run(X, y, ctrl);
         run.probe.setup_da();
-        return std::pair{run.probe.kap_, run.probe.corr_coef_used_};
+        return std::pair{run.probe.da_setup_.kap, run.probe.da_setup_.corr_coef_used};
     };
     const auto full = static_cast<std::size_t>(p);
 
@@ -1109,7 +1102,7 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
         testing::internal::CaptureStderr();
         run.probe.setup_da();
         warning = testing::internal::GetCapturedStderr();
-        return run.probe.corr_coef_used_;
+        return run.probe.da_setup_.corr_coef_used;
     };
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
@@ -1219,10 +1212,10 @@ protected:
         da::CTRexDAControl ctrl;
         ctrl.da_method = da::DAMethod::BT;
         DAProbeRun run(X_, y_, ctrl);
-        run.probe.use_bt_style_ = true;
-        run.probe.rho_grid_ = {0.4, 0.9};
-        run.probe.rho_grid_len_ = 2;
-        run.probe.opt_point_bt_ = 1;
+        run.probe.da_setup_.use_bt_style = true;
+        run.probe.da_setup_.rho_grid = ct::VectorXd{{0.4, 0.9}};
+        run.probe.da_setup_.rho_grid_len = 2;
+        run.probe.da_setup_.opt_point_bt = 1;
         run.probe.phi_acc_bt_ = phi;
         run.probe.fdp_acc_bt_ = fdp;
         return run.probe.select_variables_bt(voting_grid_, T_stop_);
@@ -1357,12 +1350,12 @@ TEST(CTRexDASetup, NNNeighborsFollowTheWorkingDesign) {
 
         // Each set holds exactly the k != j with rho_r <= |rho_jk| = 1 - d_jk.
         const ct::MatrixXd dist = run.probe.corr_distance_matrix();
-        const auto& lists = run.probe.gr_j_list_;
+        const auto& lists = run.probe.da_setup_.gr_j_list;
         for (Eigen::Index j = 0; j < p; ++j) {
-            for (std::size_t r = 0; r < run.probe.rho_grid_len_; ++r) {
+            for (std::size_t r = 0; r < run.probe.da_setup_.rho_grid_len; ++r) {
                 std::vector<Eigen::Index> expected;
                 for (Eigen::Index k = 0; k < p; ++k) {
-                    if (k != j && run.probe.rho_grid_[r] <= 1.0 - dist(j, k)) { expected.push_back(k); }
+                    if (k != j && run.probe.da_setup_.rho_grid[r] <= 1.0 - dist(j, k)) { expected.push_back(k); }
                 }
                 auto actual = lists[static_cast<std::size_t>(j)][r];
                 std::sort(actual.begin(), actual.end());
@@ -1408,12 +1401,14 @@ TEST(CTRexDASetup, TheTreesFollowTheWorkingDesign) {
         DAProbeRun plain(X_plain, y, ctrl);
         for (DAProbeRun* run : {&offset, &centered, &plain}) { run->probe.setup_da(); }
 
-        EXPECT_EQ(centered.probe.gr_j_list_, plain.probe.gr_j_list_) << "prior groups " << prior_groups;
-        ASSERT_EQ(centered.probe.rho_grid_len_, plain.probe.rho_grid_len_);
-        for (std::size_t r = 0; r < plain.probe.rho_grid_len_; ++r) {
-            EXPECT_NEAR(centered.probe.rho_grid_[r], plain.probe.rho_grid_[r], 1e-12) << "grid point " << r;
+        const da::DASetupResult& of_centered = centered.probe.da_setup_;
+        const da::DASetupResult& of_plain = plain.probe.da_setup_;
+        EXPECT_EQ(of_centered.gr_j_list, of_plain.gr_j_list) << "prior groups " << prior_groups;
+        ASSERT_EQ(of_centered.rho_grid_len, of_plain.rho_grid_len);
+        for (std::size_t r = 0; r < of_plain.rho_grid_len; ++r) {
+            EXPECT_NEAR(of_centered.rho_grid[r], of_plain.rho_grid[r], 1e-12) << "grid point " << r;
         }
-        EXPECT_GT(offset.probe.rho_grid_.front(), centered.probe.rho_grid_.front() + 0.1);
+        EXPECT_GT(offset.probe.da_setup_.rho_grid[0], of_centered.rho_grid[0] + 0.1);
     }
 }
 
@@ -1436,7 +1431,7 @@ TEST(CTRexDASetup, AColumnInOtherUnitsKeepsItsNeighbors) {
         DAProbeRun plain(X_plain, y, ctrl);
         ASSERT_NO_THROW(units.probe.setup_da()) << "method " << method;
         plain.probe.setup_da();
-        EXPECT_EQ(units.probe.gr_j_list_, plain.probe.gr_j_list_) << "method " << method;
+        EXPECT_EQ(units.probe.da_setup_.gr_j_list, plain.probe.da_setup_.gr_j_list) << "method " << method;
     }
 
     // Where the selector leaves the scaling to the caller, that column lies below the floor of the correlation,
@@ -1590,7 +1585,7 @@ TEST_F(CTRexDATest, GridLengthLiesInItsRange) {
     for (const auto& [grid_length, expected] : {std::pair<std::size_t, std::size_t>{0, 20}, {p, p}}) {
         DAProbeRun run(X_, y_, control(da::DAMethod::NN, grid_length));
         run.probe.setup_da();
-        EXPECT_EQ(run.probe.rho_grid_len_, expected) << "hc_grid_length = " << grid_length;
+        EXPECT_EQ(run.probe.da_setup_.rho_grid_len, expected) << "hc_grid_length = " << grid_length;
     }
 }
 

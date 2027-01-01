@@ -376,8 +376,7 @@ class ClusterProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
-    using tg::CTRexGVSSelector::matched_cluster_factors_;
-    using tg::CTRexGVSSelector::cholesky_lower_list_;
+    using tg::CTRexGVSSelector::gvs_setup_;
     using tg::CTRexGVSSelector::on_select_begin;
 
     const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
@@ -408,7 +407,8 @@ BuiltBlocks built_blocks(Data d, const tg::CTRexGVSControl& control,
     }
     EXPECT_TRUE(same_bits(d.X, X)) << "the setup and the draws read the working design and do not write it";
     const ct::VectorXi& assigned = probe.get_assigned_groups();
-    return {X, probe.dummy_blocks(), members_of({assigned.begin(), assigned.end()}), probe.cholesky_lower_list_.size()};
+    return {X, probe.dummy_blocks(), members_of({assigned.begin(), assigned.end()}),
+            probe.gvs_setup_.cholesky_lower_list.size()};
 }
 
 /** @brief Returns a default control for two experiments with a fixed lambda2. It does not name the kind of the dummies.
@@ -694,8 +694,8 @@ TEST(MatchedClusterTypes, OnlyTheFactorsOfTheTypeInUseAreFormed) {
             ClusterProbe probe(X_map, y_map, 0.2, control);
             probe.on_select_begin();
             const bool matched = type == DummyType::MATCHED;
-            EXPECT_EQ(probe.matched_cluster_factors_.size(), matched ? 6u : 0u);
-            EXPECT_EQ(probe.cholesky_lower_list_.size(), matched ? 0u : 6u);
+            EXPECT_EQ(probe.gvs_setup_.matched_cluster_factors.size(), matched ? 6u : 0u);
+            EXPECT_EQ(probe.gvs_setup_.cholesky_lower_list.size(), matched ? 0u : 6u);
         }
     }
 }
@@ -1291,9 +1291,9 @@ TEST(SingularClusters, ASingularClusterTakesASmallRidgeUnderTheGaussianDummies) 
         control.prior_groups = d.groups;
         ClusterProbe probe(X_map, y_map, 0.2, control);
         ASSERT_NO_THROW(probe.on_select_begin());
-        ASSERT_EQ(probe.cholesky_lower_list_.size(), 1u);
+        ASSERT_EQ(probe.gvs_setup_.cholesky_lower_list.size(), 1u);
         const ct::MatrixXcd sigma = d.X.adjoint() * d.X / 11.0;  // of the working design
-        const ct::MatrixXcd& L = probe.cholesky_lower_list_.front();
+        const ct::MatrixXcd& L = probe.gvs_setup_.cholesky_lower_list.front();
         EXPECT_LT((L * L.adjoint() - sigma).norm(), 1e-9 * sigma.norm());
         probe.prepare_dummies_for_L_step(d.X.cols(), /*L_iter=*/1);
         EXPECT_TRUE(holds_for_all(probe.dummy_blocks(), all_finite));

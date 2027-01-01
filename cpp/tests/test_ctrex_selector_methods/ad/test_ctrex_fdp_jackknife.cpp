@@ -190,13 +190,14 @@ struct DeflationProbe : RecordProbe<da::CTRexDASelector> {
 
     /** @brief Returns the index of the selected correlation level, 0 for AR1. */
     std::size_t level() const {
-        const auto it = std::find(rho_grid_.begin(), rho_grid_.end(), get_rho_thresh());
-        return use_bt_style_ ? static_cast<std::size_t>(it - rho_grid_.begin()) : 0;
+        const ct::VectorXd& grid = da_setup_.rho_grid;
+        const auto it = std::find(grid.begin(), grid.end(), get_rho_thresh());
+        return da_setup_.use_bt_style ? static_cast<std::size_t>(it - grid.begin()) : 0;
     }
 
     /** @brief Returns the matrix of FDP estimates that the selection was made on. */
     const ct::MatrixXd& selected_FDP_hat_mat() const {
-        return use_bt_style_ ? get_FDP_hat_array_bt()[level()] : get_FDP_hat_mat();
+        return da_setup_.use_bt_style ? get_FDP_hat_array_bt()[level()] : get_FDP_hat_mat();
     }
 
     /** @brief Returns the neighbors at the selected level, or in the window of AR1. */
@@ -204,9 +205,12 @@ struct DeflationProbe : RecordProbe<da::CTRexDASelector> {
         Mates out(static_cast<std::size_t>(p_));
         for (Eigen::Index j = 0; j < p_; ++j) {
             auto& of_j = out[static_cast<std::size_t>(j)];
-            if (use_bt_style_) { of_j = gr_j_list_[static_cast<std::size_t>(j)][level()]; continue; }
+            if (da_setup_.use_bt_style) {
+                of_j = da_setup_.gr_j_list[static_cast<std::size_t>(j)][level()];
+                continue;
+            }
             for (Eigen::Index k = 0; k < p_; ++k) {
-                if (k != j && std::abs(k - j) <= static_cast<Eigen::Index>(kap_)) { of_j.push_back(k); }
+                if (k != j && std::abs(k - j) <= static_cast<Eigen::Index>(da_setup_.kap)) { of_j.push_back(k); }
             }
         }
         return out;
