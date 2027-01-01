@@ -30,7 +30,7 @@ namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_core {
 
 namespace {
 
@@ -160,7 +160,7 @@ void check_every_setting(Run run) {
 } // namespace
 
 /** @brief The plain selector under each of its L-loop strategies. */
-TEST(CTRexThreadDeterminism, CoreSelector) {
+TEST(CTRexThreadDeterminismTest, CoreSelector) {
     const Problem problem;
     for (const auto strategy : {tc::LLoopStrategy::STANDARD, tc::LLoopStrategy::HCONCAT, tc::LLoopStrategy::SKIPL}) {
         SCOPED_TRACE(static_cast<int>(strategy));
@@ -173,7 +173,7 @@ TEST(CTRexThreadDeterminism, CoreSelector) {
 }
 
 /** @brief T-Rex+DA with the AR(1) model. */
-TEST(CTRexThreadDeterminism, DependencyAwareSelector) {
+TEST(CTRexThreadDeterminismTest, DependencyAwareSelector) {
     const Problem problem;
     check_every_setting([&](const ThreadSetting& setting) {
         auto control = control_for<da::CTRexDAControl>(setting);
@@ -183,7 +183,7 @@ TEST(CTRexThreadDeterminism, DependencyAwareSelector) {
 }
 
 /** @brief T-Rex+GVS with the elastic net and a given penalty. */
-TEST(CTRexThreadDeterminism, GroupedVariableSelector) {
+TEST(CTRexThreadDeterminismTest, GroupedVariableSelector) {
     const Problem problem;
     check_every_setting([&](const ThreadSetting& setting) {
         auto control = control_for<tg::CTRexGVSControl>(setting);
@@ -195,14 +195,14 @@ TEST(CTRexThreadDeterminism, GroupedVariableSelector) {
 
 /** @brief The Cholesky factor of a cluster of 200 columns and the COMPLEX_GAUSSIAN dummies drawn from it are the
  *  same bits under one and under two Eigen threads. Live in a build without BLAS. */
-TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
+TEST(CTRexThreadDeterminismTest, ClusterDummiesForEveryEigenThreadCount) {
     if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
     const OneCluster design;
     struct Drawn {
         ct::MatrixXcd factor, dummies;
     };
     const auto draw_under = [&](int eigen_threads) {
-        const fx::EigenThreads threads(eigen_threads);
+        const fx::EigenThreadsScope threads(eigen_threads);
         ct::MatrixXcd X = design.X;
         ct::VectorXcd y = design.y;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -228,7 +228,7 @@ TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
 
 /** @brief The distance matrix that T-Rex+GVS and T-Rex+DA cluster on, whole and for a subset of the columns,
  *  is the same bits under one and under two Eigen threads. Live in a build without BLAS. */
-TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
+TEST(CTRexThreadDeterminismTest, TheDistanceMatrixForEveryEigenThreadCount) {
     if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
     const OneCluster design;
     std::vector<Eigen::Index> every_column(200);
@@ -237,7 +237,7 @@ TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
         ct::MatrixXd whole, subset;
     };
     const auto distances_under = [&](int eigen_threads) {
-        const fx::EigenThreads threads(eigen_threads);
+        const fx::EigenThreadsScope threads(eigen_threads);
         ct::MatrixXcd X = design.X;
         ct::VectorXcd y = design.y;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
@@ -254,4 +254,4 @@ TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
     EXPECT_TRUE(same_bits(one.subset, two.subset)) << "the matrix of a subset of the columns";
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_core */

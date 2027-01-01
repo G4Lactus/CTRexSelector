@@ -15,12 +15,12 @@ to control counts variables and not groups.
 
 ## When to use it
 
-| Data                                                       | Selector                                             |
-| ---------------------------------------------------------- | ---------------------------------------------------- |
-| Orthogonal groups, all variables of an active group active | `CTRexGVSSelector`                                   |
-| A small active group beside single active variables        | `CTRexGVSSelector`                                   |
-| No groups                                                  | [`CTRexSelector`](01-selector.md)                    |
-| Groups with one active variable                            | [`CTRexDASelector`](03-dependency-aware.md), a trial |
+| Data                                                       | Selector                                     |
+| ---------------------------------------------------------- | -------------------------------------------- |
+| Orthogonal groups, all variables of an active group active | `CTRexGVSSelector`                           |
+| A small active group beside single active variables        | `CTRexGVSSelector`                           |
+| No groups                                                  | [`CTRexSelector`](01-ctrex-selector.md)      |
+| Groups with one active variable                            | [`CTRexDASelector`](03-ctrex-da.md), a trial |
 
 Three limits come from the method itself.
 
@@ -39,7 +39,7 @@ Three limits come from the method itself.
 3. The solver of every experiment carries a penalty. On the default [track](#the-two-tracks) it lets the variables of a
    group enter together.
 
-The calibration is the one of [the selector](01-selector.md#how-it-is-calibrated).
+The calibration is the one of [the selector](01-ctrex-selector.md#how-it-is-calibrated).
 
 ## The groups
 
@@ -142,8 +142,8 @@ bit keeps `JACOBI`.
 
 ## Settings
 
-A `CTRexGVSControl` has all fields of [`CTRexControl`](01-selector.md#settings) and these. Of `solver_params` it reads
-`tol` alone, and it refuses the other fields when they are not at their defaults.
+A `CTRexGVSControl` has all fields of [`CTRexControl`](01-ctrex-selector.md#settings) and these. Of `solver_params` it
+reads `tol` alone, and it refuses the other fields when they are not at their defaults.
 
 | Field                 | Default  | Meaning                                                                        |
 | --------------------- | -------- | ------------------------------------------------------------------------------ |
@@ -165,7 +165,7 @@ A `CTRexGVSControl` has all fields of [`CTRexControl`](01-selector.md#settings) 
 
 ## Results
 
-A `CTRexGVSResult` has all fields of [`CTRexResult`](01-selector.md#results) and these.
+A `CTRexGVSResult` has all fields of [`CTRexResult`](01-ctrex-selector.md#results) and these.
 
 | Field                    | Meaning                                                    |
 | ------------------------ | ---------------------------------------------------------- |

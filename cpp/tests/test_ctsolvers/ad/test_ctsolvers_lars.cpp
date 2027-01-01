@@ -22,7 +22,6 @@
 
 #include "../../support/complex_draws.hpp"
 
-namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace datagen = ctrex::utils::datageneration::datagen;
 namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace scaler = ctrex::ml_methods::scaler_methods;
@@ -30,7 +29,10 @@ namespace ct = ctrex::utils::types;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::lars {
+
+// Inside the test namespace, which has the same name and would hide an alias outside it
+namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 
 /**
  * @brief Fixture: standardized complex regression problem with appended
@@ -38,7 +40,7 @@ namespace ctrex::test::ctsolvers {
  * solver runs as a reader, so the beta path lives in the SAME
  * coordinates as X/D/y — making path invariants directly checkable.
  */
-class CTLARSTest : public ::testing::Test {
+class CTSolverLARSTest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 100;
     static constexpr Eigen::Index p_ = 30;
@@ -87,7 +89,7 @@ protected:
     }
 };
 
-TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
+TEST_F(CTSolverLARSTest, TerminatesAfterTStopDummies) {
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
@@ -103,7 +105,7 @@ TEST_F(CTLARSTest, TerminatesAfterTStopDummies) {
     }
 }
 
-TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
+TEST_F(CTSolverLARSTest, EquiCorrelationInvariantHolds) {
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -147,7 +149,7 @@ TEST_F(CTLARSTest, EquiCorrelationInvariantHolds) {
     }
 }
 
-TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
+TEST_F(CTSolverLARSTest, RssDecreasesAndR2Increases) {
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
@@ -162,7 +164,7 @@ TEST_F(CTLARSTest, RssDecreasesAndR2Increases) {
     EXPECT_LE(r2.back(), 1.0 + 1e-12);
 }
 
-TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
+TEST_F(CTSolverLARSTest, WarmStartMatchesColdStart) {
     // Warm: T_stop=1, then continue to T_stop=3
     auto warm = make_solver();
     warm.execute_step(1, true);
@@ -180,7 +182,7 @@ TEST_F(CTLARSTest, WarmStartMatchesColdStart) {
     EXPECT_EQ(warm.get_num_active_dummies(), 3u);
 }
 
-TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
+TEST_F(CTSolverLARSTest, FullPathReachesLeastSquares) {
     // Without dummies-based stopping, on n > p_total data the path ends at
     // the least-squares fit of [X D]
     auto solver = make_solver();
@@ -196,7 +198,7 @@ TEST_F(CTLARSTest, FullPathReachesLeastSquares) {
                 1e-6 * std::max(1.0, rss_ls));
 }
 
-TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
+TEST_F(CTSolverLARSTest, SerializationRoundTripContinuesIdentically) {
     const std::string path = ::testing::TempDir() + "ctlars_checkpoint.bin";
 
     auto solver = make_solver();
@@ -217,7 +219,7 @@ TEST_F(CTLARSTest, SerializationRoundTripContinuesIdentically) {
     EXPECT_TRUE(loaded.get_beta_path().dense().isApprox(solver.get_beta_path().dense(), 1e-12));
 }
 
-TEST_F(CTLARSTest, GettersAreConsistent) {
+TEST_F(CTSolverLARSTest, GettersAreConsistent) {
     auto solver = make_solver();
     solver.execute_step(2, true);
 
@@ -268,7 +270,7 @@ bool same_bits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
 
 } // namespace
 
-TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
+TEST_F(CTSolverLARSTest, ToleranceAndKahanIntervalAreChecked) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
     Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
@@ -290,7 +292,7 @@ TEST_F(CTLARSTest, ToleranceAndKahanIntervalAreChecked) {
     EXPECT_EQ(solver.get_kahan_refresh_interval(), 7u);
 }
 
-TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
+TEST_F(CTSolverLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
     namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
     // X without columns (n x 0) and without rows (0 x p): every solver type refuses
@@ -358,7 +360,7 @@ TEST_F(CTLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
     }
 }
 
-TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
+TEST_F(CTSolverLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     // Raw design: the fixture's standardized X and D, scaled by 2.5 and
     // shifted by (1 + i), so that standardizing them moves every entry.
     const ct::MatrixXcd X_raw = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
@@ -416,7 +418,7 @@ TEST_F(CTLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     }
 }
 
-TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
+TEST_F(CTSolverLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     // The saved response fixes n = 100: maps of n - 1 rows are refused by
     // reconnect() and by the static load, and the refusal changes nothing.
     auto reader = make_solver();
@@ -440,7 +442,7 @@ TEST_F(CTLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     EXPECT_TRUE(reader.get_beta_path().dense() == twin.get_beta_path().dense());
 }
 
-TEST_F(CTLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
+TEST_F(CTSolverLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_TRUE(solver.get_beta(-1) == solver.get_beta(static_cast<int>(solver.get_num_steps())));
@@ -522,7 +524,7 @@ private:
 
 } // namespace
 
-TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
+TEST_F(CTSolverLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     if (!eigen_thread_count_is_live()) {
         GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
     }
@@ -538,7 +540,7 @@ TEST_F(CTLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     EXPECT_EQ(Eigen::nbThreads(), sentinel_threads) << "the guard must restore the count after the step";
 }
 
-TEST_F(CTLARSTest, EigenGuardIsInertInsideAParallelRegion) {
+TEST_F(CTSolverLARSTest, EigenGuardIsInertInsideAParallelRegion) {
     if (!eigen_thread_count_is_live()) {
         GTEST_SKIP() << "Eigen's thread count is inert in this build (no OpenMP).";
     }
@@ -632,7 +634,7 @@ lars::CTSolverLARS run_ctlars(TieProblem& problem, long long tie_seed,
 
 /** @brief Each of three exact copies joins under some tie seed, and the others never become active. This holds for
  *  copies that were rounded to single precision as well, whose correlations differ by more than the tie tolerance. */
-TEST(CTLARSTies, EveryExactCopyOfTheJoiningColumnCanBeDrawn) {
+TEST(CTSolverLARSTies, EveryExactCopyOfTheJoiningColumnCanBeDrawn) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
         for (const bool real_valued : {false, true}) {
             for (std::uint64_t set = 1; set <= 40; ++set) {
@@ -655,7 +657,7 @@ TEST(CTLARSTies, EveryExactCopyOfTheJoiningColumnCanBeDrawn) {
 
 /** @brief Two columns of coherence 0.5 with the same share in y are tied and no copies. Under ZSCORE the columns have
  *  the squared norm n - 1, so the coherence is not the modulus of their inner product. */
-TEST(CTLARSTies, TiedColumnsThatAreNoCopiesAreNotDrawn) {
+TEST(CTSolverLARSTies, TiedColumnsThatAreNoCopiesAreNotDrawn) {
     constexpr Eigen::Index n = 16;
     TieProblem problem = tie_problem(n, /*p=*/2, /*copies=*/0, /*seed=*/1, /*real_valued=*/false);
     ct::MatrixXcd waves(n, 3);
@@ -670,7 +672,7 @@ TEST(CTLARSTies, TiedColumnsThatAreNoCopiesAreNotDrawn) {
     EXPECT_TRUE(solver.get_rng() == std::mt19937(1u));
 }
 
-TEST(CTLARSTies, WithoutAnExactCopyNothingIsDrawn) {
+TEST(CTSolverLARSTies, WithoutAnExactCopyNothingIsDrawn) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
         for (std::uint64_t set = 1; set <= 20; ++set) {
             TieProblem first = tie_problem(n, p, /*copies=*/0, set, /*real_valued=*/false);
@@ -684,4 +686,4 @@ TEST(CTLARSTies, WithoutAnExactCopyNothingIsDrawn) {
     }
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::lars */

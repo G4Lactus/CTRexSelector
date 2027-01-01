@@ -29,7 +29,7 @@
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_gvs_options {
 
 namespace {
 
@@ -426,7 +426,7 @@ void expect_the_picks(const Data& d, const RuleSettings& s, const Curves& expect
 }  // namespace
 
 /** @brief Single linkage joins the columns that a chain of coherences of at least corr_max connects. */
-TEST(CTRexGVSOptions, CorrMaxIsTheCoherenceThatJoinsTwoColumns) {
+TEST(CTRexGVSOptions, CorrMaxIsTheCorrThatJoinsTwoColumns) {
     for (const DataSet& set : data_sets({780, 1102, 2700, 2302})) {
         SCOPED_TRACE(set.name);
         const Data d = chain_of_columns(set);
@@ -514,4 +514,4 @@ TEST(CTRexGVSOptions, WithoutCenteringTheRulesFitNoIntercept) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_gvs_options

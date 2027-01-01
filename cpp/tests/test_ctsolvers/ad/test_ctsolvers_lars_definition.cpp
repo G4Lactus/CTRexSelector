@@ -20,7 +20,7 @@
 
 #include "../../support/complex_draws.hpp"
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::lars_definition {
 
 namespace {
 
@@ -222,7 +222,7 @@ void expect_on_the_path(const Distance& distance) {
 
 /** @brief The order of entry, the knots, the coefficients, the RSS and R2 of every step are those of the definition, up
  *  to the third dummy and on the full path. */
-TEST(CTLARSByDefinition, EveryStepIsTheOneOfTheDefinition) {
+TEST(CTSolverLARSByDefinition, EveryStepIsTheOneOfTheDefinition) {
     for (const Design& d : designs()) {
         for (const std::size_t T_stop : {std::size_t{3}, std::size_t{0}}) {
             SCOPED_TRACE(d.name + ", T_stop " + std::to_string(T_stop));
@@ -233,7 +233,7 @@ TEST(CTLARSByDefinition, EveryStepIsTheOneOfTheDefinition) {
 
 /** @brief With its own centering and scaling the solver returns the coefficients of the raw columns, in both scaling
  *  modes and at every step. */
-TEST(CTLARSByDefinition, TheCoefficientsBelongToTheRawColumnsInBothScalingModes) {
+TEST(CTSolverLARSByDefinition, TheCoefficientsBelongToTheRawColumnsInBothScalingModes) {
     for (const Design& d : designs()) {
         for (const CTSolverScalingMode mode : {CTSolverScalingMode::L2, CTSolverScalingMode::ZSCORE}) {
             for (const std::size_t T_stop : {std::size_t{3}, std::size_t{0}}) {
@@ -245,4 +245,4 @@ TEST(CTLARSByDefinition, TheCoefficientsBelongToTheRawColumnsInBothScalingModes)
     }
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::lars_definition

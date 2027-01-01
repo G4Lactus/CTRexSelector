@@ -30,7 +30,7 @@ namespace lg = ctrex::utils::logging;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::step_rule {
 
 namespace {
 
@@ -395,4 +395,4 @@ TYPED_TEST(CTSolverStepRuleUnderARidge, APhasePairSharesItsCoefficient) {
     EXPECT_EQ(path.solver->get_rss().at(1), path.solver->get_rss().at(0)) << "the first step has the length 0";
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::step_rule

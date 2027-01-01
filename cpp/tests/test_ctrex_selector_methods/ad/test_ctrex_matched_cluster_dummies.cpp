@@ -53,7 +53,7 @@ namespace svd = ctrex::ml_methods::svd;
 namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_cluster_dummies {
 
 namespace {
 
@@ -1576,7 +1576,7 @@ TEST(MatchedClusterThreads, TheEigenThreadsDoNotChangeABit) {
             control.svd_method = method;
             std::vector<std::vector<ct::MatrixXcd>> blocks;
             for (const int threads : {1, 2}) {
-                const fx::EigenThreads scope(threads);
+                const fx::EigenThreadsScope scope(threads);
                 blocks.push_back(built_blocks(*d, control, {{1, 1}}).blocks);
                 EXPECT_EQ(Eigen::nbThreads(), threads);
             }
@@ -1585,4 +1585,4 @@ TEST(MatchedClusterThreads, TheEigenThreadsDoNotChangeABit) {
     }
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_cluster_dummies */

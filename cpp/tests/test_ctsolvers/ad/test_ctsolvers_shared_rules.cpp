@@ -40,7 +40,7 @@ namespace lg = ctrex::utils::logging;
 namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::shared_rules {
 
 namespace {
 
@@ -989,4 +989,4 @@ TEST(CTSolverRulesOfCTENET, AKahanRefreshIntervalIsRefused) {
     EXPECT_EQ(ienet->get_kahan_refresh_interval(), 30u);
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::shared_rules

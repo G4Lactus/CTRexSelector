@@ -269,7 +269,7 @@ struct CTRexResult {
     /** @brief Calibrated number of dummies. */
     std::size_t num_dummies{};
 
-    /** @brief Calibrated dummy factor L (num_dummies / p). */
+    /** @brief Calibrated dummy multiplier L (num_dummies / p). */
     std::size_t dummy_multiplier_L{};
 
     /** @brief Estimated FDP per (T, V) cell (T_stop x v_len). */
@@ -483,7 +483,7 @@ public:
     /** @brief Returns the calibrated number of dummies. */
     std::size_t get_num_dummies() const noexcept { return result_.num_dummies; }
 
-    /** @brief Returns the calibrated dummy factor L (num_dummies / p). */
+    /** @brief Returns the calibrated dummy multiplier L (num_dummies / p). */
     std::size_t get_dummy_multiplier_L() const noexcept { return result_.dummy_multiplier_L; }
 
     /** @brief Returns the final T_stop of the T-loop; the selection is taken at get_T_star(). */

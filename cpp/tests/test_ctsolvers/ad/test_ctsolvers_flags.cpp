@@ -33,7 +33,7 @@ namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::flags {
 
 namespace {
 
@@ -425,4 +425,4 @@ TEST(CTSolverFlagSplit, PrecenteredIsPartOfTheArchive) {
     check.template operator()<lars::CTSolverIENETAug>("CTIENETAug");
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::flags

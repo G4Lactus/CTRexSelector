@@ -33,7 +33,7 @@ namespace metrics = ctrex::metrics;
 namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_core {
 
 class CTRexCoreTest : public ::testing::Test {
 protected:
@@ -408,12 +408,12 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         {"a tenth of each mean left", with_column_means_removed(data_.X, 0.1), 0.05, 0.5},
         {"the last column alone has a small mean", last_with_a_mean, 0.05, 0.9},
     };
-    using Distribution = dummygen::DummyDistribution::Type;
+    using DummyType = dummygen::DummyDistribution::Type;
     const lg::ScopedWarningsOff quiet(true);  // the warnings have their own test
 
     // The blocks of a probe on a copy of X, after two L iterations
     const auto blocks_of = [&](ct::MatrixXcd X, bool center, tc::dn::ScalingMode mode, tc::LLoopStrategy strategy,
-                               Distribution distribution) {
+                               DummyType distribution) {
         ct::VectorXcd y = data_.y;
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
         Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
@@ -439,7 +439,7 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         const double norm = mode == tc::dn::ScalingMode::ZSCORE ? std::sqrt(static_cast<double>(n_ - 1)) : 1.0;
         for (const auto strategy :
              {tc::LLoopStrategy::STANDARD, tc::LLoopStrategy::SKIPL, tc::LLoopStrategy::HCONCAT}) {
-            for (const auto distribution : {Distribution::COMPLEX_GAUSSIAN, Distribution::MATCHED}) {
+            for (const auto distribution : {DummyType::COMPLEX_GAUSSIAN, DummyType::MATCHED}) {
                 const std::string setting = ", mode " + std::to_string(static_cast<int>(mode)) + ", strategy " +
                     std::to_string(static_cast<int>(strategy)) + ", distribution " +
                     std::to_string(static_cast<int>(distribution));
@@ -1850,4 +1850,4 @@ TEST(CTRexWithoutNoise, CenterYSetsAResponseWithoutVariationToZero) {
     EXPECT_EQ(untouched(7), ct::Scalar(1.3, -0.7));
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_core */

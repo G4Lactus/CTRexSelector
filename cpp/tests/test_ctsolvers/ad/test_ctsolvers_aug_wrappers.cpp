@@ -27,7 +27,7 @@ namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::aug_wrappers {
 
 /**
  * @brief Fixture for the augmentation wrapper solvers: AR(1)-correlated
@@ -560,4 +560,4 @@ TEST_F(AugWrapperTest, WrapperSerializationContinuesIdentically) {
     }
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::aug_wrappers */

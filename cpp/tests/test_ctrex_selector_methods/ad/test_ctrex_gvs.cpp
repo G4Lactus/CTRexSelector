@@ -30,7 +30,7 @@ namespace rnd = ctrex::utils::random;
 namespace stats = ctrex::ml_methods::stats;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_gvs {
 
 /**
  * @brief Probe exposing the clusters, their Cholesky factors, the dummy
@@ -73,8 +73,8 @@ class CTRexGVSTest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 80;
     static constexpr Eigen::Index p_ = 40;
-    static constexpr Eigen::Index grp_size_ = 5;
-    static constexpr Eigen::Index n_groups_ = p_ / grp_size_;
+    static constexpr Eigen::Index group_size_ = 5;
+    static constexpr Eigen::Index n_groups_ = p_ / group_size_;
 
     ct::MatrixXcd X_;
     ct::VectorXcd y_;
@@ -92,7 +92,7 @@ protected:
         X_.resize(n_, p_);
         true_groups_.resize(static_cast<std::size_t>(p_));
         for (Eigen::Index j = 0; j < p_; ++j) {
-            const Eigen::Index g = j / grp_size_;
+            const Eigen::Index g = j / group_size_;
             true_groups_[static_cast<std::size_t>(j)] = static_cast<int>(g);
             const double theta = phase(gen);
             X_.col(j) = base.col(g) *
@@ -140,7 +140,7 @@ protected:
         std::vector<bool> hit(static_cast<std::size_t>(n_groups_), false);
         for (Eigen::Index j = 0; j < p_; ++j) {
             if (result.selected_var(j) == 1) {
-                hit[static_cast<std::size_t>(j / grp_size_)] = true;
+                hit[static_cast<std::size_t>(j / group_size_)] = true;
             }
         }
         return hit;
@@ -150,7 +150,7 @@ protected:
      *  design; variable i of that design belongs to group i % n_groups_,
      *  and its c-th member is the c-th member of the contiguous group. */
     static Eigen::Index interleaved_source(Eigen::Index i) {
-        return (i % n_groups_) * grp_size_ + i / n_groups_;
+        return (i % n_groups_) * group_size_ + i / n_groups_;
     }
 
     /** @brief Returns X_ with interleaved groups (column i = interleaved_source(i)). */
@@ -219,7 +219,7 @@ TEST_F(CTRexGVSTest, ClusteringRecoversTheGroups) {
         ++sizes[static_cast<std::size_t>(result.assigned_groups(j))];
     }
     for (const auto size : sizes) {
-        EXPECT_EQ(size, grp_size_);
+        EXPECT_EQ(size, group_size_);
     }
     EXPECT_GT(result.lambda2_used, 0.0);
     EXPECT_TRUE(result.group_labels.empty());
@@ -236,7 +236,7 @@ TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
             int active_hits = 0;
             for (auto idx : active_) {
                 if (hit[static_cast<std::size_t>(
-                        static_cast<Eigen::Index>(idx) / grp_size_)]) {
+                        static_cast<Eigen::Index>(idx) / group_size_)]) {
                     ++active_hits;
                 }
             }
@@ -250,7 +250,7 @@ TEST_F(CTRexGVSTest, SelectsWithinActiveGroups) {
             int null_hits = 0;
             for (Eigen::Index g = 0; g < n_groups_; ++g) {
                 const bool is_active =
-                    g == 0 || g == 10 / grp_size_ || g == 20 / grp_size_;
+                    g == 0 || g == 10 / group_size_ || g == 20 / group_size_;
                 if (!is_active && hit[static_cast<std::size_t>(g)]) {
                     ++null_hits;
                 }
@@ -295,7 +295,7 @@ TEST_F(CTRexGVSTest, WardLinkageIsRefused) {
         ctrl.gvs_type = type;
         ctrl.hc_linkage = hac::LinkageMethod::WARD;
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
-        for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
+        for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / group_size_); }
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
     }
 }
@@ -1335,7 +1335,7 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
     // Oracle labels: the TRUE groups (0-based)
     ctrl.prior_groups.resize(static_cast<std::size_t>(p_));
     for (Eigen::Index j = 0; j < p_; ++j) {
-        ctrl.prior_groups[static_cast<std::size_t>(j)] = j / grp_size_;
+        ctrl.prior_groups[static_cast<std::size_t>(j)] = j / group_size_;
     }
 
     ct::MatrixXcd X = X_;
@@ -1350,7 +1350,7 @@ TEST_F(CTRexGVSTest, PriorGroupsRouteHonorsLabels) {
     EXPECT_EQ(result.hc_linkage_used, "prior");
     ASSERT_EQ(result.assigned_groups.size(), p_);
     for (Eigen::Index j = 0; j < p_; ++j) {
-        EXPECT_EQ(result.assigned_groups(j), static_cast<int>(j / grp_size_))
+        EXPECT_EQ(result.assigned_groups(j), static_cast<int>(j / group_size_))
             << "prior label not honored at variable " << j;
     }
 }
@@ -1441,7 +1441,7 @@ TEST_F(CTRexGVSTest, GroupLabelsNameThePriorGroups) {
                          "2 labels and no prior_groups"});
 
     // One name per group
-    for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
+    for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / group_size_); }
     const auto num_groups = static_cast<std::size_t>(n_groups_);
     ctrl.group_labels.assign(num_groups - 1, "group");
     expect_refused(ctrl, {who + "group_labels must have one entry per group",
@@ -1582,7 +1582,7 @@ TEST_F(CTRexGVSTest, TheGroupsAreThoseOfTheWorkingDesign) {
         ASSERT_EQ(assigned.size(), p_) << what;
         for (Eigen::Index j = 0; j < p_; ++j) {
             for (Eigen::Index k = j + 1; k < p_; ++k) {
-                EXPECT_EQ(assigned(j) == assigned(k), j / grp_size_ == k / grp_size_)
+                EXPECT_EQ(assigned(j) == assigned(k), j / group_size_ == k / group_size_)
                     << what << ", variables " << j << " and " << k;
             }
         }
@@ -1686,9 +1686,9 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             const ct::MatrixXcd X_work = probe.working_X();
             for (Eigen::Index m = 0; m < n_groups_; ++m) {
                 const auto& members = probe.clusters_list_[static_cast<std::size_t>(m)];
-                ASSERT_EQ(members.size(), static_cast<std::size_t>(grp_size_));
-                ct::MatrixXcd X_m(n_, grp_size_);
-                for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                ASSERT_EQ(members.size(), static_cast<std::size_t>(group_size_));
+                ct::MatrixXcd X_m(n_, group_size_);
+                for (Eigen::Index c = 0; c < group_size_; ++c) {
                     ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * n_groups_);
                     X_m.col(c) = X_work.col(m + c * n_groups_);
                 }
@@ -1705,8 +1705,8 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                 ct::MatrixXcd expected(n_, layers * p_);
                 for (Eigen::Index w = 0; w < layers; ++w) {
                     for (Eigen::Index m = 0; m < n_groups_; ++m) {
-                        ct::MatrixXcd W(n_, grp_size_);
-                        for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                        ct::MatrixXcd W(n_, group_size_);
+                        for (Eigen::Index c = 0; c < group_size_; ++c) {
                             for (Eigen::Index i = 0; i < n_; ++i) {
                                 const auto [re, im] = rnd::normal_pair(rng);
                                 W(i, c) = ct::Scalar(re * inv_sqrt2, im * inv_sqrt2);
@@ -1714,7 +1714,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                         }
                         const ct::MatrixXcd colored =
                             W * probe.cholesky_lower_list_[static_cast<std::size_t>(m)].adjoint();
-                        for (Eigen::Index c = 0; c < grp_size_; ++c) {
+                        for (Eigen::Index c = 0; c < group_size_; ++c) {
                             expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
                         }
                     }
@@ -1762,13 +1762,13 @@ TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjuga
     const auto& blocks = probe.dummy_blocks();
     ASSERT_EQ(blocks.size(), 3u);
     for (Eigen::Index m = 0; m < n_groups_; ++m) {
-        ct::MatrixXcd X_m(n_, grp_size_);
-        ct::MatrixXcd mean_gram = ct::MatrixXcd::Zero(grp_size_, grp_size_);
-        for (Eigen::Index c = 0; c < grp_size_; ++c) { X_m.col(c) = X_work.col(m + c * n_groups_); }
+        ct::MatrixXcd X_m(n_, group_size_);
+        ct::MatrixXcd mean_gram = ct::MatrixXcd::Zero(group_size_, group_size_);
+        for (Eigen::Index c = 0; c < group_size_; ++c) { X_m.col(c) = X_work.col(m + c * n_groups_); }
         for (const ct::MatrixXcd& block : blocks) {
             for (Eigen::Index w = 0; w < layers; ++w) {
-                ct::MatrixXcd D_m(n_, grp_size_);
-                for (Eigen::Index c = 0; c < grp_size_; ++c) { D_m.col(c) = block.col(w * p_ + m + c * n_groups_); }
+                ct::MatrixXcd D_m(n_, group_size_);
+                for (Eigen::Index c = 0; c < group_size_; ++c) { D_m.col(c) = block.col(w * p_ + m + c * n_groups_); }
                 mean_gram += D_m.adjoint() * D_m;
             }
         }
@@ -1898,7 +1898,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
             std::vector<Eigen::Index> groups_contiguous, groups_interleaved;
             if (prior) {
                 groups_interleaved = interleaved_groups();
-                for (Eigen::Index j = 0; j < p_; ++j) { groups_contiguous.push_back(j / grp_size_); }
+                for (Eigen::Index j = 0; j < p_; ++j) { groups_contiguous.push_back(j / group_size_); }
             }
             Eigen::VectorXi labels_c, labels_i;
             const auto res_c = run(X_, groups_contiguous, solver_type, labels_c);
@@ -1909,7 +1909,7 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
             // The clusters of the interleaved run are the interleaved groups
             for (Eigen::Index i = 0; i < p_; ++i) {
                 ASSERT_EQ(labels_i(i), static_cast<int>(i % n_groups_)) << where;
-                ASSERT_EQ(labels_c(i), static_cast<int>(i / grp_size_)) << where;
+                ASSERT_EQ(labels_c(i), static_cast<int>(i / group_size_)) << where;
             }
 
             EXPECT_GT(res_c.T_stop, 1u) << where;
@@ -1928,4 +1928,4 @@ TEST_F(CTRexGVSTest, InterleavedGroupsSelectAsThePermutedContiguousDesign) {
     }
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_gvs */

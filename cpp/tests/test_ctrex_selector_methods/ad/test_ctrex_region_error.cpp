@@ -10,7 +10,7 @@
 
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_region_error.hpp>
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_region_error {
 
 namespace {
 
@@ -139,4 +139,4 @@ TEST(RegionError, RethrowIsRepeatable) {
     EXPECT_THROW(error.rethrow(), std::out_of_range);
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_region_error

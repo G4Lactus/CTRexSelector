@@ -29,7 +29,7 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::fitted_response {
 
 namespace {
 
@@ -766,4 +766,4 @@ TYPED_TEST(CTSolverFittedGroups, AtAnExtremeCorrelationTheRidgeOfAGroupIsFittedA
     }
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::fitted_response

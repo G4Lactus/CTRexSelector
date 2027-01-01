@@ -57,7 +57,7 @@ TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
     for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
 
     const auto numbers_under = [&](int eigen_threads) {
-        const fx::EigenThreads threads(eigen_threads);
+        const fx::EigenThreadsScope threads(eigen_threads);
         CvNumbers numbers;
         ms::ElasticNetCV elastic_net;
         elastic_net.fit(X, y, /*alpha=*/0.0, /*n_folds=*/5, /*n_lambda=*/20);

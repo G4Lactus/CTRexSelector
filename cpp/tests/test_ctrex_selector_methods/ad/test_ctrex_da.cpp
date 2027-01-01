@@ -34,7 +34,7 @@ namespace rnd = ctrex::utils::random;
 namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_da {
 
 // ---------------------------------------------------------------------------
 // A grouped complex design: groups of phase-rotated copies of a base signal
@@ -45,7 +45,7 @@ class CTRexDATest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 90;
     static constexpr Eigen::Index p_ = 40;
-    static constexpr Eigen::Index grp_size_ = 5;
+    static constexpr Eigen::Index group_size_ = 5;
 
     ct::MatrixXcd X_;
     ct::VectorXcd y_;
@@ -56,7 +56,7 @@ protected:
     /** @brief Draws X_ and y_ with the seeds seed to seed + 2. The noise level of a column is relative to the base
      *  signal of its group, and active_ takes the active variables. */
     void draw_design(unsigned seed, double noise_level, std::vector<std::size_t> active) {
-        const Eigen::Index num_groups = p_ / grp_size_;
+        const Eigen::Index num_groups = p_ / group_size_;
         ct::MatrixXcd base(n_, num_groups), noise(n_, p_);
         dummygen::generate_dummies(base, n_, num_groups, seed);
         dummygen::generate_dummies(noise, n_, p_, seed + 1);
@@ -66,7 +66,7 @@ protected:
 
         X_.resize(n_, p_);
         for (Eigen::Index j = 0; j < p_; ++j) {
-            const Eigen::Index g = j / grp_size_;
+            const Eigen::Index g = j / group_size_;
             const double theta = phase(gen);
             X_.col(j) = base.col(g) *
                             ct::Scalar(std::cos(theta), std::sin(theta)) +
@@ -280,7 +280,7 @@ TEST_F(CTRexDATest, TheMeanFdpOfTheRhoMethodsStaysBelowTheTarget) {
 // run takes a supplied coefficient and the estimates of the two modes are compared by themselves.
 TEST_F(CTRexDATest, ScalingModeParity) {
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
 
     auto run = [&](da::DAMethod method, bool prior_groups, tc::dn::ScalingMode mode) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
@@ -368,7 +368,7 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     // pooled within-group dendrogram heights + the rho = 1 anchor,
     // subsampled to hc_grid_length (default min(20, p) = 20).
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / group_size_; }
 
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
     ctrl.K = 20;
@@ -500,7 +500,7 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
     // conservative rho = 1 singleton anchor, no neighborhood may cross a
     // prior-group boundary, and no neighborhood can exceed the group size.
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / group_size_; }
 
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(42);
     ctrl.prior_groups = {level};
@@ -526,12 +526,12 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
             if (!mates.empty()) { any_nonempty = true; }
             // Hard constraint: mates never leave the prior group.
             for (const auto k : mates) {
-                EXPECT_EQ(k / grp_size_, j / grp_size_)
+                EXPECT_EQ(k / group_size_, j / group_size_)
                     << "Neighborhood crossed a prior-group boundary.";
                 EXPECT_NE(k, j);
             }
             // Tightness: never more mates than the prior group offers.
-            EXPECT_LE(mates.size(), static_cast<std::size_t>(grp_size_ - 1));
+            EXPECT_LE(mates.size(), static_cast<std::size_t>(group_size_ - 1));
         }
         // rho = 1 anchor: all neighborhoods empty (conservative Psi = 1/2).
         EXPECT_TRUE(probe.gr_j_list_[static_cast<std::size_t>(j)]
@@ -547,7 +547,7 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
     // share the group AND the parity.
     std::vector<Eigen::Index> level0(p_), level1(p_);
     for (Eigen::Index j = 0; j < p_; ++j) {
-        level0[j] = j / grp_size_;
+        level0[j] = j / group_size_;
         level1[j] = j % 2;
     }
 
@@ -563,7 +563,7 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
         for (std::size_t r = 0; r < probe.rho_grid_len_; ++r) {
             for (const auto k :
                  probe.gr_j_list_[static_cast<std::size_t>(j)][r]) {
-                EXPECT_EQ(k / grp_size_, j / grp_size_);
+                EXPECT_EQ(k / group_size_, j / group_size_);
                 EXPECT_EQ(k % 2, j % 2)
                     << "Neighborhood ignored the refinement level.";
             }
@@ -701,7 +701,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
     // identical, the grids agree to rounding, and every grid point keeps its
     // merge in both modes.
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
     std::vector<Eigen::Index> all_columns(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { all_columns[static_cast<std::size_t>(j)] = j; }
 
@@ -726,9 +726,9 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
         for (const DAProbeRun* run : {&l2, &z}) {
             std::vector<std::vector<Eigen::Index>> groups;
             if (prior_groups) {
-                for (Eigen::Index g = 0; g < p_ / grp_size_; ++g) {
+                for (Eigen::Index g = 0; g < p_ / group_size_; ++g) {
                     std::vector<Eigen::Index> cols;
-                    for (Eigen::Index k = 0; k < grp_size_; ++k) { cols.push_back(g * grp_size_ + k); }
+                    for (Eigen::Index k = 0; k < group_size_; ++k) { cols.push_back(g * group_size_ + k); }
                     groups.push_back(cols);
                 }
             } else {
@@ -980,11 +980,11 @@ TEST(CTRexDADeflation, ARunOfAR1DeflatesTheVotesOfThePlainRun) {
 TEST(CTRexDAWindow, OnlyOneColumnHasAnEmptyWindowAndItsVotesAreHalved) {
     const double tiny = std::numeric_limits<double>::min(), below_one = std::nextafter(1.0, 0.0);
     for (const double coefficient : {0.0, tiny, 1e-9, 0.5, below_one, 1.0}) {
-        for (const double threshold : {0.0, tiny, 0.02, 0.999, below_one}) {
+        for (const double rho_thresh : {0.0, tiny, 0.02, 0.999, below_one}) {
             for (const std::size_t p : {std::size_t{1}, std::size_t{2}, std::size_t{500}}) {
-                const std::size_t width = da::ar1_half_width(coefficient, threshold, p);
-                EXPECT_GE(width, 1U) << coefficient << ", " << threshold << ", p = " << p;
-                EXPECT_LE(width, p) << coefficient << ", " << threshold << ", p = " << p;
+                const std::size_t width = da::ar1_half_width(coefficient, rho_thresh, p);
+                EXPECT_GE(width, 1U) << coefficient << ", " << rho_thresh << ", p = " << p;
+                EXPECT_LE(width, p) << coefficient << ", " << rho_thresh << ", p = " << p;
             }
         }
     }
@@ -1081,9 +1081,9 @@ TEST(CTRexDASetup, AR1WindowFollowsCoefficientMagnitude) {
 
     // ceil(log(0.02) / log(0.5)) = ceil(5.64) = 6
     EXPECT_EQ(setup(0.5, 0.02).first, 6U);
-    const auto [kap_negative, cor_negative] = setup(-0.5, 0.02);
+    const auto [kap_negative, corr_negative] = setup(-0.5, 0.02);
     EXPECT_EQ(kap_negative, 6U) << "A negative coefficient gives the window of its magnitude.";
-    EXPECT_EQ(cor_negative, -0.5) << "The coefficient is kept as supplied.";
+    EXPECT_EQ(corr_negative, -0.5) << "The coefficient is kept as supplied.";
 
     EXPECT_EQ(setup(0.0, 0.02).first, 1U);         // minimal window
     EXPECT_EQ(setup(0.5, 0.0).first, full);        // every lag reaches the threshold
@@ -1188,14 +1188,14 @@ protected:
 
     ct::MatrixXcd X_;
     ct::VectorXcd y_;
-    ct::VectorXd V_;
+    ct::VectorXd voting_grid_;
 
     void SetUp() override {
         X_.resize(n_, p_);
         dummygen::generate_dummies(X_, n_, p_, 8);
         y_ = X_.col(0);
-        V_.resize(2);
-        V_ << 0.5, 0.75;
+        voting_grid_.resize(2);
+        voting_grid_ << 0.5, 0.75;
     }
 
     /** @brief Returns the matrix with the given rows. */
@@ -1224,7 +1224,7 @@ protected:
         run.probe.opt_point_bt_ = 1;
         run.probe.phi_acc_bt_ = phi;
         run.probe.fdp_acc_bt_ = fdp;
-        return run.probe.select_variables_bt(V_, T_stop_);
+        return run.probe.select_variables_bt(voting_grid_, T_stop_);
     }
 };
 
@@ -1495,7 +1495,7 @@ TEST(CTRexDASetup, ARefusedColumnOfAPriorGroupIsNamedByItsNumberInX) {
 
 // The distance that the grouping reads is the coherence distance of the working design: of the columns as
 // given without centering, of the centered columns with it, in each of the three scaling modes.
-TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
+TEST(CTRexDASetup, TheCorrDistanceIsThatOfTheWorkingDesign) {
     const Eigen::Index n = 40;
     const Eigen::Index p = 12;
     ct::MatrixXcd X(n, p);
@@ -1548,7 +1548,7 @@ TEST_F(CTRexDATest, GridLengthLiesInItsRange) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / group_size_; }
     auto control = [&](da::DAMethod method, std::size_t grid_length) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.da_method = method;
@@ -1598,7 +1598,7 @@ TEST_F(CTRexDATest, GridLengthLiesInItsRange) {
 // method that the prior groups replace, and for one column as well, which 0 leaves to run.
 TEST_F(CTRexDATest, AGridOfOnePointIsRefusedForTheClusteredMethods) {
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
     const auto text_of = [](const std::string& method, const std::string& advice) {
         return "CTRexDASelector: hc_grid_length = 1 leaves da_method = " + method + " the one threshold rho = 1, where "
                "only proportional columns are neighbors. The votes of every other variable are halved there, so it can "
@@ -1766,7 +1766,7 @@ TEST_F(CTRexDATest, AnUnknownMethodIsRefused) {
     Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
     Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
     for (const bool prior_groups : {false, true}) {
         for (const int number : {-1, 4, 99}) {
             const std::string where = "da_method = " + std::to_string(number) + (prior_groups ? ", prior groups" : "");
@@ -1786,7 +1786,7 @@ TEST_F(CTRexDATest, AnUnknownMethodIsRefused) {
 // Prior groups replace every method: the run is the one of PRIOR_GROUPS, bit for bit.
 TEST_F(CTRexDATest, PriorGroupsReplaceEveryMethod) {
     std::vector<Eigen::Index> level(p_);
-    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / grp_size_; }
+    for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
     auto run = [&](da::DAMethod method) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.K = 20;
@@ -1868,11 +1868,11 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
         return selector.get_result();
     };
 
-    // Occurrence profile of active group 0 (columns 0..grp_size_-1, all
+    // Occurrence profile of active group 0 (columns 0..group_size_-1, all
     // phase-rotated copies of one base signal) at the final T row.
     auto group0_phi = [&](const da::CTRexDAResult& res) {
         return res.Phi_mat.row(res.Phi_mat.rows() - 1)
-            .head(grp_size_).eval();
+            .head(group_size_).eval();
     };
 
     const auto res_off = run(/*alpha=*/0.0);
@@ -1967,4 +1967,4 @@ TEST_F(CTRexDATest, ADefaultControlRunsCTOMPWithTheTieBand) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_da

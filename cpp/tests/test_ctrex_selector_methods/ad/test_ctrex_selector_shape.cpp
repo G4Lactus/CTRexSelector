@@ -34,7 +34,7 @@ namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 namespace datagen = ctrex::utils::datageneration::datagen;
 namespace ct = ctrex::utils::types;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::selector_shape {
 
 namespace {
 
@@ -141,7 +141,7 @@ concept TakesBracesBeforeAControl =
 template <class Selector>
 struct SeedProbe : Selector {
     using Selector::Selector;
-    std::int64_t user_seed() const { return this->seed_; }
+    std::int64_t seed() const { return this->seed_; }
     std::uint64_t seed_base() const { return this->resolved_base_seed_; }
 };
 
@@ -194,13 +194,13 @@ struct SelectorNames {
 
 /** @brief The tests that hold for every selector with its own control. */
 template <class Kind>
-class CTRexSelectorShape : public ::testing::Test {
+class SelectorShape : public ::testing::Test {
 protected:
     const Data d_;
 };
 
 using SelectorKinds = ::testing::Types<Plain, DependencyAware, Grouped>;
-TYPED_TEST_SUITE(CTRexSelectorShape, SelectorKinds, SelectorNames);
+TYPED_TEST_SUITE(SelectorShape, SelectorKinds, SelectorNames);
 
 // A derived control derives from CTRexControl without being it; the concept decides the guard of the
 // plain selector, and compile_refusals/refused_control.cpp pins the guard with its text.
@@ -234,7 +234,7 @@ static_assert(std::is_same_v<decltype(tc::CTRexControl::seed), std::int64_t>);
 static_assert(std::is_same_v<decltype(tg::CTRexGVSControl::cv_seed), std::int64_t>);
 
 /** @brief Seed -1 and verbose true in every control, and no control has a field for the target. */
-TYPED_TEST(CTRexSelectorShape, TheControlHasTheDefaults) {
+TYPED_TEST(SelectorShape, TheControlHasTheDefaults) {
     const typename TypeParam::Control control;
     EXPECT_EQ(control.seed, -1);
     EXPECT_TRUE(control.verbose);
@@ -243,7 +243,7 @@ TYPED_TEST(CTRexSelectorShape, TheControlHasTheDefaults) {
 
 /** @brief The target is the third argument: a target out of range is refused with its value, and the selector
  *  keeps the one it was given. */
-TYPED_TEST(CTRexSelectorShape, TheTargetIsTheThirdArgument) {
+TYPED_TEST(SelectorShape, TheTargetIsTheThirdArgument) {
     using Selector = typename TypeParam::Selector;
     const auto control = small_control<typename TypeParam::Control>();
     const std::string text = refusal_text<Selector>(this->d_, 1.5, control);
@@ -257,7 +257,7 @@ TYPED_TEST(CTRexSelectorShape, TheTargetIsTheThirdArgument) {
 
 /** @brief The target has no default and is written as a number: a call without it, braces in its place and
  *  the control in its place do not compile. The control behind it can be left out or written as braces. */
-TYPED_TEST(CTRexSelectorShape, TheTargetIsStatedAsANumber) {
+TYPED_TEST(SelectorShape, TheTargetIsStatedAsANumber) {
     using Selector = typename TypeParam::Selector;
     using Control = typename TypeParam::Control;
     using X = Eigen::Map<Eigen::MatrixXcd>&;
@@ -274,14 +274,14 @@ TYPED_TEST(CTRexSelectorShape, TheTargetIsStatedAsANumber) {
 }
 
 /** @brief The selector reads the seed from its control: all 64 bits arrive, and one seed gives one result. */
-TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheSeedFromItsControl) {
+TYPED_TEST(SelectorShape, TheSelectorReadsTheSeedFromItsControl) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = std::int64_t{5} + (std::int64_t{1} << 32);
     {
         Copy c(this->d_);
         const SeedProbe<Selector> probe(c.X_map, c.y_map, 0.2, control);
-        EXPECT_EQ(probe.user_seed(), control.seed);
+        EXPECT_EQ(probe.seed(), control.seed);
         EXPECT_EQ(probe.seed_base(), static_cast<std::uint64_t>(control.seed));
     }
     const tc::CTRexResult first = run<Selector>(this->d_, 0.2, control);
@@ -293,11 +293,11 @@ TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheSeedFromItsControl) {
     control.seed = -1;
     Copy c(this->d_);
     const SeedProbe<Selector> unseeded(c.X_map, c.y_map, 0.2, control);
-    EXPECT_EQ(unseeded.user_seed(), -1);
+    EXPECT_EQ(unseeded.seed(), -1);
 }
 
 /** @brief The selector reads the output from its control: no line to std::cout without verbose. */
-TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheOutputFromItsControl) {
+TYPED_TEST(SelectorShape, TheSelectorReadsTheOutputFromItsControl) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -312,7 +312,7 @@ TYPED_TEST(CTRexSelectorShape, TheSelectorReadsTheOutputFromItsControl) {
 // ========================================================================================
 
 /** @brief Before select() the selector can run, its settings are readable and its result is empty. */
-TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
+TYPED_TEST(SelectorShape, BeforeSelectTheResultIsEmpty) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -355,7 +355,7 @@ TYPED_TEST(CTRexSelectorShape, BeforeSelectTheResultIsEmpty) {
 }
 
 /** @brief select() stores what it returns: get_result() and the getters give the same fields. */
-TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
+TYPED_TEST(SelectorShape, SelectStoresItsResult) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -394,7 +394,7 @@ TYPED_TEST(CTRexSelectorShape, SelectStoresItsResult) {
 
 /** @brief The selection is taken at T_star: the cell (T_star, v_thresh) of R_mat counts the selected
  *  variables. Without a feasible cell T_star is 0, v_thresh is 1 and nothing is selected. */
-TYPED_TEST(CTRexSelectorShape, TheSelectionIsTakenAtTStar) {
+TYPED_TEST(SelectorShape, TheSelectionIsTakenAtTStar) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -418,7 +418,7 @@ TYPED_TEST(CTRexSelectorShape, TheSelectionIsTakenAtTStar) {
 }
 
 /** @brief The plain selector selects the variables whose occurrence at T_star exceeds v_thresh. */
-TEST(CTRexSelectorShapeOfTheBase, TheSelectedVariablesExceedTheThresholdAtTStar) {
+TEST(SelectorShapeOfTheBase, TheSelectedVariablesExceedTheThresholdAtTStar) {
     const Data d;
     auto control = small_control<tc::CTRexControl>();
     control.seed = 5;
@@ -432,7 +432,7 @@ TEST(CTRexSelectorShapeOfTheBase, TheSelectedVariablesExceedTheThresholdAtTStar)
 }
 
 /** @brief A selector runs once: a second select() throws and leaves the stored result as it is. */
-TYPED_TEST(CTRexSelectorShape, ASecondSelectThrowsAndKeepsTheResult) {
+TYPED_TEST(SelectorShape, ASecondSelectThrowsAndKeepsTheResult) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -445,7 +445,7 @@ TYPED_TEST(CTRexSelectorShape, ASecondSelectThrowsAndKeepsTheResult) {
 }
 
 /** @brief restore() gives X back before a run and retires the selector, and it is a no-op after a run. */
-TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
+TYPED_TEST(SelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
     using Selector = typename TypeParam::Selector;
     auto control = small_control<typename TypeParam::Control>();
     control.seed = 5;
@@ -482,7 +482,7 @@ TYPED_TEST(CTRexSelectorShape, RestoreGivesXBackAndRetiresTheSelector) {
 }
 
 /** @brief A check of the base answers under the name of the selector that was built, not under its own. */
-TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
+TYPED_TEST(SelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
     using Selector = typename TypeParam::Selector;
     using Control = typename TypeParam::Control;
     const std::string who = std::string(TypeParam::selector) + ": ";
@@ -538,7 +538,7 @@ TYPED_TEST(CTRexSelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
 }
 
 /** @brief The base part of a derived control, passed with a cast, runs the plain selector with its fields. */
-TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelector) {
+TEST(SelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelector) {
     const Data d;
     auto plain_control = small_control<tc::CTRexControl>();
     plain_control.seed = 5;
@@ -556,4 +556,4 @@ TEST(CTRexSelectorShapeOfTheBase, TheBasePartOfADerivedControlRunsThePlainSelect
     EXPECT_EQ(plain.v_thresh, from_gvs.v_thresh);
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::selector_shape

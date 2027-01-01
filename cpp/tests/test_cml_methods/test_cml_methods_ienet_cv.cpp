@@ -50,8 +50,8 @@ struct GroupedData {
 };
 
 GroupedData make_grouped_data(Eigen::Index n, Eigen::Index n_groups,
-                            Eigen::Index grp_size, unsigned seed) {
-    const Eigen::Index p = n_groups * grp_size;
+                            Eigen::Index group_size, unsigned seed) {
+    const Eigen::Index p = n_groups * group_size;
     const ct::MatrixXcd base = random_complex(n, n_groups, seed);
     const ct::MatrixXcd noise = random_complex(n, p, seed + 1);
 
@@ -59,8 +59,8 @@ GroupedData make_grouped_data(Eigen::Index n, Eigen::Index n_groups,
     d.X.resize(n, p);
     d.groups.resize(p);
     for (Eigen::Index g = 0; g < n_groups; ++g) {
-        for (Eigen::Index k = 0; k < grp_size; ++k) {
-            const Eigen::Index j = g * grp_size + k;
+        for (Eigen::Index k = 0; k < group_size; ++k) {
+            const Eigen::Index j = g * group_size + k;
             d.X.col(j) = base.col(g) + 0.4 * noise.col(j);
             d.groups(j) = static_cast<int>(g);
         }
@@ -71,7 +71,7 @@ GroupedData make_grouped_data(Eigen::Index n, Eigen::Index n_groups,
     for (int s = 0; s < 3 && s < n_groups; ++s) {
         const ct::Scalar coef =
             2.0 * std::exp(ct::Scalar(0.0, pi * s / 3.0));
-        d.y += d.X.col(static_cast<Eigen::Index>(s) * grp_size) * coef;
+        d.y += d.X.col(static_cast<Eigen::Index>(s) * group_size) * coef;
     }
     d.y += 0.3 * random_complex(n, 1, seed + 2).col(0);
     return d;

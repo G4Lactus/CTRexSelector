@@ -18,7 +18,7 @@ A null variable that is correlated with an active one is often selected in its p
 spread over the two. T-Rex+DA reads this spread. It divides the relative occurrence of a variable by a penalty between 1
 and 2. The penalty is $2 - d$, where $d$ is the smallest absolute difference between the relative occurrence of the
 variable and the one of a neighbor. Without a neighbor the penalty is 2, and the variable then exceeds no voting level.
-The rest follows the calibration of [the selector](01-selector.md#how-it-is-calibrated).
+The rest follows the calibration of [the selector](01-ctrex-selector.md#how-it-is-calibrated).
 
 ## Neighbor methods
 
@@ -39,7 +39,7 @@ active variables in one window can remove each other.
 
 With `PRIOR_GROUPS` a variable that is alone in its group is never selected, because it has no neighbor.
 
-The linkages are the ones of the [grouped selector](02-grouped-selection.md#the-groups), and distances within $2^{-32}$
+The linkages are the ones of the [grouped selector](02-ctrex-gvs.md#the-groups), and distances within $2^{-32}$
 of each other count as tied here as well.
 
 ## When the target can be exceeded
@@ -91,8 +91,8 @@ not enough, because the 0.21 [above](#when-the-target-can-be-exceeded) was measu
 
 ## Settings
 
-A `CTRexDAControl` has all fields of [`CTRexControl`](01-selector.md#settings) and these. The selector takes the same
-solvers as `CTRexSelector`.
+A `CTRexDAControl` has all fields of [`CTRexControl`](01-ctrex-selector.md#settings) and these. The selector takes the
+same solvers as `CTRexSelector`.
 
 | Field            | Default   | Meaning                                                                    |
 | ---------------- | --------- | -------------------------------------------------------------------------- |
@@ -108,7 +108,7 @@ every level. A `corr_coef` outside $[-1, 1]$ is replaced by the estimate, with a
 
 ## Results
 
-A `CTRexDAResult` has all fields of [`CTRexResult`](01-selector.md#results) and these.
+A `CTRexDAResult` has all fields of [`CTRexResult`](01-ctrex-selector.md#results) and these.
 
 | Field              | Meaning                                                   |
 | ------------------ | --------------------------------------------------------- |

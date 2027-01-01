@@ -21,7 +21,7 @@ namespace ct = ctrex::utils::types;
 namespace dummygen = ctrex::utils::datageneration::dummygen;
 namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::message_texts {
 
 namespace {
 
@@ -237,4 +237,4 @@ TEST(CTSolverMessageTexts, ADroppedColumnIsCountedFromZero) {
     writer.restore();
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::message_texts

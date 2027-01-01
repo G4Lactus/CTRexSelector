@@ -30,7 +30,7 @@ namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 namespace omp_utils = ctrex::utils::openmp;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::thread_budget {
 
 namespace {
 
@@ -331,4 +331,4 @@ TYPED_TEST(CTSolverThreadBudgetOfEverySolver, TheStepsRunOnTheBudget) {
     EXPECT_EQ(team_of_the_steps(2), 2);
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::thread_budget */

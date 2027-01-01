@@ -32,7 +32,7 @@ namespace lg = ctrex::utils::logging;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_tied_corr {
 
 namespace {
 
@@ -154,7 +154,7 @@ std::string name_of(hac::LinkageMethod linkage, dn::ScalingMode scaling, bool ce
  *  three pairs of neighbors tie at the coherence 0.6407, and complete linkage with a cut at 0.5 gives the two pairs
  *  with the smaller indices under every scaling mode. Without the tolerance the last bit of a distance picks the
  *  pair that merges first. */
-TEST(TiedCoherences, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
+TEST(TiedCorr, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
     const ct::MatrixXcd X = steering_grid(8, 4, 2, /*first=*/0);
     for (const dn::ScalingMode scaling : all_scalings) {
         auto control = fx::quiet_control<tg::CTRexGVSControl>(11);
@@ -166,7 +166,7 @@ TEST(TiedCoherences, FourNeighborsOfAGridFormTheSameTwoPairsUnderEveryScaling) {
 
 /** @brief On steering grids T-Rex+GVS finds the same groups under every scaling mode, with every linkage, with and
  *  without centering. */
-TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
+TEST(TiedCorr, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
         for (const hac::LinkageMethod linkage : all_linkages) {
@@ -188,7 +188,7 @@ TEST(TiedCoherences, TheGroupsOfASteeringGridDoNotDependOnTheScaling) {
 
 /** @brief On steering grids BT, PRIOR_GROUPS and NN have the same neighborhoods under L2 and ZSCORE, with the four
  *  linkages of T-Rex+DA, with and without centering, and their grids agree to 1e-9. */
-TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
+TEST(TiedCorr, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
     for (const int fine : {1, 2, 4}) {
         const ct::MatrixXcd X = steering_grid(30, 24, fine);
         for (const hac::LinkageMethod linkage : all_linkages) {
@@ -219,7 +219,7 @@ TEST(TiedCoherences, TheNeighborhoodsOfASteeringGridDoNotDependOnTheScaling) {
 
 /** @brief A cut at 1 - corr_max takes a pair whose coherence lies within the tolerance below corr_max, and not a
  *  pair that lies 1e-9 below it. */
-TEST(TiedCoherences, ACoherenceWithinTheToleranceOfCorrMaxIsGrouped) {
+TEST(TiedCorr, ACorrWithinTheToleranceOfCorrMaxIsGrouped) {
     const ct::MatrixXcd X = pairs_next_to_one_half();
     for (const hac::LinkageMethod linkage : all_linkages) {
         for (const dn::ScalingMode scaling : all_scalings) {
@@ -234,7 +234,7 @@ TEST(TiedCoherences, ACoherenceWithinTheToleranceOfCorrMaxIsGrouped) {
 
 /** @brief NN takes a column as a neighbor at a threshold when its coherence lies within the tolerance below the
  *  threshold, and not when it lies 1e-9 below it. The grid of three points is 0, 0.5 and 1. */
-TEST(TiedCoherences, ANeighborWithinTheToleranceOfAThresholdCounts) {
+TEST(TiedCorr, ANeighborWithinTheToleranceOfAThresholdCounts) {
     const ct::MatrixXcd X = pairs_next_to_one_half();
     for (const dn::ScalingMode scaling : {dn::ScalingMode::L2, dn::ScalingMode::ZSCORE}) {
         auto control = fx::quiet_control<da::CTRexDAControl>(11);
@@ -257,7 +257,7 @@ TEST(TiedCoherences, ANeighborWithinTheToleranceOfAThresholdCounts) {
 
 /** @brief At its last grid point, rho = 1, BT cuts at the height 0 with the tolerance: two columns with the
  *  coherence 1 - 1e-12 stay one group there, as two proportional columns do, and the others stand alone. */
-TEST(TiedCoherences, TheLastPointOfBTKeepsColumnsWithinTheToleranceTogether) {
+TEST(TiedCorr, TheLastPointOfBTKeepsColumnsWithinTheToleranceTogether) {
     ct::MatrixXcd X = ct::MatrixXcd::Zero(6, 4);
     const double c = 1.0 - 1e-12;
     X(0, 0) = 1.0;
@@ -280,7 +280,7 @@ TEST(TiedCoherences, TheLastPointOfBTKeepsColumnsWithinTheToleranceTogether) {
 
 /** @brief BT and PRIOR_GROUPS warn when all merges of the clustering have one height, as single linkage has on a
  *  uniform grid. They do not warn with complete linkage, on columns without ties or for a single merge. */
-TEST(TiedCoherences, OneMergeHeightIsNamedInAWarning) {
+TEST(TiedCorr, OneMergeHeightIsNamedInAWarning) {
     const ct::MatrixXcd grid = steering_grid(30, 12, 2);
     const std::string tail_bt = "), as on a uniform grid whose neighbors are equally coherent or with proportional "
                                 "columns. Below rho = 1 all columns form one group, and the selection can be empty.";
@@ -329,4 +329,4 @@ TEST(TiedCoherences, OneMergeHeightIsNamedInAWarning) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_tied_corr

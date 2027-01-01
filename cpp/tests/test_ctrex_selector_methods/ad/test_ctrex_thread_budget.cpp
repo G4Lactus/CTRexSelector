@@ -35,7 +35,7 @@ namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_thread_budget {
 
 namespace {
 
@@ -63,12 +63,12 @@ const Design& large_design() {
 
 /** @brief Sets the default team of the OpenMP runtime while an instance lives. Under a team of two a region
  *  that took the team of the runtime shows as two threads, under a team of one as one thread. */
-struct RuntimeTeam {
-    int former = omp_get_max_threads();
-    explicit RuntimeTeam(int threads) { omp_set_num_threads(threads); }
-    ~RuntimeTeam() { omp_set_num_threads(former); }
-    RuntimeTeam(const RuntimeTeam&) = delete;
-    RuntimeTeam& operator=(const RuntimeTeam&) = delete;
+struct RuntimeTeamScope {
+    int previous = omp_get_max_threads();
+    explicit RuntimeTeamScope(int n_threads) { omp_set_num_threads(n_threads); }
+    ~RuntimeTeamScope() { omp_set_num_threads(previous); }
+    RuntimeTeamScope(const RuntimeTeamScope&) = delete;
+    RuntimeTeamScope& operator=(const RuntimeTeamScope&) = delete;
 };
 
 /** @brief Returns the size of a team that asks for two threads: 2 where the runtime gives them, else 1. */
@@ -252,7 +252,7 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
     ct::MatrixXcd serial_block = raw;
     ct::MatrixXcd serial_shrunk = raw;
     {
-        const RuntimeTeam runtime(2);
+        const RuntimeTeamScope runtime(2);
         EXPECT_EQ(largest_team_during([&] { (void)dn::validate_X(serial, /*center=*/true); }), 1);
         EXPECT_EQ(largest_team_during([&] { dn::normalize_X(serial, serial_params, /*center=*/true); }), 1);
         serial_normalized = serial;
@@ -263,7 +263,7 @@ TEST(CTRexThreadBudget, TheNormalizerPassesFollowTheirBudget) {
     }
 
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
-    const RuntimeTeam runtime(1);
+    const RuntimeTeamScope runtime(1);
     const auto mode = dn::ScalingMode::L2;
     ct::MatrixXcd team = raw;
     dn::NormalizationParams team_params;
@@ -325,7 +325,7 @@ TEST(CTRexThreadBudget, ASelectionFollowsTheInnerBudget) {
 
     Run serial;
     {
-        const RuntimeTeam runtime(2);
+        const RuntimeTeamScope runtime(2);
         serial = run_with(1);
     }
     EXPECT_EQ(serial.construction, 1);
@@ -335,7 +335,7 @@ TEST(CTRexThreadBudget, ASelectionFollowsTheInnerBudget) {
     EXPECT_GE(serial.result.T_stop, 1u);
 
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
-    const RuntimeTeam runtime(1);
+    const RuntimeTeamScope runtime(1);
     const Run team = run_with(2);
     EXPECT_EQ(team.construction, 2);
     EXPECT_EQ(team.design, 2);
@@ -350,7 +350,7 @@ TEST(CTRexThreadBudget, ASelectionFollowsTheInnerBudget) {
 TEST(CTRexThreadBudget, ParallelExperimentsRunOnTheOuterTeam) {
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
     const auto team_of = [](int runtime_team, bool parallel, int max_outer_threads, tc::CTRexResult& result) {
-        const RuntimeTeam runtime(runtime_team);
+        const RuntimeTeamScope runtime(runtime_team);
         Design d(40, 10);
         MatMap Xm(d.X.data(), d.X.rows(), d.X.cols());
         const VecMap ym(d.y.data(), d.y.size());
@@ -376,7 +376,7 @@ TEST(CTRexThreadBudget, ParallelExperimentsRunOnTheOuterTeam) {
  *  finds the same neighbors on a team. 20 rows keep every other pass below the threshold. */
 TEST(CTRexThreadBudget, TheNeighborScanOfTRexDAFollowsTheInnerBudget) {
     const auto scan_with = [](int runtime_team, int max_inner_threads, int& largest_team) {
-        const RuntimeTeam runtime(runtime_team);
+        const RuntimeTeamScope runtime(runtime_team);
         Design d(20, 1000);
         MatMap Xm(d.X.data(), d.X.rows(), d.X.cols());
         const VecMap ym(d.y.data(), d.y.size());
@@ -400,4 +400,4 @@ TEST(CTRexThreadBudget, TheNeighborScanOfTRexDAFollowsTheInnerBudget) {
     EXPECT_TRUE(with_team == serial);
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_thread_budget */

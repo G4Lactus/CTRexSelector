@@ -24,7 +24,7 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::full_system {
 
 namespace {
 
@@ -366,4 +366,4 @@ TEST(CTSolverFullSystemTwins, BothSolversEnterTheSameColumnsInTheSameOrder) {
     });
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::full_system

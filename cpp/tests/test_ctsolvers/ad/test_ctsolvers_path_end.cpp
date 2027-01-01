@@ -43,7 +43,7 @@ using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::path_end {
 
 namespace {
 
@@ -984,4 +984,4 @@ TYPED_TEST(CTSolverInformedPathEnd, AFullPathEndsAtTheRankOfItsColumns) {
     }
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::path_end

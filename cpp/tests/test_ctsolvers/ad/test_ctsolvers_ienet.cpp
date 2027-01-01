@@ -23,7 +23,7 @@ namespace ct = ctrex::utils::types;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::ienet {
 
 /**
  * @brief Native CT-IENET fixture: grouped complex design (three groups of
@@ -36,7 +36,7 @@ namespace ctrex::test::ctsolvers {
  * must agree to machine precision — the same equivalence the real-valued
  * reference proves for TIENET vs TIENETAug.
  */
-class CTIENETTest : public ::testing::Test {
+class CTSolverIENETTest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 80;
     static constexpr Eigen::Index p_ = 12;
@@ -100,7 +100,7 @@ protected:
     Eigen::Map<Eigen::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
 };
 
-TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
+TEST_F(CTSolverIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
     for (double lambda2 : {0.25, 0.5, 1.0}) {
         auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         lars::CTSolverIENET native(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = lambda2});
@@ -129,7 +129,7 @@ TEST_F(CTIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
 }
 
 /** @brief At lambda2 = 0 the group penalty is gone, so the path is the one of CT-LARS. */
-TEST_F(CTIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
+TEST_F(CTSolverIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverLARS lars_path(Xm, Dm, ym, {.normalize = false, .intercept = false});
     lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
@@ -146,7 +146,7 @@ TEST_F(CTIENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
 /** @brief get_beta() returns the naive coefficients. On orthonormal columns with a whole group active the penalty
  *  divides the mean of the group's coefficients by 1 + lambda2 and leaves their differences, so no single factor
  *  leads from them to the true ones. */
-TEST_F(CTIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
+TEST_F(CTSolverIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
     ct::MatrixXcd X = Eigen::HouseholderQR<ct::MatrixXcd>(X_).householderQ() * ct::MatrixXcd::Identity(n_, p_);
     ct::MatrixXcd D(n_, 0);
     ct::VectorXcd beta(p_);
@@ -170,7 +170,7 @@ TEST_F(CTIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
     }
 }
 
-TEST_F(CTIENETTest, GroupValidationThrows) {
+TEST_F(CTSolverIENETTest, GroupValidationThrows) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
     Eigen::VectorXi bad_len(p_ - 1);
@@ -195,7 +195,7 @@ TEST_F(CTIENETTest, GroupValidationThrows) {
                  std::invalid_argument);
 }
 
-TEST_F(CTIENETTest, RefusedGroupsLeaveTheDesignUntouched) {
+TEST_F(CTSolverIENETTest, RefusedGroupsLeaveTheDesignUntouched) {
     // Raw design (fixture data scaled by 2.5 and shifted by 1 + i), so that a
     // writer's standardization would move every entry
     ct::MatrixXcd X = (2.5 * X_.array() + ct::Scalar(1.0, 1.0)).matrix();
@@ -227,7 +227,7 @@ TEST_F(CTIENETTest, RefusedGroupsLeaveTheDesignUntouched) {
     EXPECT_TRUE(same_bits(D_bad, D_bad0)) << "a refused layer count left D standardized";
 }
 
-TEST_F(CTIENETTest, TStopAndDummyAccounting) {
+TEST_F(CTSolverIENETTest, TStopAndDummyAccounting) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverIENET ien(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     ien.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -241,7 +241,7 @@ TEST_F(CTIENETTest, TStopAndDummyAccounting) {
     }
 }
 
-TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
+TEST_F(CTSolverIENETTest, SerializationAndWarmStartContinueIdentically) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverIENET cold(Xm, Dm, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     cold.execute_step(/*T_stop=*/3, /*early_stop=*/true);
@@ -266,7 +266,7 @@ TEST_F(CTIENETTest, SerializationAndWarmStartContinueIdentically) {
         cold.get_beta_path().dense(), 1e-12));
 }
 
-TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
+TEST_F(CTSolverIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     // Rank bound: n = 16 rows against p + L = 30 columns. The data are centered, so the reader states
     // precentered, and the active set saturates at n - 1 + M = 25 with singleton groups. At the bound no
     // variable joins and the terminal Cmax/A step is taken: the entry roots of spanned columns are 0/0 there.
@@ -364,4 +364,4 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     EXPECT_LE(levels(bp.cols() - 1).second, 1e-10 * first_level) << "the terminal step was not taken";
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::ienet */

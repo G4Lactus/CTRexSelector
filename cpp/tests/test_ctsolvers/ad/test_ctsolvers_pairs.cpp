@@ -53,7 +53,7 @@ using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::pairs {
 
 namespace {
 
@@ -2279,4 +2279,4 @@ TEST(CTSolverRidgeWrapper, TheToleranceIsPartOfTheArchive) {
     EXPECT_EQ(Wrapper::load(file.path(), c.X_map, c.D_map).get_alpha(), 1.0);
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::pairs

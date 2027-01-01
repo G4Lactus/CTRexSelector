@@ -35,7 +35,7 @@ namespace dn = ctrex::ctrex_selector_methods::ad::utils::data_normalizer;
 namespace datagen = ctrex::utils::datageneration::datagen;
 namespace ct = ctrex::utils::types;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::construction_checks {
 
 namespace {
 
@@ -895,4 +895,4 @@ TEST(ConstructionChecks, TheResidueOfACenteredConstantColumnGivesAWarning) {
     EXPECT_TRUE(warnings_of<Plain>(few).empty());
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::construction_checks

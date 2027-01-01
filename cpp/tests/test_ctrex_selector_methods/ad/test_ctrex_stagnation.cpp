@@ -26,7 +26,7 @@ namespace ct = ctrex::utils::types;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_stagnation {
 
 /**
  * @brief Fixture of the resolution of tloop_stagnation_stop: a small design of noise.
@@ -187,4 +187,4 @@ TEST(StagnationTrap, TheStopEndsTheGreedyNoiseTrap) {
     EXPECT_GT(without_stop, 3 * with_stop);
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_stagnation */

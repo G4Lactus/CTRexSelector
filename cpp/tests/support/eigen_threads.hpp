@@ -18,15 +18,15 @@ namespace ctrex::test::support {
 /**
  * @brief Sets Eigen's thread count while an instance lives and restores the former count.
  */
-class EigenThreads {
+class EigenThreadsScope {
 public:
-    explicit EigenThreads(int threads) : former_(Eigen::nbThreads()) { Eigen::setNbThreads(threads); }
-    ~EigenThreads() { Eigen::setNbThreads(former_); }
-    EigenThreads(const EigenThreads&) = delete;
-    EigenThreads& operator=(const EigenThreads&) = delete;
+    explicit EigenThreadsScope(int n_threads) : previous_(Eigen::nbThreads()) { Eigen::setNbThreads(n_threads); }
+    ~EigenThreadsScope() { Eigen::setNbThreads(previous_); }
+    EigenThreadsScope(const EigenThreadsScope&) = delete;
+    EigenThreadsScope& operator=(const EigenThreadsScope&) = delete;
 
 private:
-    int former_;
+    int previous_;
 };
 
 /**
@@ -35,7 +35,7 @@ private:
  * and under BLAS its count is always 1.
  */
 inline bool eigen_keeps_two_threads() {
-    const EigenThreads two(2);
+    const EigenThreadsScope two(2);
     return Eigen::nbThreads() == 2;
 }
 

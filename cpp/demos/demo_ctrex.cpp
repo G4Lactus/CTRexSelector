@@ -75,15 +75,15 @@ int main(int argc, char** argv) {
             n, p, static_cast<unsigned int>(seed), config);
 
         // 2. Run the Complex T-Rex selector
-        tc::CTRexControl ctrl;
-        ctrl.K = 20;
-        ctrl.max_dummy_multiplier = 10;
-        ctrl.seed = seed;
-        ctrl.verbose = true;
+        tc::CTRexControl control;
+        control.K = 20;
+        control.max_dummy_multiplier = 10;
+        control.seed = seed;
+        control.verbose = true;
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(data.X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
-        tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
+        Eigen::Map<Eigen::MatrixXcd> X_map(data.X.data(), n, p);
+        Eigen::Map<Eigen::VectorXcd> y_map(data.y.data(), n);
+        tc::CTRexSelector selector(X_map, y_map, tFDR, control);
 
         const auto start = std::chrono::steady_clock::now();
         const auto result = selector.select();
@@ -98,9 +98,9 @@ int main(int argc, char** argv) {
                   << ", num_dummies = " << result.num_dummies
                   << ", v_thresh = " << result.v_thresh << ")\n";
         std::cout << "Selected (0-based): ";
-        for (auto idx : selected) { std::cout << idx << " "; }
+        for (auto j : selected) { std::cout << j << " "; }
         std::cout << "\nTrue support      : ";
-        for (auto idx : data.support) { std::cout << idx << " "; }
+        for (auto j : data.support) { std::cout << j << " "; }
         std::cout << "\nFDP = " << metrics::fdp(selected, data.support)
                   << ", TPP = " << metrics::tpp(selected, data.support)
                   << "\n";

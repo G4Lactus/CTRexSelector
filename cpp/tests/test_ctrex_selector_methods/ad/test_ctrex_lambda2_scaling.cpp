@@ -45,7 +45,7 @@ using ctrex::ctsolvers::ad::CTSolverScalingMode;
 using tc::dn::ScalingMode;
 using tc::disp::CTSolverType;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_lambda2_scaling {
 
 namespace {
 
@@ -478,4 +478,4 @@ TYPED_TEST(Lambda2OfASolver, AReaderConvertsNothing) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_lambda2_scaling

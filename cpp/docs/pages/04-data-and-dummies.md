@@ -103,7 +103,7 @@ imaginary parts are uncorrelated with equal variances.
   They enter on equal terms with proper columns only. With other columns the target can be exceeded, above all with a
   real-valued `X` and real-valued noise.
 
-The grouped selector draws its dummies group by group, see [Cluster dummies](02-grouped-selection.md#cluster-dummies).
+The grouped selector draws its dummies group by group, see [Cluster dummies](02-ctrex-gvs.md#cluster-dummies).
 
 ## Limits of the dummies
 

@@ -164,7 +164,7 @@ TEST(MLThreadBudget, AResultDoesNotFollowTheThreadCountOfEigen) {
             ct::VectorXcd ridge;
         };
         const auto results_under = [&](int eigen_threads) {
-            const fx::EigenThreads threads(eigen_threads);
+            const fx::EigenThreadsScope threads(eigen_threads);
             return Results{elastic_net.predict(d.X), informed.predict(d.X),
                            SVD::compute(tall.X, SVDMethod::DIVIDE_AND_CONQUER, budget).U,
                            Ridge::solve(d.X, d.y, 0.7, budget)};

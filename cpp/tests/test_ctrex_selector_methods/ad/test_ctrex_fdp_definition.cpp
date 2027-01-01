@@ -15,7 +15,7 @@
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_fdp_definition {
 
 namespace {
 
@@ -137,4 +137,4 @@ TEST(CTRexFdpByDefinition, TheEstimateTheCountsAndTheSelectionOnTheWholeVotingGr
     EXPECT_GE(at_the_threshold, 20);
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_fdp_definition

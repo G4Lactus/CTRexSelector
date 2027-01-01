@@ -22,7 +22,7 @@ namespace rnd = ctrex::utils::random;
 namespace fpc = ctrex::utils::fp_classify;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::enet {
 
 /**
  * @brief CT-ENET fixture: AR(1)-correlated design, pre-standardized,
@@ -38,7 +38,7 @@ namespace ctrex::test::ctsolvers {
  * nonzero coefficient must sit at the maximal |C| (equal moduli), and no
  * variable leaves the active set.
  */
-class CTENETTest : public ::testing::Test {
+class CTSolverENETTest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 80;
     static constexpr Eigen::Index p_ = 15;
@@ -121,7 +121,7 @@ protected:
 };
 
 /** @brief At lambda2 = 0 the augmented system is the data, so the path is the one of CT-LARS. */
-TEST_F(CTENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
+TEST_F(CTSolverENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto enet = make_enet(0.0);
@@ -137,7 +137,7 @@ TEST_F(CTENETTest, AtLambda2ZeroThePathIsTheOneOfCTLARS) {
 
 /** @brief CT-ENET follows the LARS path of the ridge-augmented system on complex data: one variable enters per
  *  step, none leaves, and after every step the active columns share the largest correlation modulus. */
-TEST_F(CTENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
+TEST_F(CTSolverENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     const ct::MatrixXcd Z = full_design();
 
@@ -176,7 +176,7 @@ TEST_F(CTENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
     }
 }
 
-TEST_F(CTENETTest, ComplexENSmoke) {
+TEST_F(CTSolverENETTest, ComplexENSmoke) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto solver = make_enet(0.5);
@@ -208,7 +208,7 @@ TEST_F(CTENETTest, ComplexENSmoke) {
 /** @brief RSS and get_residuals() belong to the fit of the naive elastic net: the residuals of the n data rows
  *  are y - Z * b with the naive coefficients b, after a few steps and along the full path. get_beta() holds the
  *  corrected coefficients, whose own fit lies off these residuals. The columns have norm 2. */
-TEST_F(CTENETTest, TheResidualsBelongToTheNaiveFit) {
+TEST_F(CTSolverENETTest, TheResidualsBelongToTheNaiveFit) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     for (ct::MatrixXcd* M : {&X_, &D_}) { *M = 2.0 * M->colwise().normalized(); }
     const ct::MatrixXcd Z = full_design();
@@ -229,7 +229,7 @@ TEST_F(CTENETTest, TheResidualsBelongToTheNaiveFit) {
 
 /** @brief get_lambda() holds one knot per step, the level at its start, as CT-LARS does: none before a step,
  *  the largest correlation first, the knots of CT-LARS at lambda2 = 0, and one per step along a full path. */
-TEST_F(CTENETTest, TheLambdaPathHoldsOneKnotPerStep) {
+TEST_F(CTSolverENETTest, TheLambdaPathHoldsOneKnotPerStep) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto untouched = make_enet(0.5);
@@ -267,7 +267,7 @@ TEST_F(CTENETTest, TheLambdaPathHoldsOneKnotPerStep) {
 
 /** @brief get_alpha() reads the current lambda1, which is kept apart from the knots: after k steps it is the
  *  level that the path reached, the knot of step k + 1, and not the knot at the start of step k. */
-TEST_F(CTENETTest, AlphaReadsTheCurrentLambda1) {
+TEST_F(CTSolverENETTest, AlphaReadsTheCurrentLambda1) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     for (const double lambda2 : {0.05, 0.5}) {
@@ -295,7 +295,7 @@ TEST_F(CTENETTest, AlphaReadsTheCurrentLambda1) {
 /** @brief Mallows' Cp of CT-ENET follows the rule of the solver base: the residual variance of the last
  *  step with free degrees, also where the number of columns exceeds the rows, and at lambda2 = 0 the Cp of
  *  CT-LARS. */
-TEST_F(CTENETTest, CpFollowsTheRuleOfTheBase) {
+TEST_F(CTSolverENETTest, CpFollowsTheRuleOfTheBase) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
@@ -332,7 +332,7 @@ TEST_F(CTENETTest, CpFollowsTheRuleOfTheBase) {
     }
 }
 
-TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
+TEST_F(CTSolverENETTest, RidgeLiftsActiveSetCap) {
     // 20 rows and 30 columns: at lambda2 = 0 no more columns are active than the design has rows, and the ridge
     // lifts that bound to the number of columns, so the full path goes on beyond the rows.
     build_data(/*real_valued=*/false, /*seed=*/777u);
@@ -353,7 +353,7 @@ TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
     EXPECT_GT(with_ridge.get_actives().size(), static_cast<std::size_t>(rows));
 }
 
-TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
+TEST_F(CTSolverENETTest, SerializationAndWarmStartContinueIdentically) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto cold = make_enet(0.5);
@@ -388,7 +388,7 @@ TEST_F(CTENETTest, SerializationAndWarmStartContinueIdentically) {
     EXPECT_NEAR(loaded.get_alpha(), cold.get_alpha(), 1e-12);
 }
 
-TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
+TEST_F(CTSolverENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_enet(0.5);
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -405,4 +405,4 @@ TEST_F(CTENETTest, CpTakesTheNoiseVarianceOnACTENETObject) {
     EXPECT_EQ(solver.get_cp().size(), solver.get_rss().size());
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::enet */

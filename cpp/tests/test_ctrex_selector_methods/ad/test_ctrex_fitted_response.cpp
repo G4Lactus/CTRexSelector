@@ -21,7 +21,7 @@
 
 #include "../../support/quiet_control.hpp"
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_fitted_response {
 
 namespace {
 
@@ -150,4 +150,4 @@ TEST(SelectorOnDataCenteredInFront, TRexGVSOnTheIENTrackSelectsAlikeUnderL2AndZS
     expect_alike_under_l2_and_zscore({select_grouped, tall, {69, 10588, 11563}});
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_fitted_response

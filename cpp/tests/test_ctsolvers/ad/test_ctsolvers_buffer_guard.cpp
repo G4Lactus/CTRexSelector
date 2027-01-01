@@ -38,7 +38,7 @@ namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::buffer_guard {
 
 namespace {
 
@@ -98,9 +98,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { y(i) += fx::draw_complex(gauss, rng); }
     }
 
-    MatMap mapX() { return {X.data(), X.rows(), X.cols()}; }
-    MatMap mapD() { return {D.data(), D.rows(), D.cols()}; }
-    VecMap mapY() { return {y.data(), y.size()}; }
+    MatMap map_X() { return {X.data(), X.rows(), X.cols()}; }
+    MatMap map_D() { return {D.data(), D.rows(), D.cols()}; }
+    VecMap map_y() { return {y.data(), y.size()}; }
 
     static CTSolverOptions writer() { return CTSolverOptions{.normalize = true, .intercept = true}; }
     static CTSolverOptions reader() { return CTSolverOptions{.normalize = false, .intercept = false}; }
@@ -112,7 +112,7 @@ protected:
 /** @brief A writer holds X and D while it lives, and a second writer of any family is refused with a text
  *  that says what to do. */
 TEST_F(CTSolverBufferGuardTest, ASecondWriterOnAHeldMatrixIsRefused) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
     lars::CTSolverLARS first(Xm, Dm, ym, writer());
     EXPECT_TRUE(first.holds_preprocessed());
@@ -142,7 +142,7 @@ TEST_F(CTSolverBufferGuardTest, ASecondWriterOnAHeldMatrixIsRefused) {
 
 /** @brief A solver that only centers and one that only scales are writers too. */
 TEST_F(CTSolverBufferGuardTest, AnInterceptOnlyAndANormalizeOnlySolverClaim) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     {
         const lars::CTSolverLARS solver(Xm, Dm, ym, {.normalize = false, .intercept = true});
         EXPECT_TRUE(x_is_claimed());
@@ -162,7 +162,7 @@ TEST_F(CTSolverBufferGuardTest, AnInterceptOnlyAndANormalizeOnlySolverClaim) {
 /** @brief restore() gives the matrices back and releases the claims, once: the next writer may take them, and
  *  a second restore() moves nothing. */
 TEST_F(CTSolverBufferGuardTest, RestoreGivesBackOnceAndReleasesTheClaims) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     const ct::MatrixXcd X0 = X, D0 = D;
 
     lars::CTSolverLARS first(Xm, Dm, ym, writer());
@@ -190,7 +190,7 @@ TEST_F(CTSolverBufferGuardTest, RestoreGivesBackOnceAndReleasesTheClaims) {
 /** @brief A writer that is destroyed without restore() writes X and D back and releases its claims, also when
  *  a derived constructor throws after the base standardized them. */
 TEST_F(CTSolverBufferGuardTest, DestructionWritesBackAndReleasesTheClaims) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     const ct::MatrixXcd X0 = X, D0 = D;
     {
         const lars::CTSolverLARS solver(Xm, Dm, ym, writer());
@@ -219,7 +219,7 @@ TEST_F(CTSolverBufferGuardTest, DestructionWritesBackAndReleasesTheClaims) {
 /** @brief A move hands the claims and the duty to write back to the new object. The object that was moved
  *  from writes nothing at its destruction. */
 TEST_F(CTSolverBufferGuardTest, AMoveHandsOverTheClaimsAndTheWriteBack) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     const ct::MatrixXcd X0 = X;
     {
         lars::CTSolverLARS source(Xm, Dm, ym, writer());
@@ -236,7 +236,7 @@ TEST_F(CTSolverBufferGuardTest, AMoveHandsOverTheClaimsAndTheWriteBack) {
 /** @brief A reader never claims and never writes, also next to a live writer, and a loaded solver is a
  *  reader: the writer that saved it keeps its claim and its duty. */
 TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     const ct::MatrixXcd X0 = X;
     ct::MatrixXcd X_standardized, D_standardized;
     const std::string checkpoint = ::testing::TempDir() + "ctsolver_buffer_guard.bin";
@@ -285,7 +285,7 @@ TEST_F(CTSolverBufferGuardTest, AReaderAndALoadedSolverNeverClaim) {
 /** @brief After restore() gave X and D back, the state of the solver fits them standardized: a step refuses,
  *  the path stays readable, and reconnect() to matrices in that state lets the solver go on. */
 TEST_F(CTSolverBufferGuardTest, AStepAfterRestoreRefusesUntilReconnect) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
     lars::CTSolverLARS solver(Xm, Dm, ym, writer());
     solver.execute_step(2, true);
@@ -313,7 +313,7 @@ TEST_F(CTSolverBufferGuardTest, AStepAfterRestoreRefusesUntilReconnect) {
 /** @brief A writer that holds its matrices binds only the same ones again, because it writes back through its
  *  views. A reader binds other matrices, and a restored writer does when their columns are standardized. */
 TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     const ct::MatrixXcd X0 = X, D0 = D;
     ct::MatrixXcd X2 = X, D2 = D;
     MatMap X2m(X2.data(), n_, p_);
@@ -357,7 +357,7 @@ TEST_F(CTSolverBufferGuardTest, AWriterThatHoldsItsMatricesBindsNoOthers) {
 TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
     const lg::ScopedWarningsOff quiet(true);  // the warnings are read from the solvers
     {
-        auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+        auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
         const lars::CTSolverLARS raw(Xm, Dm, ym, writer());
         EXPECT_TRUE(raw.get_warnings().empty());
     }
@@ -367,7 +367,7 @@ TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
     standardize(Ds, CTSolverScalingMode::ZSCORE);
     MatMap Xm(Xs.data(), n_, p_);
     MatMap Dm(Ds.data(), n_, L_);
-    auto ym = mapY();
+    auto ym = map_y();
     {
         CTSolverOptions zscore = writer();
         zscore.scaling_mode = CTSolverScalingMode::ZSCORE;
@@ -415,7 +415,7 @@ TEST_F(CTSolverBufferGuardTest, AWriterOnStandardizedDataWarns) {
 /** @brief A selector and a writer solver share the registry: each is refused on a matrix that the other
  *  holds, and a reader is built next to a live selector. */
 TEST_F(CTSolverBufferGuardTest, ASelectorAndAWriterShareTheRegistry) {
-    auto Xm = mapX(); auto Dm = mapD(); auto ym = mapY();
+    auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     auto control = fx::quiet_control<tc::CTRexControl>(7);
     control.K = 5;
     control.max_dummy_multiplier = 2;
@@ -436,4 +436,4 @@ TEST_F(CTSolverBufferGuardTest, ASelectorAndAWriterShareTheRegistry) {
     EXPECT_FALSE(x_is_claimed());
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::buffer_guard */

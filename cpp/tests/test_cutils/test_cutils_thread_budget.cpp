@@ -41,12 +41,12 @@ int size_of_a_team_of_two() {
 
 /** @brief Sets the default team of the OpenMP runtime while an instance lives. Under a team of two a region
  *  that took the team of the runtime shows as two threads, under a team of one as one thread. */
-struct RuntimeTeam {
-    int former = omp_get_max_threads();
-    explicit RuntimeTeam(int threads) { omp_set_num_threads(threads); }
-    ~RuntimeTeam() { omp_set_num_threads(former); }
-    RuntimeTeam(const RuntimeTeam&) = delete;
-    RuntimeTeam& operator=(const RuntimeTeam&) = delete;
+struct RuntimeTeamScope {
+    int previous = omp_get_max_threads();
+    explicit RuntimeTeamScope(int n_threads) { omp_set_num_threads(n_threads); }
+    ~RuntimeTeamScope() { omp_set_num_threads(previous); }
+    RuntimeTeamScope(const RuntimeTeamScope&) = delete;
+    RuntimeTeamScope& operator=(const RuntimeTeamScope&) = delete;
 };
 
 /** @brief Returns the largest team that the regions of the library ran on while @p run was executed. */
@@ -207,12 +207,12 @@ TEST(ThreadBudget, TheDummyGeneratorFollowsItsBudget) {
         SCOPED_TRACE(matched ? "generate_matched_dummies" : "generate_dummies");
         ct::MatrixXcd serial(n, p);
         {
-            const RuntimeTeam runtime(2);
+            const RuntimeTeamScope runtime(2);
             EXPECT_EQ(largest_team_during([&] { draw(matched, serial); }), 1);
         }
 
         if (size_of_a_team_of_two() < 2) { continue; }
-        const RuntimeTeam runtime(1);
+        const RuntimeTeamScope runtime(1);
         ct::MatrixXcd own_budget(n, p);
         EXPECT_EQ(largest_team_during([&] { draw(matched, own_budget, 2); }), 2);
         EXPECT_TRUE(same_bits(own_budget, serial));
@@ -231,7 +231,7 @@ TEST(ThreadBudget, TheDummyGeneratorFollowsItsBudget) {
  *  a complex entry counts as two draws, and stay on one thread with 25 rows. */
 TEST(ThreadBudget, AGeneratorThatSeedingDominatesFormsATeam) {
     if (size_of_a_team_of_two() < 2) { GTEST_SKIP() << "the runtime gives no team of two here"; }
-    const RuntimeTeam runtime(1);
+    const RuntimeTeamScope runtime(1);
     const std::size_t n = 150;
     const std::size_t p = 5000;
     ASSERT_LT(static_cast<double>(n * p), omp_utils::parallel_work_threshold);

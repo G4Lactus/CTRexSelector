@@ -26,7 +26,7 @@ namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace fdp = ctrex::ctrex_selector_methods::ad::utils::fdp;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_experiment_runner {
 
 namespace {
 
@@ -70,7 +70,7 @@ class VotingRunner : public er::ExperimentRunner {
 public:
     VotingRunner(int K, std::vector<int> votes)
         : er::ExperimentRunner(K, static_cast<Eigen::Index>(votes.size())),
-          n_experiments_(K), votes_(std::move(votes)) {}
+          K_(K), votes_(std::move(votes)) {}
 
     /** Runs T = 1 on a zero design (the scripted solvers never read it). */
     er::ExperimentResults run_votes() {
@@ -80,7 +80,7 @@ public:
         response_ = ct::VectorXcd::Zero(n);
         set_design(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
                   Eigen::Map<const Eigen::VectorXcd>(response_.data(), n),
-                  std::vector<ct::MatrixXcd>(static_cast<std::size_t>(n_experiments_),
+                  std::vector<ct::MatrixXcd>(static_cast<std::size_t>(K_),
                                              ct::MatrixXcd::Zero(n, 1)));
         return run(1);
     }
@@ -104,7 +104,7 @@ protected:
     }
 
 private:
-    int n_experiments_;
+    int K_;
     std::vector<int> votes_;
     ct::MatrixXcd design_;
     ct::VectorXcd response_;
@@ -585,4 +585,4 @@ TEST(ExperimentRunnerTies, ATiedDummyKeepsTheVoteOfItsExperiment) {
     }
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_experiment_runner */

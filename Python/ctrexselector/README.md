@@ -111,13 +111,11 @@ The files of a solver, the informed elastic net by coordinate descent and the sw
 The guide of the C++ library describes every setting and every result. The names are the same in Python, but a getter of
 a selector such as `get_T_star()` is the property `T_star` here.
 
-* [The selector](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/01-selector.md)
-* [Grouped variable
-  selection](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/02-grouped-selection.md)
-* [Dependency-aware
-  selection](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/03-dependency-aware.md)
+* [The selector](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/01-ctrex-selector.md)
+* [Grouped variable selection](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/02-ctrex-gvs.md)
+* [Dependency-aware selection](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/03-ctrex-da.md)
 * [Data and dummies](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/04-data-and-dummies.md)
-* [Terminating solvers](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/05-solvers.md)
+* [Terminating solvers](https://github.com/G4Lactus/CTRexSelector/blob/main/cpp/docs/pages/05-ctsolvers.md)
 
 ---
 

@@ -203,7 +203,7 @@ TEST_F(ComplexMomentsTest, ARefusalNamesTheColumnByTheGivenNumber) {
 
 /** @brief The coherence does not depend on the units of the whole design. The product of two variances leaves the
  *  range of a double from norms near 1e-80 and 1e80 on, and the coherence does not. */
-TEST_F(ComplexMomentsTest, TheCoherenceHoldsWhereTheProductOfTwoVariancesDoesNot) {
+TEST_F(ComplexMomentsTest, TheCorrHoldsWhereTheProductOfTwoVariancesDoesNot) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{8, 20}, {80, 6}}) {
         for (const bool real_valued : {false, true}) {
             ct::MatrixXcd X(n, p);

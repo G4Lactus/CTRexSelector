@@ -147,7 +147,7 @@ behind. A folder of that name that this project did not write is refused and kep
 
 A terminating solver runs on the columns of `X` beside the dummies and stops when a given number of dummies is active.
 Every selector runs on one of these solvers, and each of them can also be used [on its
-own](docs/pages/05-solvers.md#a-solver-without-a-selector).
+own](docs/pages/05-ctsolvers.md#a-solver-without-a-selector).
 
 | Solver   | Complex terminating form of                    | Class                               |
 | -------- | ---------------------------------------------- | ----------------------------------- |
@@ -189,13 +189,13 @@ not finite. The namespace is `ctrex::utils`.
 
 ## Guide
 
-| Page                                                             | Content                                        |
-| ---------------------------------------------------------------- | ---------------------------------------------- |
-| [The selector](docs/pages/01-selector.md)                        | calibration, settings, results, seeds          |
-| [Grouped variable selection](docs/pages/02-grouped-selection.md) | when to use it, two tracks, `lambda2`          |
-| [Dependency-aware selection](docs/pages/03-dependency-aware.md)  | neighbor methods, limits, nearly equal columns |
-| [Data and dummies](docs/pages/04-data-and-dummies.md)            | scaling, centering, checks, matched dummies    |
-| [Terminating solvers](docs/pages/05-solvers.md)                  | what each solver computes, ties, options       |
+| Page                                                     | Content                                        |
+| -------------------------------------------------------- | ---------------------------------------------- |
+| [The selector](docs/pages/01-ctrex-selector.md)          | calibration, settings, results, seeds          |
+| [Grouped variable selection](docs/pages/02-ctrex-gvs.md) | when to use it, two tracks, `lambda2`          |
+| [Dependency-aware selection](docs/pages/03-ctrex-da.md)  | neighbor methods, limits, nearly equal columns |
+| [Data and dummies](docs/pages/04-data-and-dummies.md)    | scaling, centering, checks, matched dummies    |
+| [Terminating solvers](docs/pages/05-ctsolvers.md)        | what each solver computes, ties, options       |
 
 ---
 
@@ -205,7 +205,7 @@ not finite. The namespace is `ctrex::utils`.
 a target FDR of 0.1.
 
 ```sh
-./build/release/bin/demo_ctrex           # or: demo_ctrex n p actives snr tFDR seed
+./build/release/bin/demo_ctrex           # or: demo_ctrex n p n_actives snr tFDR seed
 ```
 
 `demo_ctrex_da` compares the plain selector with the dependency-aware one on a strongly correlated design. The design
@@ -213,7 +213,7 @@ has 200 rows and 60 columns in 12 groups of 5. In 3 of the groups the first colu
 coherence of about 0.89 to it. The target FDR is 0.2.
 
 ```sh
-./build/release/bin/demo_ctrex_da        # or: demo_ctrex_da n p group_size active_groups tFDR seed
+./build/release/bin/demo_ctrex_da        # or: demo_ctrex_da n p group_size n_active_groups tFDR seed
 ```
 
 Over the seeds 1 to 100 the false discovery proportion (FDP) of the plain selector is 0.48 on average and above the

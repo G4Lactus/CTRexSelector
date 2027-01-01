@@ -49,7 +49,7 @@ namespace rnd = ctrex::utils::random;
 namespace ct = ctrex::utils::types;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_dummies {
 
 namespace {
 
@@ -1350,4 +1350,4 @@ TEST(MatchedDummiesOnEqualTerms, AsManyNullColumnsAsExpectedEnterBeforeTheFirstD
     EXPECT_GT(mean_nulls_before_the_first_dummy(NullColumns::REAL, 0, DummyType::COMPLEX_GAUSSIAN), 1.5);
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_dummies */

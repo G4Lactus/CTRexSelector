@@ -30,7 +30,7 @@ namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::dependent_columns {
 
 namespace {
 
@@ -248,4 +248,4 @@ TYPED_TEST(CTSolverDependentColumn, ManyRefusedColumnsDoNotEndThePath) {
     }
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::dependent_columns

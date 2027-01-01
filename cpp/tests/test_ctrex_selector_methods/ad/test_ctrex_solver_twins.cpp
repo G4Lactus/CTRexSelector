@@ -55,7 +55,7 @@ using ctrex::ctsolvers::ad::CTSolverBase;
 using ctrex::utils::datageneration::dummygen::DummyDistribution;
 using disp::CTSolverType;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_solver_twins {
 
 namespace {
 
@@ -945,4 +945,4 @@ TEST(GroupsOfTRexGVS, TheGroupsReachTheSolversOfTheIENTrack) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::ctrex_solver_twins

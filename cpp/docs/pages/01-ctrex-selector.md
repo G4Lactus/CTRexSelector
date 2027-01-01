@@ -76,10 +76,10 @@ of the constructor.
 | `seed`                     | -1          | 0 or more repeats a run, a negative one draws from the hardware       |
 | `verbose`                  | `true`      | prints the progress                                                   |
 
-`CTRexSelector` takes the [solvers](05-solvers.md) `CTLARS`, `CTENET`, `CTENET_AUG` and `CTOMP` of `CTSolverType` and
+`CTRexSelector` takes the [solvers](05-ctsolvers.md) `CTLARS`, `CTENET`, `CTENET_AUG` and `CTOMP` of `CTSolverType` and
 refuses the two of the informed elastic net, which need groups. The fields of `solver_params` have the defaults of the
-[options of a solver](05-solvers.md#options), except `exch_tie_alpha` in the control of the [dependency-aware
-selector](03-dependency-aware.md#ct-omp-and-its-tie-band).
+[options of a solver](05-ctsolvers.md#options), except `exch_tie_alpha` in the control of the [dependency-aware
+selector](03-ctrex-da.md#ct-omp-and-its-tie-band).
 
 ## Results
 

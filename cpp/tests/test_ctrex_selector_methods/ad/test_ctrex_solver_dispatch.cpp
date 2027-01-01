@@ -29,7 +29,7 @@ namespace ct = ctrex::utils::types;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::ctrex_solver_dispatch {
 
 /**
  * @brief Fixture: standardized data for direct dispatch probes plus an
@@ -266,4 +266,4 @@ TEST_F(SelectorSolverTypeTest, TheDefaultSolverIsCTLARS) {
     EXPECT_EQ(tc::CTRexControl{}.solver_type, disp::CTSolverType::CTLARS);
 }
 
-} /* End of namespace ctrex::test::ctrex_selector_methods */
+} /* End of namespace ctrex::test::ctrex_selector_methods::ad::ctrex_solver_dispatch */

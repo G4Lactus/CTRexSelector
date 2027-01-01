@@ -39,7 +39,7 @@ void expect_class(double x, bool expect_nan, bool expect_inf) {
 } // namespace
 
 /** @brief NaN (quiet, negative, signaling, full payload), both infinities and edge finites from bit patterns. */
-TEST(FpClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
+TEST(FPClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
     struct BitCase {
         std::uint64_t bits;
         bool nan;
@@ -66,7 +66,7 @@ TEST(FpClassifyTest, ClassifiesValuesBuiltFromBitPatterns) {
 }
 
 /** @brief quiet_nan() holds the bit pattern of the quiet NaN, also where a NaN literal could be folded. */
-TEST(FpClassifyTest, TheQuietNanKeepsItsBits) {
+TEST(FPClassifyTest, TheQuietNanKeepsItsBits) {
     EXPECT_TRUE(fpc::isnan(fpc::quiet_nan()));
     EXPECT_EQ(fpc::detail::to_bits(fpc::quiet_nan()), 0x7FF8'0000'0000'0000u);
 }
@@ -84,7 +84,7 @@ double opaque(double x) {
 } // namespace
 
 /** @brief NaN and both infinities produced by run-time arithmetic, real and complex. */
-TEST(FpClassifyTest, ClassifiesValuesMadeByArithmetic) {
+TEST(FPClassifyTest, ClassifiesValuesMadeByArithmetic) {
     const double zero = opaque(0.0);
     const double largest = opaque(std::numeric_limits<double>::max());
 

@@ -19,13 +19,15 @@
 
 #include "../../support/complex_draws.hpp"
 
-namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 namespace scaler = ctrex::ml_methods::scaler_methods;
 namespace ct = ctrex::utils::types;
 namespace rnd = ctrex::utils::random;
 namespace fx = ctrex::test::support;
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::omp {
+
+// Inside the test namespace, which has the same name and would hide an alias outside it
+namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
 /**
  * @brief CT-OMP fixture: correlated complex design, pre-standardized
@@ -33,7 +35,7 @@ namespace ctrex::test::ctsolvers {
  * oracle (argmax |x^H r| + dense LS refit) used for both the complex and
  * the real-degenerate parity checks — no cross-repo coupling.
  */
-class CTOMPTest : public ::testing::Test {
+class CTSolverOMPTest : public ::testing::Test {
 protected:
     static constexpr Eigen::Index n_ = 80;
     static constexpr Eigen::Index p_ = 15;
@@ -159,7 +161,7 @@ protected:
     }
 };
 
-TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
+TEST_F(CTSolverOMPTest, MatchesBruteForceOracleComplex) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -181,7 +183,7 @@ TEST_F(CTOMPTest, MatchesBruteForceOracleComplex) {
     }
 }
 
-TEST_F(CTOMPTest, RealDegenerationStaysReal) {
+TEST_F(CTSolverOMPTest, RealDegenerationStaysReal) {
     build_data(/*real_valued=*/true, /*seed=*/20260815u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -200,7 +202,7 @@ TEST_F(CTOMPTest, RealDegenerationStaysReal) {
     }
 }
 
-TEST_F(CTOMPTest, PathInvariants) {
+TEST_F(CTSolverOMPTest, PathInvariants) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/3, /*early_stop=*/true);
@@ -226,7 +228,7 @@ TEST_F(CTOMPTest, PathInvariants) {
     EXPECT_EQ(solver.get_actions().size(), solver.get_num_steps());
 }
 
-TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
+TEST_F(CTSolverOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     // Column 1 = phase rotation of column 0 plus a small perturbation that is
     // orthogonal to BOTH column 0 and the constant vector. The gap of the two
@@ -281,7 +283,7 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
 /** @brief An exact copy of the top pick, with another phase and length, is tied with it whatever the last bits of
  *  the two correlations and the width of the band are, on more rows than columns and on more columns than rows.
  *  The other copy is refused in the same step. Every third data set is rounded to single precision. */
-TEST_F(CTOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
+TEST_F(CTSolverOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
         for (std::uint64_t set = 1; set <= 60; ++set) {
             std::mt19937_64 gen(set);
@@ -318,7 +320,7 @@ TEST_F(CTOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
 
 /** @brief The same problem with its rows in the reverse order and all numbers times 3 differs by rounding alone. The
  *  tie band must not let that rounding decide whether an exact copy of the top pick counts, so both draw the same. */
-TEST_F(CTOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
+TEST_F(CTSolverOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{150, 10}, {40, 60}}) {
         for (std::uint64_t set = 1; set <= 30; ++set) {
             std::mt19937_64 gen(set);
@@ -352,7 +354,7 @@ TEST_F(CTOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
 
 /** @brief The runner-up lies 0.008 below the top pick, and the two correlate by 0.6. The tie band takes it where
  *  that correlation reaches the floor and the band is wider than the gap. */
-TEST_F(CTOMPTest, TheTieBandTakesACandidateFromTheFloorOn) {
+TEST_F(CTSolverOMPTest, TheTieBandTakesACandidateFromTheFloorOn) {
     build_tie(/*dummy_on_top=*/false, /*dummy_below=*/false);
     const std::set<int> top{1}, both{1, 2};
     EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), both);
@@ -363,7 +365,7 @@ TEST_F(CTOMPTest, TheTieBandTakesACandidateFromTheFloorOn) {
 }
 
 /** @brief A dummy takes no part in a tie of the band: on top it is picked, below the top it is not. */
-TEST_F(CTOMPTest, TheTieBandLeavesDummiesOut) {
+TEST_F(CTSolverOMPTest, TheTieBandLeavesDummiesOut) {
     const int first_dummy = static_cast<int>(p_) + 1;
     build_tie(/*dummy_on_top=*/true, /*dummy_below=*/false);
     EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), (std::set<int>{first_dummy}));
@@ -371,7 +373,7 @@ TEST_F(CTOMPTest, TheTieBandLeavesDummiesOut) {
     EXPECT_EQ(first_picks(/*alpha=*/0.25, /*floor=*/0.5), (std::set<int>{1}));
 }
 
-TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
+TEST_F(CTSolverOMPTest, SerializationAndWarmStartContinueIdentically) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
 
     auto cold = make_solver();
@@ -396,7 +398,7 @@ TEST_F(CTOMPTest, SerializationAndWarmStartContinueIdentically) {
 
 /** @brief A solver with a tie band goes on after load() as a solver that was never saved, bit for bit. With the band
  *  off, or with the default floor, the steps after the load are other ones. */
-TEST_F(CTOMPTest, ALoadedSolverKeepsTheTieBand) {
+TEST_F(CTSolverOMPTest, ALoadedSolverKeepsTheTieBand) {
     build_data(/*real_valued=*/false, /*seed=*/777u);
     constexpr double alpha = 1.0, floor = 0.2;
     const std::string path =
@@ -439,4 +441,4 @@ TEST_F(CTOMPTest, ALoadedSolverKeepsTheTieBand) {
     EXPECT_GE(other_with_default_floor, 10);
 }
 
-} /* End of namespace ctrex::test::ctsolvers */
+} /* End of namespace ctrex::test::ctsolvers::ad::omp */

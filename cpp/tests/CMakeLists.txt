@@ -65,11 +65,11 @@ add_ctrex_test(test_cml_methods_cv_eigen_threads test_cml_methods/test_cml_metho
 add_ctrex_test(test_cml_methods_thread_budget test_cml_methods/test_cml_methods_thread_budget.cpp)
 
 # 4. Add tests for CTSolvers
-add_ctrex_test(test_ctsolvers_ctlars test_ctsolvers/ad/test_ctsolvers_ctlars.cpp)
-add_ctrex_test(test_ctsolvers_ctenet test_ctsolvers/ad/test_ctsolvers_ctenet.cpp)
+add_ctrex_test(test_ctsolvers_lars test_ctsolvers/ad/test_ctsolvers_lars.cpp)
+add_ctrex_test(test_ctsolvers_enet test_ctsolvers/ad/test_ctsolvers_enet.cpp)
 add_ctrex_test(test_ctsolvers_aug_wrappers test_ctsolvers/ad/test_ctsolvers_aug_wrappers.cpp)
-add_ctrex_test(test_ctsolvers_ctienet test_ctsolvers/ad/test_ctsolvers_ctienet.cpp)
-add_ctrex_test(test_ctsolvers_ctomp test_ctsolvers/ad/test_ctsolvers_ctomp.cpp)
+add_ctrex_test(test_ctsolvers_ienet test_ctsolvers/ad/test_ctsolvers_ienet.cpp)
+add_ctrex_test(test_ctsolvers_omp test_ctsolvers/ad/test_ctsolvers_omp.cpp)
 add_ctrex_test(test_ctsolvers_message_texts test_ctsolvers/ad/test_ctsolvers_message_texts.cpp)
 add_ctrex_test(test_ctsolvers_flags test_ctsolvers/ad/test_ctsolvers_flags.cpp)
 add_ctrex_test(test_ctsolvers_shared_rules test_ctsolvers/ad/test_ctsolvers_shared_rules.cpp)
@@ -86,7 +86,7 @@ add_ctrex_test(test_ctsolvers_thread_budget test_ctsolvers/ad/test_ctsolvers_thr
 # 5. Add tests that compute the expected result a second time from its definition
 add_ctrex_test(test_cml_methods_definitions test_cml_methods/test_cml_methods_definitions.cpp)
 add_ctrex_test(test_cml_methods_cv_curve test_cml_methods/test_cml_methods_cv_curve.cpp)
-add_ctrex_test(test_ctsolvers_ctlars_definition test_ctsolvers/ad/test_ctsolvers_ctlars_definition.cpp)
+add_ctrex_test(test_ctsolvers_lars_definition test_ctsolvers/ad/test_ctsolvers_lars_definition.cpp)
 add_ctrex_test(test_ctrex_fdp_definition test_ctrex_selector_methods/ad/test_ctrex_fdp_definition.cpp)
 add_ctrex_test(test_ctrex_gvs_options test_ctrex_selector_methods/ad/test_ctrex_gvs_options.cpp)
 
@@ -103,7 +103,7 @@ add_ctrex_test(test_ctrex_stagnation test_ctrex_selector_methods/ad/test_ctrex_s
 add_ctrex_test(test_ctrex_gvs test_ctrex_selector_methods/ad/test_ctrex_gvs.cpp)
 add_ctrex_test(test_ctrex_matched_cluster_dummies test_ctrex_selector_methods/ad/test_ctrex_matched_cluster_dummies.cpp)
 add_ctrex_test(test_ctrex_da test_ctrex_selector_methods/ad/test_ctrex_da.cpp)
-add_ctrex_test(test_ctrex_tied_coherences test_ctrex_selector_methods/ad/test_ctrex_tied_coherences.cpp)
+add_ctrex_test(test_ctrex_tied_corr test_ctrex_selector_methods/ad/test_ctrex_tied_corr.cpp)
 add_ctrex_test(test_ctrex_lambda2_scaling test_ctrex_selector_methods/ad/test_ctrex_lambda2_scaling.cpp)
 add_ctrex_test(test_ctrex_fitted_response test_ctrex_selector_methods/ad/test_ctrex_fitted_response.cpp)
 add_ctrex_test(test_ctrex_selector_shape test_ctrex_selector_methods/ad/test_ctrex_selector_shape.cpp)

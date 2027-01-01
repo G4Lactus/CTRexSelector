@@ -38,7 +38,7 @@ namespace rnd = ctrex::utils::random;
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 
-namespace ctrex::test::ctrex_selector_methods {
+namespace ctrex::test::ctrex_selector_methods::ad::fdp_jackknife {
 
 namespace {
 
@@ -406,4 +406,4 @@ TEST(CTRexFdpJackknife, AnEmptySelectionHasTheNumbersZero) {
     }
 }
 
-}  // namespace ctrex::test::ctrex_selector_methods
+}  // namespace ctrex::test::ctrex_selector_methods::ad::fdp_jackknife

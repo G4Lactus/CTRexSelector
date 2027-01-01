@@ -105,10 +105,10 @@ constexpr double clean_noise = 0.1;
 constexpr double shadow_noise = 0.5;
 
 /** @brief Linear signal-to-noise ratio of the response. */
-constexpr double signal_to_noise = 8.0;
+constexpr double snr = 8.0;
 
 /** @brief Number of random experiments K of every selector. */
-constexpr int n_experiments = 20;
+constexpr int K = 20;
 
 /** @brief Usage line of the demo. */
 constexpr const char* usage =
@@ -129,7 +129,7 @@ struct SelectorRun {
     /** @brief Name of the selector in the output table. */
     std::string name;
     /** @brief Selected columns, 0-based and ascending. */
-    std::vector<std::size_t> selected;
+    std::vector<std::size_t> selected_indices;
     /** @brief Seconds for construction and select(). */
     double seconds = 0.0;
 };
@@ -137,13 +137,13 @@ struct SelectorRun {
 /** @brief Returns the run of the plain selector with CT-LARS on its own copy of X and y. */
 SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed) {
     const auto start = std::chrono::steady_clock::now();
-    tc::CTRexControl ctrl;
-    ctrl.K = n_experiments;
-    ctrl.seed = seed;
-    ctrl.verbose = false;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
+    tc::CTRexControl control;
+    control.K = K;
+    control.seed = seed;
+    control.verbose = false;
+    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    tc::CTRexSelector selector(X_map, y_map, tFDR, control);
     const auto result = selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -157,15 +157,15 @@ SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_
  */
 SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t seed, bool omp) {
     const auto start = std::chrono::steady_clock::now();
-    da::CTRexDAControl ctrl;
-    ctrl.K = n_experiments;
-    ctrl.seed = seed;
-    ctrl.verbose = false;
-    ctrl.da_method = da::DAMethod::BT;
-    if (omp) { ctrl.solver_type = disp::CTSolverType::CTOMP; }
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-    da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
+    da::CTRexDAControl da_control;
+    da_control.K = K;
+    da_control.seed = seed;
+    da_control.verbose = false;
+    da_control.da_method = da::DAMethod::BT;
+    if (omp) { da_control.solver_type = disp::CTSolverType::CTOMP; }
+    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    da::CTRexDASelector selector(X_map, y_map, tFDR, da_control);
     selector.select();
     const double seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
             y_true += ct::Scalar(1.0, 1.0) * X.col(j);
         }
         const double noise_power =
-            y_true.squaredNorm() / static_cast<double>(n) / signal_to_noise;
+            y_true.squaredNorm() / static_cast<double>(n) / snr;
         const double noise_sd = std::sqrt(noise_power / 2.0);
         ct::VectorXcd y(n);
         for (Eigen::Index i = 0; i < n; ++i) {
@@ -249,22 +249,22 @@ int main(int argc, char** argv) {
                   << std::setw(7) << "TPP" << std::setw(10) << "time [s]"
                   << std::setw(13) << "FD shadows" << std::setw(13) << "FD inactive" << "\n";
         for (const auto& run : runs) {
-            std::size_t shadows = 0;
-            std::size_t inactive = 0;
-            for (const auto j : run.selected) {
+            std::size_t num_shadows = 0;
+            std::size_t num_inactive = 0;
+            for (const auto j : run.selected_indices) {
                 const auto g = static_cast<Eigen::Index>(j) / group_size;
                 if (g >= n_active_groups) {
-                    ++inactive;
+                    ++num_inactive;
                 } else if (static_cast<Eigen::Index>(j) % group_size != 0) {
-                    ++shadows;
+                    ++num_shadows;
                 }
             }
             std::cout << std::left << std::setw(22) << run.name << std::right
-                      << std::setw(9) << run.selected.size() << std::fixed
+                      << std::setw(9) << run.selected_indices.size() << std::fixed
                       << std::setprecision(3) << std::setw(7)
-                      << metrics::fdp(run.selected, support) << std::setw(7)
-                      << metrics::tpp(run.selected, support) << std::setw(10)
-                      << run.seconds << std::setw(13) << shadows << std::setw(13) << inactive
+                      << metrics::fdp(run.selected_indices, support) << std::setw(7)
+                      << metrics::tpp(run.selected_indices, support) << std::setw(10)
+                      << run.seconds << std::setw(13) << num_shadows << std::setw(13) << num_inactive
                       << "\n";
         }
 
@@ -272,7 +272,7 @@ int main(int argc, char** argv) {
         for (const auto j : support) { std::cout << " " << j; }
         for (const auto& run : runs) {
             std::cout << "\n" << std::setw(22) << run.name << ":";
-            for (const auto j : run.selected) { std::cout << " " << j; }
+            for (const auto j : run.selected_indices) { std::cout << " " << j; }
         }
         std::cout << "\n";
     } catch (const std::exception& error) {

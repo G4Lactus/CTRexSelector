@@ -24,7 +24,7 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
-namespace ctrex::test::ctsolvers {
+namespace ctrex::test::ctsolvers::ad::elastic_net_units {
 
 namespace {
 
@@ -469,4 +469,4 @@ TEST(CTSolverElasticNetArchive, TheCoefficientsNeedNoDesign) {
     EXPECT_EQ(unconnected.get_beta_path().dense(), run.solver.get_beta_path().dense());
 }
 
-}  // namespace ctrex::test::ctsolvers
+}  // namespace ctrex::test::ctsolvers::ad::elastic_net_units
