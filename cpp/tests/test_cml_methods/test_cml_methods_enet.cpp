@@ -13,6 +13,7 @@
 #include <Eigen/Dense>
 
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
+#include <cml_methods/model_selection/ienet_cv_ccd.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
 #include <cutils/types/ctrex_types.hpp>
 #include <cutils/random/portable_distributions.hpp>
@@ -120,6 +121,42 @@ TEST(ElasticNetTest, FitGridIsTheOverloadWithAGrid) {
     EXPECT_EQ(by_name.get_coef(), by_overload.get_coef());
     EXPECT_EQ(by_name.get_intercepts(), by_overload.get_intercepts());
     EXPECT_GT(by_name.get_coef().norm(), 0.0);
+}
+
+// fit() of the four elastic nets and fit_grid() return the object itself, so a chained call gives the numbers of
+// separate calls, bit for bit.
+TEST(ElasticNetTest, FitReturnsTheObjectInAllFourClasses) {
+    const ct::MatrixXcd X = random_complex(30, 6, 61);
+    const ct::VectorXcd y = X.col(1) + 0.2 * random_complex(30, 1, 62).col(0);
+    const ct::VectorXd grid = (ct::VectorXd(3) << 0.4, 0.1, 0.05).finished();
+    const ct::VectorXi groups = (ct::VectorXi(6) << 0, 0, 0, 1, 1, 1).finished();
+
+    ms::ElasticNet path;
+    EXPECT_EQ(&path.fit(X, y, /*alpha=*/0.5, /*n_lambda=*/20), &path);
+    EXPECT_EQ(&path.fit(X, y, grid, /*alpha=*/0.5), &path);
+    EXPECT_EQ(&path.fit_grid(X, y, grid, /*alpha=*/0.5), &path);
+    ms::ElasticNetCV cv;
+    EXPECT_EQ(&cv.fit(X, y, /*alpha=*/0.0, /*n_folds=*/5, /*n_lambda=*/20), &cv);
+    ms::InformedElasticNet informed;
+    EXPECT_EQ(&informed.fit(X, y, /*lambda2=*/0.5, groups, grid), &informed);
+    ms::InformedElasticNetCV informed_cv;
+    EXPECT_EQ(&informed_cv.fit(X, y, groups, /*n_folds=*/5, /*n_lambda2=*/6, /*lambda2_ratio=*/1e3, /*n_lambda1=*/6),
+              &informed_cv);
+
+    // The objects above hold the last of their separate calls. The chains start from new objects.
+    ms::ElasticNet path_chained;
+    EXPECT_EQ(path_chained.fit(X, y, 0.5, 20).fit_grid(X, y, grid, 0.5).get_coef(), path.get_coef());
+    EXPECT_EQ(path_chained.get_intercepts(), path.get_intercepts());
+    EXPECT_GT(path.get_coef().norm(), 0.0);
+    ms::ElasticNetCV cv_chained;
+    EXPECT_EQ(cv_chained.fit(X, y, 0.0, 5, 20).get_cv_1se(), cv.get_cv_1se());
+    EXPECT_EQ(cv_chained.get_cv_mse(), cv.get_cv_mse());
+    ms::InformedElasticNet informed_chained;
+    EXPECT_EQ(informed_chained.fit(X, y, 0.5, groups, grid).get_coef(), informed.get_coef());
+    EXPECT_GT(informed.get_coef().norm(), 0.0);
+    ms::InformedElasticNetCV informed_cv_chained;
+    EXPECT_EQ(informed_cv_chained.fit(X, y, groups, 5, 6, 1e3, 6).get_cv_1se(), informed_cv.get_cv_1se());
+    EXPECT_EQ(informed_cv_chained.get_cv_mse_full(), informed_cv.get_cv_mse_full());
 }
 
 // ---------------------------------------------------------------------------

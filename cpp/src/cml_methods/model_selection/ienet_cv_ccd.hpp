@@ -179,18 +179,19 @@ public:
      * @param intercept    Fit an unpenalized intercept by centering X and y
      *                     (default). Without one neither is centered, and the
      *                     columns are scaled to norm 1 as given.
+     * @return This object, so that calls chain.
      */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             double lambda2,
-             const ct::VectorXi& groups,
-             Eigen::Ref<const VectorXd> lambda1_grid,
-             int max_iter = 100000,
-             double tol = 1e-7,
-             double fdev = 0.0,
-             double devmax = 1.0,
-             Eigen::Index dfmax = -1,
-             bool intercept = true) {
+    InformedElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
+                            Eigen::Ref<const VectorXcd> y,
+                            double lambda2,
+                            const ct::VectorXi& groups,
+                            Eigen::Ref<const VectorXd> lambda1_grid,
+                            int max_iter = 100000,
+                            double tol = 1e-7,
+                            double fdev = 0.0,
+                            double devmax = 1.0,
+                            Eigen::Index dfmax = -1,
+                            bool intercept = true) {
         // The warm start belongs to this fit alone, also when it throws
         const MatrixXcd* warm = std::exchange(warm_, nullptr);
         // Eigen's products run on the budget of this object for the scope of the call
@@ -199,6 +200,7 @@ public:
         setup_group_penalty(groups, X.cols());
         preprocess(X, y, intercept);
         solve(lambda2, lambda1_grid, max_iter, tol, fdev, devmax, dfmax, warm);
+        return *this;
     }
 
     /**
@@ -647,24 +649,25 @@ public:
      * @param intercept         Fit an unpenalized intercept by centering X and
      *                          y, on the full data and in every fold (default).
      *                          Without one neither is centered.
+     * @return This object, so that calls chain.
      *
      * @details Every fit drops the earlier fit first. A fit that throws, wherever it
      * does, leaves the object as before a first fit (get_cv_min() and the profiled
      * getters throw, the vectors are empty).
      */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             const ct::VectorXi& groups,
-             int n_folds = 10,
-             Eigen::Index n_lambda2 = 100,
-             double lambda2_ratio = 1e4,
-             Eigen::Index n_lambda1 = 40,
-             double lambda1_min_ratio = -1.0,
-             unsigned int seed = 0,
-             int max_iter = 100000,
-             double tol = default_tolerance,
-             double dfmax_ratio = 0.8,
-             bool intercept = true) {
+    InformedElasticNetCV& fit(Eigen::Ref<const MatrixXcd> X,
+                              Eigen::Ref<const VectorXcd> y,
+                              const ct::VectorXi& groups,
+                              int n_folds = 10,
+                              Eigen::Index n_lambda2 = 100,
+                              double lambda2_ratio = 1e4,
+                              Eigen::Index n_lambda1 = 40,
+                              double lambda1_min_ratio = -1.0,
+                              unsigned int seed = 0,
+                              int max_iter = 100000,
+                              double tol = default_tolerance,
+                              double dfmax_ratio = 0.8,
+                              bool intercept = true) {
         reset_fit();
         try {
             groups_ = groups;
@@ -674,6 +677,7 @@ public:
             reset_fit();  // the grids and the path lengths are written before the fits that can throw
             throw;
         }
+        return *this;
     }
 
     // --- accessors ----------------------------------------------------------

@@ -103,16 +103,17 @@ public:
      * @param intercept Fit an unpenalized intercept by centering X and y.
      * @param max_iter Max CD sweeps per lambda, >= 1 (default 100000).
      * @param tol Convergence tolerance on the max coordinate change, positive and finite (1e-7).
+     * @return This object, so that calls chain.
      */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             double alpha = 1.0,
-             Eigen::Index n_lambda = 100,
-             double lambda_min_ratio = -1.0,
-             bool standardize = true,
-             bool intercept = true,
-             int max_iter = 100000,
-             double tol = 1e-7) {
+    ElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
+                    Eigen::Ref<const VectorXcd> y,
+                    double alpha = 1.0,
+                    Eigen::Index n_lambda = 100,
+                    double lambda_min_ratio = -1.0,
+                    bool standardize = true,
+                    bool intercept = true,
+                    int max_iter = 100000,
+                    double tol = 1e-7) {
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate_inputs(X, y, alpha, max_iter, tol);
@@ -158,6 +159,7 @@ public:
 
         lambdas_ = make_log_grid(lambda_max, lambda_max * lmr, n_lambda);
         solve(alpha, max_iter, tol, /*allow_early_stop=*/true);
+        return *this;
     }
 
     /**
@@ -165,15 +167,16 @@ public:
      *
      * @details The grid is sorted descending internally so warm starts remain
      * valid.
+     * @return This object, so that calls chain.
      */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             Eigen::Ref<const VectorXd> lambda_grid,
-             double alpha = 1.0,
-             bool standardize = true,
-             bool intercept = true,
-             int max_iter = 100000,
-             double tol = 1e-7) {
+    ElasticNet& fit(Eigen::Ref<const MatrixXcd> X,
+                    Eigen::Ref<const VectorXcd> y,
+                    Eigen::Ref<const VectorXd> lambda_grid,
+                    double alpha = 1.0,
+                    bool standardize = true,
+                    bool intercept = true,
+                    int max_iter = 100000,
+                    double tol = 1e-7) {
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
         validate_inputs(X, y, alpha, max_iter, tol);
@@ -186,19 +189,22 @@ public:
         std::sort(lambdas_.data(), lambdas_.data() + lambdas_.size(),
                   std::greater<double>());
         solve(alpha, max_iter, tol, /*allow_early_stop=*/false);
+        return *this;
     }
 
     /** @brief Fit the elastic-net path at a caller-supplied lambda grid, under the name of Python. The same as the
-     *  grid overload of fit(). */
-    void fit_grid(Eigen::Ref<const MatrixXcd> X,
-                  Eigen::Ref<const VectorXcd> y,
-                  Eigen::Ref<const VectorXd> lambda_grid,
-                  double alpha = 1.0,
-                  bool standardize = true,
-                  bool intercept = true,
-                  int max_iter = 100000,
-                  double tol = 1e-7) {
+     *  grid overload of fit().
+     *  @return This object, so that calls chain. */
+    ElasticNet& fit_grid(Eigen::Ref<const MatrixXcd> X,
+                         Eigen::Ref<const VectorXcd> y,
+                         Eigen::Ref<const VectorXd> lambda_grid,
+                         double alpha = 1.0,
+                         bool standardize = true,
+                         bool intercept = true,
+                         int max_iter = 100000,
+                         double tol = 1e-7) {
         fit(X, y, lambda_grid, alpha, standardize, intercept, max_iter, tol);
+        return *this;
     }
 
     // --- accessors ----------------------------------------------------------
@@ -500,23 +506,24 @@ public:
      * @param intercept glmnet intercept (default true).
      * @param max_iter Max CD sweeps per lambda, >= 1 (default 100000).
      * @param tol CD tolerance, positive and finite (default 1e-7).
+     * @return This object, so that calls chain.
      *
      * @details A refit that the argument checks refuse leaves the earlier fit
      * as it was; a refit that throws after them leaves no fit (get_cv_min() and
      * get_cv_1se() throw, the vectors are empty, the indices and the count of
      * fits without convergence 0).
      */
-    void fit(Eigen::Ref<const MatrixXcd> X,
-             Eigen::Ref<const VectorXcd> y,
-             double alpha = 0.0,
-             int n_folds = 10,
-             Eigen::Index n_lambda = 100,
-             double lambda_min_ratio = -1.0,
-             unsigned int seed = 0,
-             bool standardize = true,
-             bool intercept = true,
-             int max_iter = 100000,
-             double tol = 1e-7) {
+    ElasticNetCV& fit(Eigen::Ref<const MatrixXcd> X,
+                      Eigen::Ref<const VectorXcd> y,
+                      double alpha = 0.0,
+                      int n_folds = 10,
+                      Eigen::Index n_lambda = 100,
+                      double lambda_min_ratio = -1.0,
+                      unsigned int seed = 0,
+                      bool standardize = true,
+                      bool intercept = true,
+                      int max_iter = 100000,
+                      double tol = 1e-7) {
         // One Eigen thread: Eigen splits a product by the team size, and the CV numbers are the same for
         // every thread count
         const ctrex::utils::openmp::EigenThreadBudgetGuard one_eigen_thread(1);
@@ -661,6 +668,7 @@ public:
         index_1se_ = k_1se;
 
         fitted_ = true;
+        return *this;
     }
 
     // --- accessors ----------------------------------------------------------

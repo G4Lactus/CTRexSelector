@@ -137,14 +137,15 @@ inline void bind_ml_methods(py::module& m) {
              [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
                 const Eigen::Ref<const ct::VectorXd>& lambda_grid,
                 double alpha, bool standardize, bool intercept,
-                int max_iter, double tol) {
+                int max_iter, double tol) -> ms::ElasticNet& {
                  self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
                                intercept, max_iter, tol);
+                 return self;
              },
              py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
              py::arg("alpha") = 1.0, py::arg("standardize") = true,
              py::arg("intercept") = true, py::arg("max_iter") = 100000,
-             py::arg("tol") = 1e-7,
+             py::arg("tol") = 1e-7, py::return_value_policy::reference_internal,
              py::call_guard<py::gil_scoped_release>(),
              "Fit the path at a caller-supplied lambda grid. max_iter is at "
              "least 1, and tol is positive and finite.")
@@ -152,14 +153,16 @@ inline void bind_ml_methods(py::module& m) {
              [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
                 double alpha, Eigen::Index n_lambda,
                 double lambda_min_ratio, bool standardize, bool intercept,
-                int max_iter, double tol) {
+                int max_iter, double tol) -> ms::ElasticNet& {
                  self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_lambda, lambda_min_ratio, standardize,
                           intercept, max_iter, tol);
+                 return self;
              },
              py::arg("X"), py::arg("y"), py::arg("alpha") = 1.0,
              py::arg("n_lambda") = 100, py::arg("lambda_min_ratio") = -1.0,
              py::arg("standardize") = true, py::arg("intercept") = true,
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
+             py::return_value_policy::reference_internal,
              py::call_guard<py::gil_scoped_release>(),
              "Fit the path over an auto-generated glmnet-style lambda grid. "
              "n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is "
@@ -169,14 +172,15 @@ inline void bind_ml_methods(py::module& m) {
              [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
                 const Eigen::Ref<const ct::VectorXd>& lambda_grid,
                 double alpha, bool standardize, bool intercept,
-                int max_iter, double tol) {
+                int max_iter, double tol) -> ms::ElasticNet& {
                  self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
                                intercept, max_iter, tol);
+                 return self;
              },
              py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
              py::arg("alpha") = 1.0, py::arg("standardize") = true,
              py::arg("intercept") = true, py::arg("max_iter") = 100000,
-             py::arg("tol") = 1e-7,
+             py::arg("tol") = 1e-7, py::return_value_policy::reference_internal,
              py::call_guard<py::gil_scoped_release>(),
              "Fit the path at a caller-supplied lambda grid. max_iter is at "
              "least 1, and tol is positive and finite.")
@@ -211,15 +215,17 @@ inline void bind_ml_methods(py::module& m) {
                 double alpha, int n_folds,
                 Eigen::Index n_lambda, double lambda_min_ratio,
                 unsigned int seed, bool standardize, bool intercept,
-                int max_iter, double tol) {
+                int max_iter, double tol) -> ms::ElasticNetCV& {
                  self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_folds, n_lambda, lambda_min_ratio,
                           seed, standardize, intercept, max_iter, tol);
+                 return self;
              },
              py::arg("X"), py::arg("y"), py::arg("alpha") = 0.0,
              py::arg("n_folds") = 10, py::arg("n_lambda") = 100,
              py::arg("lambda_min_ratio") = -1.0, py::arg("seed") = 0,
              py::arg("standardize") = true, py::arg("intercept") = true,
              py::arg("max_iter") = 100000, py::arg("tol") = 1e-7,
+             py::return_value_policy::reference_internal,
              py::call_guard<py::gil_scoped_release>(),
              "Fit K-fold CV over a shared full-data lambda grid. n_lambda is at "
              "least 2, and lambda_min_ratio lies in (0, 1) or is negative for "

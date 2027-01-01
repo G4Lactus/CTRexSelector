@@ -133,6 +133,20 @@ def test_enet_fit_builds_a_grid_and_fit_grid_takes_one(X, y):
     assert np.array_equal(supplied.get_lambdas(), [0.7])
 
 
+def test_enet_fit_returns_the_object(X, y):
+    grid = np.array([0.4, 0.1, 0.05])
+    model = ml.ElasticNet()
+    assert model.fit(X, y, alpha=0.5, n_lambda=20) is model
+    assert model.fit(X, y, grid, alpha=0.5) is model
+    assert model.fit_grid(X, y, grid, alpha=0.5) is model
+    cv = ml.ElasticNetCV()
+    assert cv.fit(X, y, n_folds=5, n_lambda=20) is cv
+
+    # a chain on a temporary object gives the numbers of separate calls
+    assert np.array_equal(ml.ElasticNet().fit_grid(X, y, grid, alpha=0.5).get_coef(), model.get_coef())
+    assert ml.ElasticNetCV().fit(X, y, n_folds=5, n_lambda=20).get_cv_1se() == cv.get_cv_1se()
+
+
 def test_enet_cv_deterministic(X, y):
     cv_a, cv_b = ml.ElasticNetCV(), ml.ElasticNetCV()
     cv_a.fit(X, y, alpha=0.0, n_folds=5, n_lambda=25, seed=7)
