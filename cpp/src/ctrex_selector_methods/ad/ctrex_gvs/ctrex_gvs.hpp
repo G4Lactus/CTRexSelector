@@ -83,6 +83,7 @@
 #include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/model_selection/lambda2_cv_diagnostics.hpp>
 #include <cml_methods/svd/svd.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -254,7 +255,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     std::string hc_linkage_used;
 
     /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */
-    ctrex::utils::types::VectorXi assigned_groups;
+    ct::VectorXi assigned_groups;
 
     /** @brief Names of the groups, as supplied (empty when none were). */
     std::vector<std::string> group_labels;
@@ -293,15 +294,15 @@ public:
      * range, p < 2 without prior_groups, malformed prior_groups, and
      * group_labels that do not match the groups.
      */
-    CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
-                     const Eigen::Map<Eigen::VectorXcd>& y,
+    CTRexGVSSelector(Eigen::Map<ct::MatrixXcd>& X,
+                     const Eigen::Map<ct::VectorXcd>& y,
                      double tFDR,
                      CTRexGVSControl gvs_control = CTRexGVSControl());
 
     /** @brief Refuses braces in the place of the target FDR level when the program compiles (see
      *  CTRexSelector). */
-    CTRexGVSSelector(Eigen::Map<Eigen::MatrixXcd>& X,
-                     const Eigen::Map<Eigen::VectorXcd>& y,
+    CTRexGVSSelector(Eigen::Map<ct::MatrixXcd>& X,
+                     const Eigen::Map<ct::VectorXcd>& y,
                      std::initializer_list<double> tFDR,
                      CTRexGVSControl gvs_control = CTRexGVSControl()) = delete;
 
@@ -324,7 +325,7 @@ public:
     const std::string& get_hc_linkage_used() const noexcept { return gvs_result_.hc_linkage_used; }
 
     /** @brief Returns the 0-based group id per variable. */
-    const ctrex::utils::types::VectorXi& get_assigned_groups() const noexcept {
+    const ct::VectorXi& get_assigned_groups() const noexcept {
         return gvs_result_.assigned_groups;
     }
 
@@ -358,12 +359,12 @@ protected:
 
     /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies. Empty under
      *  MATCHED. */
-    std::vector<ctrex::utils::types::MatrixXcd> cholesky_lower_list_;
+    std::vector<ct::MatrixXcd> cholesky_lower_list_;
 
     /** @brief Per-cluster real factors F (min(n, 2m) x 2m for m members) of the MATCHED dummies: F^T F is
      *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
      *  the variable clusters_list_[z][c]. Empty under COMPLEX_GAUSSIAN. */
-    std::vector<ctrex::utils::types::MatrixXd> matched_cluster_factors_;
+    std::vector<ct::MatrixXd> matched_cluster_factors_;
 
 private:
     /** @brief Resolves solver_type and checks the GVS control against n and p, as the hook of the base
@@ -390,7 +391,7 @@ private:
      *  CTRexControl::dummy_distribution from an already-seeded engine (blocks
      *  of one experiment share one stream); column j is drawn for the cluster
      *  of variable j. */
-    ctrex::utils::types::MatrixXcd draw_cluster_dummy_layer(
+    ct::MatrixXcd draw_cluster_dummy_layer(
         std::mt19937& rng) const;
 
     CTRexGVSControl gvs_control_;
@@ -405,7 +406,7 @@ private:
     unsigned int resolved_cv_seed_{};
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */
-    std::vector<ctrex::utils::types::MatrixXcd> stored_raw_dummies_;
+    std::vector<ct::MatrixXcd> stored_raw_dummies_;
 };
 
 // ===================================================================================

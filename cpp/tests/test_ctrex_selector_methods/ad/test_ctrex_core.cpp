@@ -23,6 +23,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/quiet_control.hpp"
 
@@ -57,8 +58,8 @@ protected:
         ctrl.max_dummy_multiplier = 5;
         ctrl.lloop_strategy = strategy;
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
         return selector.select();
     }
@@ -162,8 +163,8 @@ TEST_F(CTRexCoreTest, PureNoiseSelectsLittle) {
     ctrl.K = 20;
     ctrl.max_dummy_multiplier = 5;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(null_data.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(null_data.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(null_data.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(null_data.y.data(), n_);
     tc::CTRexSelector selector(Xm, ym, 0.1, ctrl);
     const auto result = selector.select();
 
@@ -186,8 +187,8 @@ TEST_F(CTRexCoreTest, XRestoredAfterSelect) {
 TEST_F(CTRexCoreTest, XNormalizedDuringLifetimeRestoredOnDestruction) {
     const ct::MatrixXcd X_before = data_.X;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, fx::quiet_control(7));
 
         // While the selector lives (select() not yet run), X holds the
@@ -218,8 +219,8 @@ TEST_F(CTRexCoreTest, CenterOptInCentersColumnsAndRestoresExactly) {
     ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
     ctrl.max_dummy_multiplier = 3;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         for (Eigen::Index j = 0; j < p_; ++j) {
             EXPECT_LT(std::abs(data_.X.col(j).mean()), 1e-10)
@@ -240,8 +241,8 @@ TEST_F(CTRexCoreTest, ScalingModeNoneLeavesBufferUntouched) {
     ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
     ctrl.max_dummy_multiplier = 3;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         EXPECT_TRUE(data_.X.isApprox(X_before, 0.0))
             << "ScalingMode::NONE must leave the buffer untouched.";
@@ -261,8 +262,8 @@ TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
 
     tc::CTRexResult res_l2;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         res_l2 = selector.select();
     }
@@ -274,8 +275,8 @@ TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
     ctrl.scaling_mode = tc::dn::ScalingMode::NONE;
     tc::CTRexResult res_none;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_unit.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X_unit.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         res_none = selector.select();
     }
@@ -415,8 +416,8 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
     const auto blocks_of = [&](ct::MatrixXcd X, bool center, tc::dn::ScalingMode mode, tc::LLoopStrategy strategy,
                                DummyType distribution) {
         ct::VectorXcd y = data_.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = 2;
         ctrl.center = center;
@@ -512,8 +513,8 @@ TEST(CTRexDummyCentering, ACenteredDummyLosesAgainstUncenteredNullVariables) {
                 if (centered_dummies) { D.col(j).array() -= D.col(j).mean(); }
                 D.col(j) /= D.col(j).norm();
             }
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p), Dm(D.data(), n, L);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p), Dm(D.data(), n, L);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n);
             lars::CTSolverLARS solver(Xm, Dm, ym, {.normalize = false, .intercept = false});
             solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
             for (const std::size_t j : solver.get_actives()) {
@@ -565,8 +566,8 @@ OffsetRates rates_with_an_offset(bool center, OffsetDesign design, double offset
         auto ctrl = fx::quiet_control(k + 1);
         ctrl.K = 10;
         ctrl.center = center;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         tc::CTRexSelector selector(Xm, ym, tFDR, ctrl);
         const tc::CTRexResult result = selector.select();
         double selected = 0.0, hits = 0.0;
@@ -611,8 +612,8 @@ TEST(CTRexDummyCentering, AnOffsetInYCostsNoPowerWhenTheColumnsHaveNoOrSmallMean
 TEST_F(CTRexCoreTest, ZScoreScalingUnitSd) {
     auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
     ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
     tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
     for (Eigen::Index j = 0; j < p_; ++j) {
         const double sd = std::sqrt(data_.X.col(j).squaredNorm() /
@@ -631,8 +632,8 @@ TEST_F(CTRexCoreTest, XRestoredAfterSelectZScore) {
     ctrl.max_dummy_multiplier = 3;
     ctrl.scaling_mode = tc::dn::ScalingMode::ZSCORE;
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         EXPECT_TRUE(data_.X.isApprox(X_before, 1e-12))
@@ -641,8 +642,8 @@ TEST_F(CTRexCoreTest, XRestoredAfterSelectZScore) {
 
     // Destructor path (select() never run)
     {
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         EXPECT_FALSE(data_.X.isApprox(X_before, 1e-12));
     }
@@ -665,8 +666,8 @@ TEST_F(CTRexCoreTest, L2AndZScoreSelectIdentically) {
     auto run = [&](const tc::CTRexControl& ctrl) {
         ct::MatrixXcd X = data_.X;
         ct::VectorXcd y = data_.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         tc::CTRexSelector s(Xm, ym, 0.2, ctrl);
         return s.select();
     };
@@ -687,8 +688,8 @@ TEST_F(CTRexCoreTest, TheSameLambda2SelectsAlikeUnderL2AndZScore) {
     const auto run = [&](Solver solver, tc::dn::ScalingMode mode, double lambda2) {
         ct::MatrixXcd X = data_.X;
         ct::VectorXcd y = data_.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.solver_type = solver;
         ctrl.solver_params.lambda2 = lambda2;
@@ -708,8 +709,8 @@ TEST_F(CTRexCoreTest, TheSameLambda2SelectsAlikeUnderL2AndZScore) {
 }
 
 TEST_F(CTRexCoreTest, SecondSelectorOnSameBufferThrows) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
     tc::CTRexSelector first(Xm, ym, 0.2, fx::quiet_control(7));
     // A second live selector on the SAME buffer would corrupt both.
@@ -743,8 +744,8 @@ TEST_F(CTRexCoreTest, VotingGridIsOneDivisionPerPointAndEndsBelowOne) {
     for (const int K : {2, 3, 10, 14, 20, 24, 40, 50, 100}) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl);
         const ct::VectorXd grid = probe.voting_grid();
 
@@ -770,8 +771,8 @@ TEST_F(CTRexCoreTest, LLoopReferenceLevelIsTheLastGridPointAtOrBelowTheThreshold
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
         ctrl.opt_thresh = thresh;
-        Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         const VotingGridProbe probe(Xm, ym, 0.2, ctrl);
         return std::make_pair(probe.voting_grid(), probe.opt_point());
     };
@@ -1363,8 +1364,8 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInXIsRefusedInEveryModeAndXKeepsItsBits) {
                 auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
                 ctrl.scaling_mode = mode;
                 ctrl.center = center;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-                Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+                Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
                 const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1395,8 +1396,8 @@ TEST_F(CTRexCoreTest, NonFiniteEntryInYIsRefusedInEveryModeAndXKeepsItsBits) {
             const ct::MatrixXcd X_before = X;
             auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
             ctrl.scaling_mode = mode;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
 
             const std::string what = invalid_argument_text(
                 [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1417,8 +1418,8 @@ TEST_F(CTRexCoreTest, ConstantColumnIsRefusedUnderCentering) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.center = true;
         ctrl.scaling_mode = mode;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
         const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1436,8 +1437,8 @@ TEST_F(CTRexCoreTest, AllZeroColumnIsRefusedWithoutCentering) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.center = false;
         ctrl.scaling_mode = mode;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
         const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1456,32 +1457,32 @@ TEST_F(CTRexCoreTest, ConstantNonzeroColumnIsAcceptedWithoutCentering) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.center = false;
         ctrl.scaling_mode = mode;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
         EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl))
             << "mode " << static_cast<int>(mode);
     }
 }
 
 TEST_F(CTRexCoreTest, EmptyDesignAndShortResponseAreRefused) {
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
-    Eigen::Map<Eigen::MatrixXcd> no_columns(data_.X.data(), n_, 0);
+    Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> no_columns(data_.X.data(), n_, 0);
     EXPECT_THROW(tc::CTRexSelector(no_columns, ym, 0.2, fx::quiet_control(7)), std::invalid_argument);
 
-    Eigen::Map<Eigen::VectorXcd> no_rows_y(data_.y.data(), 0);
-    Eigen::Map<Eigen::MatrixXcd> no_rows(data_.X.data(), 0, p_);
+    Eigen::Map<ct::VectorXcd> no_rows_y(data_.y.data(), 0);
+    Eigen::Map<ct::MatrixXcd> no_rows(data_.X.data(), 0, p_);
     EXPECT_THROW(tc::CTRexSelector(no_rows, no_rows_y, 0.2, fx::quiet_control(7)), std::invalid_argument);
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> short_y(data_.y.data(), n_ - 1);
+    Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> short_y(data_.y.data(), n_ - 1);
     const std::string what = invalid_argument_text(
         [&] { tc::CTRexSelector selector(Xm, short_y, 0.2, fx::quiet_control(7)); });
     EXPECT_NE(what.find("one entry per row"), std::string::npos) << what;
 }
 
 TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
     for (const double refused : {std::numeric_limits<double>::quiet_NaN(), -0.1, 1.1}) {
         const std::string what = invalid_argument_text(
             [&] { tc::CTRexSelector selector(Xm, ym, refused, fx::quiet_control(7)); });
@@ -1495,8 +1496,8 @@ TEST_F(CTRexCoreTest, TargetFdrIsInTheClosedUnitIntervalAndNotNaN) {
 
 TEST_F(CTRexCoreTest, CountsOfTheControlAreRefusedOutOfRange) {
     const ct::MatrixXcd X_before = data_.X;
-    Eigen::Map<Eigen::MatrixXcd> Xm(data_.X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(data_.X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
     const auto refusal = [&](std::size_t K, std::size_t max_dummy_multiplier) {
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
@@ -1537,8 +1538,8 @@ TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
                 auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
                 ctrl.center = true;
                 ctrl.scaling_mode = mode;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 8);
-                Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, 8);
+                Eigen::Map<ct::VectorXcd> ym(data.y.data(), n);
 
                 const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1569,8 +1570,8 @@ TEST_F(CTRexCoreTest, NearlyConstantColumnIsJudgedByItsRelativeVariation) {
             auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
             ctrl.center = true;
             ctrl.scaling_mode = mode;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
             const std::string what = invalid_argument_text(
                 [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1600,8 +1601,8 @@ TEST_F(CTRexCoreTest, SelectionDoesNotDependOnTheUnitsOfTheData) {
         auto run = [&](double scale_X, double scale_y) {
             ct::MatrixXcd X = scale_X * data_.X;
             ct::VectorXcd y = scale_y * data_.y;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
             tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
             return selector.select();
         };
@@ -1646,8 +1647,8 @@ TEST_F(CTRexCoreTest, TinyNonzeroColumnIsAcceptedInEveryMode) {
             auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
             ctrl.center = center;
             ctrl.scaling_mode = mode;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
             EXPECT_NO_THROW(tc::CTRexSelector(Xm, ym, 0.2, ctrl))
                 << "mode " << static_cast<int>(mode) << ", center " << center;
         }
@@ -1668,8 +1669,8 @@ TEST_F(CTRexCoreTest, ColumnNormThatUnderflowsOrOverflowsIsRefused) {
                 auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
                 ctrl.center = center;
                 ctrl.scaling_mode = mode;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-                Eigen::Map<Eigen::VectorXcd> ym(data_.y.data(), n_);
+                Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+                Eigen::Map<ct::VectorXcd> ym(data_.y.data(), n_);
 
                 const std::string what = invalid_argument_text(
                     [&] { tc::CTRexSelector selector(Xm, ym, 0.2, ctrl); });
@@ -1742,7 +1743,7 @@ struct DataOfSomeVariables {
 
 /** @brief The selection, the last T and the warnings of one run of the plain selector. */
 struct RunOfTheSelector {
-    Eigen::VectorXi selected;
+    ct::VectorXi selected;
     std::size_t T_stop = 0;
     Eigen::Index rows_of_Phi = 0;
     std::vector<std::string> warnings;
@@ -1752,8 +1753,8 @@ struct RunOfTheSelector {
 RunOfTheSelector run_of_the_selector(DataOfSomeVariables d, bool greedy = false, bool center = false,
                                      std::int64_t seed = 7) {
     namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
-    Eigen::Map<Eigen::MatrixXcd> Xm(d.X.data(), d.X.rows(), d.X.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(d.y.data(), d.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(d.X.data(), d.X.rows(), d.X.cols());
+    Eigen::Map<ct::VectorXcd> ym(d.y.data(), d.y.size());
     auto control = fx::quiet_control(seed);
     control.center = center;
     if (greedy) { control.solver_type = disp::CTSolverType::CTOMP; }

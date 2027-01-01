@@ -24,8 +24,8 @@ namespace datagen = ctrex::utils::datageneration::datagen;
 int main() {
     // Synthetic data: 300 rows, 500 columns, seed 42
     auto data = datagen::generate_data(300, 500, 42);
-    Eigen::Map<Eigen::MatrixXcd> X(data.X.data(), data.X.rows(), data.X.cols());
-    Eigen::Map<Eigen::VectorXcd> y(data.y.data(), data.y.size());
+    Eigen::Map<ctrex::ct::MatrixXcd> X(data.X.data(), data.X.rows(), data.X.cols());
+    Eigen::Map<ctrex::ct::VectorXcd> y(data.y.data(), data.y.size());
 
     tc::CTRexControl control;
     control.seed = 42;
@@ -183,7 +183,8 @@ share of the active variables that are found.
 ### Utilities (`src/cutils/`)
 
 Synthetic data, seeded dummies, portable random draws, the thread budget, the logger and the checks for values that are
-not finite. The namespace is `ctrex::utils`.
+not finite. The namespace is `ctrex::utils`. The matrix and vector types of the library are in `ctrex::utils::types`,
+and `ctrex::ct` is the short name of that namespace, as in `ctrex::ct::MatrixXcd`.
 
 ---
 

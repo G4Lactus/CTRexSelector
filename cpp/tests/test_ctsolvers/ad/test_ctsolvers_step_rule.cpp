@@ -34,8 +34,8 @@ namespace ctrex::test::ctsolvers::ad::step_rule {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief Opens the joining time of the base to the tests. */
 struct StepProbe : lars::CTSolverLARS {
@@ -79,7 +79,7 @@ Design plain_design(std::uint64_t seed) {
  *  largest of all. The columns are not orthogonal. */
 Design tied_at_the_start(std::uint64_t seed, Eigen::Index tied) {
     Design d = plain_design(seed);
-    const Eigen::VectorXd c = (d.columns().adjoint() * d.y).cwiseAbs();
+    const ct::VectorXd c = (d.columns().adjoint() * d.y).cwiseAbs();
     for (Eigen::Index j = 0; j < tied; ++j) { d.X.col(j) *= 1.5 * c.maxCoeff() / c(j); }
     return d;
 }
@@ -127,7 +127,7 @@ struct Path {
           y_map(y.data(), y.size()) {
         const lg::ScopedWarningsOff quiet(true);
         if constexpr (is_informed<T>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 3); }
             solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
         } else {

@@ -53,7 +53,7 @@ TEST(CVEigenThreads, TheCvNumbersAreTheSameForEveryEigenThreadCount) {
     dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);
     dummygen::generate_dummies(noise, static_cast<std::size_t>(n), 1, 52);
     const ct::VectorXcd y = X.col(0) - X.col(5) + noise.col(0);
-    Eigen::VectorXi groups(p);
+    ct::VectorXi groups(p);
     for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
 
     const auto numbers_under = [&](int eigen_threads) {

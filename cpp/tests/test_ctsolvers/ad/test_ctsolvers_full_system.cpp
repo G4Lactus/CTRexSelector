@@ -66,7 +66,7 @@ constexpr double ridge = 3.0;
 struct GroupedData {
     ct::MatrixXcd X, D;
     ct::VectorXcd y;
-    Eigen::VectorXi groups;
+    ct::VectorXi groups;
 };
 
 /** @brief Seeded complex Gaussian columns of variance 1. */
@@ -83,7 +83,7 @@ GroupedData grouped_data(const Size& size, std::uint64_t seed) {
     const ct::MatrixXcd shared = drawn(n, p / size.group, seed);
     const ct::MatrixXcd phases = drawn(p, 1, seed + 100000);
 
-    GroupedData data{0.1 * drawn(n, p, seed + 200000), drawn(n, size.L, seed + 300000), {}, Eigen::VectorXi(p)};
+    GroupedData data{0.1 * drawn(n, p, seed + 200000), drawn(n, size.L, seed + 300000), {}, ct::VectorXi(p)};
     for (Eigen::Index j = 0; j < p; ++j) {
         data.groups(j) = static_cast<int>(j / size.group);
         data.X.col(j) += std::polar(1.0, std::arg(phases(j, 0))) * shared.col(j / size.group);
@@ -130,8 +130,8 @@ template <typename T>
 struct OnACopy {
     ct::MatrixXcd X, D;
     ct::VectorXcd y;
-    Eigen::Map<Eigen::MatrixXcd> X_map, D_map;
-    Eigen::Map<Eigen::VectorXcd> y_map;
+    Eigen::Map<ct::MatrixXcd> X_map, D_map;
+    Eigen::Map<ct::VectorXcd> y_map;
     T solver;
 
     OnACopy(const GroupedData& data, const CTSolverOptions& options)

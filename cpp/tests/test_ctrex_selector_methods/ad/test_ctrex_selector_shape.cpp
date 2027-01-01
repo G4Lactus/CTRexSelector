@@ -27,6 +27,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
@@ -56,8 +57,8 @@ struct Data {
 struct Copy {
     ct::MatrixXcd X;
     ct::VectorXcd y;
-    Eigen::Map<Eigen::MatrixXcd> X_map;
-    Eigen::Map<Eigen::VectorXcd> y_map;
+    Eigen::Map<ct::MatrixXcd> X_map;
+    Eigen::Map<ct::VectorXcd> y_map;
     explicit Copy(const Data& d)
         : X(d.X), y(d.y), X_map(X.data(), X.rows(), X.cols()), y_map(y.data(), y.size()) {}
 };
@@ -128,12 +129,12 @@ concept HasATargetField = requires(Control control) { control.tFDR; };
 /** @brief A selector that is built with braces in the place of the target. */
 template <class Selector>
 concept TakesBracesAsTheTarget =
-    requires(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y) { Selector(X, y, {}); };
+    requires(Eigen::Map<ct::MatrixXcd>& X, const Eigen::Map<ct::VectorXcd>& y) { Selector(X, y, {}); };
 
 /** @brief A selector that is built with braces in the place of the target and a control behind them. */
 template <class Selector, class Control>
 concept TakesBracesBeforeAControl =
-    requires(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y, const Control& control) {
+    requires(Eigen::Map<ct::MatrixXcd>& X, const Eigen::Map<ct::VectorXcd>& y, const Control& control) {
         Selector(X, y, {}, control);
     };
 
@@ -219,9 +220,9 @@ static_assert(std::is_nothrow_move_constructible_v<tg::CTRexGVSResult>);
 static_assert(std::is_nothrow_move_assignable_v<tc::CTRexResult>);
 
 // The correlation grid of T-Rex+DA is an Eigen vector, as in the real-valued reference.
-static_assert(std::is_same_v<decltype(da::CTRexDAResult::rho_grid), Eigen::VectorXd>);
+static_assert(std::is_same_v<decltype(da::CTRexDAResult::rho_grid), ct::VectorXd>);
 static_assert(std::is_same_v<decltype(std::declval<const da::CTRexDASelector&>().get_rho_grid()),
-                             const Eigen::VectorXd&>);
+                             const ct::VectorXd&>);
 
 // rho_thresh without a selected cell is -2, as in the real-valued reference: a grid point is never negative.
 static_assert(da::NO_RHO_THRESH == -2.0);
@@ -260,8 +261,8 @@ TYPED_TEST(SelectorShape, TheTargetIsTheThirdArgument) {
 TYPED_TEST(SelectorShape, TheTargetIsStatedAsANumber) {
     using Selector = typename TypeParam::Selector;
     using Control = typename TypeParam::Control;
-    using X = Eigen::Map<Eigen::MatrixXcd>&;
-    using Y = const Eigen::Map<Eigen::VectorXcd>&;
+    using X = Eigen::Map<ct::MatrixXcd>&;
+    using Y = const Eigen::Map<ct::VectorXcd>&;
     EXPECT_FALSE((std::constructible_from<Selector, X, Y>)) << "the target has a default";
     EXPECT_FALSE((std::constructible_from<Selector, X, Y, Control>)) << "the control stands in the place of the target";
     EXPECT_FALSE(TakesBracesAsTheTarget<Selector>) << "braces would mean the target 0";
@@ -510,7 +511,7 @@ TYPED_TEST(SelectorShape, ACheckOfTheBaseNamesTheSelectorThatWasBuilt) {
     {
         Copy c(this->d_);
         ct::VectorXcd y_short = c.y.head(c.y.size() - 1);
-        Eigen::Map<Eigen::VectorXcd> y_short_map(y_short.data(), y_short.size());
+        Eigen::Map<ct::VectorXcd> y_short_map(y_short.data(), y_short.size());
         EXPECT_EQ(text_of([&] { Selector selector(c.X_map, y_short_map, 0.1, small_control<Control>()); }),
                   who + "y must have one entry per row of X. Got: 79 entries and 80 rows.");
     }

@@ -29,6 +29,7 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/number_text.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -70,7 +71,7 @@ struct ColumnCheck {
  *  norm (else constant). Scale invariant: no absolute tolerance. */
 template <typename Column>
 ColumnCheck check_column(const Column& col, bool center) {
-    using ctrex::utils::types::Scalar;
+    using ct::Scalar;
     ColumnCheck check;
     const double raw_squared = col.squaredNorm();
     if (!fpc::isfinite(raw_squared)) {
@@ -105,7 +106,7 @@ double scaled_squared_norm(ScalingMode mode, Eigen::Index n) noexcept {
 }
 
 
-Eigen::Index validate_X(const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+Eigen::Index validate_X(const Eigen::Ref<const ct::MatrixXcd>& X,
                        bool center,
                        ScalingMode mode,
                        int n_threads,
@@ -190,12 +191,12 @@ Eigen::Index validate_X(const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& 
 }
 
 
-ctrex::utils::types::VectorXcd relative_column_means(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+ct::VectorXcd relative_column_means(
+    const Eigen::Ref<const ct::MatrixXcd>& X,
     int n_threads) {
-    using ctrex::utils::types::Scalar;
+    using ct::Scalar;
     const Eigen::Index p = X.cols();
-    ctrex::utils::types::VectorXcd means(p);
+    ct::VectorXcd means(p);
 
     // Team of the column pass: the budget, or 1 below the work threshold
     [[maybe_unused]] const int nt = ctrex::utils::openmp::threads_for(
@@ -212,13 +213,13 @@ ctrex::utils::types::VectorXcd relative_column_means(
 }
 
 
-ctrex::utils::types::VectorXcd circularity_quotients(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+ct::VectorXcd circularity_quotients(
+    const Eigen::Ref<const ct::MatrixXcd>& X,
     int n_threads) {
-    using ctrex::utils::types::Scalar;
+    using ct::Scalar;
     const Eigen::Index n = X.rows();
     const Eigen::Index p = X.cols();
-    ctrex::utils::types::VectorXcd quotients(p);
+    ct::VectorXcd quotients(p);
 
     // Team of the column pass: the budget, or 1 below the work threshold
     [[maybe_unused]] const int nt = ctrex::utils::openmp::threads_for(
@@ -257,7 +258,7 @@ ctrex::utils::types::VectorXcd circularity_quotients(
 }
 
 
-void shrink_column_means(Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
+void shrink_column_means(Eigen::Ref<ct::MatrixXcd> M,
                         double share,
                         int n_threads) {
     if (share >= 1.0) { return; }
@@ -270,13 +271,13 @@ void shrink_column_means(Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
     #pragma omp parallel for num_threads(nt) if (nt > 1)
     for (Eigen::Index j = 0; j < p; ++j) {
         ctrex::utils::openmp::team_probe::record();
-        const ctrex::utils::types::Scalar removed = (1.0 - share) * M.col(j).mean();
+        const ct::Scalar removed = (1.0 - share) * M.col(j).mean();
         M.col(j).array() -= removed;
     }
 }
 
 
-void normalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+void normalize_X(Eigen::Ref<ct::MatrixXcd> X,
                 NormalizationParams& params,
                 bool center,
                 ScalingMode mode,
@@ -306,11 +307,11 @@ void normalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
         // Optional centering (intercept absorption); zero mean stored
         // otherwise so denormalize_X inverts both variants uniformly.
         if (center) {
-            const ctrex::utils::types::Scalar mean_j = X.col(j).mean();
+            const ct::Scalar mean_j = X.col(j).mean();
             params.X_means(j) = mean_j;
             X.col(j).array() -= mean_j;
         } else {
-            params.X_means(j) = ctrex::utils::types::Scalar(0.0, 0.0);
+            params.X_means(j) = ct::Scalar(0.0, 0.0);
         }
 
         // Scale divisor:
@@ -336,7 +337,7 @@ void normalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
 }
 
 
-void normalize_matrix(Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
+void normalize_matrix(Eigen::Ref<ct::MatrixXcd> M,
                      bool center,
                      ScalingMode mode,
                      int n_threads) {
@@ -377,7 +378,7 @@ void normalize_matrix(Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
 }
 
 
-void denormalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+void denormalize_X(Eigen::Ref<ct::MatrixXcd> X,
                   const NormalizationParams& params,
                   int n_threads) {
     const Eigen::Index p = X.cols();
@@ -395,7 +396,7 @@ void denormalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
 }
 
 
-bool center_y(ctrex::utils::types::VectorXcd& y, NormalizationParams& params,
+bool center_y(ct::VectorXcd& y, NormalizationParams& params,
               bool center, const char* owner) {
     const Eigen::Index row = first_non_finite(y);
     if (row >= 0) {
@@ -404,7 +405,7 @@ bool center_y(ctrex::utils::types::VectorXcd& y, NormalizationParams& params,
             ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
     }
     if (!center) {
-        params.y_mean = ctrex::utils::types::Scalar(0.0, 0.0);
+        params.y_mean = ct::Scalar(0.0, 0.0);
         return true;
     }
     // One rule with the solvers, at their default tolerance

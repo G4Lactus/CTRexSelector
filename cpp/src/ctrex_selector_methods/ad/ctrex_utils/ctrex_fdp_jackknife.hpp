@@ -47,7 +47,7 @@ struct JackknifeResult {
 /** @brief Adds the votes of one experiment at the first T stopping times to a p x T matrix of counts, each
  *  with the weight +1 (counted) or -1 (left out). The counts are whole numbers and exact. */
 inline void add_votes(const std::vector<std::vector<std::size_t>>& experiment, double weight,
-                      ctrex::utils::types::MatrixXd& votes) {
+                      ct::MatrixXd& votes) {
     for (Eigen::Index t = 0; t < votes.cols() && t < static_cast<Eigen::Index>(experiment.size()); ++t) {
         for (const std::size_t j : experiment[static_cast<std::size_t>(t)]) {
             votes(static_cast<Eigen::Index>(j), t) += weight;
@@ -67,7 +67,7 @@ JackknifeResult jackknife_over_experiments(const ExperimentRecords& records, Eig
     if (records.size() < 2) { return {}; }
     const auto K = static_cast<double>(records.size());
 
-    ctrex::utils::types::MatrixXd votes = ctrex::utils::types::MatrixXd::Zero(p, T);
+    ct::MatrixXd votes = ct::MatrixXd::Zero(p, T);
     for (const auto& experiment : records) { add_votes(experiment, 1.0, votes); }
     const double theta = estimate(votes, K);
 

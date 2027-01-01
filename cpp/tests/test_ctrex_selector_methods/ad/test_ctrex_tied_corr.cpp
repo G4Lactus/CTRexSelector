@@ -20,6 +20,7 @@
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_data_normalizer.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/quiet_control.hpp"
 
@@ -104,8 +105,8 @@ public:
 /** @brief Returns the groups that T-Rex+GVS finds on a copy of X, with a fixed lambda2. */
 Groups found_groups(ct::MatrixXcd X, tg::CTRexGVSControl control) {
     ct::VectorXcd y = response(X, 5);
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
-    const Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    const Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     control.lambda2 = 0.1;
     const lg::ScopedWarningsOff quiet(true);  // of a design that the caller scales
     GroupsProbe probe(X_map, y_map, 0.2, control);
@@ -122,8 +123,8 @@ struct Structure {
 
 Structure dependency_structure(ct::MatrixXcd X, const da::CTRexDAControl& control) {
     ct::VectorXcd y = response(X, 5);
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
-    const Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    const Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     Structure out;
     lg::ScopedWarningCollector collector;
     NeighborsProbe probe(X_map, y_map, 0.2, control);

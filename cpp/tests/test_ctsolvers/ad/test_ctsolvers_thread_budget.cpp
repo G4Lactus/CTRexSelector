@@ -34,8 +34,8 @@ namespace ctrex::test::ctsolvers::ad::thread_budget {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief A design of n rows, p variables and p dummies with three active variables. With n = 1200 and
  *  p = 500 a pass over the inactive columns stays above the work threshold of a region, 1e6 entries, also
@@ -59,8 +59,8 @@ const Design& large_design() {
 }
 
 /** @brief Returns the groups of the informed elastic nets: five neighbouring columns per group. */
-Eigen::VectorXi groups_of_five(Eigen::Index p) {
-    Eigen::VectorXi groups(p);
+ct::VectorXi groups_of_five(Eigen::Index p) {
+    ct::VectorXi groups(p);
     for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 5); }
     return groups;
 }

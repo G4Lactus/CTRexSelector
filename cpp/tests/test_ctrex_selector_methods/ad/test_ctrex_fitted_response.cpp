@@ -79,8 +79,8 @@ template <class Selector, class Control>
 tc::CTRexResult result_of(const Data& d, Control control, ScalingMode mode) {
     const lg::ScopedWarningsOff quiet(true);
     Data copy = d;
-    Eigen::Map<Eigen::MatrixXcd> X(copy.X.data(), copy.X.rows(), copy.X.cols());
-    const Eigen::Map<Eigen::VectorXcd> y(copy.y.data(), copy.y.size());
+    Eigen::Map<ct::MatrixXcd> X(copy.X.data(), copy.X.rows(), copy.X.cols());
+    const Eigen::Map<ct::VectorXcd> y(copy.y.data(), copy.y.size());
     control.K = 20;
     control.max_dummy_multiplier = 2;
     control.scaling_mode = mode;

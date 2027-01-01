@@ -2,6 +2,7 @@
 
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace ridge = ctrex::ml_methods::ridge;
 namespace datagen = ctrex::utils::datageneration::datagen;

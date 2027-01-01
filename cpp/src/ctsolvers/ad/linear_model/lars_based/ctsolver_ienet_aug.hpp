@@ -83,6 +83,7 @@
 
 // ctsolvers includes
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -100,12 +101,12 @@ class CTSolverIENETAug : public CTSolverBase {
     // Owned augmented data
     // ========================================================================
     double lambda2_{0.0};      ///< Group-penalty parameter as given, for columns of norm 1
-    Eigen::VectorXi groups_;   ///< 0-based contiguous group id per predictor
+    ct::VectorXi groups_;   ///< 0-based contiguous group id per predictor
     std::size_t M_{0};         ///< Number of groups
 
-    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+M) x p)
-    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+M) x L)
-    Eigen::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+M)
+    ct::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+M) x p)
+    ct::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+M) x L)
+    ct::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+M)
 
     // ========================================================================
     // Inner forward-selection solver
@@ -122,7 +123,7 @@ class CTSolverIENETAug : public CTSolverBase {
     // ========================================================================
 
     /** @brief Returns the group sizes p_m, which count the predictors and not the dummies. */
-    Eigen::VectorXd group_sizes() const;
+    ct::VectorXd group_sizes() const;
 
     /** @brief Writes the group block B(m, j) = sqrt(lambda2) / sqrt(p_m) for j in group m into the rows behind
      *  the n data rows of the owned X, and once per dummy layer into those of the owned D. */
@@ -140,7 +141,7 @@ class CTSolverIENETAug : public CTSolverBase {
     /** @brief Returns the RSS of the n data rows at path column @p k: the inner RSS without the group rows,
      *  lambda2 * sum_m |sigma_m|^2 / p_m with sigma_m the complex sum of the coefficients of group m over
      *  predictors and dummies. Not below 0. */
-    double data_row_rss(std::size_t k, const Eigen::VectorXd& sizes) const;
+    double data_row_rss(std::size_t k, const ct::VectorXd& sizes) const;
 
 public:
     // ========================================================================
@@ -151,10 +152,10 @@ public:
      *  predictor, ids 0 to M - 1 without gaps). It works on copies of its own and never writes X, D or y. It
      *  applies normalize, intercept and scaling_mode to the copies at every lambda2 (finite and >= 0) and drops
      *  the columns that CTSolverIENET drops. A dropped column still counts in the size of its group. */
-    CTSolverIENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
-                     Eigen::Map<Eigen::MatrixXcd>& D,
-                     Eigen::Map<Eigen::VectorXcd>& y,
-                     const Eigen::VectorXi& groups,
+    CTSolverIENETAug(Eigen::Map<ct::MatrixXcd>& X,
+                     Eigen::Map<ct::MatrixXcd>& D,
+                     Eigen::Map<ct::VectorXcd>& y,
+                     const ct::VectorXi& groups,
                      const CTSolverOptions& options = CTSolverOptions());
 
     /** @brief Default constructor for Cereal deserialization: a solver without data and without a path. A
@@ -197,7 +198,7 @@ public:
 
     /** @brief Return the coefficients at a given step on the original scale, the column of get_beta_path().
      *  @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path. */
-    Eigen::VectorXcd get_beta(int step = -1) const override;
+    ct::VectorXcd get_beta(int step = -1) const override;
 
     /** @brief Get regularization parameter sequence: the knots of the inner solver, one per step, empty before
      *  the first one. They are the knots of CTSolverIENET without a conversion. */
@@ -226,7 +227,7 @@ public:
     double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */
-    const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
+    const ct::VectorXi& get_groups() const noexcept { return groups_; }
 
     /** @brief Get the number of groups M. */
     std::size_t get_num_groups() const noexcept { return M_; }
@@ -297,8 +298,8 @@ public:
     /** @brief Load a solver state from file. X and D are only checked for the p and L columns of the saved
      *  state, because the wrapper owns its augmented buffers. */
     static CTSolverIENETAug load(const std::string& filename,
-                                  Eigen::Map<Eigen::MatrixXcd>& X,
-                                  Eigen::Map<Eigen::MatrixXcd>& D);
+                                  Eigen::Map<ct::MatrixXcd>& X,
+                                  Eigen::Map<ct::MatrixXcd>& D);
 };
 
 // ============================================================================

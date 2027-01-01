@@ -28,6 +28,9 @@
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cmetrics/metrics.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace datagen = ctrex::utils::datageneration::datagen;
@@ -81,8 +84,8 @@ int main(int argc, char** argv) {
         control.seed = seed;
         control.verbose = true;
 
-        Eigen::Map<Eigen::MatrixXcd> X_map(data.X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> y_map(data.y.data(), n);
+        Eigen::Map<ct::MatrixXcd> X_map(data.X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> y_map(data.y.data(), n);
         tc::CTRexSelector selector(X_map, y_map, tFDR, control);
 
         const auto start = std::chrono::steady_clock::now();

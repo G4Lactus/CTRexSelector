@@ -15,6 +15,7 @@
 #include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace hac = ctrex::ml_methods::clustering::hierarchical::agglomerative;
 namespace stats = ctrex::ml_methods::stats;

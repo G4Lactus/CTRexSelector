@@ -19,9 +19,12 @@
 #include <pybind11/complex.h>
 
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "binding_helpers.hpp"
 #include "ctrex_core_bindings.hpp"
+
+namespace ct = ctrex::utils::types;
 
 namespace py = pybind11;
 
@@ -33,8 +36,8 @@ public:
     using Core = ctrex::ctrex_selector_methods::ad::ctrex_gvs::CTRexGVSSelector;
     using Control = ctrex::ctrex_selector_methods::ad::ctrex_gvs::CTRexGVSControl;
 
-    PyCTRexGVSSelector(Eigen::Ref<Eigen::MatrixXcd> X,
-                       const Eigen::Ref<const Eigen::VectorXcd>& y,
+    PyCTRexGVSSelector(Eigen::Ref<ct::MatrixXcd> X,
+                       const Eigen::Ref<const ct::VectorXcd>& y,
                        double tFDR,
                        const Control& gvs_control)
         : PyCTRexSelector(X) {
@@ -251,8 +254,8 @@ inline void bind_ctrex_gvs(py::module& m) {
             "Complex T-Rex selector with grouped variable selection "
             "(coherence clustering or prior groups, cluster dummies, and the "
             "EN or IEN penalty in the solver).")
-        .def(py::init<Eigen::Ref<Eigen::MatrixXcd>,
-                      const Eigen::Ref<const Eigen::VectorXcd>&, double,
+        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
+                      const Eigen::Ref<const ct::VectorXcd>&, double,
                       const tg::CTRexGVSControl&>(),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("gvs_control") = tg::CTRexGVSControl(),

@@ -21,6 +21,9 @@
 // ctrex_selector_methods includes
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 // ===================================================================================
 
@@ -80,7 +83,7 @@ inline ctrex::ctsolvers::ad::SparseBetaPath path_of(std::size_t p,
         auto& step = path.steps[t];
         step.idx = active[t - 1];
         for (std::size_t dummy = 0; dummy < t; ++dummy) { step.idx.push_back(p + dummy); }
-        step.val.assign(step.idx.size(), ctrex::utils::types::Scalar(1.0, 0.0));
+        step.val.assign(step.idx.size(), ct::Scalar(1.0, 0.0));
     }
     return path;
 }

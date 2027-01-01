@@ -287,7 +287,7 @@ void refuse_other_sizes(const MatrixType& D, std::size_t n, std::size_t p, const
  * engine, so the injectivity argument covers the full complex column.
  *
  * @tparam MatrixType Eigen-compatible complex matrix type
- * (e.g. Eigen::MatrixXcd or Eigen::Map<Eigen::MatrixXcd>).
+ * (e.g. ct::MatrixXcd or Eigen::Map<ct::MatrixXcd>).
  *
  * @param D Reference to the matrix to be filled with dummies (n x p).
  * @param n Number of rows.
@@ -312,7 +312,7 @@ inline void generate_dummies(
     std::size_t col_offset = 0,
     int n_threads = ctrex::utils::openmp::get_num_threads()
 ) {
-    using Scalar = ctrex::utils::types::Scalar;
+    using Scalar = ct::Scalar;
 
     refuse_other_sizes(D, n, p, "generate_dummies");
 
@@ -365,14 +365,14 @@ struct MatchedWeights {
     /** @brief Weight of v: sqrt((1 - kappa) / 2), exactly 0 for a quotient of modulus 1. */
     double along_v = 0.0;
     /** @brief Phase factor h: the square root of quotient / kappa with a nonnegative real part, 1 for 0. */
-    ctrex::utils::types::Scalar h{1.0, 0.0};
+    ct::Scalar h{1.0, 0.0};
 };
 
 
 /** @brief Returns the weights of a matched dummy for a quotient of modulus at most 1 (a modulus above 1 counts as
  *  1). Real square roots and divisions alone, in the form of h that does not cancel: the last bits of a
  *  complex square root and of a trigonometric function differ between platforms. */
-[[nodiscard]] inline MatchedWeights matched_weights(const ctrex::utils::types::Scalar& quotient) {
+[[nodiscard]] inline MatchedWeights matched_weights(const ct::Scalar& quotient) {
     // A squared modulus below the normal range has no exact root, and such a quotient is 0 up to rounding.
     // The products and their sum are separate statements, so a compiler that contracts within a statement
     // alone fuses nothing here.
@@ -413,11 +413,11 @@ void generate_matched_dummies(
     std::size_t n,
     std::size_t p,
     std::uint64_t base_seed,
-    const Eigen::Ref<const ctrex::utils::types::VectorXcd>& quotients,
+    const Eigen::Ref<const ct::VectorXcd>& quotients,
     std::size_t col_offset = 0,
     int n_threads = ctrex::utils::openmp::get_num_threads()
 ) {
-    using Scalar = ctrex::utils::types::Scalar;
+    using Scalar = ct::Scalar;
 
     // The source column is taken modulo the number of quotients
     const auto num_quotients = static_cast<std::size_t>(quotients.size());
@@ -447,8 +447,8 @@ void generate_matched_dummies(
 
         // Both draws are made for every quotient, so the stream of the engine does not depend on it
         std::mt19937 gen = make_column_engine(base_seed, column);
-        Eigen::VectorXd u(rows);
-        Eigen::VectorXd v(rows);
+        ct::VectorXd u(rows);
+        ct::VectorXd v(rows);
         for (Eigen::Index i = 0; i < rows; ++i) {
             const auto [a, b] = ctrex::utils::random::normal_pair(gen);
             u(i) = a;

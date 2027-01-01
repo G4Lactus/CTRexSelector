@@ -214,11 +214,10 @@ inline void validate_merges(const std::string& owner, const std::vector<MergeSte
  * two clusters, as after an overflow of a linkage update.
  */
 inline std::vector<MergeStep> agglomerative_cluster(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& distances,
+    const Eigen::Ref<const ct::MatrixXd>& distances,
     LinkageMethod method,
     double tie_tolerance = 0.0
 ) {
-    using ctrex::utils::types::MatrixXd;
     namespace fpc = ctrex::utils::fp_classify;
 
     const Eigen::Index p = distances.rows();
@@ -264,7 +263,7 @@ inline std::vector<MergeStep> agglomerative_cluster(
     // O(p^2) memory, about O(p^2) time and O(p^3) at worst.
 
     // Working distances from the lower triangle; Ward's recurrence runs on squared distances
-    MatrixXd D = distances;
+    ct::MatrixXd D = distances;
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = j + 1; i < p; ++i) { D(j, i) = D(i, j); }
     }

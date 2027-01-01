@@ -56,7 +56,7 @@ constexpr Eigen::Index group_size = 3;
 struct Data {
     ct::MatrixXcd X;
     ct::VectorXcd y;
-    Eigen::VectorXi groups;
+    ct::VectorXi groups;
 };
 
 /** @brief Groups of three correlated columns, each with a scale and a mean of its own, and a response with a mean. All
@@ -69,7 +69,7 @@ Data drawn_data(const DataSet& set, double noise = 1.0) {
     };
     const ct::Scalar turn = set.real ? ct::Scalar(-1.0, 0.0) : ct::Scalar(0.6, 0.8);
 
-    Data d{ct::MatrixXcd(set.n, set.p), ct::VectorXcd(set.n), Eigen::VectorXi(set.p)};
+    Data d{ct::MatrixXcd(set.n, set.p), ct::VectorXcd(set.n), ct::VectorXi(set.p)};
     for (Eigen::Index j = 0; j < set.p; ++j) { d.groups(j) = static_cast<int>(j / group_size); }
     for (Eigen::Index i = 0; i < set.n; ++i) {
         ct::Scalar shared = 0.0;

@@ -76,6 +76,7 @@
 
 // ctsolvers includes
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -95,9 +96,9 @@ class CTSolverENETAug : public CTSolverBase {
     double lambda2_{0.0};  ///< Ridge parameter as given, for columns of norm 1
     double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) of lambda2_on_columns(), the scale of the data rows
 
-    Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
-    Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
-    Eigen::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+p+L)
+    ct::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
+    ct::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
+    ct::VectorXcd y_aug_owned_;  ///< Augmented centered y      (n+p+L)
 
     // ========================================================================
     // Inner forward-selection solver
@@ -146,9 +147,9 @@ public:
     /** @brief Constructs a CT-ENET solver by row augmentation on the data. It works on copies of its own and
      *  never writes X, D or y. It applies normalize, intercept and scaling_mode to the copies at every lambda2
      *  (finite and >= 0) and drops the columns that CTSolverENET drops. */
-    CTSolverENETAug(Eigen::Map<Eigen::MatrixXcd>& X,
-                    Eigen::Map<Eigen::MatrixXcd>& D,
-                    Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverENETAug(Eigen::Map<ct::MatrixXcd>& X,
+                    Eigen::Map<ct::MatrixXcd>& D,
+                    Eigen::Map<ct::VectorXcd>& y,
                     const CTSolverOptions& options = CTSolverOptions());
 
     /**
@@ -201,7 +202,7 @@ public:
 
     /** @brief Return the coefficients at a given step on the original scale, the column of get_beta_path().
      *  @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path. */
-    Eigen::VectorXcd get_beta(int step = -1) const override;
+    ct::VectorXcd get_beta(int step = -1) const override;
 
     /** @brief Get regularization parameter sequence: the level at the start of every step, the common modulus of
      *  the correlations of the active columns in the unit of CTSolverENET::get_lambda(), empty before the first
@@ -304,8 +305,8 @@ public:
     /** @brief Load a solver state from file. X and D are only checked for the p and L columns of the saved
      *  state, because the wrapper owns its augmented buffers. */
     static CTSolverENETAug load(const std::string& filename,
-                                 Eigen::Map<Eigen::MatrixXcd>& X,
-                                 Eigen::Map<Eigen::MatrixXcd>& D);
+                                 Eigen::Map<ct::MatrixXcd>& X,
+                                 Eigen::Map<ct::MatrixXcd>& D);
 };
 
 // ============================================================================

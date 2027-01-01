@@ -17,20 +17,23 @@
 // CTRexSelector includes
 #include <cml_methods/pca/pca.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 // ===================================================================================
 
 int main() {
     // Portable draws, so the printed number is the same on every platform
     std::mt19937 engine(42U);
-    Eigen::MatrixXcd X(60, 12);
+    ct::MatrixXcd X(60, 12);
     for (Eigen::Index j = 0; j < X.cols(); ++j) {
         for (Eigen::Index i = 0; i < X.rows(); ++i) {
             const auto [re, im] = ctrex::utils::random::normal_pair(engine);
             X(i, j) = std::complex<double>(re, im);
         }
     }
-    const Eigen::MatrixXcd gram = X.adjoint() * X;
+    const ct::MatrixXcd gram = X.adjoint() * X;
     const auto result = ctrex::ml_methods::pca::PCA::fit(X, 3);
 
     const bool ok = gram.trace().real() > 0.0 && result.explained_variance.size() == 3;

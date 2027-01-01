@@ -41,13 +41,13 @@ namespace ctrex::ml_methods::svd {
  */
 struct SVDResult {
     /** @brief Left singular vectors (n x r), complex, unitary columns. */
-    ctrex::utils::types::MatrixXcd U;
+    ct::MatrixXcd U;
 
     /** @brief Singular values (r), real, non-negative, descending. */
-    ctrex::utils::types::VectorXd S;
+    ct::VectorXd S;
 
     /** @brief Right singular vectors (p x r), complex, unitary columns. */
-    ctrex::utils::types::MatrixXcd V;
+    ct::MatrixXcd V;
 };
 
 
@@ -79,11 +79,10 @@ public:
      * @return SVDResult with thin U, S, V.
      */
     static SVDResult compute(
-        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+        const Eigen::Ref<const ct::MatrixXcd>& X,
         SVDMethod method = SVDMethod::JACOBI,
         int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::utils::types::MatrixXcd;
 
         if (n_threads < 1) {
             throw std::invalid_argument("SVD: n_threads must be >= 1. Got: " + std::to_string(n_threads));
@@ -99,9 +98,9 @@ public:
 
         switch (method) {
             case SVDMethod::JACOBI:
-                return factors(Eigen::JacobiSVD<MatrixXcd, thin_factors>(X));
+                return factors(Eigen::JacobiSVD<ct::MatrixXcd, thin_factors>(X));
             case SVDMethod::DIVIDE_AND_CONQUER:
-                return factors(Eigen::BDCSVD<MatrixXcd, thin_factors>(X));
+                return factors(Eigen::BDCSVD<ct::MatrixXcd, thin_factors>(X));
         }
         throw std::invalid_argument("SVD: unknown method.");
     }

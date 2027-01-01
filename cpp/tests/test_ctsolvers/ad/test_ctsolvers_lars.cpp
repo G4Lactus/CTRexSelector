@@ -19,6 +19,7 @@
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 
@@ -70,9 +71,9 @@ protected:
     }
 
     lars::CTSolverLARS make_solver() {
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
@@ -209,8 +210,8 @@ TEST_F(CTSolverLARSTest, SerializationRoundTripContinuesIdentically) {
     solver.execute_step(3, true);
 
     // Load the checkpoint into fresh maps and continue equally
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverLARS::load(path, Xm, Dm);
     loaded.execute_step(3, true);
 
@@ -271,9 +272,9 @@ bool same_bits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
 } // namespace
 
 TEST_F(CTSolverLARSTest, ToleranceAndKahanIntervalAreChecked) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
     ToleranceProbe solver(Xm, Dm, ym, {.normalize = false, .intercept = false});
 
     const double tol = solver.tolerance();
@@ -299,9 +300,9 @@ TEST_F(CTSolverLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
     {
         ct::MatrixXcd none(n_, 0), D = D_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(none.data(), n_, 0), Dm(D.data(), D.rows(), D.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        const Eigen::VectorXi no_groups(0);
+        Eigen::Map<ct::MatrixXcd> Xm(none.data(), n_, 0), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
+        const ct::VectorXi no_groups(0);
         EXPECT_THROW(lars::CTSolverLARS(Xm, Dm, ym), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverENET(Xm, Dm, ym, {.lambda2 = 0.5}), std::invalid_argument);
         EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, no_groups, {.lambda2 = 0.5}), std::invalid_argument);
@@ -311,8 +312,8 @@ TEST_F(CTSolverLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
 
         ct::MatrixXcd X0(0, p_), D0(0, num_dummies_);
         ct::VectorXcd y0(0);
-        Eigen::Map<Eigen::MatrixXcd> X0m(X0.data(), 0, p_), D0m(D0.data(), 0, num_dummies_);
-        Eigen::Map<Eigen::VectorXcd> y0m(y0.data(), 0);
+        Eigen::Map<ct::MatrixXcd> X0m(X0.data(), 0, p_), D0m(D0.data(), 0, num_dummies_);
+        Eigen::Map<ct::VectorXcd> y0m(y0.data(), 0);
         EXPECT_THROW(lars::CTSolverLARS(X0m, D0m, y0m, {.normalize = false, .intercept = false}),
                      std::invalid_argument);
     }
@@ -324,9 +325,9 @@ TEST_F(CTSolverLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         ct::VectorXcd y = y_;
         X(5, 2) = ct::Scalar(X(5, 2).real(), fpc::quiet_nan());
         const ct::MatrixXcd X0 = X, D0 = D;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
-        const Eigen::VectorXi groups = Eigen::VectorXi::Zero(p_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
+        const ct::VectorXi groups = ct::VectorXi::Zero(p_);
         try {
             lars::CTSolverLARS solver(Xm, Dm, ym);
             ADD_FAILURE() << "CTLARS writer accepted a non-finite X";
@@ -347,8 +348,8 @@ TEST_F(CTSolverLARSTest, AnEmptyDesignAndANonFiniteEntryOfAWriterAreRefused) {
         ct::VectorXcd y = y_;
         D(0, 1) = ct::Scalar(std::numeric_limits<double>::infinity(), D(0, 1).imag());
         const ct::MatrixXcd X0 = X, D0 = D;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         try {
             lars::CTSolverLARS solver(Xm, Dm, ym);
             ADD_FAILURE() << "CTLARS writer accepted a non-finite D";
@@ -367,8 +368,8 @@ TEST_F(CTSolverLARSTest, RestoreIsIdempotentAndOnlyTheWriterWritesBack) {
     const ct::MatrixXcd D_raw = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
     ct::MatrixXcd X = X_raw, D = D_raw;
     ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+    Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
 
     // The writer restores once; a second restore() changes nothing, bit for bit
     {
@@ -427,8 +428,8 @@ TEST_F(CTSolverLARSTest, ReconnectRefusesAnotherNumberOfRows) {
     twin.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
     ct::MatrixXcd X_short = X_.topRows(n_ - 1), D_short = D_.topRows(n_ - 1);
-    Eigen::Map<Eigen::MatrixXcd> Xm_short(X_short.data(), X_short.rows(), X_short.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
+    Eigen::Map<ct::MatrixXcd> Xm_short(X_short.data(), X_short.rows(), X_short.cols());
+    Eigen::Map<ct::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
     EXPECT_THROW(reader.reconnect(Xm_short, Dm_short), std::invalid_argument);
 
     const std::string path = ::testing::TempDir() + "ctlars_reconnect_rows.bin";
@@ -451,9 +452,9 @@ TEST_F(CTSolverLARSTest, ANegativeStepOtherThanMinusOneIsRefused) {
     }
 
     // CT-ENET's own get_beta() and a wrapper, which hands the step to its inner solver
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
     lars::CTSolverENET enet(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = 0.5});
     enet.execute_step(/*T_stop=*/2, /*early_stop=*/true);
     EXPECT_NO_THROW(enet.get_beta(-1));
@@ -530,9 +531,9 @@ TEST_F(CTSolverLARSTest, EigenGuardSetsOneThreadForAStepAndRestores) {
     }
     EigenSentinelScope sentinel;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
     EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false, .intercept = false});
     probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
 
@@ -558,19 +559,19 @@ TEST_F(CTSolverLARSTest, EigenGuardIsInertInsideAParallelRegion) {
         #pragma omp single
         { team = omp_get_num_threads(); }
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         EigenThreadProbe probe(Xm, Dm, ym, {.normalize = false, .intercept = false});
         probe.execute_step(/*T_stop=*/1, /*early_stop=*/true);
         observed[static_cast<std::size_t>(tid)] = probe.observed_threads();
 
         ct::MatrixXcd Xc = X_, Dc = D_;
         ct::VectorXcd yc = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xw(Xc.data(), Xc.rows(), Xc.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dw(Dc.data(), Dc.rows(), Dc.cols());
-        Eigen::Map<Eigen::VectorXcd> yw(yc.data(), yc.size());
-        Eigen::VectorXi groups = Eigen::VectorXi::Zero(X_.cols());
+        Eigen::Map<ct::MatrixXcd> Xw(Xc.data(), Xc.rows(), Xc.cols());
+        Eigen::Map<ct::MatrixXcd> Dw(Dc.data(), Dc.rows(), Dc.cols());
+        Eigen::Map<ct::VectorXcd> yw(yc.data(), yc.size());
+        ct::VectorXi groups = ct::VectorXi::Zero(X_.cols());
         lars::CTSolverENET(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);
         lars::CTSolverIENET(Xw, Dw, yw, groups, {.lambda2 = 0.5}).execute_step(1, true);
         lars::CTSolverENETAug(Xw, Dw, yw, {.lambda2 = 0.5}).execute_step(1, true);
@@ -624,9 +625,9 @@ TieProblem tie_problem(Eigen::Index n, Eigen::Index p, Eigen::Index copies, std:
 lars::CTSolverLARS run_ctlars(TieProblem& problem, long long tie_seed,
                               ctrex::ctsolvers::ad::CTSolverScalingMode scaling =
                                   ctrex::ctsolvers::ad::CTSolverScalingMode::L2) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(problem.X.data(), problem.X.rows(), problem.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(problem.D.data(), problem.D.rows(), problem.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(problem.y.data(), problem.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(problem.X.data(), problem.X.rows(), problem.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(problem.D.data(), problem.D.rows(), problem.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(problem.y.data(), problem.y.size());
     lars::CTSolverLARS solver(Xm, Dm, ym, {.scaling_mode = scaling, .tie_seed = tie_seed});
     solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
     return solver;

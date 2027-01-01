@@ -58,8 +58,8 @@ namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_cluster_dummies
 namespace {
 
 using DummyType = dummygen::DummyDistribution::Type;
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 using Clusters = std::vector<std::vector<Eigen::Index>>;
 
 // ------------------------------------------------------------------------------------------------
@@ -407,7 +407,7 @@ BuiltBlocks built_blocks(Data d, const tg::CTRexGVSControl& control,
         probe.prepare_dummies_for_L_step(iteration.layers * X.cols(), iteration.number);
     }
     EXPECT_TRUE(same_bits(d.X, X)) << "the setup and the draws read the working design and do not write it";
-    const Eigen::VectorXi& assigned = probe.get_assigned_groups();
+    const ct::VectorXi& assigned = probe.get_assigned_groups();
     return {X, probe.dummy_blocks(), members_of({assigned.begin(), assigned.end()}), probe.cholesky_lower_list_.size()};
 }
 

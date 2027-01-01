@@ -28,6 +28,7 @@
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -48,9 +49,9 @@ namespace bufreg = ctrex::utils::buffer_registry;
 // ============================================================================
 
 CTSolverBase::CTSolverBase(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D,
-    Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D,
+    Eigen::Map<ct::VectorXcd>& y,
     const CTSolverOptions& options
     )
     : X_(X), D_(D), y_(y), normalize_(options.normalize), scaling_mode_(options.scaling_mode),
@@ -80,9 +81,9 @@ CTSolverBase::CTSolverBase(
 // Argument checks
 // ============================================================================
 
-void CTSolverBase::validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
-                                   const Eigen::Map<Eigen::MatrixXcd>& D,
-                                   const Eigen::Map<Eigen::VectorXcd>& y,
+void CTSolverBase::validate_design(const Eigen::Map<ct::MatrixXcd>& X,
+                                   const Eigen::Map<ct::MatrixXcd>& D,
+                                   const Eigen::Map<ct::VectorXcd>& y,
                                    bool intercept,
                                    const std::string& owner) const {
     if (X.rows() == 0 || X.cols() == 0) {
@@ -177,7 +178,7 @@ int CTSolverBase::threads_for(double work) const noexcept {
 }
 
 
-void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
+void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const ct::MatrixXcd>& M,
                                      bool on_copy) const {
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
@@ -203,7 +204,7 @@ void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const E
 }
 
 
-void CTSolverBase::refuse_non_finite(const Eigen::Ref<const Eigen::VectorXcd>& y) const {
+void CTSolverBase::refuse_non_finite(const Eigen::Ref<const ct::VectorXcd>& y) const {
     for (Eigen::Index i = 0; i < y.size(); ++i) {
         if (!fpc::isfinite(y(i))) {
             throw std::invalid_argument(concat_msg(
@@ -229,7 +230,7 @@ void CTSolverBase::preprocess() {
 
     // This solver is about to write into the caller's X and D, so it claims both ranges until restore()
     // or its destruction. A second writer on any of their bytes throws.
-    const auto bytes_of = [](const Eigen::Map<Eigen::MatrixXcd>& M) {
+    const auto bytes_of = [](const Eigen::Map<ct::MatrixXcd>& M) {
         return static_cast<std::size_t>(M.size()) * sizeof(Scalar);
     };
     claim_x_ = bufreg::BufferClaim(X_->data(), bytes_of(*X_), writer_claim_message("X"));
@@ -239,12 +240,12 @@ void CTSolverBase::preprocess() {
     const bool center = intercept_;
 
     // The root mean square of every column as given, the measure for a mean that is zero already
-    const auto rms_of = [center](const Eigen::Map<Eigen::MatrixXcd>& M) -> Eigen::VectorXd {
+    const auto rms_of = [center](const Eigen::Map<ct::MatrixXcd>& M) -> ct::VectorXd {
         if (!center) { return {}; }
         return M.colwise().norm().transpose() / std::sqrt(static_cast<double>(M.rows()));
     };
-    const Eigen::VectorXd x_rms = rms_of(*X_);
-    const Eigen::VectorXd d_rms = with_dummies ? rms_of(*D_) : Eigen::VectorXd();
+    const ct::VectorXd x_rms = rms_of(*X_);
+    const ct::VectorXd d_rms = with_dummies ? rms_of(*D_) : ct::VectorXd();
 
     // The constructor bound both views, D also without a column
     standardize_blocks(*X_, *D_, y_);
@@ -258,9 +259,9 @@ void CTSolverBase::preprocess() {
 }
 
 
-void CTSolverBase::standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref<Eigen::MatrixXcd> D,
-                                      Eigen::Ref<Eigen::VectorXcd> y) {
-    const auto entries_of = [](const Eigen::Ref<Eigen::MatrixXcd>& M) {
+void CTSolverBase::standardize_blocks(Eigen::Ref<ct::MatrixXcd> X, Eigen::Ref<ct::MatrixXcd> D,
+                                      Eigen::Ref<ct::VectorXcd> y) {
+    const auto entries_of = [](const Eigen::Ref<ct::MatrixXcd>& M) {
         return static_cast<double>(M.rows()) * static_cast<double>(M.cols());
     };
 
@@ -333,13 +334,13 @@ void CTSolverBase::write_back_owned_buffers() const noexcept {
     try {
         // The stored views are the caller's writable buffers, the casts undo the constness of this method
         if (X_.has_value()) {
-            Eigen::Map<Eigen::MatrixXcd> X(const_cast<Scalar*>(X_->data()), X_->rows(), X_->cols());
+            Eigen::Map<ct::MatrixXcd> X(const_cast<Scalar*>(X_->data()), X_->rows(), X_->cols());
             su_preproc::restore_mat_statistics(
                 X, intercept_, X_means_, normalize_, X_scales_,
                 threads_for(static_cast<double>(X.rows()) * static_cast<double>(X.cols())));
         }
         if (num_dummies_ > 0) {
-            Eigen::Map<Eigen::MatrixXcd> D(const_cast<Scalar*>(D_->data()), D_->rows(), D_->cols());
+            Eigen::Map<ct::MatrixXcd> D(const_cast<Scalar*>(D_->data()), D_->rows(), D_->cols());
             su_preproc::restore_mat_statistics(
                 D, intercept_, D_means_, normalize_, D_scales_,
                 threads_for(static_cast<double>(D.rows()) * static_cast<double>(D.cols())));
@@ -364,9 +365,9 @@ std::string CTSolverBase::writer_claim_message(const char* which) const {
 }
 
 
-void CTSolverBase::warn_if_already_preprocessed(const char* which, const Eigen::VectorXcd& means,
-                                                const Eigen::VectorXd& scales,
-                                                const Eigen::VectorXd& rms) const {
+void CTSolverBase::warn_if_already_preprocessed(const char* which, const ct::VectorXcd& means,
+                                                const ct::VectorXd& scales,
+                                                const ct::VectorXd& rms) const {
     constexpr double tolerance = 1e-10;
     if (intercept_) {
         // Relative to the column, so the test does not depend on the units of the data
@@ -442,7 +443,7 @@ void CTSolverBase::clear_running_beta() {
 
 
 void CTSolverBase::set_running_beta(const std::vector<std::size_t>& idx,
-                                   const Eigen::Ref<const Eigen::VectorXcd>& values) {
+                                   const Eigen::Ref<const ct::VectorXcd>& values) {
     clear_running_beta();
     beta_idx_ = idx;
     beta_val_.assign(values.data(), values.data() + values.size());
@@ -476,7 +477,7 @@ void CTSolverBase::scale_sparse_path(SparseBetaPath& path) const {
 }
 
 
-void CTSolverBase::scale_coefficients(Eigen::VectorXcd& coef) const {
+void CTSolverBase::scale_coefficients(ct::VectorXcd& coef) const {
     if (normalize_) {
         if (X_scales_.size() > 0) coef.head(p_original_).array() /= X_scales_.array();
         if (D_scales_.size() > 0) coef.tail(num_dummies_).array() /= D_scales_.array();
@@ -566,7 +567,7 @@ void CTSolverBase::check_loaded_statistics() const {
 }
 
 
-void CTSolverBase::refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::MatrixXcd>& D,
+void CTSolverBase::refuse_raw_columns(const Eigen::Map<ct::MatrixXcd>& X, const Eigen::Map<ct::MatrixXcd>& D,
                                       bool at_load) const {
     if (!normalize_ && !intercept_) { return; }
     constexpr double tolerance = 1e-6;
@@ -574,8 +575,8 @@ void CTSolverBase::refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, con
     const double rows = static_cast<double>(X.rows());
     const double unit_norm = std::sqrt(su_preproc::scaled_squared_norm(scaling_mode_, X.rows()));
 
-    const auto refuse = [&](const char* which, const Eigen::Map<Eigen::MatrixXcd>& M, std::size_t first,
-                            const Eigen::VectorXcd& means, const Eigen::VectorXd& scales) {
+    const auto refuse = [&](const char* which, const Eigen::Map<ct::MatrixXcd>& M, std::size_t first,
+                            const ct::VectorXcd& means, const ct::VectorXd& scales) {
         const auto raw_column = [&](Eigen::Index j, const std::string& what) {
             return std::invalid_argument(concat_msg(
                 message_tag(), at_load ? ": load(): " : ": reconnect(): ", which,
@@ -704,25 +705,25 @@ void CTSolverBase::refresh_inactive_correlations() {
 // Hermitian Cholesky update
 // ============================================================================
 
-Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps) {
+ct::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const ct::VectorXcd>& xnew, double eps) {
     std::size_t m = actives_.size();
     double xtx = xnew.squaredNorm();  // |x_new|^2, real
 
     if (R_.size() == 0 || m == 0) {
-        Eigen::MatrixXcd new_R(1, 1);
+        ct::MatrixXcd new_R(1, 1);
         new_R(0, 0) = Scalar(std::sqrt(xtx), 0.0);
         last_update_R_rank_ = 1;
         return new_R;
     }
 
     // New Gram column: g_k = x_k^H x_new (Eigen dot conjugates the left factor)
-    Eigen::VectorXcd cross_prod(m);
+    ct::VectorXcd cross_prod(m);
     for (std::size_t k = 0; k < m; ++k) {
         cross_prod(static_cast<Eigen::Index>(k)) = get_column(actives_[k]).dot(xnew);
     }
 
     // Solve R^H r = g; the new pivot is real: rpp^2 = |x_new|^2 - r^H r
-    Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
+    ct::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
 
     if (depends_on_actives(rpp_sq, xtx, eps)) {
@@ -731,7 +732,7 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
         return R_;
     }
 
-    Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
+    ct::MatrixXcd new_R = ct::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
     new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
     new_R.block(0, R_.cols(), R_.rows(), 1) = r;
     new_R(R_.rows(), R_.cols()) = Scalar(std::sqrt(rpp_sq), 0.0);
@@ -745,17 +746,17 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
 // Triangular Solvers
 // ============================================================================
 
-Eigen::VectorXcd CTSolverBase::backsolve(
-    const Eigen::Ref<const Eigen::MatrixXcd>& R,
-    const Eigen::Ref<const Eigen::VectorXcd>& b
+ct::VectorXcd CTSolverBase::backsolve(
+    const Eigen::Ref<const ct::MatrixXcd>& R,
+    const Eigen::Ref<const ct::VectorXcd>& b
 ) {
     return R.triangularView<Eigen::Upper>().solve(b);
 }
 
 
-Eigen::VectorXcd CTSolverBase::backsolve_adjoint(
-    const Eigen::Ref<const Eigen::MatrixXcd>& R,
-    const Eigen::Ref<const Eigen::VectorXcd>& b
+ct::VectorXcd CTSolverBase::backsolve_adjoint(
+    const Eigen::Ref<const ct::MatrixXcd>& R,
+    const Eigen::Ref<const ct::VectorXcd>& b
 ) {
     return R.adjoint().triangularView<Eigen::Lower>().solve(b);
 }
@@ -813,7 +814,7 @@ void CTSolverBase::apply_exchangeable_tie_break(std::vector<std::size_t>& new_va
     // phase-matched distance nj2 + nk2 - 2|x_j^H x_k| covers arbitrarily
     // phase-rotated pairs (the |c| ranking is phase-blind — the complex
     // generalization of the reference's sign-blind |dot|).
-    const Eigen::VectorXcd xj = get_column(jstar);
+    const ct::VectorXcd xj = get_column(jstar);
     const double nj2 = xj.squaredNorm();
     const double sig = r_.norm() /
         std::sqrt(static_cast<double>(std::max<Eigen::Index>(r_.size(), 1)));
@@ -905,10 +906,10 @@ std::size_t CTSolverBase::checked_path_step(int step, const char* method) const 
 }
 
 
-Eigen::VectorXcd CTSolverBase::get_beta(int step) const {
+ct::VectorXcd CTSolverBase::get_beta(int step) const {
     const std::size_t use_step = checked_path_step(step, "get_beta()");
 
-    Eigen::VectorXcd coef = Eigen::VectorXcd::Zero(
+    ct::VectorXcd coef = ct::VectorXcd::Zero(
         static_cast<Eigen::Index>(p_original_ + num_dummies_));
     const SparseBetaStep& s = beta_path_sparse_[use_step];
     for (std::size_t k = 0; k < s.idx.size(); ++k) {
@@ -923,7 +924,7 @@ Scalar CTSolverBase::get_intercept(int step) const {
     if (!intercept_) return Scalar(0.0, 0.0);
     // Checked here first, so that a refusal names this method and not get_beta()
     checked_path_step(step, "get_intercept()");
-    Eigen::VectorXcd beta_orig = get_beta(step);
+    ct::VectorXcd beta_orig = get_beta(step);
 
     // Intercept = y_mean - sum_j mean_j * beta_j (plain product, no conjugate:
     // the prediction model is y_hat = X beta + intercept)
@@ -1046,7 +1047,7 @@ void CTSolverBase::validate_connected() const {
 }
 
 
-void CTSolverBase::bind_columns(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D,
+void CTSolverBase::bind_columns(Eigen::Map<ct::MatrixXcd>& X, Eigen::Map<ct::MatrixXcd>& D,
                                 bool at_load) {
     // A writer writes X and D back through the stored views, so it binds only the matrices it holds.
     // Another matrix would be written into at restore() while the held one stays standardized.

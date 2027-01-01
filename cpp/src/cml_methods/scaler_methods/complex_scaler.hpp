@@ -85,12 +85,11 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
  * @throws std::logic_error if a live selector or solver holds memory of X (nothing is written).
  */
 template <typename Derived>
-inline ctrex::utils::types::VectorXd scale_X_inplace(
+inline ct::VectorXd scale_X_inplace(
     Eigen::MatrixBase<Derived>& X,
-    double eps = ctrex::utils::types::epsilon
+    double eps = ct::epsilon
 ) {
-    using ctrex::utils::types::Scalar;
-    using ctrex::utils::types::VectorXd;
+    using ct::Scalar;
 
     const Eigen::Index n = X.rows();
     const Eigen::Index p = X.cols();
@@ -104,7 +103,7 @@ inline ctrex::utils::types::VectorXd scale_X_inplace(
     const double sqrt_n = std::sqrt(static_cast<double>(n));
     const double constant_column_ratio = std::sqrt(eps);
 
-    VectorXd col_stds(p);
+    ct::VectorXd col_stds(p);
     for (Eigen::Index j = 0; j < p; ++j) {
         const double raw_norm = std::sqrt(X.col(j).squaredNorm());
 
@@ -141,9 +140,9 @@ inline ctrex::utils::types::VectorXd scale_X_inplace(
  * @throws std::logic_error if a live selector or solver holds memory of y (nothing is written).
  */
 template <typename Derived>
-inline ctrex::utils::types::Scalar center_y_inplace(Eigen::MatrixBase<Derived>& y) {
+inline ct::Scalar center_y_inplace(Eigen::MatrixBase<Derived>& y) {
     detail::refuse_held_memory(y, "center_y_inplace: y");
-    const ctrex::utils::types::Scalar mean = y.mean();
+    const ct::Scalar mean = y.mean();
     y.array() -= mean;
     return mean;
 }

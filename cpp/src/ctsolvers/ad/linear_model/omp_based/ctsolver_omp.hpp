@@ -47,6 +47,7 @@
 
 // CTSolver Base class include
 #include <ctsolvers/ad/ctsolver_base.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -69,9 +70,9 @@ public:
     /** @brief Constructs a CT-OMP solver on the data. X and D are not copied: a writer (normalize or intercept)
      *  changes them in place and drops a column without variation: a zero column, and with intercept a
      *  constant one. */
-    CTSolverOMP(Eigen::Map<Eigen::MatrixXcd>& X,
-                Eigen::Map<Eigen::MatrixXcd>& D,
-                Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverOMP(Eigen::Map<ct::MatrixXcd>& X,
+                Eigen::Map<ct::MatrixXcd>& D,
+                Eigen::Map<ct::VectorXcd>& y,
                 const CTSolverOptions& options = CTSolverOptions());
 
     /**
@@ -152,8 +153,8 @@ public:
      * @throws std::runtime_error if the file cannot be opened or is refused.
      */
     static CTSolverOMP load(const std::string& filename,
-                             Eigen::Map<Eigen::MatrixXcd>& X,
-                             Eigen::Map<Eigen::MatrixXcd>& D);
+                             Eigen::Map<ct::MatrixXcd>& X,
+                             Eigen::Map<ct::MatrixXcd>& D);
 
 protected:
     // ============================================================================

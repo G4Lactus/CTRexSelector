@@ -44,13 +44,13 @@ namespace ctrex::ml_methods::pca {
  */
 struct PCAResult {
     /** @brief Principal component scores Z = U diag(S) (n x r). */
-    ctrex::utils::types::MatrixXcd Z;
+    ct::MatrixXcd Z;
 
     /** @brief Principal directions / loadings V (p x r). */
-    ctrex::utils::types::MatrixXcd V;
+    ct::MatrixXcd V;
 
     /** @brief Explained variance per component: S_k^2 / (n - 1). */
-    ctrex::utils::types::VectorXd explained_variance;
+    ct::VectorXd explained_variance;
 };
 
 
@@ -74,12 +74,11 @@ public:
      *         [1, min(n, p)].
      */
     static PCAResult fit(
-        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+        const Eigen::Ref<const ct::MatrixXcd>& X,
         Eigen::Index n_components = -1,
         ctrex::ml_methods::svd::SVDMethod svd_method = ctrex::ml_methods::svd::SVDMethod::JACOBI,
         int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::utils::types::MatrixXcd;
 
         if (n_threads < 1) {
             throw std::invalid_argument("PCA: n_threads must be >= 1. Got: " + std::to_string(n_threads));
@@ -105,7 +104,7 @@ public:
         }
 
         // Complex mean-centering per column
-        MatrixXcd Xc = X;
+        ct::MatrixXcd Xc = X;
         for (Eigen::Index j = 0; j < Xc.cols(); ++j) {
             Xc.col(j).array() -= Xc.col(j).mean();
         }

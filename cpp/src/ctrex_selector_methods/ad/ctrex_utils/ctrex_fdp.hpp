@@ -58,15 +58,13 @@ namespace ctrex::ctrex_selector_methods::ad::utils::fdp {
  * @return Deflated occurrence vector Phi_prime (p), capped at 1 from above.
  * Negative values are kept.
  */
-inline ctrex::utils::types::VectorXd compute_Phi_prime(
+inline ct::VectorXd compute_Phi_prime(
     Eigen::Index p,
     Eigen::Index T_stop,
     Eigen::Index num_dummies,
-    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& phi_T_mat,
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi
+    const Eigen::Ref<const ct::MatrixXd>& phi_T_mat,
+    const Eigen::Ref<const ct::VectorXd>& Phi
 ) {
-    using ctrex::utils::types::MatrixXd;
-    using ctrex::utils::types::VectorXd;
 
     if (phi_T_mat.rows() != p || phi_T_mat.cols() != T_stop || Phi.size() != p) {
         throw std::invalid_argument(
@@ -77,10 +75,10 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
     }
 
     // Cumulative expected number of selections per T (computed BEFORE differencing)
-    const VectorXd av_num_var_sel = phi_T_mat.colwise().sum();
+    const ct::VectorXd av_num_var_sel = phi_T_mat.colwise().sum();
 
     // High-occurrence (Phi > 0.5) mass per T
-    VectorXd delta_av_num_var_sel = VectorXd::Zero(T_stop);
+    ct::VectorXd delta_av_num_var_sel = ct::VectorXd::Zero(T_stop);
     Eigen::Index num_high = 0;
     for (Eigen::Index j = 0; j < p; ++j) {
         if (Phi(j) > 0.5) {
@@ -91,14 +89,14 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
 
     // Rounding bound of an increment, from its two sums of num_high terms. A vote that moves from one
     // variable to another leaves a residue below it, where the true increment is zero.
-    VectorXd increment_bound(T_stop);
+    ct::VectorXd increment_bound(T_stop);
     for (Eigen::Index t = 0; t < T_stop; ++t) {
         const double sums = delta_av_num_var_sel(t) + (t > 0 ? delta_av_num_var_sel(t - 1) : 0.0);
-        increment_bound(t) = static_cast<double>(num_high) * ctrex::utils::types::epsilon * sums;
+        increment_bound(t) = static_cast<double>(num_high) * ct::epsilon * sums;
     }
 
     // Difference across T (incremental per-step occurrences)
-    MatrixXd phi_diff = phi_T_mat;
+    ct::MatrixXd phi_diff = phi_T_mat;
     if (T_stop > 1) {
         for (Eigen::Index t = T_stop - 1; t >= 1; --t) {
             delta_av_num_var_sel(t) -= delta_av_num_var_sel(t - 1);
@@ -107,7 +105,7 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
     }
 
     // Per-step deflation scale
-    VectorXd phi_scale(T_stop);
+    ct::VectorXd phi_scale(T_stop);
     for (Eigen::Index t = 0; t < T_stop; ++t) {
         if (delta_av_num_var_sel(t) > increment_bound(t)) {
             phi_scale(t) = 1.0 -
@@ -146,12 +144,11 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
  * @return FDP_hat(v) = max(0, min(1, sum((1 - Phi_prime)[Phi > v]) / #sel)),
  * or 0 when nothing is selected at level v.
  */
-inline ctrex::utils::types::VectorXd compute_FDP_hat(
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& voting_grid,
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi,
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi_prime
+inline ct::VectorXd compute_FDP_hat(
+    const Eigen::Ref<const ct::VectorXd>& voting_grid,
+    const Eigen::Ref<const ct::VectorXd>& Phi,
+    const Eigen::Ref<const ct::VectorXd>& Phi_prime
 ) {
-    using ctrex::utils::types::VectorXd;
 
     if (Phi.size() != Phi_prime.size()) {
         throw std::invalid_argument(
@@ -159,7 +156,7 @@ inline ctrex::utils::types::VectorXd compute_FDP_hat(
             " and " + std::to_string(Phi_prime.size()) + ".");
     }
 
-    VectorXd fdp_h(voting_grid.size());
+    ct::VectorXd fdp_h(voting_grid.size());
     for (Eigen::Index i = 0; i < voting_grid.size(); ++i) {
         Eigen::Index num_sel_var = 0;
         double null_mass = 0.0;
@@ -182,7 +179,7 @@ inline ctrex::utils::types::VectorXd compute_FDP_hat(
  */
 struct SelectVarResult {
     /** @brief 0/1 selection indicator over the p original variables. */
-    ctrex::utils::types::VectorXi selected_var;
+    ct::VectorXi selected_var;
 
     /** @brief Voting threshold of the chosen (T, V) cell; exactly 1 when no
      *  cell is feasible. */
@@ -192,7 +189,7 @@ struct SelectVarResult {
     Eigen::Index v_index{-1};
 
     /** @brief Number of selected variables per (T, V) cell. */
-    ctrex::utils::types::MatrixXd R_mat;
+    ct::MatrixXd R_mat;
 
     /** @brief Stopping time of the chosen (T, V) cell, 1-based; 0 when no
      *  cell is feasible. */
@@ -223,12 +220,10 @@ inline SelectVarResult selected_variables(
     Eigen::Index p,
     double tFDR,
     Eigen::Index T_stop,
-    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& FDP_hat_mat,
-    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& Phi_mat,
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& voting_grid
+    const Eigen::Ref<const ct::MatrixXd>& FDP_hat_mat,
+    const Eigen::Ref<const ct::MatrixXd>& Phi_mat,
+    const Eigen::Ref<const ct::VectorXd>& voting_grid
 ) {
-    using ctrex::utils::types::MatrixXd;
-    using ctrex::utils::types::VectorXi;
 
     if (FDP_hat_mat.rows() != T_stop || Phi_mat.rows() != T_stop ||
         FDP_hat_mat.cols() != voting_grid.size() || Phi_mat.cols() != p) {
@@ -275,7 +270,7 @@ inline SelectVarResult selected_variables(
     }
     if (!any_feasible) {
         // No feasible cell: nothing selectable at the target FDR
-        result.selected_var = VectorXi::Zero(p);
+        result.selected_var = ct::VectorXi::Zero(p);
         result.v_thresh = 1.0;
         return result;
     }
@@ -283,7 +278,7 @@ inline SelectVarResult selected_variables(
     result.v_thresh = voting_grid(sel_v);
     result.v_index = sel_v;
     result.T_star = static_cast<std::size_t>(sel_t) + 1;
-    result.selected_var = VectorXi::Zero(p);
+    result.selected_var = ct::VectorXi::Zero(p);
     for (Eigen::Index j = 0; j < p; ++j) {
         if (phi(sel_t, j) > result.v_thresh) {
             result.selected_var(j) = 1;

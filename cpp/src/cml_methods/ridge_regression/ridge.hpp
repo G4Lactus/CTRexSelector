@@ -58,15 +58,13 @@ public:
      *
      * @throws std::invalid_argument on dimension mismatch, a negative or NaN lambda, or n_threads below 1.
      */
-    static ctrex::utils::types::VectorXcd solve(
-        const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
-        const Eigen::Ref<const ctrex::utils::types::VectorXcd>& y,
+    static ct::VectorXcd solve(
+        const Eigen::Ref<const ct::MatrixXcd>& X,
+        const Eigen::Ref<const ct::VectorXcd>& y,
         double lambda,
         int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
-        using ctrex::utils::types::MatrixXcd;
-        using ctrex::utils::types::Scalar;
-        using ctrex::utils::types::VectorXcd;
+        using ct::Scalar;
 
         if (n_threads < 1) {
             throw std::invalid_argument(
@@ -89,15 +87,15 @@ public:
 
         if (n >= p) {
             // Primal path: (p x p) Hermitian system
-            MatrixXcd A = X.adjoint() * X;
+            ct::MatrixXcd A = X.adjoint() * X;
             A.diagonal().array() += Scalar(lambda, 0.0);
             return A.ldlt().solve(X.adjoint() * y);
         }
 
         // Dual path: (n x n) Hermitian kernel system
-        MatrixXcd K = X * X.adjoint();
+        ct::MatrixXcd K = X * X.adjoint();
         K.diagonal().array() += Scalar(lambda, 0.0);
-        const VectorXcd alpha = K.ldlt().solve(y);
+        const ct::VectorXcd alpha = K.ldlt().solve(y);
         return X.adjoint() * alpha;
     }
 };

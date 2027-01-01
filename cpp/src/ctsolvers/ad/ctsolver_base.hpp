@@ -12,7 +12,7 @@
  *
  * @details Complex port of the real-valued TRexSelector TSolverBase:
  * - Design matrices, response, residual, correlations, Cholesky factor, and
- *   coefficient paths are complex (Eigen::MatrixXcd / VectorXcd).
+ *   coefficient paths are complex (ct::MatrixXcd / VectorXcd).
  * - "Correlations" are Hermitian inner products c_j = x_j^H r; their MODULUS
  *   |c_j| replaces the real absolute correlation everywhere.
  * - The Cholesky factor R_ is the upper-triangular factor of the Hermitian
@@ -72,7 +72,7 @@ namespace ctrex::ctsolvers::ad {
 // ===================================================================================
 
 /** @brief Complex scalar type shared by all solvers. */
-using Scalar = ctrex::utils::types::Scalar;
+using Scalar = ct::Scalar;
 
 // ===================================================================================
 
@@ -113,8 +113,8 @@ struct SparseBetaPath {
 
     /** @brief Densify to the (p_total x steps) coefficient-path matrix.
      *  O(p_total * steps) memory — small-scale/test use only. */
-    Eigen::MatrixXcd dense() const {
-        Eigen::MatrixXcd M = Eigen::MatrixXcd::Zero(
+    ct::MatrixXcd dense() const {
+        ct::MatrixXcd M = ct::MatrixXcd::Zero(
             static_cast<Eigen::Index>(p_total),
             static_cast<Eigen::Index>(steps.size()));
         for (std::size_t s = 0; s < steps.size(); ++s) {
@@ -143,23 +143,23 @@ protected:
     /** @brief View of the original design matrix X (disengaged until connected).
      *  Stored by value: only the underlying DATA buffer must outlive the
      *  solver, not the caller's Eigen::Map wrapper object. */
-    std::optional<Eigen::Map<Eigen::MatrixXcd>> X_{};
+    std::optional<Eigen::Map<ct::MatrixXcd>> X_{};
 
     /** @brief View of the dummy design matrix D (disengaged until connected). */
-    std::optional<Eigen::Map<Eigen::MatrixXcd>> D_{};
+    std::optional<Eigen::Map<ct::MatrixXcd>> D_{};
 
     /** @brief Complex response vector y. */
-    Eigen::VectorXcd y_{};
+    ct::VectorXcd y_{};
 
     /** @brief Complex residual vector r. */
-    Eigen::VectorXcd r_{};
+    ct::VectorXcd r_{};
 
     /** @brief Complex correlations vector (c_j = x_j^H r). */
-    Eigen::VectorXcd correlations_{};
+    ct::VectorXcd correlations_{};
 
     /** @brief Upper-triangular Cholesky factor of the Hermitian active-set
      *  Gram matrix (G = R^H R), real positive diagonal. */
-    Eigen::MatrixXcd R_{};
+    ct::MatrixXcd R_{};
 
     /** @brief Rank of the last update to R. Not serialized: every update sets it before it is read. */
     int last_update_R_rank_{0};
@@ -226,16 +226,16 @@ protected:
     bool verbose_{false};
 
     /** @brief Complex means of the original predictors X. */
-    Eigen::VectorXcd X_means_{};
+    ct::VectorXcd X_means_{};
 
     /** @brief Real norms of the original predictors X. */
-    Eigen::VectorXd X_scales_{};
+    ct::VectorXd X_scales_{};
 
     /** @brief Complex means of the dummy predictors D. */
-    Eigen::VectorXcd D_means_{};
+    ct::VectorXcd D_means_{};
 
     /** @brief Real norms of the dummy predictors D. */
-    Eigen::VectorXd D_scales_{};
+    ct::VectorXd D_scales_{};
 
     /** @brief Complex mean of the response variable y. Default is 0. */
     Scalar y_mean_{0.0, 0.0};
@@ -322,9 +322,9 @@ protected:
     /** @brief Constructs the base of a solver on the data, with the options of ctsolver_options.hpp. X and D
      *  are not copied nor owned. The base checks the shapes and the tolerance and applies the tie seed and
      *  the tie band. */
-    CTSolverBase(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverBase(Eigen::Map<ct::MatrixXcd>& X,
+                 Eigen::Map<ct::MatrixXcd>& D,
+                 Eigen::Map<ct::VectorXcd>& y,
                  const CTSolverOptions& options);
 
 public:
@@ -431,7 +431,7 @@ public:
      *
      * @throws std::out_of_range for any other step, std::logic_error for a solver without a path.
      */
-    virtual Eigen::VectorXcd get_beta(int step = -1) const;
+    virtual ct::VectorXcd get_beta(int step = -1) const;
 
     /** @brief Return the estimated complex intercept at a given step, 0 for every step without an intercept.
      *  With one it takes the steps of get_beta() and throws for another step as get_beta() does. */
@@ -484,7 +484,7 @@ public:
      *         or D are not standardized, or if a writer that holds X and D preprocessed is given other matrices:
      *         it writes back through its views. The solver stays as it was.
      */
-    void reconnect(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D) {
+    void reconnect(Eigen::Map<ct::MatrixXcd>& X, Eigen::Map<ct::MatrixXcd>& D) {
         bind_columns(X, D, /*at_load=*/false);
     }
 
@@ -501,7 +501,7 @@ public:
     /** @brief Return the complex residuals of the n data rows at the current step, y minus the fit on the
      *  scale of the solver. The penalty rows that an elastic net carries behind them, on an implicit or on a
      *  built augmented system, are left out, so the squared norm is the RSS of the step. */
-    Eigen::VectorXcd get_residuals() const {
+    ct::VectorXcd get_residuals() const {
         return r_.head(std::max<Eigen::Index>(r_.size() - num_penalty_rows(), 0));
     }
 
@@ -592,7 +592,7 @@ protected:
      *
      * @return A reference to the j-th column of X_ if j < p_original.
      */
-    inline Eigen::Ref<const Eigen::VectorXcd> get_column(std::size_t j) const {
+    inline Eigen::Ref<const ct::VectorXcd> get_column(std::size_t j) const {
         if (j < p_original_) {
             return X_->col(static_cast<Eigen::Index>(j));
         } else {
@@ -628,8 +628,8 @@ protected:
     /** @brief The standardization alone, in place and without a claim, a check of the entries or a warning: X
      *  (n x p), then D (n x num_dummies), then the centering of y. The statistics and the drop set go into this
      *  solver, the drops of D behind p. A solver by row augmentation runs it on its own copies. */
-    void standardize_blocks(Eigen::Ref<Eigen::MatrixXcd> X, Eigen::Ref<Eigen::MatrixXcd> D,
-                            Eigen::Ref<Eigen::VectorXcd> y);
+    void standardize_blocks(Eigen::Ref<ct::MatrixXcd> X, Eigen::Ref<ct::MatrixXcd> D,
+                            Eigen::Ref<ct::VectorXcd> y);
 
     /** @brief Logs one warning per column that standardize_blocks() dropped. */
     void log_dropped_columns() const;
@@ -644,9 +644,9 @@ protected:
      *
      * @throws std::invalid_argument naming @p owner when a check fails.
      */
-    void validate_design(const Eigen::Map<Eigen::MatrixXcd>& X,
-                        const Eigen::Map<Eigen::MatrixXcd>& D,
-                        const Eigen::Map<Eigen::VectorXcd>& y,
+    void validate_design(const Eigen::Map<ct::MatrixXcd>& X,
+                        const Eigen::Map<ct::MatrixXcd>& D,
+                        const Eigen::Map<ct::VectorXcd>& y,
                         bool intercept,
                         const std::string& owner) const;
 
@@ -693,12 +693,12 @@ protected:
      *  or imaginary part), whose column a standardization turns into NaN. With @p on_copy the text says that
      *  the solver standardizes a copy and not M itself.
      *  @throws std::invalid_argument naming the first such entry (0-based indices). */
-    void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
+    void refuse_non_finite(const char* which, const Eigen::Ref<const ct::MatrixXcd>& M,
                            bool on_copy = false) const;
 
     /** @brief Refuses a response with a non-finite entry (real or imaginary part), which leaves no finite
      *  correlation for the path. Throws std::invalid_argument that names the first such entry (0-based). */
-    void refuse_non_finite(const Eigen::Ref<const Eigen::VectorXcd>& y) const;
+    void refuse_non_finite(const Eigen::Ref<const ct::VectorXcd>& y) const;
 
     /** @brief Writes X and D back through the stored views if this solver holds them preprocessed, and
      *  releases its claims. Does nothing otherwise. */
@@ -713,8 +713,8 @@ protected:
      * intercept every mean is zero relative to the root mean square @p rms of its column, and under
      * normalize every scale is 1, both within 1e-10.
      */
-    void warn_if_already_preprocessed(const char* which, const Eigen::VectorXcd& means,
-                                      const Eigen::VectorXd& scales, const Eigen::VectorXd& rms) const;
+    void warn_if_already_preprocessed(const char* which, const ct::VectorXcd& means,
+                                      const ct::VectorXd& scales, const ct::VectorXd& rms) const;
 
     /** @brief Validate that the solver is connected to data. */
     void validate_connected() const;
@@ -761,7 +761,7 @@ protected:
      * @param values Coefficients aligned with idx.
      */
     void set_running_beta(const std::vector<std::size_t>& idx,
-                        const Eigen::Ref<const Eigen::VectorXcd>& values);
+                        const Eigen::Ref<const ct::VectorXcd>& values);
 
     /**
      * @brief Snapshot the running coefficients as the next recorded path step.
@@ -775,7 +775,7 @@ protected:
 
     /** @brief Divides dense coefficients (p_original + num_dummies) by their column scales under normalize_.
      *  Does nothing without scales. */
-    void scale_coefficients(Eigen::VectorXcd& coef) const;
+    void scale_coefficients(ct::VectorXcd& coef) const;
 
     // ============================================================================
     // Tools of the solvers by row augmentation
@@ -797,13 +797,13 @@ protected:
     /** @brief The common part of reconnect() and load(): checks X and D against the state and binds them. @p at_load
      *  names the call in the texts.
      *  @throws std::invalid_argument as reconnect() does, before the solver changes. */
-    void bind_columns(Eigen::Map<Eigen::MatrixXcd>& X, Eigen::Map<Eigen::MatrixXcd>& D, bool at_load);
+    void bind_columns(Eigen::Map<ct::MatrixXcd>& X, Eigen::Map<ct::MatrixXcd>& D, bool at_load);
 
     /** @brief Refuses raw columns. Under normalize_ the scale of a column of X and D is 1 within 1e-6, under
      *  intercept_ its mean is 0 within 1e-6 of its root mean square and the rounding of the mean that was
      *  subtracted. A column of dropped_indices_ is left out. Does nothing for a reader.
      *  @throws std::invalid_argument with the first column that is not standardized. */
-    void refuse_raw_columns(const Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::MatrixXcd>& D,
+    void refuse_raw_columns(const Eigen::Map<ct::MatrixXcd>& X, const Eigen::Map<ct::MatrixXcd>& D,
                             bool at_load) const;
 
     /** @brief Returns the error of a load whose field @p field holds a value that no solver of the sizes of the
@@ -886,7 +886,7 @@ protected:
     template <typename Correlation, typename Subtraction>
     void project_off_actives(const Correlation& correlation, const Subtraction& subtract, int limit) const {
         const auto num_actives = static_cast<Eigen::Index>(actives_.size());
-        Eigen::VectorXcd in_actives(num_actives);
+        ct::VectorXcd in_actives(num_actives);
         double before = 0.0;
         for (int round = 0; round < limit; ++round) {
             for (Eigen::Index k = 0; k < num_actives; ++k) {
@@ -896,7 +896,7 @@ protected:
             if (round > 0 && left >= 0.5 * before) { return; }
             before = left;
 
-            const Eigen::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
+            const ct::VectorXcd correction = backsolve(R_, backsolve_adjoint(R_, in_actives));
             for (Eigen::Index k = 0; k < num_actives; ++k) {
                 subtract(actives_[static_cast<std::size_t>(k)], correction(k));
             }
@@ -954,7 +954,7 @@ protected:
      * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor, or the present one for a column
      *              that it refuses. last_update_R_rank_ tells the two apart.
      */
-    virtual Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew, double eps);
+    virtual ct::MatrixXcd update_R(const Eigen::Ref<const ct::VectorXcd>& xnew, double eps);
 
     /** @brief Returns whether a new column adds no direction to the active ones: the squared pivot
      *  @p rpp_sq of its Cholesky update lies below max(tol, rank_tolerance_floor) times its squared norm
@@ -1015,8 +1015,8 @@ protected:
      *
      * @note Uses Eigen's triangular solve; throws if singular/ill-conditioned.
      */
-    static Eigen::VectorXcd backsolve(const Eigen::Ref<const Eigen::MatrixXcd>& R,
-                                      const Eigen::Ref<const Eigen::VectorXcd>& b);
+    static ct::VectorXcd backsolve(const Eigen::Ref<const ct::MatrixXcd>& R,
+                                      const Eigen::Ref<const ct::VectorXcd>& b);
 
     /**
      * @brief Solve R^H x = b for x (adjoint solve; R upper-triangular, n x n).
@@ -1030,8 +1030,8 @@ protected:
      *
      * @return Solution vector x.
      */
-    static Eigen::VectorXcd backsolve_adjoint(const Eigen::Ref<const Eigen::MatrixXcd>& R,
-                                             const Eigen::Ref<const Eigen::VectorXcd>& b);
+    static ct::VectorXcd backsolve_adjoint(const Eigen::Ref<const ct::MatrixXcd>& R,
+                                             const Eigen::Ref<const ct::VectorXcd>& b);
 
 
     // ==========================================================================
@@ -1190,8 +1190,8 @@ protected:
      *  @throws std::invalid_argument for raw columns (refuse_raw_columns()). */
     template <typename Derived>
     static Derived load_impl(const std::string& filename,
-                            Eigen::Map<Eigen::MatrixXcd>& X,
-                            Eigen::Map<Eigen::MatrixXcd>& D) {
+                            Eigen::Map<ct::MatrixXcd>& X,
+                            Eigen::Map<ct::MatrixXcd>& D) {
         Derived solver;
         std::ifstream is(filename, std::ios::binary);
         if (!is.is_open()) {

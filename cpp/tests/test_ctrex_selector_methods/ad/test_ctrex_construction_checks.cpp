@@ -58,8 +58,8 @@ struct Copy {
     ct::MatrixXcd X;
     ct::VectorXcd y;
     const ct::MatrixXcd X_before;
-    Eigen::Map<Eigen::MatrixXcd> X_map;
-    Eigen::Map<Eigen::VectorXcd> y_map;
+    Eigen::Map<ct::MatrixXcd> X_map;
+    Eigen::Map<ct::VectorXcd> y_map;
     explicit Copy(const Data& d)
         : X(d.X), y(d.y), X_before(d.X), X_map(X.data(), X.rows(), X.cols()), y_map(y.data(), y.size()) {}
 
@@ -142,9 +142,9 @@ TEST(ConstructionChecks, ASelectorOnAViewThatSharesMemoryWithAHeldDesignIsRefuse
     const Data d;
     Copy c(d);
     const Eigen::Index n = c.X.rows();
-    Eigen::Map<Eigen::MatrixXcd> left(c.X.data(), n, 20);              // columns 0 to 19
-    Eigen::Map<Eigen::MatrixXcd> overlap(c.X.data() + 10 * n, n, 20);  // columns 10 to 29
-    Eigen::Map<Eigen::MatrixXcd> beside(c.X.data() + 20 * n, n, 10);   // columns 20 to 29
+    Eigen::Map<ct::MatrixXcd> left(c.X.data(), n, 20);              // columns 0 to 19
+    Eigen::Map<ct::MatrixXcd> overlap(c.X.data() + 10 * n, n, 20);  // columns 10 to 29
+    Eigen::Map<ct::MatrixXcd> beside(c.X.data() + 20 * n, n, 10);   // columns 20 to 29
     const auto control = small_control<tc::CTRexControl>();
     {
         const tc::CTRexSelector first(left, c.y_map, 0.1, control);

@@ -27,8 +27,11 @@
 
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "binding_helpers.hpp"
+
+namespace ct = ctrex::utils::types;
 
 namespace py = pybind11;
 
@@ -71,9 +74,9 @@ struct type_caster<tc_bind::PlainControl> {
 // ============================================================================
 class PyCTRexSelector {
 protected:
-    explicit PyCTRexSelector(Eigen::Ref<Eigen::MatrixXcd> X) : X_map_(ctrex_py::design_map(X)) {}
+    explicit PyCTRexSelector(Eigen::Ref<ct::MatrixXcd> X) : X_map_(ctrex_py::design_map(X)) {}
 
-    Eigen::Map<Eigen::MatrixXcd> X_map_;
+    Eigen::Map<ct::MatrixXcd> X_map_;
     std::unique_ptr<tc_bind::tc::CTRexSelector> selector_;
 
 public:
@@ -82,8 +85,8 @@ public:
     PyCTRexSelector(const PyCTRexSelector&) = delete;
     PyCTRexSelector& operator=(const PyCTRexSelector&) = delete;
 
-    PyCTRexSelector(Eigen::Ref<Eigen::MatrixXcd> X,
-                    const Eigen::Ref<const Eigen::VectorXcd>& y,
+    PyCTRexSelector(Eigen::Ref<ct::MatrixXcd> X,
+                    const Eigen::Ref<const ct::VectorXcd>& y,
                     double tFDR,
                     const tc_bind::PlainControl& ctrex_control)
         : PyCTRexSelector(X) {
@@ -369,8 +372,8 @@ inline void bind_ctrex_core(py::module& m) {
             "restore(), or when the selector is garbage-collected. "
             "Constructing a second live selector on the same buffer raises. y is copied, and the "
             "copy is centered only under CTRexControl.center.")
-        .def(py::init<Eigen::Ref<Eigen::MatrixXcd>,
-                      const Eigen::Ref<const Eigen::VectorXcd>&, double,
+        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
+                      const Eigen::Ref<const ct::VectorXcd>&, double,
                       const tc_bind::PlainControl&>(),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("ctrex_control") = tc::CTRexControl(),

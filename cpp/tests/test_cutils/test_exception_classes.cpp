@@ -38,9 +38,9 @@ struct Data {
     ct::MatrixXcd X;
     ct::MatrixXcd D;
     ct::VectorXcd y;
-    Eigen::Map<Eigen::MatrixXcd> X_map;
-    Eigen::Map<Eigen::MatrixXcd> D_map;
-    Eigen::Map<Eigen::VectorXcd> y_map;
+    Eigen::Map<ct::MatrixXcd> X_map;
+    Eigen::Map<ct::MatrixXcd> D_map;
+    Eigen::Map<ct::VectorXcd> y_map;
 
     explicit Data(Eigen::Index n = 60, Eigen::Index p = 12)
         : X(draw(n, p, 3)), D(draw(n, p, 7)),
@@ -119,7 +119,7 @@ TEST(ExceptionClasses, AnArgumentIsAnInvalidArgument) {
     EXPECT_TRUE(throws_exactly<std::invalid_argument>(
         [&] { (void)lars::CTSolverENETAug::load(augmented_file, more_columns.X_map, more_columns.D_map); }));
 
-    const Eigen::VectorXi groups = Eigen::VectorXi::LinSpaced(12, 0, 11) / 4;
+    const ct::VectorXi groups = ct::VectorXi::LinSpaced(12, 0, 11) / 4;
     lars::CTSolverIENETAug grouped(d.X_map, d.D_map, d.y_map, groups,
                                    {.normalize = false, .intercept = false, .lambda2 = 0.5});
     grouped.execute_step(/*T_stop=*/2, /*early_stop=*/true);
@@ -185,7 +185,7 @@ TEST(ExceptionClasses, AFailureOfTheDataIsARuntimeError) {
     ms::ElasticNetCV enet_cv;
     EXPECT_TRUE(throws_exactly<std::runtime_error>([&] { enet_cv.fit(X, y, 0.5, /*n_folds=*/2, /*n_lambda=*/3); }));
 
-    Eigen::VectorXi groups(2);
+    ct::VectorXi groups(2);
     groups << 0, 1;
     ms::InformedElasticNetCV ienet_cv;
     EXPECT_TRUE(throws_exactly<std::runtime_error>([&] { ienet_cv.fit(X, y, groups, /*n_folds=*/2); }));

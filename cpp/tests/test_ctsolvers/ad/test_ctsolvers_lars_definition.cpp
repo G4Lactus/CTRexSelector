@@ -173,8 +173,8 @@ Distance distance_between(const lars::CTSolverLARS& solver, const LarsPath& path
 Distance distance_on_columns_as_given(const Design& d, std::size_t T_stop) {
     ct::MatrixXcd X = d.X, D = d.D;
     ct::VectorXcd y = d.y;
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
-    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
+    Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     lars::CTSolverLARS solver(X_map, D_map, y_map, {.normalize = false, .intercept = false});
     solver.execute_step(T_stop, /*early_stop=*/T_stop > 0);
 
@@ -188,14 +188,14 @@ Distance distance_on_columns_as_given(const Design& d, std::size_t T_stop) {
 Distance distance_on_raw_columns(const Design& d, CTSolverScalingMode mode, std::size_t T_stop) {
     ct::MatrixXcd X = d.X, D = d.D;
     ct::VectorXcd y = d.y;
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
-    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols()), D_map(D.data(), D.rows(), D.cols());
+    Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     lars::CTSolverLARS solver(X_map, D_map, y_map, {.scaling_mode = mode});
     solver.execute_step(T_stop, /*early_stop=*/T_stop > 0);
 
     ct::MatrixXcd Z = d.columns();
     const auto n = static_cast<double>(Z.rows());
-    Eigen::VectorXd scales(Z.cols());
+    ct::VectorXd scales(Z.cols());
     for (Eigen::Index j = 0; j < Z.cols(); ++j) {
         Z.col(j).array() -= Z.col(j).sum() / n;
         // Norm 1 under L2, standard deviation 1 under ZSCORE

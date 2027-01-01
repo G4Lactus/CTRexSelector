@@ -237,8 +237,8 @@ template <class Selector, class Control>
 void compare_run(const Data& data, double tFDR, const Control& control, Comparison& comparison) {
     ct::MatrixXcd X = data.X;
     ct::VectorXcd y = data.y;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-    const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+    const Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
     RecordProbe<Selector> selector(Xm, ym, tFDR, control);
     const tc::CTRexResult result = selector.select();
     comparison.add(result, selector.records(), result.FDP_hat_mat);
@@ -283,8 +283,8 @@ TEST(CTRexFdpJackknife, TheSelectorGivesTheNumbersOfTheScriptedVotes) {
         const Data data(20, static_cast<Eigen::Index>(p), static_cast<unsigned>(seed));
         ct::MatrixXcd X = data.X;
         ct::VectorXcd y = data.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-        const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        const Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         auto control = fx::quiet_control(seed);
         control.K = K;
         control.max_dummy_multiplier = 3;
@@ -332,8 +332,8 @@ TEST(CTRexFdpJackknife, TheDependencyAwareSelectorGivesTheNumbersOfItsDeflation)
             Comparison comparison;
             for (int seed = 1; seed <= data_sets; ++seed) {
                 Data data(n, p, static_cast<unsigned>(seed), /*one_per_group=*/true);
-                Eigen::Map<Eigen::MatrixXcd> Xm(data.X.data(), n, p);
-                const Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(data.X.data(), n, p);
+                const Eigen::Map<ct::VectorXcd> ym(data.y.data(), n);
                 auto control = fx::quiet_control<da::CTRexDAControl>(seed);
                 control.K = 10;
                 control.da_method = method;
@@ -372,8 +372,8 @@ TEST(CTRexFdpJackknife, NoSelectionRestsOnAVoteThatAnEndedPathTookAway) {
             ct::VectorXcd y = ct::Scalar(1.0, 1.0) * (X.col(0) + X.col(5) + X.col(10)) + 0.85 * noise.col(0);
             for (const auto method : {da::DAMethod::BT, da::DAMethod::NN}) {
                 ct::MatrixXcd X_run = X;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
-                const Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p);
+                const Eigen::Map<ct::VectorXcd> ym(y.data(), n);
                 auto control = fx::quiet_control<da::CTRexDAControl>(11);
                 control.da_method = method;
                 control.max_dummy_multiplier = 2;
@@ -392,8 +392,8 @@ TEST(CTRexFdpJackknife, NoSelectionRestsOnAVoteThatAnEndedPathTookAway) {
 TEST(CTRexFdpJackknife, AnEmptySelectionHasTheNumbersZero) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{90, 30}, {60, 90}}) {
         Data data(n, p, 1);
-        Eigen::Map<Eigen::MatrixXcd> Xm(data.X.data(), n, p);
-        const Eigen::Map<Eigen::VectorXcd> ym(data.y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(data.X.data(), n, p);
+        const Eigen::Map<ct::VectorXcd> ym(data.y.data(), n);
         auto control = fx::quiet_control(1);
         control.K = 10;
         control.max_dummy_multiplier = 1;

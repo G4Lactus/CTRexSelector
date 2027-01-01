@@ -12,6 +12,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 
@@ -92,16 +93,16 @@ protected:
     }
 
     lars::CTSolverENET make_enet(double lambda2) {
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         return lars::CTSolverENET(Xm, Dm, ym, {.normalize = false, .intercept = false, .lambda2 = lambda2});
     }
 
     lars::CTSolverLARS make_lars() {
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         return lars::CTSolverLARS(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
@@ -114,7 +115,7 @@ protected:
     /** @brief The naive coefficients of a solver on these columns: the exported ones without their correction
      *  1 + lambda2 / ||z_j||^2. */
     ct::VectorXcd naive(const ct::VectorXcd& beta, double lambda2) const {
-        const Eigen::VectorXd squared_norms = full_design().colwise().squaredNorm().transpose();
+        const ct::VectorXd squared_norms = full_design().colwise().squaredNorm().transpose();
         return beta.array() / (1.0 + lambda2 / squared_norms.array()).cast<ct::Scalar>();
     }
 
@@ -156,7 +157,7 @@ TEST_F(CTSolverENETTest, VariablesOnlyEnterAndTheActiveColumnsKeepOneLevel) {
         }
         EXPECT_EQ(entered, solver.get_actives().size());
 
-        const Eigen::MatrixXcd path = solver.get_beta_path().dense();
+        const ct::MatrixXcd path = solver.get_beta_path().dense();
         ASSERT_GE(path.cols(), 3);
         // The last step ends at correlation 0, so the level is compared up to the step before it
         for (Eigen::Index k = 1; k + 1 < path.cols(); ++k) {
@@ -366,8 +367,8 @@ TEST_F(CTSolverENETTest, SerializationAndWarmStartContinueIdentically) {
         ::testing::TempDir() + "ctenet_checkpoint.bin";
     warm.save(path);
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverENET::load(path, Xm, Dm);
     loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 

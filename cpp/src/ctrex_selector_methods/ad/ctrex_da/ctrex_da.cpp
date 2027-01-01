@@ -31,6 +31,7 @@
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -207,8 +208,8 @@ std::size_t ar1_half_width(double corr_coef, double rho_thresh, std::size_t p) {
 // ============================================================================
 
 CTRexDASelector::CTRexDASelector(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    const Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    const Eigen::Map<ct::VectorXcd>& y,
     double tFDR,
     CTRexDAControl da_control)
     : CTRexSelector(X, y, tFDR, static_cast<const ctrex_core::CTRexControl&>(da_control),

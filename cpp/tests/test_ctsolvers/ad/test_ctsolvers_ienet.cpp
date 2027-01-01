@@ -14,6 +14,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 
@@ -44,7 +45,7 @@ protected:
 
     ct::MatrixXcd X_, D_;
     ct::VectorXcd y_;
-    Eigen::VectorXi groups_;
+    ct::VectorXi groups_;
 
     void SetUp() override {
         std::mt19937_64 rng(20260815u);
@@ -91,13 +92,13 @@ protected:
         scaler::center_y_inplace(y_);
     }
 
-    Eigen::Map<Eigen::MatrixXcd> map_X() {
+    Eigen::Map<ct::MatrixXcd> map_X() {
         return {X_.data(), X_.rows(), X_.cols()};
     }
-    Eigen::Map<Eigen::MatrixXcd> map_D() {
+    Eigen::Map<ct::MatrixXcd> map_D() {
         return {D_.data(), D_.rows(), D_.cols()};
     }
-    Eigen::Map<Eigen::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
+    Eigen::Map<ct::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
 };
 
 TEST_F(CTSolverIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
@@ -114,8 +115,8 @@ TEST_F(CTSolverIENETTest, NativeAndAugmentedIENAgreeToMachinePrecision) {
         EXPECT_EQ(native.get_actions(), aug.get_actions())
             << "lambda2 = " << lambda2;
 
-        const Eigen::MatrixXcd bp_native = native.get_beta_path().dense();
-        const Eigen::MatrixXcd bp_aug = aug.get_beta_path().dense();
+        const ct::MatrixXcd bp_native = native.get_beta_path().dense();
+        const ct::MatrixXcd bp_aug = aug.get_beta_path().dense();
         ASSERT_EQ(bp_native.rows(), bp_aug.rows());
         const Eigen::Index ncol = std::min(bp_native.cols(), bp_aug.cols());
         ASSERT_GE(ncol, 3);
@@ -154,8 +155,8 @@ TEST_F(CTSolverIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
         beta(j) = std::polar(1.0 + 0.07 * static_cast<double>(j), 0.2 * static_cast<double>(j));
     }
     ct::VectorXcd y = X * beta;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_), Dm(D.data(), n_, 0);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_), Dm(D.data(), n_, 0);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
     for (const double lambda2 : {0.5, 3.0}) {
         lars::CTSolverIENET solver(Xm, Dm, ym, groups_,
                                    {.normalize = false, .intercept = false, .lambda2 = lambda2});
@@ -173,23 +174,23 @@ TEST_F(CTSolverIENETTest, GetBetaReturnsTheNaiveCoefficientsOfAGroup) {
 TEST_F(CTSolverIENETTest, GroupValidationThrows) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
-    Eigen::VectorXi bad_len(p_ - 1);
+    ct::VectorXi bad_len(p_ - 1);
     bad_len.setZero();
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_len, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
-    Eigen::VectorXi bad_neg = groups_;
+    ct::VectorXi bad_neg = groups_;
     bad_neg(0) = -1;
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_neg, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
-    Eigen::VectorXi bad_gap = groups_;
+    ct::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_gap, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     ct::MatrixXcd D_bad = D_.leftCols(num_dummies_ - 1);
-    Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
+    Eigen::Map<ct::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
                                         D_bad.cols());
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm_bad, ym, groups_, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
@@ -202,18 +203,18 @@ TEST_F(CTSolverIENETTest, RefusedGroupsLeaveTheDesignUntouched) {
     ct::MatrixXcd D = (2.5 * D_.array() + ct::Scalar(1.0, 1.0)).matrix();
     ct::MatrixXcd D_bad = D.leftCols(num_dummies_ - 1);  // L % p != 0
     const ct::MatrixXcd X0 = X, D0 = D, D_bad0 = D_bad;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(), D_bad.cols());
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols()), Dm(D.data(), D.rows(), D.cols());
+    Eigen::Map<ct::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(), D_bad.cols());
     auto ym = map_y();
     auto same_bits = [](const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
         return std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
     };
 
-    Eigen::VectorXi bad_len(p_ - 1);
+    ct::VectorXi bad_len(p_ - 1);
     bad_len.setZero();
-    Eigen::VectorXi bad_neg = groups_;
+    ct::VectorXi bad_neg = groups_;
     bad_neg(0) = -1;
-    Eigen::VectorXi bad_gap = groups_;
+    ct::VectorXi bad_gap = groups_;
     bad_gap(0) = 9;
 
     EXPECT_THROW(lars::CTSolverIENET(Xm, Dm, ym, bad_len, {.lambda2 = 0.5}), std::invalid_argument);
@@ -254,8 +255,8 @@ TEST_F(CTSolverIENETTest, SerializationAndWarmStartContinueIdentically) {
         ::testing::TempDir() + "ctienet_checkpoint.bin";
     warm.save(path);
 
-    Eigen::Map<Eigen::MatrixXcd> Xm3(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm3(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::MatrixXcd> Xm3(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm3(D_.data(), D_.rows(), D_.cols());
     auto loaded = lars::CTSolverIENET::load(path, Xm3, Dm3);
     loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -297,15 +298,15 @@ TEST_F(CTSolverIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
     scaler::scale_X_inplace(D);
     scaler::center_y_inplace(y);
 
-    Eigen::VectorXi singleton_groups(p);
+    ct::VectorXi singleton_groups(p);
     for (Eigen::Index j = 0; j < p; ++j) {
         singleton_groups(j) = static_cast<int>(j);
     }
     const double lambda2 = 0.5;
 
     ct::MatrixXcd X1 = X, D1 = D; ct::VectorXcd y1 = y;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X1.data(), n, p), Dm(D1.data(), n, L);
-    Eigen::Map<Eigen::VectorXcd> ym(y1.data(), n);
+    Eigen::Map<ct::MatrixXcd> Xm(X1.data(), n, p), Dm(D1.data(), n, L);
+    Eigen::Map<ct::VectorXcd> ym(y1.data(), n);
     lars::CTSolverIENET native(Xm, Dm, ym, singleton_groups,
                                {.normalize = false, .intercept = false, .precentered = true, .lambda2 = lambda2});
     native.execute_step(/*T_stop=*/0, /*early_stop=*/false);
@@ -321,7 +322,7 @@ TEST_F(CTSolverIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
 
     // Finite path
     namespace fpc = ctrex::utils::fp_classify;
-    const Eigen::MatrixXcd bp = native.get_beta_path().dense();
+    const ct::MatrixXcd bp = native.get_beta_path().dense();
     for (Eigen::Index c = 0; c < bp.cols(); ++c) {
         for (Eigen::Index r = 0; r < bp.rows(); ++r) {
             ASSERT_TRUE(fpc::isfinite(bp(r, c).real()) &&

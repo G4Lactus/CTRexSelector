@@ -37,8 +37,8 @@ namespace ctrex::test::ctsolvers::ad::flags {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief Gaussian integers whose columns sum to exactly zero (parts in [-6, 6], the last row closes the sum):
  *  the complex mean of a column is an exact 0, so centering it changes no bit. */
@@ -71,8 +71,8 @@ ct::MatrixXcd shifted_columns(Eigen::Index n, Eigen::Index p, std::uint64_t seed
 }
 
 /** @brief Group ids of the informed elastic nets: three neighbouring columns per group. */
-Eigen::VectorXi groups_of_three(Eigen::Index p) {
-    Eigen::VectorXi groups(p);
+ct::VectorXi groups_of_three(Eigen::Index p) {
+    ct::VectorXi groups(p);
     for (Eigen::Index j = 0; j < p; ++j) { groups(j) = static_cast<int>(j / 3); }
     return groups;
 }

@@ -19,9 +19,12 @@
 #include <pybind11/complex.h>
 
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "binding_helpers.hpp"
 #include "ctrex_core_bindings.hpp"
+
+namespace ct = ctrex::utils::types;
 
 namespace py = pybind11;
 
@@ -33,8 +36,8 @@ public:
     using Core = ctrex::ctrex_selector_methods::ad::ctrex_da::CTRexDASelector;
     using Control = ctrex::ctrex_selector_methods::ad::ctrex_da::CTRexDAControl;
 
-    PyCTRexDASelector(Eigen::Ref<Eigen::MatrixXcd> X,
-                      const Eigen::Ref<const Eigen::VectorXcd>& y,
+    PyCTRexDASelector(Eigen::Ref<ct::MatrixXcd> X,
+                      const Eigen::Ref<const ct::VectorXcd>& y,
                       double tFDR,
                       const Control& da_control)
         : PyCTRexSelector(X) {
@@ -150,8 +153,8 @@ inline void bind_ctrex_da(py::module& m) {
             "per group and weak signals, with CT-LARS as well as with CT-OMP "
             "(mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = "
             "60, p = 150, 100 data sets each).")
-        .def(py::init<Eigen::Ref<Eigen::MatrixXcd>,
-                      const Eigen::Ref<const Eigen::VectorXcd>&, double,
+        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
+                      const Eigen::Ref<const ct::VectorXcd>&, double,
                       const da::CTRexDAControl&>(),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("da_control") = da::CTRexDAControl(),

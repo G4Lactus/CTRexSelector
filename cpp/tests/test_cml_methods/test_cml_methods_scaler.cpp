@@ -11,6 +11,7 @@
 #include <cutils/buffer_registry.hpp>
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace bufreg = ctrex::utils::buffer_registry;
 namespace scaler = ctrex::ml_methods::scaler_methods;

@@ -39,8 +39,8 @@ namespace ctrex::test::ctrex_selector_methods::ad::ctrex_thread_budget {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief A white complex design of n rows and p variables with three active variables. */
 struct Design {
@@ -214,8 +214,8 @@ TEST(CTRexThreadBudget, TheRunnerChecksItsThreadOptionsAndHandsTheBudgetToItsSol
     ct::MatrixXcd D(40, 10);
     dummygen::generate_dummies(D, 40, 10, 202);
     const auto set_design = [&](er::ExperimentRunner& runner) {
-        runner.set_design(Eigen::Map<const Eigen::MatrixXcd>(d.X.data(), d.X.rows(), d.X.cols()),
-                          Eigen::Map<const Eigen::VectorXcd>(d.y.data(), d.y.size()),
+        runner.set_design(Eigen::Map<const ct::MatrixXcd>(d.X.data(), d.X.rows(), d.X.cols()),
+                          Eigen::Map<const ct::VectorXcd>(d.y.data(), d.y.size()),
                           std::vector<ct::MatrixXcd>(2, D));
     };
 

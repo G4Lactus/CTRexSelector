@@ -40,8 +40,8 @@ namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace lg = ctrex::utils::logging;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 // ------------------------------------------------------------------------------------------------
 // Data
@@ -300,7 +300,7 @@ struct Path {
         const CTSolverOptions options{.normalize = false, .intercept = false,
                                       .lambda2 = lambda2 * units.columns * units.columns};
         if constexpr (is_informed<T>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / size.group); }
             solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
         } else {
@@ -447,7 +447,7 @@ struct PathWithTolerance {
         const lg::ScopedWarningsOff quiet(true);
         const CTSolverOptions options{.normalize = false, .intercept = false, .tol = tol, .lambda2 = lambda2};
         if constexpr (is_informed<T>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / size.group); }
             solver = std::make_unique<T>(X, D, y, groups, options);
         } else {
@@ -489,7 +489,7 @@ double level_behind_a_fit(const Data& d, const std::vector<std::size_t>& actives
     }
     const ct::VectorXcd coefficients = fitted.colPivHouseholderQr().solve(d.y);
     const ct::VectorXcd rest = d.y - fitted * coefficients;
-    Eigen::VectorXd left = (all.adjoint() * rest).cwiseAbs();
+    ct::VectorXd left = (all.adjoint() * rest).cwiseAbs();
     for (std::size_t k = 0; k < count; ++k) { left(static_cast<Eigen::Index>(actives[k])) = 0.0; }
     return left.maxCoeff() / (all.adjoint() * d.y).cwiseAbs().maxCoeff();
 }

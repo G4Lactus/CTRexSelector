@@ -34,8 +34,8 @@ namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
 namespace lg = ctrex::utils::logging;
 using ctrex::ctsolvers::ad::CTSolverOptions;
 using ctrex::ctsolvers::ad::CTSolverScalingMode;
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief The sizes of a design: n rows, p variables and as many dummies. */
 struct Domain {
@@ -68,7 +68,7 @@ ct::MatrixXcd drawn(Eigen::Index n, Eigen::Index p, std::uint64_t seed) {
 }
 
 /** @brief Seeded numbers in [low, high). */
-Eigen::VectorXd drawn_between(double low, double high, Eigen::Index count, std::uint64_t seed) {
+ct::VectorXd drawn_between(double low, double high, Eigen::Index count, std::uint64_t seed) {
     const ct::MatrixXcd z = drawn(count, 1, seed);
     // The squared modulus of a proper Gaussian number of variance 1 is exponential
     return low + (high - low) * (1.0 - (-z.col(0).cwiseAbs2()).array().exp());
@@ -76,7 +76,7 @@ Eigen::VectorXd drawn_between(double low, double high, Eigen::Index count, std::
 
 /** @brief Seeded coefficients of the active variables with moduli in [1, 2) and any phase, 0 for the others. */
 ct::VectorXcd drawn_coefficients(Eigen::Index p, std::uint64_t seed) {
-    const Eigen::VectorXd moduli = drawn_between(1.0, 2.0, num_active, seed);
+    const ct::VectorXd moduli = drawn_between(1.0, 2.0, num_active, seed);
     const ct::MatrixXcd phases = drawn(num_active, 1, seed + 1);
     ct::VectorXcd beta = ct::VectorXcd::Zero(p);
     for (Eigen::Index j = 0; j < num_active; ++j) { beta(j) = std::polar(moduli(j), std::arg(phases(j, 0))); }
@@ -85,7 +85,7 @@ ct::VectorXcd drawn_coefficients(Eigen::Index p, std::uint64_t seed) {
 
 /** @brief Multiplies every column by a seeded number in [0.5, 3), so that no two norms agree. */
 void give_every_column_a_norm(ct::MatrixXcd& M, std::uint64_t seed) {
-    const Eigen::VectorXd factors = drawn_between(0.5, 3.0, M.cols(), seed);
+    const ct::VectorXd factors = drawn_between(0.5, 3.0, M.cols(), seed);
     for (Eigen::Index j = 0; j < M.cols(); ++j) { M.col(j) *= factors(j); }
 }
 
@@ -108,7 +108,7 @@ Design orthogonal_design(const Domain& domain, std::uint64_t seed, ct::Scalar of
     give_every_column_a_norm(d.X, seed + 400000);
     give_every_column_a_norm(d.D, seed + 500000);
     if (largest_mean > 0.0) {
-        const Eigen::VectorXd moduli = drawn_between(0.5 * largest_mean, largest_mean, num_active, seed + 600000);
+        const ct::VectorXd moduli = drawn_between(0.5 * largest_mean, largest_mean, num_active, seed + 600000);
         const ct::MatrixXcd phases = drawn(num_active, 1, seed + 700000);
         for (Eigen::Index j = 0; j < num_active; ++j) {
             d.X.col(j).array() += std::polar(moduli(j), std::arg(phases(j, 0)));
@@ -250,9 +250,9 @@ RefusalErrors errors_under_refusals(const RefusalDesign& d) {
 /** @brief The moduli |x_j^H (y - Z b) - lambda2 b_j| of all columns at the step @p step, with the naive coefficients
  *  b, which are those of get_beta() without the factor 1 + lambda2 / ||x_j||^2. */
 template <typename T>
-Eigen::VectorXd moduli_of_the_correlations(const Design& d, const T& solver, double lambda2, int step) {
+ct::VectorXd moduli_of_the_correlations(const Design& d, const T& solver, double lambda2, int step) {
     const ct::MatrixXcd Z = d.columns();
-    const Eigen::VectorXd factors = 1.0 + lambda2 * Z.colwise().squaredNorm().transpose().array().inverse();
+    const ct::VectorXd factors = 1.0 + lambda2 * Z.colwise().squaredNorm().transpose().array().inverse();
     const ct::VectorXcd naive = solver.get_beta(step).cwiseQuotient(factors.cast<ct::Scalar>());
     return (Z.adjoint() * (d.y - Z * naive) - lambda2 * naive).cwiseAbs();
 }
@@ -273,7 +273,7 @@ Distance distance_from_the_level(const Design& d, const T& solver, double lambda
     Distance distance;
     distance.knots = knots.size();
     for (std::size_t k = 0; k < knots.size(); ++k) {
-        const Eigen::VectorXd moduli = moduli_of_the_correlations(d, solver, lambda2, static_cast<int>(k));
+        const ct::VectorXd moduli = moduli_of_the_correlations(d, solver, lambda2, static_cast<int>(k));
         for (const std::size_t j : path.steps[k].idx) {
             const double off = std::abs(moduli(static_cast<Eigen::Index>(j)) - knots[k]);
             distance.active = std::max(distance.active, off / knots[0]);

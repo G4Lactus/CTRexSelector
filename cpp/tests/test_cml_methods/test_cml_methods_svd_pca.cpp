@@ -10,6 +10,7 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/pca/pca.hpp>
 #include <cml_methods/svd/svd.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace svd = ctrex::ml_methods::svd;
 namespace pca = ctrex::ml_methods::pca;

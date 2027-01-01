@@ -90,10 +90,10 @@ struct ExperimentSummary {
 struct ExperimentResults {
     /** @brief Cumulative relative occurrences (p x T_stop): vote counts over
      *  the K experiments divided by K once (the correctly rounded m / K). */
-    ctrex::utils::types::MatrixXd phi_T_mat;
+    ct::MatrixXd phi_T_mat;
 
     /** @brief Phi vector = phi_T_mat.col(T_stop - 1). */
-    ctrex::utils::types::VectorXd Phi;
+    ct::VectorXd Phi;
 
     /** @brief The number of experiments whose path holds a dummy. The others ended before one joined, as a
      *  path does where the active variables fit the response without a residual. */
@@ -192,7 +192,7 @@ public:
      */
     void set_solver(solver_dispatch::CTSolverType solver_type,
                        const solver_dispatch::CTSolverParams& solver_params = {},
-                       Eigen::VectorXi groups = {}) {
+                       ct::VectorXi groups = {}) {
         solver_type_ = solver_type;
         solver_params_ = solver_params;
         solver_groups_ = std::move(groups);
@@ -210,9 +210,9 @@ public:
      * @param D_blocks K dummy blocks, one per experiment
      * (n x num_dummies each); moved in and owned.
      */
-    void set_design(Eigen::Map<const Eigen::MatrixXcd> X_block,
-                   Eigen::Map<const Eigen::VectorXcd> y,
-                   std::vector<ctrex::utils::types::MatrixXcd> D_blocks) {
+    void set_design(Eigen::Map<const ct::MatrixXcd> X_block,
+                   Eigen::Map<const ct::VectorXcd> y,
+                   std::vector<ct::MatrixXcd> D_blocks) {
         if (static_cast<int>(D_blocks.size()) != K_) {
             throw std::invalid_argument(
                 "CT-Rex selector (experiment runner): set_design(): D_blocks must hold one dummy block per "
@@ -234,9 +234,9 @@ public:
 
         // Reseat the non-owning views (Eigen::Map has no assignment that
         // rebinds, so use the canonical placement-new idiom).
-        new (&X_) Eigen::Map<const Eigen::MatrixXcd>(
+        new (&X_) Eigen::Map<const ct::MatrixXcd>(
             X_block.data(), X_block.rows(), X_block.cols());
-        new (&y_) Eigen::Map<const Eigen::VectorXcd>(y.data(), y.size());
+        new (&y_) Eigen::Map<const ct::VectorXcd>(y.data(), y.size());
         D_blocks_ = std::move(D_blocks);
         solvers_.clear();
         solvers_.resize(static_cast<std::size_t>(K_));
@@ -244,7 +244,7 @@ public:
 
     /** @brief Read-only view of the per-experiment dummy blocks (diagnostic;
      *  used by tests to pin the dummy standardization convention). */
-    const std::vector<ctrex::utils::types::MatrixXcd>&
+    const std::vector<ct::MatrixXcd>&
     get_dummy_blocks() const noexcept { return D_blocks_; }
 
     /** @brief Returns the votes of the single experiments of the last run(), at t = 1, ..., T_stop dummies. The
@@ -329,13 +329,13 @@ protected:
     make_solver(int k) {
         namespace disp = solver_dispatch;
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(
-            const_cast<ctrex::utils::types::Scalar*>(X_.data()),
+        Eigen::Map<ct::MatrixXcd> Xm(
+            const_cast<ct::Scalar*>(X_.data()),
             X_.rows(), X_.cols());
         auto& D = D_blocks_[static_cast<std::size_t>(k)];
-        Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(
-            const_cast<ctrex::utils::types::Scalar*>(y_.data()),
+        Eigen::Map<ct::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
+        Eigen::Map<ct::VectorXcd> ym(
+            const_cast<ct::Scalar*>(y_.data()),
             y_.size());
 
         // Per-experiment deterministic tie-break seed (user-seeded runs);
@@ -433,10 +433,9 @@ private:
     ExperimentResults aggregate_results(
         const std::vector<ExperimentSummary>& summaries,
         std::size_t T_stop) const {
-        using ctrex::utils::types::MatrixXd;
 
         ExperimentResults results;
-        results.phi_T_mat = MatrixXd::Zero(
+        results.phi_T_mat = ct::MatrixXd::Zero(
             p_original_, static_cast<Eigen::Index>(T_stop));
 
         for (const ExperimentSummary& summary : summaries) {
@@ -472,9 +471,9 @@ private:
 
     /** @brief Non-owning views of the shared design block and response
      *  (rebound by set_design via placement new). */
-    Eigen::Map<const Eigen::MatrixXcd> X_{nullptr, 0, 0};
-    Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
-    std::vector<ctrex::utils::types::MatrixXcd> D_blocks_{};
+    Eigen::Map<const ct::MatrixXcd> X_{nullptr, 0, 0};
+    Eigen::Map<const ct::VectorXcd> y_{nullptr, 0};
+    std::vector<ct::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
 
     /** @brief Votes of the single experiments of the last run(). */
@@ -488,7 +487,7 @@ private:
     solver_dispatch::CTSolverParams solver_params_{};
 
     /** @brief Group assignment forwarded to the dispatch factory (empty without a grouped solver). */
-    Eigen::VectorXi solver_groups_{};
+    ct::VectorXi solver_groups_{};
 };
 
 // ===================================================================================

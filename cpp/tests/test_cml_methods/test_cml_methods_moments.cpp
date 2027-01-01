@@ -10,6 +10,7 @@
 
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace stats = ctrex::ml_methods::stats;
 namespace dummygen = ctrex::utils::datageneration::dummygen;

@@ -19,6 +19,7 @@
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
@@ -96,8 +97,8 @@ protected:
         ctrl.scaling_mode = scaling_mode;
         ctrl.da_method = method;
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_result();
@@ -115,8 +116,8 @@ protected:
 
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_result();
@@ -133,8 +134,8 @@ protected:
 TEST_F(CTRexDATest, TheResultHoldsItsDefaultsBeforeSelect) {
     ct::MatrixXcd X = X_;
     ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
     ctrl.da_method = da::DAMethod::AR1;
     const da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
@@ -163,8 +164,8 @@ TEST_F(CTRexDATest, TheGettersReadTheResult) {
         ctrl.da_method = method;
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         const tc::CTRexResult returned = selector.select();
 
@@ -262,8 +263,8 @@ TEST_F(CTRexDATest, TheMeanFdpOfTheRhoMethodsStaysBelowTheTarget) {
             ctrl.K = 10;
             ctrl.max_dummy_multiplier = 5;
             ctrl.da_method = method;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
             da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
             const std::vector<std::size_t> selected = selector.select().selected_indices;
             mean_fdp += metrics::fdp(selected, active_) / data_sets;
@@ -293,8 +294,8 @@ TEST_F(CTRexDATest, ScalingModeParity) {
 
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_result();
@@ -334,8 +335,8 @@ TEST_F(CTRexDATest, XRestoredAfterSelect) {
 // Validation.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexDATest, ValidationThrows) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
 
     auto bad_thresh = fx::quiet_control<da::CTRexDAControl>(11);
     bad_thresh.rho_thresh_da = 1.5;
@@ -375,8 +376,8 @@ TEST_F(CTRexDATest, PriorGroupsRuns) {
     ctrl.max_dummy_multiplier = 3;
     ctrl.prior_groups = {level, level};
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
     selector.select();
     const auto res = selector.get_result();
@@ -417,8 +418,8 @@ TEST(CTRexDAEstimator, AR1RecoversKnownRho) {
     }
     ct::VectorXcd y = X.col(0);  // arbitrary; estimator ignores y
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n);
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(1);
     ctrl.da_method = da::DAMethod::AR1;
     DAProbe probe(Xm, ym, 0.2, ctrl);
@@ -436,8 +437,8 @@ TEST(CTRexDAEstimator, AR1OfProportionalColumnsIsAtMostOne) {
         ct::MatrixXcd X(n, p);
         for (Eigen::Index j = 0; j < p; ++j) { X.col(j) = draws(0, j) * draws.col(0); }
         ct::VectorXcd y = draws.col(1);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(1);
         ctrl.da_method = da::DAMethod::AR1;
         const DAProbe probe(Xm, ym, 0.2, ctrl);
@@ -476,8 +477,8 @@ public:
 struct DAProbeRun {
     ct::MatrixXcd X_run;
     ct::VectorXcd y_run;
-    Eigen::Map<Eigen::MatrixXcd> Xm;
-    Eigen::Map<Eigen::VectorXcd> ym;
+    Eigen::Map<ct::MatrixXcd> Xm;
+    Eigen::Map<ct::VectorXcd> ym;
     DASetupProbe probe;
 
     DAProbeRun(const ct::MatrixXcd& X, const ct::VectorXcd& y,
@@ -505,8 +506,8 @@ TEST_F(CTRexDATest, PriorGroupsConstrainedSubclusteringStructure) {
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(42);
     ctrl.prior_groups = {level};
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     DASetupProbe probe(Xm, ym, 0.2, ctrl);
     probe.setup_da();
 
@@ -554,8 +555,8 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(42);
     ctrl.prior_groups = {level0, level1};
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     DASetupProbe probe(Xm, ym, 0.2, ctrl);
     probe.setup_da();
 
@@ -943,8 +944,8 @@ TEST(CTRexDADeflation, ARunOfAR1DeflatesTheVotesOfThePlainRun) {
         ctrl.max_dummy_multiplier = 2;
         ct::MatrixXcd X_run = X;
         ct::VectorXcd y_run = y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y_run.data(), n);
         return make_selector(Xm, ym, ctrl).select().Phi_mat;
     };
     const ct::MatrixXd plain =
@@ -1134,16 +1135,16 @@ TEST_F(CTRexDATest, ResultReportsTheCoefficientAsSupplied) {
     ctrl.da_method = da::DAMethod::AR1;
     ctrl.corr_coef = -0.5;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
     selector.select();
     EXPECT_EQ(selector.get_result().corr_coef_used, -0.5);
 }
 
 TEST_F(CTRexDATest, ValidationOfTheCorrelationThreshold) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     auto construct = [&](da::DAMethod method, double rho_thresh) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.da_method = method;
@@ -1310,8 +1311,8 @@ TEST(CTRexDANoFeasibleCell, NNWithOneGridPointReportsThresholdOne) {
     ctrl.da_method = da::DAMethod::NN;
     ctrl.hc_grid_length = 1;
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n);
     da::CTRexDASelector selector(Xm, ym, tFDR, ctrl);
     selector.select();
     const auto& res = selector.get_result();
@@ -1545,8 +1546,8 @@ TEST(CTRexDASetup, TheCorrDistanceIsThatOfTheWorkingDesign) {
 // PRIOR_GROUPS and in [1, p] for NN (0 means min(20, p)); BT needs at least 2 columns.
 // ---------------------------------------------------------------------------
 TEST_F(CTRexDATest, GridLengthLiesInItsRange) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     std::vector<Eigen::Index> level(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { level[j] = j / group_size_; }
     auto control = [&](da::DAMethod method, std::size_t grid_length) {
@@ -1605,8 +1606,8 @@ TEST_F(CTRexDATest, AGridOfOnePointIsRefusedForTheClusteredMethods) {
                "never be selected. " + advice;
     };
     const ct::MatrixXcd before = X_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     for (const auto method : {da::DAMethod::BT, da::DAMethod::AR1, da::DAMethod::NN, da::DAMethod::PRIOR_GROUPS}) {
         auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
         ctrl.da_method = method;
@@ -1622,7 +1623,7 @@ TEST_F(CTRexDATest, AGridOfOnePointIsRefusedForTheClusteredMethods) {
         EXPECT_EQ(X_, before) << static_cast<int>(method);
     }
 
-    Eigen::Map<Eigen::MatrixXcd> one_column(X_.data(), n_, 1);
+    Eigen::Map<ct::MatrixXcd> one_column(X_.data(), n_, 1);
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
     ctrl.prior_groups = {{0}};
     ctrl.hc_grid_length = 1;
@@ -1671,8 +1672,8 @@ TEST(CTRexDASetup, PriorGroupsWithoutAPairAreNamedInAWarning) {
                 ctrl.prior_groups = prior_groups;
                 ct::MatrixXcd X_run = X;
                 ct::VectorXcd y_run = y;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
-                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p);
+                Eigen::Map<ct::VectorXcd> ym(y_run.data(), n);
                 ctrex::utils::logging::ScopedWarningCollector collector;
                 da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
                 (void)selector.select();
@@ -1718,8 +1719,8 @@ TEST(NearCopiesOfAColumn, TheFirstPairIsNamedOnce) {
             if (!groups.empty()) { ctrl.prior_groups = {std::move(groups)}; }
             ct::MatrixXcd X_run = X;
             ct::VectorXcd y_run = y;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p);
-            Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+            Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p);
+            Eigen::Map<ct::VectorXcd> ym(y_run.data(), n);
             ctrex::utils::logging::ScopedWarningCollector collector;
             da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
             (void)selector.select();
@@ -1763,8 +1764,8 @@ TEST(NearCopiesOfAColumn, TheFirstPairIsNamedOnce) {
 
 // A number that is no value of DAMethod runs no method: the constructor refuses it, also beside prior groups.
 TEST_F(CTRexDATest, AnUnknownMethodIsRefused) {
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
     std::vector<Eigen::Index> level(p_);
     for (Eigen::Index j = 0; j < p_; ++j) { level[static_cast<std::size_t>(j)] = j / group_size_; }
     for (const bool prior_groups : {false, true}) {
@@ -1795,8 +1796,8 @@ TEST_F(CTRexDATest, PriorGroupsReplaceEveryMethod) {
         ctrl.prior_groups = {level};
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_result();
@@ -1821,8 +1822,8 @@ TEST(CTRexDAConstruction, BTNeedsTwoColumns) {
     ct::MatrixXcd X(n, 1);
     dummygen::generate_dummies(X, n, 1, 10);
     ct::VectorXcd y = 2.0 * X.col(0);
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, 1);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, 1);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n);
 
     auto ctrl = fx::quiet_control<da::CTRexDAControl>(11);
     ctrl.da_method = da::DAMethod::BT;
@@ -1861,8 +1862,8 @@ TEST_F(CTRexDATest, CTOMPTieBreakSpreadsOccurrenceMass) {
         ctrl.solver_params.exch_tie_alpha = alpha;
         ctrl.da_method = da::DAMethod::AR1;
 
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), n_);
         da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
         selector.select();
         return selector.get_result();
@@ -1913,8 +1914,8 @@ TEST(ExactCopiesOfAnActiveColumn, TheyShareTheVotesAndNoneIsSelected) {
                 ctrl.da_method = da::DAMethod::BT;
                 ctrl.solver_type = solver;
                 ctrl.solver_params.exch_tie_alpha = band;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-                Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+                Eigen::Map<ct::VectorXcd> ym(y.data(), n);
                 da::CTRexDASelector selector(Xm, ym, 0.2, ctrl);
                 const auto& result = selector.select();
 
@@ -1944,8 +1945,8 @@ TEST_F(CTRexDATest, ADefaultControlRunsCTOMPWithTheTieBand) {
         change(ctrl);
         ct::MatrixXcd X = X_.topRows(n);
         ct::VectorXcd y = y_.head(n);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         const ct::MatrixXd phi = da::CTRexDASelector(Xm, ym, 0.2, ctrl).select().Phi_mat;
         return std::vector<double>(phi.data(), phi.data() + phi.size());
     };

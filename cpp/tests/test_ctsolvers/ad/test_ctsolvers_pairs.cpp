@@ -57,8 +57,8 @@ namespace ctrex::test::ctsolvers::ad::pairs {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 constexpr double inf_value = std::numeric_limits<double>::infinity();
 constexpr double nan_value = std::numeric_limits<double>::quiet_NaN();
@@ -241,7 +241,7 @@ std::string tag_of() {
 template <typename T>
 std::unique_ptr<T> make_solver(Problem& c, const CTSolverOptions& options) {
     if constexpr (is_informed<T>) {
-        Eigen::VectorXi groups(c.X.cols());
+        ct::VectorXi groups(c.X.cols());
         for (Eigen::Index j = 0; j < c.X.cols(); ++j) { groups(j) = static_cast<int>(j / 4); }
         return std::make_unique<T>(c.X_map, c.D_map, c.y_map, groups, options);
     } else {

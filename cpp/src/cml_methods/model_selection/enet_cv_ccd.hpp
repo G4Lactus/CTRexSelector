@@ -67,10 +67,10 @@ namespace ctrex::ml_methods::model_selection {
  */
 class ElasticNet {
 public:
-    using Scalar = ctrex::utils::types::Scalar;         ///< std::complex<double>
-    using MatrixXcd = ctrex::utils::types::MatrixXcd;
-    using VectorXcd = ctrex::utils::types::VectorXcd;
-    using VectorXd = ctrex::utils::types::VectorXd;
+    using Scalar = ct::Scalar;         ///< std::complex<double>
+    using MatrixXcd = ct::MatrixXcd;
+    using VectorXcd = ct::VectorXcd;
+    using VectorXd = ct::VectorXd;
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
@@ -479,9 +479,9 @@ private:
  */
 class ElasticNetCV {
 public:
-    using MatrixXcd = ctrex::utils::types::MatrixXcd;
-    using VectorXcd = ctrex::utils::types::VectorXcd;
-    using VectorXd = ctrex::utils::types::VectorXd;
+    using MatrixXcd = ct::MatrixXcd;
+    using VectorXcd = ct::VectorXcd;
+    using VectorXd = ct::VectorXd;
 
     /** @brief Default constructor. */
     ElasticNetCV() = default;
@@ -592,7 +592,7 @@ public:
                 .push_back(perm[static_cast<std::size_t>(i)]);
         }
 
-        Eigen::MatrixXd fold_mse(K, n_folds);
+        ct::MatrixXd fold_mse(K, n_folds);
         fold_mse.setZero();
 
         for (int f = 0; f < n_folds; ++f) {

@@ -18,6 +18,7 @@
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -29,9 +30,9 @@ namespace ctrex::ctsolvers::ad::linear_model::omp_based {
 // ============================================================================
 
 CTSolverOMP::CTSolverOMP(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D,
-    Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D,
+    Eigen::Map<ct::VectorXcd>& y,
     const CTSolverOptions& options)
     : CTSolverBase(X, D, y, options) {
 
@@ -142,7 +143,7 @@ std::vector<int> CTSolverOMP::update_active_set(
     for (auto j_new : new_vars) {
         // update_R never mutates R_. The rank stays where it was when it refuses the column
         // (CTLARS pattern; the reference TOMP's R_ backup is unnecessary here).
-        Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
+        ct::MatrixXcd new_R = update_R(get_column(j_new), eps_);
 
         if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
@@ -163,7 +164,7 @@ std::vector<int> CTSolverOMP::update_active_set(
 
 void CTSolverOMP::update_beta_path() {
     std::size_t k = actives_.size();
-    Eigen::VectorXcd b(static_cast<Eigen::Index>(k));
+    ct::VectorXcd b(static_cast<Eigen::Index>(k));
     for (std::size_t i = 0; i < k; ++i) {
         // b_i = x_i^H y (Eigen dot conjugates the left factor)
         b(static_cast<Eigen::Index>(i)) = get_column(actives_[i]).dot(y_);
@@ -171,8 +172,8 @@ void CTSolverOMP::update_beta_path() {
 
     // Hermitian normal equations (X_A^H X_A) beta = X_A^H y via
     // R^H (R beta) = b — the exact complex least-squares refit.
-    Eigen::VectorXcd u = backsolve_adjoint(R_, b);
-    Eigen::VectorXcd beta_A = backsolve(R_, u);
+    ct::VectorXcd u = backsolve_adjoint(R_, b);
+    ct::VectorXcd beta_A = backsolve(R_, u);
 
     // Full OLS refit: the step's support IS the active set.
     set_running_beta(actives_, beta_A);
@@ -199,8 +200,8 @@ void CTSolverOMP::save(const std::string& filename) const { save_impl(*this, fil
 
 
 CTSolverOMP CTSolverOMP::load(const std::string& filename,
-                                Eigen::Map<Eigen::MatrixXcd>& X,
-                                Eigen::Map<Eigen::MatrixXcd>& D) {
+                                Eigen::Map<ct::MatrixXcd>& X,
+                                Eigen::Map<ct::MatrixXcd>& D) {
     return load_impl<CTSolverOMP>(filename, X, D);
 }
 

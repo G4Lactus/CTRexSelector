@@ -77,6 +77,7 @@
 
 // ctsolvers includes
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -95,11 +96,11 @@ protected:
     // IEN-specific state variables
     // ============================================================================
     double lambda2_{0.0};              ///< Group-penalty parameter as given, for columns of norm 1
-    Eigen::VectorXi groups_;           ///< 0-based contiguous group ids (length p)
+    ct::VectorXi groups_;           ///< 0-based contiguous group ids (length p)
     std::size_t M_{0};                 ///< Number of groups
     std::vector<int> group_of_unified_; ///< Group id per column of [X D]
-    Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group, with lambda2_on_columns()
-    Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums, set in every step
+    ct::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group, with lambda2_on_columns()
+    ct::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums, set in every step
 
 public:
     // ============================================================================
@@ -110,10 +111,10 @@ public:
      *  M - 1 without gaps). It reads lambda2 of the options (finite and >= 0). X and D are not copied: a
      *  writer (normalize or intercept) changes them in place and drops a column without variation: a zero
      *  column, and with intercept a constant one. A dropped column still counts in the size of its group. */
-    CTSolverIENET(Eigen::Map<Eigen::MatrixXcd>& X,
-                  Eigen::Map<Eigen::MatrixXcd>& D,
-                  Eigen::Map<Eigen::VectorXcd>& y,
-                  const Eigen::VectorXi& groups,
+    CTSolverIENET(Eigen::Map<ct::MatrixXcd>& X,
+                  Eigen::Map<ct::MatrixXcd>& D,
+                  Eigen::Map<ct::VectorXcd>& y,
+                  const ct::VectorXi& groups,
                   const CTSolverOptions& options = CTSolverOptions());
 
     /** @brief Default constructor for Cereal deserialization. */
@@ -161,7 +162,7 @@ public:
     double get_lambda2() const noexcept { return lambda2_; }
 
     /** @brief Get the group assignment (0-based, length p). */
-    const Eigen::VectorXi& get_groups() const noexcept { return groups_; }
+    const ct::VectorXi& get_groups() const noexcept { return groups_; }
 
     /** @brief Get the number of groups M. */
     std::size_t get_num_groups() const noexcept { return M_; }
@@ -203,8 +204,8 @@ public:
      * @throws std::runtime_error if the file cannot be opened or is refused.
      */
     static CTSolverIENET load(const std::string& filename,
-                               Eigen::Map<Eigen::MatrixXcd>& X,
-                               Eigen::Map<Eigen::MatrixXcd>& D);
+                               Eigen::Map<ct::MatrixXcd>& X,
+                               Eigen::Map<ct::MatrixXcd>& D);
 
 private:
     /**
@@ -212,10 +213,10 @@ private:
      * it runs in the base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
      * @throws std::invalid_argument when an argument is refused.
      */
-    static Eigen::Map<Eigen::MatrixXcd>& checked_design(Eigen::Map<Eigen::MatrixXcd>& X,
-                                                       const Eigen::Map<Eigen::MatrixXcd>& D,
+    static Eigen::Map<ct::MatrixXcd>& checked_design(Eigen::Map<ct::MatrixXcd>& X,
+                                                       const Eigen::Map<ct::MatrixXcd>& D,
                                                        double lambda2,
-                                                       const Eigen::VectorXi& groups);
+                                                       const ct::VectorXi& groups);
 
 protected:
     // ============================================================================
@@ -239,13 +240,13 @@ protected:
      * |x_j|^2 + lambda2/p_m, same-group cross products gain +lambda2/p_m
      * (REAL coupling added to the Hermitian cross terms).
      */
-    Eigen::MatrixXcd update_R_ienet(std::size_t j_new, double eps);
+    ct::MatrixXcd update_R_ienet(std::size_t j_new, double eps);
 
     /**
      * @brief Recompute the complex group direction sums
      * tau_m = sum_{k in group m} w_A(k) for the current step.
      */
-    void compute_group_dir_sums(const Eigen::Ref<const Eigen::VectorXcd>& w_A);
+    void compute_group_dir_sums(const Eigen::Ref<const ct::VectorXcd>& w_A);
 
     /**
      * @brief IEN step size via the complex equi-correlation quadratic with
@@ -256,9 +257,9 @@ protected:
      *
      * @return Pair of {gamma, projection vector a over the inactives}.
      */
-    std::pair<double, Eigen::VectorXcd> compute_step_size_ienet(
+    std::pair<double, ct::VectorXcd> compute_step_size_ienet(
         double Cmax,
-        const Eigen::Ref<const Eigen::VectorXcd>& u,
+        const Eigen::Ref<const ct::VectorXcd>& u,
         bool& fits_response) const;
 
     /**
@@ -267,7 +268,7 @@ protected:
      *        by level_off_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_ienet(double Cmax,
-                                                     const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+                                                     const Eigen::Ref<const ct::VectorXcd>& u) const;
 
     /**
      * @brief Update the modified correlations: Kahan increment on
@@ -276,7 +277,7 @@ protected:
      * c_j = x_j^H r - (lambda2/p_m) sigma_{m(j)} exactly.
      */
     void update_correlations_ienet(double gamma,
-                               const Eigen::Ref<const Eigen::VectorXcd>& a);
+                               const Eigen::Ref<const ct::VectorXcd>& a);
 };
 
 // ============================================================================

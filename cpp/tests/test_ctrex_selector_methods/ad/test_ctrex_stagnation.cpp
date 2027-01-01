@@ -15,6 +15,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
@@ -61,8 +62,8 @@ protected:
     bool resolved_stagnation(tc::CTRexControl ctrl) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         tc::CTRexSelector sel(Xm, ym, 0.2, ctrl);
         return sel.get_tloop_stagnation_stop();
     }
@@ -127,8 +128,8 @@ TEST(StagnationCount, TheLoopEndsWhereTheCountStaysAndGoesOnWhileItGrows) {
                 for (Eigen::Index j = 0; j < p; ++j) { X(i, j) = fx::draw_complex(gauss, rng); }
                 y(i) = fx::draw_complex(gauss, rng);
             }
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n);
             auto ctrl = fx::quiet_control<tc::CTRexControl>(1234);
             ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
             ctrl.max_dummy_multiplier = 5;
@@ -173,8 +174,8 @@ TEST(StagnationTrap, TheStopEndsTheGreedyNoiseTrap) {
 
         for (const bool stop : {true, false}) {
             ct::MatrixXcd X_copy = X;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X_copy.data(), n, p);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+            Eigen::Map<ct::MatrixXcd> Xm(X_copy.data(), n, p);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n);
             auto ctrl = fx::quiet_control<tc::CTRexControl>(static_cast<std::int64_t>(data_set));
             ctrl.max_dummy_multiplier = 5;
             ctrl.solver_type = disp::CTSolverType::CTOMP;

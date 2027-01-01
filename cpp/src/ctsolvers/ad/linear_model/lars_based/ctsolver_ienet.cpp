@@ -24,6 +24,7 @@
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -36,10 +37,10 @@ namespace fpc = ctrex::utils::fp_classify;
 // ============================================================================
 
 CTSolverIENET::CTSolverIENET(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D,
-    Eigen::Map<Eigen::VectorXcd>& y,
-    const Eigen::VectorXi& groups,
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D,
+    Eigen::Map<ct::VectorXcd>& y,
+    const ct::VectorXi& groups,
     const CTSolverOptions& options
 )
     : CTSolverLARS(checked_design(X, D, options.lambda2, groups), D, y, options, "CTIENET"),
@@ -62,7 +63,7 @@ CTSolverIENET::CTSolverIENET(
     }
 
     // ---- Group sizes p_m (REAL sizes) and derived constants ---------------
-    Eigen::VectorXd group_size = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(M_));
+    ct::VectorXd group_size = ct::VectorXd::Zero(static_cast<Eigen::Index>(M_));
     for (std::size_t j = 0; j < p; ++j) {
         group_size(groups_(static_cast<Eigen::Index>(j))) += 1.0;
     }
@@ -84,10 +85,10 @@ CTSolverIENET::CTSolverIENET(
 }
 
 
-Eigen::Map<Eigen::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<Eigen::MatrixXcd>& X,
-                                                            const Eigen::Map<Eigen::MatrixXcd>& D,
+Eigen::Map<ct::MatrixXcd>& CTSolverIENET::checked_design(Eigen::Map<ct::MatrixXcd>& X,
+                                                            const Eigen::Map<ct::MatrixXcd>& D,
                                                             double lambda2,
-                                                            const Eigen::VectorXi& groups) {
+                                                            const ct::VectorXi& groups) {
     if (fpc::isnan(lambda2) || lambda2 < 0.0) {
         std::ostringstream msg;
         msg << "CTIENET: lambda2 must be >= 0. Got: " << ctrex::utils::text::number(lambda2);
@@ -183,9 +184,9 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 4: Equi-angular computation (phase-aligned) and the
         //         complex group direction sums tau
         // ========================================================
-        Eigen::VectorXcd phase_vec = phase_vector();
-        Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
-        Eigen::VectorXcd u = equiangular_vector(w_A);
+        ct::VectorXcd phase_vec = phase_vector();
+        ct::VectorXcd w_A = equiangular_direction(phase_vec);
+        ct::VectorXcd u = equiangular_vector(w_A);
         compute_group_dir_sums(w_A);
 
         // ========================================================
@@ -246,7 +247,7 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
     for (auto j_new : new_vars) {
         // update_R_ienet never mutates R_. The rank stays where it was when it refuses the column
         // (mirror of CTSolverLARS::update_active_set).
-        Eigen::MatrixXcd new_R = update_R_ienet(j_new, eps_);
+        ct::MatrixXcd new_R = update_R_ienet(j_new, eps_);
 
         if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
@@ -266,17 +267,17 @@ std::vector<int> CTSolverIENET::update_active_set_ienet(
 }
 
 
-Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
+ct::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     std::size_t m = actives_.size();
     const int g_new = group_of_unified_[j_new];
     const double coupling = l2_over_pm_(g_new);
 
-    Eigen::Ref<const Eigen::VectorXcd> xnew = get_column(j_new);
+    Eigen::Ref<const ct::VectorXcd> xnew = get_column(j_new);
     // IEN diagonal entry: |x_j|^2 + lambda2 / p_m (real).
     double xtx = xnew.squaredNorm() + coupling;
 
     if (R_.size() == 0 || m == 0) {
-        Eigen::MatrixXcd new_R(1, 1);
+        ct::MatrixXcd new_R(1, 1);
         new_R(0, 0) = Scalar(std::sqrt(xtx), 0.0);
         last_update_R_rank_ = 1;
         return new_R;
@@ -284,14 +285,14 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
 
     // Hermitian cross products g_k = x_k^H x_new with the REAL within-group
     // coupling added for same-group actives.
-    Eigen::VectorXcd cross_prod(static_cast<Eigen::Index>(m));
+    ct::VectorXcd cross_prod(static_cast<Eigen::Index>(m));
     for (std::size_t k = 0; k < m; ++k) {
         Scalar v = get_column(actives_[k]).dot(xnew);
         if (group_of_unified_[actives_[k]] == g_new) { v += coupling; }
         cross_prod(static_cast<Eigen::Index>(k)) = v;
     }
 
-    Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
+    ct::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
 
     if (depends_on_actives(rpp_sq, xtx, eps)) {
@@ -300,7 +301,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
         return R_;
     }
 
-    Eigen::MatrixXcd new_R = Eigen::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
+    ct::MatrixXcd new_R = ct::MatrixXcd::Zero(R_.rows() + 1, R_.cols() + 1);
     new_R.topLeftCorner(R_.rows(), R_.cols()) = R_;
     new_R.block(0, R_.cols(), R_.rows(), 1) = r;
     new_R(R_.rows(), R_.cols()) = Scalar(std::sqrt(rpp_sq), 0.0);
@@ -311,7 +312,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
 
 
 void CTSolverIENET::compute_group_dir_sums(
-    const Eigen::Ref<const Eigen::VectorXcd>& w_A) {
+    const Eigen::Ref<const ct::VectorXcd>& w_A) {
 
     // Sized here, because a loaded solver comes without it
     group_dir_sums_.setZero(static_cast<Eigen::Index>(M_));
@@ -322,13 +323,13 @@ void CTSolverIENET::compute_group_dir_sums(
 }
 
 
-std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
+std::pair<double, ct::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     double Cmax,
-    const Eigen::Ref<const Eigen::VectorXcd>& u,
+    const Eigen::Ref<const ct::VectorXcd>& u,
     bool& fits_response) const {
 
     std::size_t num_inactives = inactives_.size();
-    Eigen::VectorXcd a(num_inactives);
+    ct::VectorXcd a(num_inactives);
 
     // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
     // no column can join, and the joining rates are still needed for the correlation update.
@@ -392,11 +393,11 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
 }
 
 
-double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
+double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<const ct::VectorXcd>& u) const {
     // The residual of the full step in the system: its data rows, and the group sums of the coefficients, which
     // stand in the group rows
-    Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
-    Eigen::VectorXcd group_sums = (Cmax / A_A_) * group_dir_sums_;
+    ct::VectorXcd residual = r_ - (Cmax / A_A_) * u;
+    ct::VectorXcd group_sums = (Cmax / A_A_) * group_dir_sums_;
     for (std::size_t s = 0; s < beta_idx_.size(); ++s) { group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s]; }
     return level_off_actives(
         [&](std::size_t j) {
@@ -416,7 +417,7 @@ double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<
 
 void CTSolverIENET::update_correlations_ienet(
     double gamma,
-    const Eigen::Ref<const Eigen::VectorXcd>& a) {
+    const Eigen::Ref<const ct::VectorXcd>& a) {
 
     std::size_t num_inactives = inactives_.size();
 
@@ -424,7 +425,7 @@ void CTSolverIENET::update_correlations_ienet(
         // Full refresh: the complex group sums sigma_m of the running
         // sparse coefficients first, then the modified correlations
         // c_j = x_j^H r - (lambda2/p_m) sigma_m.
-        Eigen::VectorXcd group_sums = Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
+        ct::VectorXcd group_sums = ct::VectorXcd::Zero(static_cast<Eigen::Index>(M_));
         for (std::size_t s = 0; s < beta_idx_.size(); ++s) {
             group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s];
         }
@@ -463,8 +464,8 @@ void CTSolverIENET::save(const std::string& filename) const { save_impl(*this, f
 
 
 CTSolverIENET CTSolverIENET::load(const std::string& filename,
-                                    Eigen::Map<Eigen::MatrixXcd>& X,
-                                    Eigen::Map<Eigen::MatrixXcd>& D) {
+                                    Eigen::Map<ct::MatrixXcd>& X,
+                                    Eigen::Map<ct::MatrixXcd>& D) {
     return load_impl<CTSolverIENET>(filename, X, D);
 }
 

@@ -50,16 +50,16 @@ namespace ctrex::utils::datageneration::datagen {
  */
 struct SyntheticData {
     /** @brief Complex design matrix (n x p), WCCCG predictors. */
-    ctrex::utils::types::MatrixXcd X;
+    ct::MatrixXcd X;
 
     /** @brief Noisy complex response vector (n). */
-    ctrex::utils::types::VectorXcd y;
+    ct::VectorXcd y;
 
     /** @brief Noise-free response X * beta (n). */
-    ctrex::utils::types::VectorXcd y_true;
+    ct::VectorXcd y_true;
 
     /** @brief True complex coefficient vector (p), sparse. */
-    ctrex::utils::types::VectorXcd beta;
+    ct::VectorXcd beta;
 
     /** @brief Indices of the true support (0-based, sorted). */
     std::vector<std::size_t> support;
@@ -91,7 +91,7 @@ struct SyntheticDataConfig {
     std::size_t n_actives = 5;
 
     /** @brief Value assigned to active coefficients. */
-    ctrex::utils::types::Scalar beta_value{1.0, 1.0};
+    ct::Scalar beta_value{1.0, 1.0};
 
     /** @brief Target linear SNR, which sets the noise when noise_power has no value. */
     double snr = 2.0;
@@ -129,9 +129,7 @@ inline SyntheticData generate_data(
     unsigned int seed,
     const SyntheticDataConfig& config = SyntheticDataConfig()
 ) {
-    using ctrex::utils::types::MatrixXcd;
-    using ctrex::utils::types::Scalar;
-    using ctrex::utils::types::VectorXcd;
+    using ct::Scalar;
     namespace noisegen = ctrex::utils::datageneration::noisegen;
 
     if (n < 1 || p < 1) {
@@ -180,7 +178,7 @@ inline SyntheticData generate_data(
                             static_cast<std::ptrdiff_t>(config.n_actives));
     std::sort(data.support.begin(), data.support.end());
 
-    data.beta = VectorXcd::Zero(p);
+    data.beta = ct::VectorXcd::Zero(p);
     for (auto idx : data.support) {
         data.beta(static_cast<Eigen::Index>(idx)) = config.beta_value;
     }

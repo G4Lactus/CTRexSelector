@@ -15,6 +15,7 @@
 
 // utils includes
 #include <cutils/openmp/utils_openmp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // =============================================================================
 
@@ -38,12 +39,12 @@ double scaled_squared_norm(CTSolverScalingMode mode, Eigen::Index n) noexcept {
 
 
 void preprocess_mat_statistics(
-    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+    Eigen::Ref<ct::MatrixXcd> X,
     bool center,
     bool normalize,
     double eps,
-    ctrex::utils::types::VectorXcd& X_means,
-    ctrex::utils::types::VectorXd& X_scales,
+    ct::VectorXcd& X_means,
+    ct::VectorXd& X_scales,
     std::vector<std::size_t>& dropped_indices,
     CTSolverScalingMode mode,
     int n_threads
@@ -146,11 +147,11 @@ void preprocess_mat_statistics(
 
 
 void restore_mat_statistics(
-    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+    Eigen::Ref<ct::MatrixXcd> X,
     bool centered,
-    const ctrex::utils::types::VectorXcd& X_means,
+    const ct::VectorXcd& X_means,
     bool normalized,
-    const ctrex::utils::types::VectorXd& X_scales,
+    const ct::VectorXd& X_scales,
     int n_threads
 ) {
     Eigen::Index pcols = X.cols();
@@ -174,8 +175,8 @@ void restore_mat_statistics(
 }
 
 
-bool center_response(Eigen::Ref<ctrex::utils::types::VectorXcd> y,
-                     ctrex::utils::types::Scalar& y_mean, double eps) {
+bool center_response(Eigen::Ref<ct::VectorXcd> y,
+                     ct::Scalar& y_mean, double eps) {
     y_mean = y.mean();
     y.array() -= y_mean;
 

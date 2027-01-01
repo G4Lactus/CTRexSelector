@@ -37,6 +37,7 @@
 #include <cutils/number_text.hpp>
 #include <cutils/logging/logger.hpp>
 #include <cutils/openmp/utils_eigen_threads.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -194,8 +195,8 @@ void refuse_foreign_solver(disp::CTSolverType solver_type, const char* selector)
 // ============================================================================
 
 CTRexSelector::CTRexSelector(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    const Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    const Eigen::Map<ct::VectorXcd>& y,
     double tFDR,
     CTRexControl ctrex_control
     )
@@ -207,8 +208,8 @@ CTRexSelector::CTRexSelector(
 
 
 CTRexSelector::CTRexSelector(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    const Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    const Eigen::Map<ct::VectorXcd>& y,
     double tFDR,
     CTRexControl ctrex_control,
     const DerivedCheck& derived_check,
@@ -606,8 +607,8 @@ void CTRexSelector::prepare_dummies_for_L_step(Eigen::Index num_dummies, std::si
     }
 
     experiment_runner_->set_design(
-        Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(), X_->cols()),
-        Eigen::Map<const Eigen::VectorXcd>(y_.data(),
+        Eigen::Map<const ct::MatrixXcd>(X_->data(), X_->rows(), X_->cols()),
+        Eigen::Map<const ct::VectorXcd>(y_.data(),
                                            y_.size()),
         std::move(blocks));
 }

@@ -40,7 +40,7 @@ namespace {
 struct Design {
     ct::MatrixXcd X;
     ct::VectorXcd y;
-    Eigen::VectorXi groups;
+    ct::VectorXi groups;
     Design(Eigen::Index n, Eigen::Index p) : X(n, p), y(n), groups(p) {
         ct::MatrixXcd noise(n, 1);
         dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 51);

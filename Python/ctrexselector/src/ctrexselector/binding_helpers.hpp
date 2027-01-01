@@ -22,6 +22,9 @@
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 namespace ctrex_py {
 
@@ -46,20 +49,20 @@ inline ComplexArray held_design(ComplexArray array, const char* name) {
 }
 
 /** @brief Returns the map over an array of held_design(). A one-dimensional array is one column. */
-inline Eigen::Map<Eigen::MatrixXcd> design_map(ComplexArray& array) {
+inline Eigen::Map<ct::MatrixXcd> design_map(ComplexArray& array) {
     return {array.mutable_data(), array.shape(0), array.ndim() == 2 ? array.shape(1) : 1};
 }
 
 /** @brief Returns the map over a matrix that is only read.
  *  @throws pybind11::value_error that names @p name when the array is no matrix. */
-inline Eigen::Map<const Eigen::MatrixXcd> matrix_map(const ComplexArray& array, const char* name) {
+inline Eigen::Map<const ct::MatrixXcd> matrix_map(const ComplexArray& array, const char* name) {
     check_matrix(array, name);
     return {array.data(), array.shape(0), array.ndim() == 2 ? array.shape(1) : 1};
 }
 
 /** @brief Returns the map over a vector that is only read. A matrix of one column or one row is a vector.
  *  @throws pybind11::value_error that names @p name for another shape. */
-inline Eigen::Map<const Eigen::VectorXcd> vector_map(const ComplexArray& array, const char* name) {
+inline Eigen::Map<const ct::VectorXcd> vector_map(const ComplexArray& array, const char* name) {
     const bool is_vector = array.ndim() == 1 || (array.ndim() == 2 && (array.shape(0) == 1 || array.shape(1) == 1));
     if (!is_vector) { throw pybind11::value_error(std::string(name) + " must be a vector."); }
     return {array.data(), array.size()};
@@ -67,14 +70,14 @@ inline Eigen::Map<const Eigen::VectorXcd> vector_map(const ComplexArray& array, 
 
 /** @brief Returns the map over a NumPy matrix that the C++ classes take. pybind11 hands over a writable,
  *  Fortran-contiguous complex128 array alone (another one raises TypeError), so no gap lies between two columns. */
-inline Eigen::Map<Eigen::MatrixXcd> design_map(Eigen::Ref<Eigen::MatrixXcd> M) {
+inline Eigen::Map<ct::MatrixXcd> design_map(Eigen::Ref<ct::MatrixXcd> M) {
     return {M.data(), M.rows(), M.cols()};
 }
 
 /** @brief Returns a map over a response vector. The selectors and the T-solvers copy the response and never write
  *  it, so the view of a read-only or converted array is enough. */
-inline Eigen::Map<Eigen::VectorXcd> response_map(const Eigen::Ref<const Eigen::VectorXcd>& y) {
-    return {const_cast<Eigen::VectorXcd::Scalar*>(y.data()), y.size()};
+inline Eigen::Map<ct::VectorXcd> response_map(const Eigen::Ref<const ct::VectorXcd>& y) {
+    return {const_cast<ct::VectorXcd::Scalar*>(y.data()), y.size()};
 }
 
 /** @brief Returns the function that binds a getter of the wrapped C++ object, Wrapper::core(). It returns a copy.

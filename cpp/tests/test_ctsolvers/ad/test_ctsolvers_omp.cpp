@@ -16,6 +16,7 @@
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 
@@ -88,9 +89,9 @@ protected:
     }
 
     omp::CTSolverOMP make_solver() {
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         return omp::CTSolverOMP(Xm, Dm, ym, {.normalize = false, .intercept = false});
     }
 
@@ -117,9 +118,9 @@ protected:
     /** @brief The first picks of 32 runs with the tie seeds 1 to 32, as 1-based actions. */
     std::set<int> first_picks(double alpha, double floor) {
         std::set<int> picks;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-        Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+        Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+        Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
         for (int seed = 1; seed <= 32; ++seed) {
             omp::CTSolverOMP solver(Xm, Dm, ym, {.normalize = false, .intercept = false, .tie_seed = seed,
                                                     .exch_tie_alpha = alpha, .exch_tie_floor = floor});
@@ -188,7 +189,7 @@ TEST_F(CTSolverOMPTest, RealDegenerationStaysReal) {
     auto solver = make_solver();
     solver.execute_step(/*T_stop=*/2, /*early_stop=*/true);
 
-    const Eigen::MatrixXcd path = solver.get_beta_path().dense();
+    const ct::MatrixXcd path = solver.get_beta_path().dense();
     EXPECT_LE(path.imag().cwiseAbs().maxCoeff(), 1e-12)
         << "real inputs must yield a real path";
 
@@ -303,8 +304,8 @@ TEST_F(CTSolverOMPTest, AnExactCopyIsDrawnWithAndWithoutTheTieBand) {
             for (int seed = 1; seed <= 32; ++seed) {
                 ct::MatrixXcd X_run = X, D_run = D;
                 ct::VectorXcd y_run = y;
-                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D.cols());
-                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D.cols());
+                Eigen::Map<ct::VectorXcd> ym(y_run.data(), n);
                 const double alpha = set % 2 == 0 ? 0.25 : 0.0;
                 omp::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = alpha});
                 solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
@@ -337,8 +338,8 @@ TEST_F(CTSolverOMPTest, RoundingChangesNoDrawOfTheTieBandBesideAnExactCopy) {
             const ct::VectorXcd y = 3.0 * X.col(0) + draw(1).col(0);
 
             const auto actions = [&](ct::MatrixXcd X_run, ct::MatrixXcd D_run, ct::VectorXcd y_run, int seed) {
-                Eigen::Map<Eigen::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D_run.cols());
-                Eigen::Map<Eigen::VectorXcd> ym(y_run.data(), n);
+                Eigen::Map<ct::MatrixXcd> Xm(X_run.data(), n, p), Dm(D_run.data(), n, D_run.cols());
+                Eigen::Map<ct::VectorXcd> ym(y_run.data(), n);
                 omp::CTSolverOMP solver(Xm, Dm, ym, {.tie_seed = seed, .exch_tie_alpha = 0.25});
                 solver.execute_step(/*T_stop=*/1, /*early_stop=*/true);
                 return solver.get_actions();
@@ -385,8 +386,8 @@ TEST_F(CTSolverOMPTest, SerializationAndWarmStartContinueIdentically) {
     const std::string path = ::testing::TempDir() + "ctomp_checkpoint.bin";
     warm.save(path);
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
     auto loaded = omp::CTSolverOMP::load(path, Xm, Dm);
     loaded.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -403,8 +404,8 @@ TEST_F(CTSolverOMPTest, ALoadedSolverKeepsTheTieBand) {
     constexpr double alpha = 1.0, floor = 0.2;
     const std::string path =
         ::testing::TempDir() + "ctomp_tie_band_" + std::to_string(std::random_device{}()) + ".bin";
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
 
     int other_without_band = 0, other_with_default_floor = 0;
     for (uint32_t seed = 1; seed <= 20; ++seed) {

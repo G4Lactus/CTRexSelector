@@ -17,6 +17,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 
@@ -43,7 +44,7 @@ protected:
 
     ct::MatrixXcd X_, D_;
     ct::VectorXcd y_;
-    Eigen::VectorXi groups_;
+    ct::VectorXi groups_;
 
     void SetUp() override {
         std::mt19937_64 rng(20260815u);
@@ -90,13 +91,13 @@ protected:
         }
     }
 
-    Eigen::Map<Eigen::MatrixXcd> map_X() {
+    Eigen::Map<ct::MatrixXcd> map_X() {
         return {X_.data(), X_.rows(), X_.cols()};
     }
-    Eigen::Map<Eigen::MatrixXcd> map_D() {
+    Eigen::Map<ct::MatrixXcd> map_D() {
         return {D_.data(), D_.rows(), D_.cols()};
     }
-    Eigen::Map<Eigen::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
+    Eigen::Map<ct::VectorXcd> map_y() { return {y_.data(), y_.size()}; }
 };
 
 TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
@@ -113,8 +114,8 @@ TEST_F(AugWrapperTest, NativeAndAugmentedENAgreeToMachinePrecision) {
         EXPECT_EQ(native.get_actions(), aug.get_actions())
             << "lambda2 = " << lambda2;
 
-        const Eigen::MatrixXcd bp_native = native.get_beta_path().dense();
-        const Eigen::MatrixXcd bp_aug = aug.get_beta_path().dense();
+        const ct::MatrixXcd bp_native = native.get_beta_path().dense();
+        const ct::MatrixXcd bp_aug = aug.get_beta_path().dense();
         ASSERT_EQ(bp_native.rows(), bp_aug.rows());
         const Eigen::Index ncol = std::min(bp_native.cols(), bp_aug.cols());
         ASSERT_GE(ncol, 3);
@@ -155,7 +156,7 @@ TEST_F(AugWrapperTest, AtLambda2ZeroTheWrappersFollowCTLARS) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
     lars::CTSolverLARS lars_path(Xm, Dm, ym, {.normalize = false, .intercept = false});
     lars_path.execute_step(/*T_stop=*/0, /*early_stop=*/false);
-    const Eigen::MatrixXcd bp_lars = lars_path.get_beta_path().dense();
+    const ct::MatrixXcd bp_lars = lars_path.get_beta_path().dense();
 
     {
         auto Xm2 = map_X(); auto Dm2 = map_D(); auto ym2 = map_y();
@@ -199,26 +200,26 @@ TEST_F(AugWrapperTest, IENGroupValidationThrows) {
     auto Xm = map_X(); auto Dm = map_D(); auto ym = map_y();
 
     // Wrong length
-    Eigen::VectorXi bad_len(p_ - 1);
+    ct::VectorXi bad_len(p_ - 1);
     bad_len.setZero();
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, bad_len, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     // Negative id
-    Eigen::VectorXi bad_neg = groups_;
+    ct::VectorXi bad_neg = groups_;
     bad_neg(0) = -1;
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, bad_neg, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     // Non-contiguous ids
-    Eigen::VectorXi bad_gap = groups_;
+    ct::VectorXi bad_gap = groups_;
     bad_gap(0) = 7;
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym, bad_gap, {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
 
     // Layer contract L % p != 0
     ct::MatrixXcd D_bad = D_.leftCols(num_dummies_ - 1);
-    Eigen::Map<Eigen::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
+    Eigen::Map<ct::MatrixXcd> Dm_bad(D_bad.data(), D_bad.rows(),
                                         D_bad.cols());
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm_bad, ym, groups_,
                                         {.normalize = false, .intercept = false, .lambda2 = 0.5}),
@@ -239,14 +240,14 @@ TEST_F(AugWrapperTest, ANaNLambda2AndAMisshapenDesignAreRefused) {
 
     // y with one entry too few, D with one row too few
     ct::VectorXcd y_short = y_.head(n_ - 1);
-    Eigen::Map<Eigen::VectorXcd> ym_short(y_short.data(), y_short.size());
+    Eigen::Map<ct::VectorXcd> ym_short(y_short.data(), y_short.size());
     EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm, ym_short,
         {.normalize = false, .intercept = false, .lambda2 = 0.5}), std::invalid_argument);
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm, ym_short, groups_,
                                         {.normalize = false, .intercept = false, .lambda2 = 0.5}),
                  std::invalid_argument);
     ct::MatrixXcd D_short = D_.topRows(n_ - 1);
-    Eigen::Map<Eigen::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
+    Eigen::Map<ct::MatrixXcd> Dm_short(D_short.data(), D_short.rows(), D_short.cols());
     EXPECT_THROW(lars::CTSolverENETAug(Xm, Dm_short, ym,
         {.normalize = false, .intercept = false, .lambda2 = 0.5}), std::invalid_argument);
     EXPECT_THROW(lars::CTSolverIENETAug(Xm, Dm_short, ym, groups_,
@@ -291,7 +292,7 @@ struct TiedDummyProblem {
     static constexpr Eigen::Index n = 40, p = 10, L = 10;
     ct::MatrixXcd X, D;
     ct::VectorXcd y;
-    Eigen::VectorXi groups;
+    ct::VectorXi groups;
 
     TiedDummyProblem() : X(n, p), D(n, L), y(n), groups(p) {
         std::mt19937_64 rng(3u);
@@ -337,9 +338,9 @@ TEST(TieSeedDispatch, AugmentedWrappersForwardThroughBasePointer) {
     using ctrex::ctsolvers::ad::CTSolverBase;
     TiedDummyProblem pb;
     const auto p = static_cast<std::size_t>(TiedDummyProblem::p);
-    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(pb.y.data(), pb.y.size());
     const CTSolverOptions reader{.normalize = false, .intercept = false, .lambda2 = 0.5};
 
     std::vector<std::size_t> seen_enet, seen_ienet;
@@ -378,9 +379,9 @@ TEST(TieSeedDispatch, AugmentedWrappersForwardThroughBasePointer) {
  *  seed below 0 seeds each engine from std::random_device. */
 TEST(TieSeedDispatch, TheDefaultTieSeedIsFixed) {
     TiedDummyProblem pb;
-    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(pb.y.data(), pb.y.size());
 
     const CTSolverOptions reader{.normalize = false, .intercept = false};
     EXPECT_EQ(reader.tie_seed, 0);
@@ -399,9 +400,9 @@ TEST(TieSeedDispatch, TheDefaultTieSeedIsFixed) {
  *  2^31 on. */
 TEST(TieSeedDispatch, ATieSeedOfTheOptionsGivesTheEngineOfTheSetter) {
     TiedDummyProblem pb;
-    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(pb.y.data(), pb.y.size());
 
     const CTSolverOptions reader{.normalize = false, .intercept = false};
     for (const std::uint32_t seed : {7u, 2147483648u, 3000000000u}) {
@@ -419,9 +420,9 @@ TEST(TieSeedDispatch, ATieSeedOfTheOptionsGivesTheEngineOfTheSetter) {
  *  default every build decides the two tied dummies alike, with a seed below 0 both survive at times. */
 TEST(TieSeedDispatch, TheInnerSolverOfAWrapperTakesTheTieSeedOfTheOptions) {
     TiedDummyProblem pb;
-    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(pb.y.data(), pb.y.size());
     const CTSolverOptions fixed{.normalize = false, .intercept = false, .lambda2 = 0.5};
     CTSolverOptions entropy = fixed;
     entropy.tie_seed = -1;
@@ -451,9 +452,9 @@ TEST(ToleranceDispatch, AugmentedWrappersForwardThroughBasePointer) {
     // pointer and on the concrete type. A refused tolerance changes nothing.
     using ctrex::ctsolvers::ad::CTSolverBase;
     TiedDummyProblem pb;
-    Eigen::Map<Eigen::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(pb.y.data(), pb.y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(pb.X.data(), pb.X.rows(), pb.X.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(pb.D.data(), pb.D.rows(), pb.D.cols());
+    Eigen::Map<ct::VectorXcd> ym(pb.y.data(), pb.y.size());
     const double stop_all = 1e6;
 
     for (double lambda2 : {0.0, 0.5}) {

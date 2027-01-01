@@ -46,7 +46,7 @@ ct::MatrixXcd random_complex(Eigen::Index n, Eigen::Index p, unsigned seed) {
 struct GroupedData {
     ct::MatrixXcd X;
     ct::VectorXcd y;
-    Eigen::VectorXi groups;
+    ct::VectorXi groups;
 };
 
 GroupedData make_grouped_data(Eigen::Index n, Eigen::Index n_groups,
@@ -96,7 +96,7 @@ void to_solver_scale(const ct::MatrixXcd& X, const ct::VectorXcd& y,
 void expect_kkt(const GroupedData& d, double lambda2, const ct::MatrixXcd& Xs, const ct::VectorXcd& yc,
                 const ms::InformedElasticNet& en) {
     const int M = d.groups.maxCoeff() + 1;
-    Eigen::VectorXd psz = Eigen::VectorXd::Zero(M);
+    ct::VectorXd psz = ct::VectorXd::Zero(M);
     for (Eigen::Index j = 0; j < d.groups.size(); ++j) {
         psz(d.groups(j)) += 1.0;
     }
@@ -288,7 +288,7 @@ TEST(InformedElasticNetTest, AFitThatThrowsClearsItsWarmStart) {
     EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, d.groups, grid); }), "(no std::invalid_argument)");
 
     // A refused id, then a cold start: the sweeps of the first fit, where the solution would save most of them
-    Eigen::VectorXi bad_groups = d.groups;
+    ct::VectorXi bad_groups = d.groups;
     bad_groups(5) = -1;
     en.set_warm_start(&solution);
     EXPECT_EQ(refusal_of([&] { en.fit(d.X, d.y, 0.9, bad_groups, grid); }),
@@ -377,7 +377,7 @@ TEST(InformedElasticNetTest, TruncationRulesAndValidation) {
     ms::InformedElasticNet bad;
     ct::VectorXd ok_grid(1);
     ok_grid << 0.5 * c_max;
-    Eigen::VectorXi bad_groups = d.groups;
+    ct::VectorXi bad_groups = d.groups;
     bad_groups(0) = 99;  // non-contiguous
     EXPECT_THROW(bad.fit(d.X, d.y, 0.5, bad_groups, ok_grid),
                  std::invalid_argument);
@@ -453,7 +453,7 @@ TEST(InformedElasticNetCVTest, ARefitThatThrowsLeavesNoEarlierFit) {
     ct::VectorXcd y_orth(4);
     y_orth << 1.0, -1.0, 1.0, -1.0;
     y_orth *= ct::Scalar(0.0, 1.0);
-    Eigen::VectorXi groups_orth(2);
+    ct::VectorXi groups_orth(2);
     groups_orth << 0, 1;
 
     ms::InformedElasticNetCV ien;
@@ -521,10 +521,10 @@ void expect_the_state_before_a_fit(const ms::InformedElasticNetCV& cv, const std
 // The group ids are read by the first fit of the reference scan, when both grids and the support cap are set.
 TEST(InformedElasticNetCVTest, AThrowOfTheReferenceScanLeavesNothingBehind) {
     const auto d = make_grouped_data(30, 3, 3, 44);
-    Eigen::VectorXi gap = d.groups, negative = d.groups;
+    ct::VectorXi gap = d.groups, negative = d.groups;
     gap(0) = 99;
     negative(8) = -1;
-    for (const Eigen::VectorXi& groups : {gap, negative}) {
+    for (const ct::VectorXi& groups : {gap, negative}) {
         ms::InformedElasticNetCV cv;
         EXPECT_THROW(cv.fit(d.X, d.y, groups, 5, 6, 1e3, 6), std::invalid_argument);
         expect_the_state_before_a_fit(cv, "group ids with a gap or below 0");
@@ -542,7 +542,7 @@ TEST(InformedElasticNetCVTest, ARefusedArgumentLeavesNothingBehind) {
 
 TEST(InformedElasticNetCVTest, AThrowAfterACompletedFitDropsThatFitToo) {
     const auto d = make_grouped_data(30, 3, 3, 46);
-    Eigen::VectorXi gap = d.groups;
+    ct::VectorXi gap = d.groups;
     gap(0) = 99;
     const ct::VectorXcd constant = ct::VectorXcd::Constant(30, ct::Scalar(2.0, 1.0));
     ms::InformedElasticNetCV cv;
@@ -567,7 +567,7 @@ TEST(InformedElasticNetCVTest, AThrowAfterACompletedFitDropsThatFitToo) {
 // the checks refuse, that finds no anchor of its grids, or that throws in the reference scan.
 TEST(InformedElasticNetCVTest, TheDiagnosticsSayRanAfterACompletedFitOnly) {
     const auto d = make_grouped_data(30, 3, 3, 43);
-    Eigen::VectorXi gap = d.groups;
+    ct::VectorXi gap = d.groups;
     gap(0) = 99;
     const ct::VectorXcd constant = ct::VectorXcd::Constant(30, ct::Scalar(2.0, 1.0));
     ms::InformedElasticNetCV cv;
@@ -640,7 +640,7 @@ TEST(InformedElasticNetCVTest, RefusesADesignWithoutColumnsAndANaNRatio) {
     const auto d = make_grouped_data(30, 3, 3, 12);
     ms::InformedElasticNetCV cv;
     const ct::MatrixXcd no_columns(30, 0);
-    const Eigen::VectorXi no_groups(0);
+    const ct::VectorXi no_groups(0);
     EXPECT_THROW(cv.fit(no_columns, d.y, no_groups, 5, 10), std::invalid_argument);
 
     EXPECT_THROW(cv.fit(d.X, d.y, d.groups, 5, 10, std::numeric_limits<double>::quiet_NaN()),

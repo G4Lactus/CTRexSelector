@@ -44,8 +44,8 @@ namespace ctrex::test::ctsolvers::ad::shared_rules {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 constexpr Eigen::Index num_rows = 40;
 constexpr Eigen::Index num_predictors = 8;  // and one layer of as many dummies
@@ -161,7 +161,7 @@ std::string tag_of() {
 template <typename T>
 std::unique_ptr<T> make_solver(Problem& c, const CTSolverOptions& options, Eigen::Index group_size = 4) {
     if constexpr (is_informed<T>) {
-        Eigen::VectorXi groups(c.X.cols());
+        ct::VectorXi groups(c.X.cols());
         for (Eigen::Index j = 0; j < c.X.cols(); ++j) { groups(j) = static_cast<int>(j / group_size); }
         return std::make_unique<T>(c.X_map, c.D_map, c.y_map, groups, options);
     } else {
@@ -599,7 +599,7 @@ TYPED_TEST(CTSolverRulesOfAWriter, TheRefusalOfAHeldMatrixCarriesTheTagOfTheSolv
     Problem other(raw_design());
     const auto build = [&](MatMap& X, MatMap& D) {
         if constexpr (is_informed<TypeParam>) {
-            const TypeParam solver(X, D, other.y_map, Eigen::VectorXi::Zero(num_predictors), options);
+            const TypeParam solver(X, D, other.y_map, ct::VectorXi::Zero(num_predictors), options);
         } else {
             const TypeParam solver(X, D, other.y_map, options);
         }
@@ -763,7 +763,7 @@ TYPED_TEST(CTSolverRulesOfAnInformedElasticNet, TheNumberOfGroupsIsReported) {
     if constexpr (ReportsItsNumberOfGroups<TypeParam>) {
         Design design = raw_design();
         design.D = shifted_columns(num_rows, 2 * num_predictors, 7);
-        Eigen::VectorXi groups(num_predictors);
+        ct::VectorXi groups(num_predictors);
         groups << 2, 0, 1, 0, 2, 1, 1, 0;
         for (const double lambda2 : {0.0, 0.5}) {
             Problem c(design);

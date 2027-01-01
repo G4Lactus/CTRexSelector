@@ -39,6 +39,7 @@
 #include <cutils/logging/logger.hpp>
 #include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -171,8 +172,8 @@ ct::MatrixXcd draw_proper_cluster(const ct::MatrixXcd& L, Eigen::Index n, std::m
 // ============================================================================
 
 CTRexGVSSelector::CTRexGVSSelector(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    const Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    const Eigen::Map<ct::VectorXcd>& y,
     double tFDR,
     CTRexGVSControl gvs_control
     )
@@ -538,7 +539,7 @@ void CTRexGVSSelector::on_select_begin() {
         // Cross-validation of the informed elastic-net criterion over a grid of lambda2, with the best lambda_1
         // for each value. It scales the columns to norm 1 itself, so its pick is stated for them. The lengths of
         // the two grids are cv_n_lambda2 and cv_n_lambda1, and the support cap follows cv_dfmax_ratio.
-        const Eigen::VectorXi& groups0 = gvs_result_.assigned_groups;
+        const ct::VectorXi& groups0 = gvs_result_.assigned_groups;
         ms::InformedElasticNetCV cv;
         cv.fit(*X_, y_, groups0, gvs_control_.cv_n_folds,
                gvs_control_.cv_n_lambda2, /*lambda2_ratio=*/1e4,
@@ -707,9 +708,9 @@ void CTRexGVSSelector::prepare_dummies_for_L_step(Eigen::Index num_dummies,
     // 4. Shared design: the PLAIN working X and the working response
     //    (centered only under CTRexControl::center).
     experiment_runner_->set_design(
-        Eigen::Map<const Eigen::MatrixXcd>(X_->data(), X_->rows(),
+        Eigen::Map<const ct::MatrixXcd>(X_->data(), X_->rows(),
                                            X_->cols()),
-        Eigen::Map<const Eigen::VectorXcd>(y_.data(),
+        Eigen::Map<const ct::VectorXcd>(y_.data(),
                                            y_.size()),
         std::move(blocks));
 }

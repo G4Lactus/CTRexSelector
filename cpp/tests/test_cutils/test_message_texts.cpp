@@ -101,7 +101,7 @@ TEST(MessageTexts, OneTextPerCondition) {
 TEST(MessageTexts, AFitWithoutASweepIsRefused) {
     const ct::MatrixXcd X = draw(20, 4, 3);
     const ct::VectorXcd y = draw(20, 1, 4).col(0);
-    const Eigen::VectorXi groups{{0, 0, 1, 1}};
+    const ct::VectorXi groups{{0, 0, 1, 1}};
     const ct::VectorXd grid{{1.0, 0.1}};
     for (const int max_iter : {0, -3}) {
         const std::string rule = "max_iter must be >= 1. Got: " + std::to_string(max_iter);

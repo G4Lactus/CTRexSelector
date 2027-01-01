@@ -49,8 +49,8 @@ namespace ctrex::test::ctrex_selector_methods::ad::ctrex_lambda2_scaling {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 // ------------------------------------------------------------------------------------------------
 // Data
@@ -240,7 +240,7 @@ private:
     /** @brief Returns the solver, the informed ones with the groups of the variables. */
     T built(const CTSolverOptions& options) {
         if constexpr (std::is_same_v<T, lars::CTSolverIENET> || std::is_same_v<T, lars::CTSolverIENETAug>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < groups.size(); ++j) { groups(j) = static_cast<int>(j / group_size); }
             return T(X_map, D_map, y_map, groups, options);
         } else {

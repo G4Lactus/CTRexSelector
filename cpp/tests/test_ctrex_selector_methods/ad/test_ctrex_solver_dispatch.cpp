@@ -15,6 +15,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/complex_draws.hpp"
 #include "../../support/quiet_control.hpp"
@@ -72,12 +73,12 @@ protected:
                                 long long tie_seed = -1) {
         // Maps are reseated per call via static thread-locals to keep the
         // reference members of SolverConfig valid for the test scope.
-        static thread_local Eigen::Map<Eigen::MatrixXcd> Xm{nullptr, 0, 0};
-        static thread_local Eigen::Map<Eigen::MatrixXcd> Dm{nullptr, 0, 0};
-        static thread_local Eigen::Map<Eigen::VectorXcd> ym{nullptr, 0};
-        new (&Xm) Eigen::Map<Eigen::MatrixXcd>(X_.data(), X_.rows(), X_.cols());
-        new (&Dm) Eigen::Map<Eigen::MatrixXcd>(D_.data(), D_.rows(), D_.cols());
-        new (&ym) Eigen::Map<Eigen::VectorXcd>(y_.data(), y_.size());
+        static thread_local Eigen::Map<ct::MatrixXcd> Xm{nullptr, 0, 0};
+        static thread_local Eigen::Map<ct::MatrixXcd> Dm{nullptr, 0, 0};
+        static thread_local Eigen::Map<ct::VectorXcd> ym{nullptr, 0};
+        new (&Xm) Eigen::Map<ct::MatrixXcd>(X_.data(), X_.rows(), X_.cols());
+        new (&Dm) Eigen::Map<ct::MatrixXcd>(D_.data(), D_.rows(), D_.cols());
+        new (&ym) Eigen::Map<ct::VectorXcd>(y_.data(), y_.size());
         return disp::SolverConfig{Xm, Dm, ym,
                                 /*normalize=*/false, /*intercept=*/false, /*precentered=*/false,
                                 /*verbose=*/false,
@@ -191,9 +192,9 @@ TEST_F(SolverDispatchTest, DispatchedSolverMatchesDirectConstruction) {
                                            make_config());
     dispatched->execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
-    Eigen::Map<Eigen::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
-    Eigen::Map<Eigen::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
-    Eigen::Map<Eigen::VectorXcd> ym(y_.data(), y_.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X_.data(), X_.rows(), X_.cols());
+    Eigen::Map<ct::MatrixXcd> Dm(D_.data(), D_.rows(), D_.cols());
+    Eigen::Map<ct::VectorXcd> ym(y_.data(), y_.size());
     lars::CTSolverLARS direct(Xm, Dm, ym, {.normalize = false, .intercept = false});
     direct.execute_step(/*T_stop=*/3, /*early_stop=*/true);
 
@@ -233,8 +234,8 @@ protected:
         ctrl.K = 10;
         ctrl.solver_type = type;
         ctrl.solver_params = std::move(hp);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         tc::CTRexSelector selector(Xm, ym, 0.2, ctrl);
         return selector.select();
     }

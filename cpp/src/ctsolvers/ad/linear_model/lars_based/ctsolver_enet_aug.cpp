@@ -23,6 +23,7 @@
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -32,8 +33,8 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // Alias
 // ============================================================================
 namespace {
-using MapMatXcd = Eigen::Map<Eigen::MatrixXcd>;
-using MapVecXcd = Eigen::Map<Eigen::VectorXcd>;
+using MapMatXcd = Eigen::Map<ct::MatrixXcd>;
+using MapVecXcd = Eigen::Map<ct::VectorXcd>;
 } // anonymous namespace
 
 namespace fpc = ctrex::utils::fp_classify;
@@ -231,9 +232,9 @@ SparseBetaPath CTSolverENETAug::get_beta_path() const {
 }
 
 
-Eigen::VectorXcd CTSolverENETAug::get_beta(int step) const {
+ct::VectorXcd CTSolverENETAug::get_beta(int step) const {
     if (!inner_) { return CTSolverBase::get_beta(step); }  // refuses: no path
-    Eigen::VectorXcd coef = inner_->get_beta(step);
+    ct::VectorXcd coef = inner_->get_beta(step);
     const std::vector<double> factors = correction_factors();
     for (std::size_t k = 0; k < factors.size(); ++k) {
         coef(static_cast<Eigen::Index>(inner_->actives_[k])) *= factors[k];
@@ -329,8 +330,8 @@ void CTSolverENETAug::save(const std::string& filename) const {
 
 CTSolverENETAug CTSolverENETAug::load(
     const std::string& filename,
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D
 ) {
     CTSolverENETAug solver;
     std::ifstream is(filename, std::ios::binary);

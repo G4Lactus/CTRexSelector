@@ -87,6 +87,7 @@
 #include <cutils/datageneration/utils_dummygen.hpp>
 #include <cmetrics/metrics.hpp>
 #include <cutils/random/portable_distributions.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
@@ -141,8 +142,8 @@ SelectorRun run_plain(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_
     control.K = K;
     control.seed = seed;
     control.verbose = false;
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
-    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     tc::CTRexSelector selector(X_map, y_map, tFDR, control);
     const auto result = selector.select();
     const double seconds =
@@ -163,8 +164,8 @@ SelectorRun run_da(ct::MatrixXcd X, ct::VectorXcd y, double tFDR, std::int64_t s
     da_control.verbose = false;
     da_control.da_method = da::DAMethod::BT;
     if (omp) { da_control.solver_type = disp::CTSolverType::CTOMP; }
-    Eigen::Map<Eigen::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
-    Eigen::Map<Eigen::VectorXcd> y_map(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> X_map(X.data(), X.rows(), X.cols());
+    Eigen::Map<ct::VectorXcd> y_map(y.data(), y.size());
     da::CTRexDASelector selector(X_map, y_map, tFDR, da_control);
     selector.select();
     const double seconds =

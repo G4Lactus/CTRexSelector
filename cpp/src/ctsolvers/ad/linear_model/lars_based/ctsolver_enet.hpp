@@ -89,6 +89,7 @@
 
 // ctsolvers includes
 #include <ctsolvers/ad/linear_model/lars_based/ctsolver_lars.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -125,9 +126,9 @@ public:
     /** @brief Constructs a CT-ENET solver on the data. X and D are not copied: a writer (normalize or intercept)
      *  changes them in place and drops a column without variation: a zero column, and with intercept a
      *  constant one. It reads lambda2 of the options (finite and >= 0). */
-    CTSolverENET(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverENET(Eigen::Map<ct::MatrixXcd>& X,
+                 Eigen::Map<ct::MatrixXcd>& D,
+                 Eigen::Map<ct::VectorXcd>& y,
                  const CTSolverOptions& options = CTSolverOptions());
 
     /**
@@ -182,7 +183,7 @@ public:
      *
      * @throws std::out_of_range for a step outside [0, steps] other than -1, std::logic_error without a path.
      */
-    Eigen::VectorXcd get_beta(int step = -1) const override;
+    ct::VectorXcd get_beta(int step = -1) const override;
 
     /** @brief Get the sparse EN-corrected coefficient path, whose columns are those of get_beta(). */
     SparseBetaPath get_beta_path() const override;
@@ -240,8 +241,8 @@ public:
      * @throws std::runtime_error if the file cannot be opened or is refused.
      */
     static CTSolverENET load(const std::string& filename,
-                              Eigen::Map<Eigen::MatrixXcd>& X,
-                              Eigen::Map<Eigen::MatrixXcd>& D);
+                              Eigen::Map<ct::MatrixXcd>& X,
+                              Eigen::Map<ct::MatrixXcd>& D);
 
 protected:
     // ============================================================================
@@ -262,7 +263,7 @@ protected:
      * modification: diagonal (|x_new|^2 + lambda2)/(1 + lambda2), cross
      * terms x_k^H x_new / (1 + lambda2) (no lambda2 off-diagonal).
      */
-    Eigen::MatrixXcd update_R(const Eigen::Ref<const Eigen::VectorXcd>& xnew,
+    ct::MatrixXcd update_R(const Eigen::Ref<const ct::VectorXcd>& xnew,
                              double eps) override;
 
     /** @brief Returns the p_total penalty rows that follow the n data rows of the augmented residual. */
@@ -284,21 +285,21 @@ private:
      * base-initializer, before the CT-LARS base constructor preprocesses X and D in place.
      * @throws std::invalid_argument if lambda2 is negative or not finite.
      */
-    static Eigen::Map<Eigen::MatrixXcd>& checked_design(Eigen::Map<Eigen::MatrixXcd>& X, double lambda2);
+    static Eigen::Map<ct::MatrixXcd>& checked_design(Eigen::Map<ct::MatrixXcd>& X, double lambda2);
 
     /**
      * @brief Observation-space equiangular vector for EN:
      * u1 = d2 * sum_k w_A(k) x_{a_k} (size n, complex).
      */
-    Eigen::VectorXcd equiangular_vector_u1(
-        const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+    ct::VectorXcd equiangular_vector_u1(
+        const Eigen::Ref<const ct::VectorXcd>& w_A) const;
 
     /**
      * @brief Penalty-space equiangular vector for EN:
      * u2(a_k) += w_A(k) * d1 * d2 (size p_total, complex).
      */
-    Eigen::VectorXcd equiangular_vector_u2(
-        const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+    ct::VectorXcd equiangular_vector_u2(
+        const Eigen::Ref<const ct::VectorXcd>& w_A) const;
 
     /**
      * @brief EN step size (joining time for the next inactive variable)
@@ -312,8 +313,8 @@ private:
      *         at most Cmax / A_A, which is also the step when saturated.
      */
     double compute_step_size_enet(double Cmax,
-                             const Eigen::Ref<const Eigen::VectorXcd>& u1,
-                             const Eigen::Ref<const Eigen::VectorXcd>& u2,
+                             const Eigen::Ref<const ct::VectorXcd>& u1,
+                             const Eigen::Ref<const ct::VectorXcd>& u2,
                              bool& fits_response) const;
 
     /**
@@ -322,8 +323,8 @@ private:
      *        level_off_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_enet(double Cmax,
-                                                    const Eigen::Ref<const Eigen::VectorXcd>& u1,
-                                                    const Eigen::Ref<const Eigen::VectorXcd>& u2) const;
+                                                    const Eigen::Ref<const ct::VectorXcd>& u1,
+                                                    const Eigen::Ref<const ct::VectorXcd>& u2) const;
 
 // ============================================================================
 }; /* End of class CTSolverENET */

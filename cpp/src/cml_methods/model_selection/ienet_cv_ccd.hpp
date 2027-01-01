@@ -123,10 +123,10 @@ namespace ctrex::ml_methods::model_selection {
  */
 class InformedElasticNet {
 public:
-    using Scalar = ctrex::utils::types::Scalar;  ///< std::complex<double>
-    using MatrixXcd = ctrex::utils::types::MatrixXcd;
-    using VectorXcd = ctrex::utils::types::VectorXcd;
-    using VectorXd = ctrex::utils::types::VectorXd;
+    using Scalar = ct::Scalar;  ///< std::complex<double>
+    using MatrixXcd = ct::MatrixXcd;
+    using VectorXcd = ct::VectorXcd;
+    using VectorXd = ct::VectorXd;
 
     /** @brief Constructs the model with a thread budget for the Eigen product of predict() (default: the
      *  budget of the library). fit() has no product that Eigen runs on a team and takes one thread.
@@ -183,7 +183,7 @@ public:
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
              double lambda2,
-             const Eigen::VectorXi& groups,
+             const ct::VectorXi& groups,
              Eigen::Ref<const VectorXd> lambda1_grid,
              int max_iter = 100000,
              double tol = 1e-7,
@@ -272,7 +272,7 @@ public:
 private:
     // ---- penalty configuration ---------------------------------------------
 
-    void setup_group_penalty(const Eigen::VectorXi& groups, Eigen::Index p) {
+    void setup_group_penalty(const ct::VectorXi& groups, Eigen::Index p) {
         if (groups.size() != p) {
             throw std::invalid_argument(
                 "InformedElasticNet: groups must have one entry per column of X. Got: " +
@@ -600,10 +600,10 @@ private:
  */
 class InformedElasticNetCV {
 public:
-    using Scalar = ctrex::utils::types::Scalar;
-    using MatrixXcd = ctrex::utils::types::MatrixXcd;
-    using VectorXcd = ctrex::utils::types::VectorXcd;
-    using VectorXd = ctrex::utils::types::VectorXd;
+    using Scalar = ct::Scalar;
+    using MatrixXcd = ct::MatrixXcd;
+    using VectorXcd = ct::VectorXcd;
+    using VectorXd = ct::VectorXd;
 
     /** @brief Coordinate-descent tolerance of the tuner. The CV compares predictions on a grid, which needs
      *  fewer digits than a reported path: the fit() of InformedElasticNet keeps 1e-7 (reference: 1e-4). */
@@ -654,7 +654,7 @@ public:
      */
     void fit(Eigen::Ref<const MatrixXcd> X,
              Eigen::Ref<const VectorXcd> y,
-             const Eigen::VectorXi& groups,
+             const ct::VectorXi& groups,
              int n_folds = 10,
              Eigen::Index n_lambda2 = 100,
              double lambda2_ratio = 1e4,
@@ -721,7 +721,7 @@ public:
     }
 
     /** @brief Full mean CV-MSE surface (n_lambda2 x n_lambda1). */
-    const Eigen::MatrixXd& get_cv_mse_full() const noexcept {
+    const ct::MatrixXd& get_cv_mse_full() const noexcept {
         return cv_mse_full_;
     }
 
@@ -729,7 +729,7 @@ public:
      *  once by the full-data reference scan (fdev/devmax/dfmax). Entries
      *  below `get_lambda1s().size()` mark a truncated path whose MSE row is
      *  constant-extended. */
-    const Eigen::VectorXi& get_path_lengths() const noexcept {
+    const ct::VectorXi& get_path_lengths() const noexcept {
         return path_lengths_;
     }
 
@@ -969,7 +969,7 @@ private:
         }
 
         // fold-wise MSE surfaces
-        std::vector<Eigen::MatrixXd> fold_mse(
+        std::vector<ct::MatrixXd> fold_mse(
             static_cast<std::size_t>(n_folds));
 
         for (int f = 0; f < n_folds; ++f) {
@@ -997,7 +997,7 @@ private:
             // MSE row is constant-extended (duplicates the last computed
             // value — cannot create a spurious row minimum), keeping the
             // rectangular surface contract intact.
-            Eigen::MatrixXd mse(K2, K1);
+            ct::MatrixXd mse(K2, K1);
             MatrixXcd warm_fold;
             for (Eigen::Index k2 = 0; k2 < K2; ++k2) {
                 const Eigen::Index len = k1_len[static_cast<std::size_t>(k2)];
@@ -1026,7 +1026,7 @@ private:
         }
         cv_mse_full_ /= static_cast<double>(n_folds);
 
-        Eigen::MatrixXd sem_full(K2, K1);
+        ct::MatrixXd sem_full(K2, K1);
         {
             const double inv_F = 1.0 / static_cast<double>(n_folds);
             const double inv_Fminus = 1.0 / static_cast<double>(n_folds - 1);
@@ -1137,15 +1137,15 @@ private:
 
     // --- members ------------------------------------------------------------
     bool fitted_ = false;
-    Eigen::VectorXi groups_;
+    ct::VectorXi groups_;
 
     VectorXd lambdas_;          ///< lambda2 grid (ascending)
     VectorXd lambda1s_;         ///< shared lambda1 path (descending)
     VectorXd cv_mse_;           ///< profiled curve
     VectorXd cv_sem_;
     VectorXd lambda1_profile_;
-    Eigen::MatrixXd cv_mse_full_;   ///< K2 x K1 surface
-    Eigen::VectorXi path_lengths_;  ///< fitted lambda1 prefix per lambda2
+    ct::MatrixXd cv_mse_full_;   ///< K2 x K1 surface
+    ct::VectorXi path_lengths_;  ///< fitted lambda1 prefix per lambda2
     Eigen::Index index_min_ = 0;
     Eigen::Index index_1se_ = 0;
     Eigen::Index num_profile_at_edge_ = 0;

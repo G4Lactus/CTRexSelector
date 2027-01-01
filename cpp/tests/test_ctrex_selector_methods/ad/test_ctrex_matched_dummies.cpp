@@ -54,8 +54,8 @@ namespace ctrex::test::ctrex_selector_methods::ad::ctrex_matched_dummies {
 namespace {
 
 using DummyType = dummygen::DummyDistribution::Type;
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 // ------------------------------------------------------------------------------------------------
 // The expected values, recomputed

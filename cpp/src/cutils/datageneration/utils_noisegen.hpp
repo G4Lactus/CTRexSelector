@@ -75,7 +75,7 @@ inline double snr_linear_to_db(double snr) {
  *
  * @return Mean squared modulus of the entries.
  */
-inline double signal_power(const ctrex::utils::types::VectorXcd& y) {
+inline double signal_power(const ct::VectorXcd& y) {
     if (y.size() == 0) {
         throw std::invalid_argument("signal_power: y must have at least one entry. Got: 0 entries.");
     }
@@ -94,7 +94,7 @@ inline double signal_power(const ctrex::utils::types::VectorXcd& y) {
  * @throws std::invalid_argument if snr is not > 0 (NaN included).
  */
 inline double noise_power_for_snr(
-    const ctrex::utils::types::VectorXcd& y_true,
+    const ct::VectorXcd& y_true,
     double snr
 ) {
     if (ctrex::utils::fp_classify::isnan(snr) || snr <= 0.0) {
@@ -119,13 +119,12 @@ inline double noise_power_for_snr(
  *
  * @throws std::invalid_argument if noise_power is negative or not finite.
  */
-inline ctrex::utils::types::VectorXcd generate_noise(
+inline ct::VectorXcd generate_noise(
     Eigen::Index n,
     double noise_power,
     unsigned int seed
 ) {
-    using ctrex::utils::types::Scalar;
-    using ctrex::utils::types::VectorXcd;
+    using ct::Scalar;
 
     if (!ctrex::utils::fp_classify::isfinite(noise_power) || noise_power < 0.0) {
         throw std::invalid_argument("generate_noise: noise_power must be >= 0 and finite. Got: " +
@@ -135,7 +134,7 @@ inline ctrex::utils::types::VectorXcd generate_noise(
     const double component_sd = std::sqrt(noise_power / 2.0);
     std::mt19937 gen(seed);
 
-    VectorXcd z(n);
+    ct::VectorXcd z(n);
     for (Eigen::Index i = 0; i < n; ++i) {
         const auto [re, im] = ctrex::utils::random::normal_pair(gen);
         z(i) = Scalar(component_sd * re, component_sd * im);

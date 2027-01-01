@@ -21,6 +21,9 @@
 #include <ctsolvers/ctsolvers.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
 #include <cutils/version.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 // ===================================================================================
 
@@ -40,8 +43,8 @@ int main() {
     control.K = 5;
     control.seed = 42;
     control.verbose = false;
-    Eigen::Map<Eigen::MatrixXcd> X(data.X.data(), n, p);
-    Eigen::Map<Eigen::VectorXcd> y(data.y.data(), n);
+    Eigen::Map<ct::MatrixXcd> X(data.X.data(), n, p);
+    Eigen::Map<ct::VectorXcd> y(data.y.data(), n);
     tc::CTRexSelector selector(X, y, 0.2, control);
     const auto result = selector.select();
 

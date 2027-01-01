@@ -43,9 +43,9 @@ namespace fpc = ctrex::utils::fp_classify;
 // ============================================================================
 
 CTSolverLARS::CTSolverLARS(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D,
-    Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D,
+    Eigen::Map<ct::VectorXcd>& y,
     const CTSolverOptions& options
     )
     : CTSolverLARS(X, D, y, options, std::string()) {
@@ -54,9 +54,9 @@ CTSolverLARS::CTSolverLARS(
 
 
 CTSolverLARS::CTSolverLARS(
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D,
-    Eigen::Map<Eigen::VectorXcd>& y,
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D,
+    Eigen::Map<ct::VectorXcd>& y,
     const CTSolverOptions& options,
     std::string tag,
     std::vector<std::size_t> preset_dropped
@@ -91,7 +91,7 @@ CTSolverLARS::CTSolverLARS(
     // 4. Initialize CT-LARS specific states
     lambda_.reserve(max_actives_ + 1);
     correlation_compensation_ =
-        Eigen::VectorXcd::Zero(static_cast<Eigen::Index>(p_total));
+        ct::VectorXcd::Zero(static_cast<Eigen::Index>(p_total));
     initialize_correlations();
 }
 
@@ -173,9 +173,9 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // ========================================================
         // STEP 3: Equi-angular computations (phase-aligned)
         // ========================================================
-        Eigen::VectorXcd phase_vec = phase_vector();
-        Eigen::VectorXcd w_A = equiangular_direction(phase_vec);
-        Eigen::VectorXcd u = equiangular_vector(w_A);
+        ct::VectorXcd phase_vec = phase_vector();
+        ct::VectorXcd w_A = equiangular_direction(phase_vec);
+        ct::VectorXcd u = equiangular_vector(w_A);
         bool fits_response = false;
         auto [gamma, a] = compute_step_size(Cmax, u, fits_response);
 
@@ -220,7 +220,7 @@ bool CTSolverLARS::is_active_system_full() const {
 
 void CTSolverLARS::update_correlations(
     double gamma,
-    const Eigen::Ref<const Eigen::VectorXcd>& a
+    const Eigen::Ref<const ct::VectorXcd>& a
 ) {
     std::size_t num_inactives = inactives_.size();
 
@@ -253,7 +253,7 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
 
     for (auto j_new : new_vars) {
         // update_R never mutates R_. The rank stays where it was when it refuses the column
-        Eigen::MatrixXcd new_R = update_R(get_column(j_new), eps_);
+        ct::MatrixXcd new_R = update_R(get_column(j_new), eps_);
 
         if (last_update_R_rank_ == static_cast<int>(actives_.size())) {
             dropped_indices_.push_back(j_new);
@@ -273,7 +273,7 @@ std::vector<int> CTSolverLARS::update_active_set(const std::vector<std::size_t>&
 }
 
 
-void CTSolverLARS::update_beta_path(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma) {
+void CTSolverLARS::update_beta_path(const Eigen::Ref<const ct::VectorXcd>& w_A, double gamma) {
     // Advance the running sparse coefficients in place; the caller records
     // the step snapshot via record_beta_step().
     for (std::size_t k = 0; k < actives_.size(); ++k) {
@@ -282,8 +282,8 @@ void CTSolverLARS::update_beta_path(const Eigen::Ref<const Eigen::VectorXcd>& w_
 }
 
 
-Eigen::VectorXcd CTSolverLARS::phase_vector() const {
-    Eigen::VectorXcd phase_vec(static_cast<Eigen::Index>(actives_.size()));
+ct::VectorXcd CTSolverLARS::phase_vector() const {
+    ct::VectorXcd phase_vec(static_cast<Eigen::Index>(actives_.size()));
     for (std::size_t i = 0; i < actives_.size(); ++i) {
         phase_vec(static_cast<Eigen::Index>(i)) = ct::complex_signum(
             correlations_(static_cast<Eigen::Index>(actives_[i])));
@@ -292,12 +292,12 @@ Eigen::VectorXcd CTSolverLARS::phase_vector() const {
 }
 
 
-Eigen::VectorXcd CTSolverLARS::equiangular_direction(
-    const Eigen::Ref<const Eigen::VectorXcd>& phase) {
+ct::VectorXcd CTSolverLARS::equiangular_direction(
+    const Eigen::Ref<const ct::VectorXcd>& phase) {
 
     std::size_t m = R_.rows();
     if (m == 1) {
-        Eigen::VectorXcd GAi_s(1);
+        ct::VectorXcd GAi_s(1);
         double diag = R_(0, 0).real();
         GAi_s(0) = phase(0) / (diag * diag);
         // s^H G^-1 s = |s|^2 / diag^2 = 1 / diag^2 (unit-modulus phase)
@@ -306,7 +306,7 @@ Eigen::VectorXcd CTSolverLARS::equiangular_direction(
     } else {
         // G^-1 s via R^H (R x) = s (two triangular solves on the unsigned
         // Hermitian Gram factor)
-        Eigen::VectorXcd GAi_s = backsolve(R_, backsolve_adjoint(R_, phase));
+        ct::VectorXcd GAi_s = backsolve(R_, backsolve_adjoint(R_, phase));
         // s^H G^-1 s is real for Hermitian G; Re() guards rounding residue
         A_A_ = 1.0 / std::sqrt(std::real(phase.dot(GAi_s)));
         return A_A_ * GAi_s;
@@ -314,9 +314,9 @@ Eigen::VectorXcd CTSolverLARS::equiangular_direction(
 }
 
 
-Eigen::VectorXcd CTSolverLARS::equiangular_vector(
-    const Eigen::Ref<const Eigen::VectorXcd>& w_A) const {
-    Eigen::VectorXcd u = Eigen::VectorXcd::Zero(X_->rows());
+ct::VectorXcd CTSolverLARS::equiangular_vector(
+    const Eigen::Ref<const ct::VectorXcd>& w_A) const {
+    ct::VectorXcd u = ct::VectorXcd::Zero(X_->rows());
 
     for (std::size_t k = 0; k < static_cast<std::size_t>(actives_.size()); ++k) {
         u += w_A(static_cast<Eigen::Index>(k)) *
@@ -326,14 +326,14 @@ Eigen::VectorXcd CTSolverLARS::equiangular_vector(
 }
 
 
-std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
+std::pair<double, ct::VectorXcd> CTSolverLARS::compute_step_size(
     double Cmax,
-    const Eigen::Ref<const Eigen::VectorXcd>& u,
+    const Eigen::Ref<const ct::VectorXcd>& u,
     bool& fits_response) const
 {
 
     std::size_t num_inactives = inactives_.size();
-    Eigen::VectorXcd a(num_inactives);
+    ct::VectorXcd a(num_inactives);
 
     // The step as a fraction of the full least-squares step Cmax / A_A, which caps it. In a full active system
     // no column can join, and the joining rates are still needed for the correlation update.
@@ -392,9 +392,9 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 }
 
 
-double CTSolverLARS::level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
+double CTSolverLARS::level_after_full_step(double Cmax, const Eigen::Ref<const ct::VectorXcd>& u) const {
     // The residual of the full step, by the running numbers first
-    Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
+    ct::VectorXcd residual = r_ - (Cmax / A_A_) * u;
     return level_off_actives([&](std::size_t j) { return get_column(j).dot(residual); },
                                  [&](std::size_t j, Scalar c) { residual -= c * get_column(j); },
                                  [&] { residual = y_; });
@@ -439,8 +439,8 @@ void CTSolverLARS::save(const std::string& filename) const { save_impl(*this, fi
 
 
 CTSolverLARS CTSolverLARS::load(const std::string& filename,
-                                  Eigen::Map<Eigen::MatrixXcd>& X,
-                                  Eigen::Map<Eigen::MatrixXcd>& D) {
+                                  Eigen::Map<ct::MatrixXcd>& X,
+                                  Eigen::Map<ct::MatrixXcd>& D) {
     return load_impl<CTSolverLARS>(filename, X, D);
 }
 

@@ -42,8 +42,8 @@ namespace ctrex::test::ctsolvers::ad::buffer_guard {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief A solver whose constructor throws after its base standardized X and D in place. */
 struct ThrowsAfterTheBase : lars::CTSolverLARS {

@@ -59,7 +59,7 @@ TEST(SerializationTest, ComplexVectorRoundTrip) {
 }
 
 TEST(SerializationTest, RealMatrixStillSupported) {
-    Eigen::MatrixXd m = Eigen::MatrixXd::Random(5, 3);
+    ct::MatrixXd m = ct::MatrixXd::Random(5, 3);
 
     std::stringstream ss;
     {
@@ -67,7 +67,7 @@ TEST(SerializationTest, RealMatrixStillSupported) {
         oar(m);
     }
 
-    Eigen::MatrixXd loaded;
+    ct::MatrixXd loaded;
     {
         cereal::PortableBinaryInputArchive iar(ss);
         iar(loaded);

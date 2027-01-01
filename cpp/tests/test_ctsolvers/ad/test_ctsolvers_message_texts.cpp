@@ -30,9 +30,9 @@ struct Data {
     ct::MatrixXcd X;
     ct::MatrixXcd D;
     ct::VectorXcd y;
-    Eigen::Map<Eigen::MatrixXcd> X_map;
-    Eigen::Map<Eigen::MatrixXcd> D_map;
-    Eigen::Map<Eigen::VectorXcd> y_map;
+    Eigen::Map<ct::MatrixXcd> X_map;
+    Eigen::Map<ct::MatrixXcd> D_map;
+    Eigen::Map<ct::VectorXcd> y_map;
 
     explicit Data(Eigen::Index n = 40, Eigen::Index p = 8)
         : X(draw(n, p, 3)), D(draw(n, p, 7)),
@@ -62,8 +62,8 @@ std::string text_of(Call&& call) {
 }
 
 /** @brief Two groups of four columns each. */
-Eigen::VectorXi two_groups() {
-    Eigen::VectorXi groups(8);
+ct::VectorXi two_groups() {
+    ct::VectorXi groups(8);
     groups << 0, 0, 0, 0, 1, 1, 1, 1;
     return groups;
 }
@@ -112,7 +112,7 @@ TEST(CTSolverMessageTexts, ASolverSpeaksUnderItsTag) {
 /** @brief The four elastic-net solvers refuse a negative lambda2 in one sentence, each under its tag. */
 TEST(CTSolverMessageTexts, TheTwinsRefuseANegativeLambda2InOneSentence) {
     Data d;
-    const Eigen::VectorXi groups = two_groups();
+    const ct::VectorXi groups = two_groups();
     const std::string refusal = ": lambda2 must be >= 0. Got: -0.5";
     EXPECT_EQ(text_of([&] { lars::CTSolverENET s(d.X_map, d.D_map, d.y_map,
                                                  {.normalize = false, .intercept = false, .lambda2 = -0.5}); }),

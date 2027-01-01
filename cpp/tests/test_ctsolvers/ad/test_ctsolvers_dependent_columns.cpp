@@ -34,8 +34,8 @@ namespace ctrex::test::ctsolvers::ad::dependent_columns {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief A design matrix, a dummy matrix and a response. */
 struct Design {
@@ -92,7 +92,7 @@ struct FullPath {
           y_map(y.data(), y.size()) {
         const lg::ScopedWarningsOff quiet(true);
         if constexpr (is_informed<T>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 5); }
             solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
         } else {
@@ -229,7 +229,7 @@ TYPED_TEST(CTSolverDependentColumn, ManyRefusedColumnsDoNotEndThePath) {
         VecMap y_map(y.data(), y.size());
         std::unique_ptr<TypeParam> solver;
         if constexpr (is_informed<TypeParam>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / 5); }
             solver = std::make_unique<TypeParam>(X_map, D_map, y_map, groups, plain_options());
         } else {

@@ -14,6 +14,7 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_experiment_runner.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_fdp.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "../../support/quiet_control.hpp"
 #include "../../support/scripted_path.hpp"
@@ -78,8 +79,8 @@ public:
         const Eigen::Index n = 4;
         design_ = ct::MatrixXcd::Zero(n, p);
         response_ = ct::VectorXcd::Zero(n);
-        set_design(Eigen::Map<const Eigen::MatrixXcd>(design_.data(), n, p),
-                  Eigen::Map<const Eigen::VectorXcd>(response_.data(), n),
+        set_design(Eigen::Map<const ct::MatrixXcd>(design_.data(), n, p),
+                  Eigen::Map<const ct::VectorXcd>(response_.data(), n),
                   std::vector<ct::MatrixXcd>(static_cast<std::size_t>(K_),
                                              ct::MatrixXcd::Zero(n, 1)));
         return run(1);
@@ -166,7 +167,7 @@ protected:
  *  has normalized X (as a derived selector's checks do). */
 class ThrowingDerivedSelector : public tc::CTRexSelector {
 public:
-    ThrowingDerivedSelector(Eigen::Map<Eigen::MatrixXcd>& X, const Eigen::Map<Eigen::VectorXcd>& y,
+    ThrowingDerivedSelector(Eigen::Map<ct::MatrixXcd>& X, const Eigen::Map<ct::VectorXcd>& y,
                             double tFDR, const tc::CTRexControl& ctrl)
         : tc::CTRexSelector(X, y, tFDR, ctrl) {
         throw std::invalid_argument("probe: derived check failed");
@@ -205,8 +206,8 @@ protected:
 
     template <typename Runner>
     void set_design(Runner& runner) const {
-        Eigen::Map<const Eigen::MatrixXcd> Xm(X_.data(), n_, p_);
-        Eigen::Map<const Eigen::VectorXcd> ym(y_.data(), n_);
+        Eigen::Map<const ct::MatrixXcd> Xm(X_.data(), n_, p_);
+        Eigen::Map<const ct::VectorXcd> ym(y_.data(), n_);
         runner.set_design(Xm, ym, dummy_blocks());
     }
 };
@@ -242,8 +243,8 @@ TEST_F(ExperimentRunnerTest, ACenteredDesignMakesTheSolversCountTheIntercept) {
     for (const bool center : {false, true}) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K_;
         ctrl.center = center;
@@ -278,8 +279,8 @@ TEST_F(ExperimentRunnerTest, TheTieSeedOfASolverFollowsTheSeedOfTheSelector) {
     for (const std::int64_t seed : {std::int64_t{7}, std::int64_t{-1}}) {
         ct::MatrixXcd X = X_;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(seed);
         ctrl.K = K_;
         const RunnerStateProbe selector(Xm, ym, 0.2, ctrl);
@@ -362,8 +363,8 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
         {
             ct::MatrixXcd X = X_;
             ct::VectorXcd y = y_;
-            Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-            Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+            Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+            Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
             auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
             ctrl.K = K;
             const VotingGridProbe probe(Xm, ym, 0.2, ctrl);
@@ -407,8 +408,8 @@ TEST_F(ExperimentRunnerTest, TLoopStopsByTheFdpRuleAtTheTopLevel) {
     for (const int K : {14, 24, 28}) {
         ct::MatrixXcd X = standardized_matrix(n, p, 77);
         ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K;
         ctrl.max_dummy_multiplier = 1;  // one L step: num_dummies = p
@@ -439,8 +440,8 @@ TEST_F(ExperimentRunnerTest, UseMaxTStopSetsTheBoundOfTheTLoop) {
     for (const bool use_max_T_stop : {true, false}) {
         ct::MatrixXcd X = standardized_matrix(n, p, 77);
         ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.lloop_strategy = tc::LLoopStrategy::SKIPL;
         ctrl.max_dummy_multiplier = 2;
@@ -463,8 +464,8 @@ TEST_F(ExperimentRunnerTest, TheLLoopReadsTheLevelOfOptThresh) {
     for (const double opt_thresh : {0.75, 0.5}) {
         ct::MatrixXcd X = standardized_matrix(n, p, 77);
         ct::VectorXcd y = standardized_matrix(n, 1, 78).col(0);
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n, p);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n, p);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = 20;
         ctrl.max_dummy_multiplier = 10;
@@ -486,8 +487,8 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheExperimentsGivesXBack) 
         X.array() += ct::Scalar(1.0, -0.5);
         const ct::MatrixXcd X0 = X;
         ct::VectorXcd y = y_;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-        Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+        Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
         auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
         ctrl.K = K_;
         ctrl.center = true;
@@ -518,8 +519,8 @@ TEST_F(ExperimentRunnerTest, SelectEndingWithAnErrorInTheTLoopGivesXBack) {
     X.array() += ct::Scalar(-0.5, 2.0);
     const ct::MatrixXcd X0 = X;
     ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
     auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
     ctrl.K = K_;
     ctrl.center = true;
@@ -538,8 +539,8 @@ TEST_F(ExperimentRunnerTest, ConstructorThatThrowsAfterTheNormalizationGivesXBac
     X.array() += ct::Scalar(1.0, 1.0);
     const ct::MatrixXcd X0 = X;
     ct::VectorXcd y = y_;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), n_, p_);
-    Eigen::Map<Eigen::VectorXcd> ym(y.data(), n_);
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), n_, p_);
+    Eigen::Map<ct::VectorXcd> ym(y.data(), n_);
     auto ctrl = fx::quiet_control<tc::CTRexControl>(7);
     ctrl.K = K_;
     ctrl.center = true;
@@ -572,8 +573,8 @@ TEST(ExperimentRunnerTies, ATiedDummyKeepsTheVoteOfItsExperiment) {
             er::ExperimentRunner runner(/*K=*/1, /*p_original=*/4);
             runner.set_tie_seed_base(1);
             runner.set_solver(type);
-            runner.set_design(Eigen::Map<const Eigen::MatrixXcd>(X.data(), 12, 4),
-                              Eigen::Map<const Eigen::VectorXcd>(y.data(), 12), {D});
+            runner.set_design(Eigen::Map<const ct::MatrixXcd>(X.data(), 12, 4),
+                              Eigen::Map<const ct::VectorXcd>(y.data(), 12), {D});
             const auto results = runner.run(T_stop);
             for (Eigen::Index t = 0; t < static_cast<Eigen::Index>(T_stop); ++t) {
                 EXPECT_EQ(results.phi_T_mat(0, t), 1.0) << "x1 at t = " << t + 1;

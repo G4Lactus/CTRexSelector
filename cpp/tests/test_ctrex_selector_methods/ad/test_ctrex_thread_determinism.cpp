@@ -82,8 +82,8 @@ template <class Selector, class Control>
 tc::CTRexResult select_on(const Problem& problem, const Control& control) {
     ct::MatrixXcd X = problem.X;
     ct::VectorXcd y = problem.y;
-    Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-    const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+    Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+    const Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
     Selector selector(Xm, ym, 0.2, control);
     return selector.select();
 }
@@ -205,8 +205,8 @@ TEST(CTRexThreadDeterminismTest, ClusterDummiesForEveryEigenThreadCount) {
         const fx::EigenThreadsScope threads(eigen_threads);
         ct::MatrixXcd X = design.X;
         ct::VectorXcd y = design.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-        const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        const Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         auto control = fx::quiet_control<tg::CTRexGVSControl>(42);
         control.K = 2;
         control.gvs_type = tg::GVSType::EN;
@@ -240,8 +240,8 @@ TEST(CTRexThreadDeterminismTest, TheDistanceMatrixForEveryEigenThreadCount) {
         const fx::EigenThreadsScope threads(eigen_threads);
         ct::MatrixXcd X = design.X;
         ct::VectorXcd y = design.y;
-        Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
-        const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
+        Eigen::Map<ct::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
+        const Eigen::Map<ct::VectorXcd> ym(y.data(), y.size());
         const DistanceProbe selector(Xm, ym, 0.2, fx::quiet_control<tc::CTRexControl>(42));
         return Distances{selector.corr_distance_matrix(),
                          selector.corr_distance_matrix(every_column)};

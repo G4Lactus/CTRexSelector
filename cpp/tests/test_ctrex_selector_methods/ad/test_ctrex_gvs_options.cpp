@@ -279,7 +279,7 @@ Curve curve_of(const Data& d, Method method, const RuleSettings& s) {
     curve.errors = ct::VectorXd::Zero(curve.lambda2s.size());
     curve.bands = curve.errors;
     const ct::VectorXd lambda1s = log_grid(largest, 1e-2 * largest, path_points);
-    Eigen::VectorXi groups(d.X.cols());
+    ct::VectorXi groups(d.X.cols());
     for (Eigen::Index j = 0; j < groups.size(); ++j) {
         groups(j) = static_cast<int>(s.groups[static_cast<std::size_t>(j)]);
     }
@@ -335,8 +335,8 @@ Curve curve_of(const Data& d, Method method, const RuleSettings& s) {
 tg::CTRexGVSResult result_of(const Data& d, tg::CTRexGVSControl control) {
     const lg::ScopedWarningsOff quiet(true);
     Data copy = d;
-    Eigen::Map<Eigen::MatrixXcd> X(copy.X.data(), copy.X.rows(), copy.X.cols());
-    const Eigen::Map<Eigen::VectorXcd> y(copy.y.data(), copy.y.size());
+    Eigen::Map<ct::MatrixXcd> X(copy.X.data(), copy.X.rows(), copy.X.cols());
+    const Eigen::Map<ct::VectorXcd> y(copy.y.data(), copy.y.size());
     control.K = 5;
     control.max_dummy_multiplier = 1;
     tg::CTRexGVSSelector selector(X, y, /*tFDR=*/0.2, control);

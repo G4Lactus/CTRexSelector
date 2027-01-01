@@ -67,6 +67,7 @@
 
 // CTSolver Base class include
 #include <ctsolvers/ad/ctsolver_base.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -89,7 +90,7 @@ protected:
 
     /** @brief Kahan compensation of the incremental correlation updates. The refresh every kahan_refresh_interval_
      *  steps keeps the correlations exact. Beside it the compensation changes the last bits alone. */
-    Eigen::VectorXcd correlation_compensation_{};
+    ct::VectorXcd correlation_compensation_{};
 
     /** @brief Equiangular vector normalization value for current step
      *  (A_A = 1 / sqrt(Re(s^H G^-1 s)), real). Not serialized: every step sets it before it is read. */
@@ -108,9 +109,9 @@ protected:
      *  derived class that is not built yet cannot name itself. A reader leaves out the columns of
      *  @p preset_dropped (unified indices) from the start: they are no candidates, and the limits count without
      *  them. A writer finds its own drops and ignores it. */
-    CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverLARS(Eigen::Map<ct::MatrixXcd>& X,
+                 Eigen::Map<ct::MatrixXcd>& D,
+                 Eigen::Map<ct::VectorXcd>& y,
                  const CTSolverOptions& options,
                  std::string tag,
                  std::vector<std::size_t> preset_dropped = {});
@@ -136,9 +137,9 @@ public:
     /** @brief Constructs a CT-LARS solver on the data. X and D are not copied: a writer (normalize or intercept)
      *  changes them in place and drops a column without variation: a zero column, and with intercept a
      *  constant one. */
-    CTSolverLARS(Eigen::Map<Eigen::MatrixXcd>& X,
-                 Eigen::Map<Eigen::MatrixXcd>& D,
-                 Eigen::Map<Eigen::VectorXcd>& y,
+    CTSolverLARS(Eigen::Map<ct::MatrixXcd>& X,
+                 Eigen::Map<ct::MatrixXcd>& D,
+                 Eigen::Map<ct::VectorXcd>& y,
                  const CTSolverOptions& options = CTSolverOptions());
 
     /**
@@ -268,8 +269,8 @@ public:
      * @throws std::runtime_error if the file cannot be opened or is refused.
      */
     static CTSolverLARS load(const std::string& filename,
-                              Eigen::Map<Eigen::MatrixXcd>& X,
-                              Eigen::Map<Eigen::MatrixXcd>& D);
+                              Eigen::Map<ct::MatrixXcd>& X,
+                              Eigen::Map<ct::MatrixXcd>& D);
 
 protected:
 
@@ -295,7 +296,7 @@ protected:
      * @param gamma Step size taken along equiangular direction (real).
      * @param a Projection vector where a[i] = X^H_{inactives[i]} * u from compute_step_size().
      */
-    void update_correlations(double gamma, const Eigen::Ref<const Eigen::VectorXcd>& a);
+    void update_correlations(double gamma, const Eigen::Ref<const ct::VectorXcd>& a);
 
     /**
      * @brief Admits the candidate of the step by a Hermitian Cholesky rank-1
@@ -322,7 +323,7 @@ protected:
      *            phases already folded in: w = A_A * G^-1 s).
      * @param gamma Step size to move along direction (real).
      */
-    void update_beta_path(const Eigen::Ref<const Eigen::VectorXcd>& w_A, double gamma);
+    void update_beta_path(const Eigen::Ref<const ct::VectorXcd>& w_A, double gamma);
 
     /**
      * @brief Construct the complex phase vector s_k = c_k / |c_k| for the
@@ -332,7 +333,7 @@ protected:
      *
      * @return Eigen complex vector of size |active set| with unit-modulus entries.
      */
-    Eigen::VectorXcd phase_vector() const;
+    ct::VectorXcd phase_vector() const;
 
     /**
      * @brief Compute the CT-LARS equiangular direction weights for the
@@ -346,7 +347,7 @@ protected:
      *
      * @return Complex direction weights in active set space.
      */
-    Eigen::VectorXcd equiangular_direction(const Eigen::Ref<const Eigen::VectorXcd>& phase);
+    ct::VectorXcd equiangular_direction(const Eigen::Ref<const ct::VectorXcd>& phase);
 
     /**
      * @brief Compute the equiangular predictor vector for current actives.
@@ -355,7 +356,7 @@ protected:
      *
      * @return Combined predictor vector u = X_A w_A.
      */
-    Eigen::VectorXcd equiangular_vector(const Eigen::Ref<const Eigen::VectorXcd>& w_A) const;
+    ct::VectorXcd equiangular_vector(const Eigen::Ref<const ct::VectorXcd>& w_A) const;
 
     /**
      * @brief Compute maximal feasible step size along the equiangular direction.
@@ -377,16 +378,16 @@ protected:
      * @return Pair of {gamma, projection_vector} where projection[i] =
      *         X^H_{inactives[i]} u. Maximum safe increment (gamma).
      */
-    std::pair<double, Eigen::VectorXcd> compute_step_size(
+    std::pair<double, ct::VectorXcd> compute_step_size(
         double Cmax,
-        const Eigen::Ref<const Eigen::VectorXcd>& u,
+        const Eigen::Ref<const ct::VectorXcd>& u,
         bool& fits_response) const;
 
     /** @brief Returns the level that the full step would leave: the largest correlation modulus of an inactive
      *  column with r - (C_max / A_A) u, computed by level_off_actives(). At an exact fit it is zero within a
      *  few eps of the first level, for columns correlated up to about 1 - 1e-8. The caller asks it only behind
      *  is_level_near_zero(). */
-    [[nodiscard]] double level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const;
+    [[nodiscard]] double level_after_full_step(double Cmax, const Eigen::Ref<const ct::VectorXcd>& u) const;
 
     /** @brief Stores zero as the correlation of every inactive column after a full step that fits the response:
      *  the check found nothing left to fit, and is_path_at_end() ends the path at the next question, also in a

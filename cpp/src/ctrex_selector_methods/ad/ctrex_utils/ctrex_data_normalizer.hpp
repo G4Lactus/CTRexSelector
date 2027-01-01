@@ -71,15 +71,15 @@ enum class ScalingMode {
  */
 struct NormalizationParams {
     /** @brief Complex means of each column in X. */
-    ctrex::utils::types::VectorXcd X_means;
+    ct::VectorXcd X_means;
 
     /** @brief Per-column real scale divisor actually applied (the L2 norm in
      *  ScalingMode::L2, the sample SD in ScalingMode::ZSCORE). Used as-is by
      *  denormalize_X to invert the scaling regardless of mode. */
-    ctrex::utils::types::VectorXd X_scales;
+    ct::VectorXd X_scales;
 
     /** @brief Complex mean of y. */
-    ctrex::utils::types::Scalar y_mean{};
+    ct::Scalar y_mean{};
 };
 
 
@@ -134,7 +134,7 @@ inline constexpr double constant_mean_level_ratio = 1.0 - 1e-6;
  * ScalingMode::NONE (0 in the other modes).
  */
 Eigen::Index validate_X(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+    const Eigen::Ref<const ct::MatrixXcd>& X,
     bool center,
     ScalingMode mode = ScalingMode::L2,
     int n_threads = ctrex::utils::openmp::get_num_threads(),
@@ -150,8 +150,8 @@ Eigen::Index validate_X(
  * @param X Complex matrix (n x p) with finite entries.
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
-ctrex::utils::types::VectorXcd relative_column_means(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+ct::VectorXcd relative_column_means(
+    const Eigen::Ref<const ct::MatrixXcd>& X,
     int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /** @brief Returns the circularity quotient of each column of X, sum c^2 / sum |c|^2 with c the column minus its
@@ -159,8 +159,8 @@ ctrex::utils::types::VectorXcd relative_column_means(
  *  0 for a zero column and for a constant one, by the test of validate_X() under centering.
  *  @param X Complex matrix (n x p) with finite entries, read only.
  *  @param n_threads Thread budget of the column pass (default: the budget of the library). */
-[[nodiscard]] ctrex::utils::types::VectorXcd circularity_quotients(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
+[[nodiscard]] ct::VectorXcd circularity_quotients(
+    const Eigen::Ref<const ct::MatrixXcd>& X,
     int n_threads = ctrex::utils::openmp::get_num_threads());
 
 /**
@@ -171,7 +171,7 @@ ctrex::utils::types::VectorXcd relative_column_means(
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void shrink_column_means(
-    Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
+    Eigen::Ref<ct::MatrixXcd> M,
     double share,
     int n_threads = ctrex::utils::openmp::get_num_threads());
 
@@ -194,7 +194,7 @@ void shrink_column_means(
  * @param owner Name that starts the error texts.
  */
 void normalize_X(
-    Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+    Eigen::Ref<ct::MatrixXcd> X,
     NormalizationParams& params,
     bool center,
     ScalingMode mode = ScalingMode::L2,
@@ -215,7 +215,7 @@ void normalize_X(
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
 void normalize_matrix(
-    Eigen::Ref<ctrex::utils::types::MatrixXcd> M,
+    Eigen::Ref<ct::MatrixXcd> M,
     bool center,
     ScalingMode mode = ScalingMode::L2,
     int n_threads = ctrex::utils::openmp::get_num_threads());
@@ -227,7 +227,7 @@ void normalize_matrix(
  * @param params Parameters from a prior normalize_X call.
  * @param n_threads Thread budget of the column pass (default: the budget of the library).
  */
-void denormalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
+void denormalize_X(Eigen::Ref<ct::MatrixXcd> X,
                   const NormalizationParams& params,
                   int n_threads = ctrex::utils::openmp::get_num_threads());
 
@@ -235,7 +235,7 @@ void denormalize_X(Eigen::Ref<ctrex::utils::types::MatrixXcd> X,
  *  returns whether y has variation (true without centering). A response without variation is set to zero:
  *  what centering leaves of it is rounding, by the test of the solvers (center_response()). An entry that
  *  is not finite throws std::invalid_argument with its 0-based index, behind @p owner, before y is written. */
-[[nodiscard]] bool center_y(ctrex::utils::types::VectorXcd& y, NormalizationParams& params,
+[[nodiscard]] bool center_y(ct::VectorXcd& y, NormalizationParams& params,
                             bool center, const char* owner = "center_y");
 
 // ===================================================================================

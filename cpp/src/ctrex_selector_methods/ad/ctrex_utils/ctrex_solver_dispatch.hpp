@@ -37,6 +37,7 @@
 
 // ctsolvers includes
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ===================================================================================
 
@@ -105,9 +106,9 @@ struct CTSolverParams {
  * flags + hyperparameters + tie seed + thread budget + groups.
  */
 struct SolverConfig {
-    Eigen::Map<Eigen::MatrixXcd>& X;
-    Eigen::Map<Eigen::MatrixXcd>& D;
-    Eigen::Map<Eigen::VectorXcd>& y;
+    Eigen::Map<ct::MatrixXcd>& X;
+    Eigen::Map<ct::MatrixXcd>& D;
+    Eigen::Map<ct::VectorXcd>& y;
 
     /** @brief The flags of CTSolverOptions. The runner leaves normalize, intercept, verbose and scaling_mode as
      *  they are here: the selector standardizes the data itself, and its solvers are readers. */
@@ -136,7 +137,7 @@ struct SolverConfig {
 
     /** @brief Group assignment (0-based contiguous ids, length p). CTIENET and CTIENET_AUG need it, and
      *  T-Rex+GVS supplies it. The other solvers ignore it. Empty by default. */
-    Eigen::VectorXi groups{};
+    ct::VectorXi groups{};
 };
 
 // ===================================================================================

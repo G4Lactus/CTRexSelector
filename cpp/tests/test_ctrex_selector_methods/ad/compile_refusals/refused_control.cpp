@@ -16,6 +16,9 @@
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <ctrex_selector_methods/ad/ctrex_da/ctrex_da.hpp>
 #include <ctrex_selector_methods/ad/ctrex_gvs/ctrex_gvs.hpp>
+#include <cutils/types/ctrex_types.hpp>
+
+namespace ct = ctrex::utils::types;
 
 namespace tc = ctrex::ctrex_selector_methods::ad::ctrex_core;
 namespace da = ctrex::ctrex_selector_methods::ad::ctrex_da;
@@ -26,10 +29,10 @@ namespace tg = ctrex::ctrex_selector_methods::ad::ctrex_gvs;
 #endif
 
 int main() {
-    Eigen::MatrixXcd X_data = Eigen::MatrixXcd::Ones(10, 4);
-    Eigen::VectorXcd y_data = Eigen::VectorXcd::Ones(10);
-    Eigen::Map<Eigen::MatrixXcd> X(X_data.data(), X_data.rows(), X_data.cols());
-    const Eigen::Map<Eigen::VectorXcd> y(y_data.data(), y_data.size());
+    ct::MatrixXcd X_data = ct::MatrixXcd::Ones(10, 4);
+    ct::VectorXcd y_data = ct::VectorXcd::Ones(10);
+    Eigen::Map<ct::MatrixXcd> X(X_data.data(), X_data.rows(), X_data.cols());
+    const Eigen::Map<ct::VectorXcd> y(y_data.data(), y_data.size());
     const tg::CTRexGVSControl gvs_control;
     const da::CTRexDAControl da_control;
 

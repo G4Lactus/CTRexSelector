@@ -25,6 +25,7 @@
 // utils includes
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/number_text.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 // ============================================================================
 
@@ -34,8 +35,8 @@ namespace ctrex::ctsolvers::ad::linear_model::lars_based {
 // Alias
 // ============================================================================
 namespace {
-using MapMatXcd = Eigen::Map<Eigen::MatrixXcd>;
-using MapVecXcd = Eigen::Map<Eigen::VectorXcd>;
+using MapMatXcd = Eigen::Map<ct::MatrixXcd>;
+using MapVecXcd = Eigen::Map<ct::VectorXcd>;
 } // anonymous namespace
 
 namespace fpc = ctrex::utils::fp_classify;
@@ -48,7 +49,7 @@ CTSolverIENETAug::CTSolverIENETAug(
     MapMatXcd& X,
     MapMatXcd& D,
     MapVecXcd& y,
-    const Eigen::VectorXi& groups,
+    const ct::VectorXi& groups,
     const CTSolverOptions& options
 ) {
     // 1. The checks of CT-IENET in its order, before anything is copied
@@ -150,8 +151,8 @@ CTSolverIENETAug::CTSolverIENETAug(
 }
 
 
-Eigen::VectorXd CTSolverIENETAug::group_sizes() const {
-    Eigen::VectorXd sizes = Eigen::VectorXd::Zero(static_cast<Eigen::Index>(M_));
+ct::VectorXd CTSolverIENETAug::group_sizes() const {
+    ct::VectorXd sizes = ct::VectorXd::Zero(static_cast<Eigen::Index>(M_));
     for (Eigen::Index j = 0; j < groups_.size(); ++j) { sizes(groups_(j)) += 1.0; }
     return sizes;
 }
@@ -161,7 +162,7 @@ void CTSolverIENETAug::add_group_rows(Eigen::Index n) {
     // B(m, j) = sqrt(lambda2) / sqrt(p_m) on group-m columns (Theorem 1, Machkour et al., CAMSAP 2023), REAL
     // constants in the complex system. The rows are never centered: that would turn their structural zeros
     // into -mean entries, which couple all groups.
-    const Eigen::VectorXd sizes = group_sizes();
+    const ct::VectorXd sizes = group_sizes();
     const Eigen::Index p = X_aug_owned_.cols();
     const double sqrt_l2 = std::sqrt(lambda2_on_columns(lambda2_));
     for (Eigen::Index j = 0; j < p; ++j) {
@@ -207,7 +208,7 @@ void CTSolverIENETAug::execute_step(std::size_t T_stop, bool early_stop) {
 void CTSolverIENETAug::sync_diagnostics_from_inner() {
     mirror_diagnostics(*inner_, inner_warnings_taken_);
     // The steps converted before stay
-    const Eigen::VectorXd sizes = group_sizes();
+    const ct::VectorXd sizes = group_sizes();
     for (std::size_t k = rss_.size(); k < inner_->rss_.size(); ++k) {
         rss_.push_back(data_row_rss(k, sizes));
         r2_.push_back(k == 0 ? 0.0 : 1.0 - rss_[k] / rss_[0]);
@@ -215,11 +216,11 @@ void CTSolverIENETAug::sync_diagnostics_from_inner() {
 }
 
 
-double CTSolverIENETAug::data_row_rss(std::size_t k, const Eigen::VectorXd& sizes) const {
+double CTSolverIENETAug::data_row_rss(std::size_t k, const ct::VectorXd& sizes) const {
     const double inner_rss = inner_->rss_[k];
     if (lambda2_ == 0.0) { return inner_rss; }
     // Dummy t lies in the group of predictor t mod p, so does the unified index p + t
-    Eigen::VectorXcd sigma = Eigen::VectorXcd::Zero(sizes.size());
+    ct::VectorXcd sigma = ct::VectorXcd::Zero(sizes.size());
     const SparseBetaStep& step = inner_->beta_path_sparse_[k];
     for (std::size_t i = 0; i < step.idx.size(); ++i) {
         sigma(groups_(static_cast<Eigen::Index>(step.idx[i] % p_original_))) += step.val[i];
@@ -272,9 +273,9 @@ SparseBetaPath CTSolverIENETAug::get_beta_path() const {
 }
 
 
-Eigen::VectorXcd CTSolverIENETAug::get_beta(int step) const {
+ct::VectorXcd CTSolverIENETAug::get_beta(int step) const {
     if (!inner_) { return CTSolverBase::get_beta(step); }  // refuses: no path
-    Eigen::VectorXcd coef = inner_->get_beta(step);
+    ct::VectorXcd coef = inner_->get_beta(step);
     scale_coefficients(coef);
     return coef;
 }
@@ -361,8 +362,8 @@ void CTSolverIENETAug::save(const std::string& filename) const {
 
 CTSolverIENETAug CTSolverIENETAug::load(
     const std::string& filename,
-    Eigen::Map<Eigen::MatrixXcd>& X,
-    Eigen::Map<Eigen::MatrixXcd>& D
+    Eigen::Map<ct::MatrixXcd>& X,
+    Eigen::Map<ct::MatrixXcd>& D
 ) {
     CTSolverIENETAug solver;
     std::ifstream is(filename, std::ios::binary);

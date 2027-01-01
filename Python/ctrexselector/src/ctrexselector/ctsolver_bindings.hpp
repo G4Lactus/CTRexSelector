@@ -28,8 +28,11 @@
 #include <pybind11/complex.h>
 
 #include <ctsolvers/ctsolvers.hpp>
+#include <cutils/types/ctrex_types.hpp>
 
 #include "binding_helpers.hpp"
+
+namespace ct = ctrex::utils::types;
 
 namespace py = pybind11;
 
@@ -233,8 +236,8 @@ py::class_<PySolverWrapper<Solver>> bind_groups_ctsolver(py::module& m, const ch
     // A vector of int refuses float64 ids and ids out of range, which an Eigen vector would cut
     cls.def(py::init([](ctrex_py::ComplexArray X, ctrex_py::ComplexArray D, const ctrex_py::ComplexArray& y,
                         const std::vector<int>& groups, const CTSolverOptions& options) {
-                const Eigen::VectorXi ids =
-                    Eigen::Map<const Eigen::VectorXi>(groups.data(), static_cast<Eigen::Index>(groups.size()));
+                const ct::VectorXi ids =
+                    Eigen::Map<const ct::VectorXi>(groups.data(), static_cast<Eigen::Index>(groups.size()));
                 return std::make_unique<W>(std::move(X), std::move(D), y, ids, options);
             }),
             py::arg("X"), py::arg("D"), py::arg("y"), py::arg("groups"),

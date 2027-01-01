@@ -84,5 +84,13 @@ inline Scalar complex_signum(const Scalar& z) {
 
 } /* End of namespace ctrex::utils::types */
 
+namespace ctrex {
+
+/** @brief Short name of the type namespace. Every namespace of the library sees it, so a type is written
+ *  ct::MatrixXcd in every place. */
+namespace ct = utils::types;
+
+} /* End of namespace ctrex */
+
 
 #endif /* CUTILS_TYPES_CTREX_TYPES_HPP */

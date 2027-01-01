@@ -47,8 +47,8 @@ namespace ctrex::test::ctsolvers::ad::path_end {
 
 namespace {
 
-using MatMap = Eigen::Map<Eigen::MatrixXcd>;
-using VecMap = Eigen::Map<Eigen::VectorXcd>;
+using MatMap = Eigen::Map<ct::MatrixXcd>;
+using VecMap = Eigen::Map<ct::VectorXcd>;
 
 /** @brief Opens the joining time of the base to the tests. */
 struct StepProbe : lars::CTSolverLARS {
@@ -154,7 +154,7 @@ struct Path {
           y_map(y.data(), y.size()) {
         const lg::ScopedWarningsOff quiet(true);
         if constexpr (is_informed<T>) {
-            Eigen::VectorXi groups(X.cols());
+            ct::VectorXi groups(X.cols());
             for (Eigen::Index j = 0; j < X.cols(); ++j) { groups(j) = static_cast<int>(j / group_size); }
             solver = std::make_unique<T>(X_map, D_map, y_map, groups, options);
         } else {
