@@ -150,7 +150,7 @@ TEST(MessageTexts, AShapeIsNamedWithWhatWasGot) {
               }),
               "agglomerative_cluster: no distance below DBL_MAX is left between two clusters, as after an overflow "
               "of a linkage update. Scale the distances down.");
-    EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
+    EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::svd::SVD().compute(ct::MatrixXcd(0, 3)); }),
               "SVD: X must have at least one row and one column. Got: 0 x 3.");
     EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::stats::complex_covariance(draw(1, 3, 7)); }),
               "complex_covariance: the number of rows of X must be >= 2. Got: 1");

@@ -184,12 +184,21 @@ class SVDResult:
         ...
 class SVD:
     """
-    Complex SVD solver.
+    Complex SVD solver. The object holds the algorithm and the thread budget, and compute() takes the matrix.
     """
-    @staticmethod
-    def compute(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> SVDResult:
+    def __init__(self, method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+        ...
+    def compute(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> SVDResult:
         """
-        Thin SVD of a complex matrix. Only DIVIDE_AND_CONQUER uses the threads.
+        Thin SVD of X with its n_components leading triplets. n_components lies in [1, min(n, p)], and -1 (default) keeps all.
+        """
+    def get_num_threads(self) -> int:
+        """
+        Thread budget of compute().
+        """
+    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set the thread budget of compute(), at least 1. Only DIVIDE_AND_CONQUER uses the threads.
         """
 class PCAResult:
     """
@@ -206,12 +215,45 @@ class PCAResult:
         ...
 class PCA:
     """
-    Complex PCA over the SVD of the centered data matrix.
+    Complex PCA over the SVD of the centered data matrix. The object holds the settings, fit() takes the data, and the getters and transform() read the last fit. center subtracts the complex mean of each column, and normalize then divides each column by its norm.
     """
-    @staticmethod
-    def fit(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> PCAResult:
+    def __init__(self, center: bool = True, normalize: bool = False, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+        ...
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> PCAResult:
         """
-        Complex PCA of X. n_components lies in [1, min(n, p)], and -1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the threads.
+        Fit X, which is never written, and return the result. n_components lies in [1, min(n, p)], and -1 (default) keeps all.
+        """
+    def get_explained_variance(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Explained variance per component.
+        """
+    def get_loadings(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Loadings (p x r), the V of the result.
+        """
+    def get_means(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Column means of the fitted X, zeros without centering.
+        """
+    def get_norms(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Column norms of the fitted X after the centering, ones without normalization. A zero column, and under center=True a column that is constant about its mean, is divided by 1 and reported as 1. Under center=False a constant column that is not zero has its own norm.
+        """
+    def get_num_threads(self) -> int:
+        """
+        Thread budget of transform() and of the SVD in fit().
+        """
+    def get_scores(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Scores of the fitted X (n x r), the Z of the result.
+        """
+    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set the thread budget of transform() and of the SVD in fit(), at least 1. In fit() only DIVIDE_AND_CONQUER uses the threads.
+        """
+    def transform(self, X_new: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Scores of new rows on the fitted components: ((X_new - means) / norms) V. Raises ValueError when X_new has another number of columns than the fit, and RuntimeError before a fit, as every getter of the fit.
         """
 def center_y(y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], complex]:
     """

@@ -22,12 +22,12 @@ def _elastic_net_cv(X, y):
 
 
 def _svd(X, method):
-    result = ml.SVD.compute(X, method)
+    result = ml.SVD(method).compute(X)
     return result.U, result.S, result.V
 
 
 def _pca(X):
-    result = ml.PCA.fit(X, n_components=3)
+    result = ml.PCA().fit(X, n_components=3)
     return result.Z, result.V, result.explained_variance
 
 
@@ -99,7 +99,7 @@ def test_scalers_return_the_result_and_write_nothing():
 def test_arrays_of_another_shape_are_refused():
     X, y = np.ones((6, 2)), np.ones(6)
     with pytest.raises(ValueError, match="X must be a matrix"):
-        ml.SVD.compute(np.ones((2, 2, 2)))
+        ml.SVD().compute(np.ones((2, 2, 2)))
     with pytest.raises(ValueError, match="y must be a vector"):
         ml.Ridge.solve(X, np.ones((6, 2)), 0.5)
     with pytest.raises(ValueError, match="beta must be a vector"):

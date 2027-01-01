@@ -11,14 +11,15 @@
  * @details Every function takes complex and real arrays in any memory order and
  * writes into none of them. A complex128 array in column order is read without a
  * copy, any other one is converted. The scalers return the transformed array.
- * An n_threads of None is the thread budget of the library at the call, the
- * default of the C++ functions.
+ * An n_threads of None is the thread budget of the library at the call, and at
+ * the construction for a class that holds a budget, the default in C++.
  */
 // ============================================================================
 #ifndef CTREX_PYTHON_ML_BINDINGS_HPP
 #define CTREX_PYTHON_ML_BINDINGS_HPP
 
 #include <optional>
+#include <string>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/eigen.h>
@@ -258,22 +259,59 @@ inline void bind_ml_methods(py::module& m) {
                "Eigen's BDCSVD, about 30 times faster on large matrices.")
         .export_values();
 
+    // Returns the number of components of an argument that is bound as an object. An SVDMethod converts to an integer,
+    // so it would be taken as a number of components. method_argument names its place in the constructor.
+    const auto component_count = [](const py::object& n_components, const std::string& function,
+                                    const std::string& method_argument) {
+        if (py::isinstance<svd::SVDMethod>(n_components)) {
+            throw py::type_error(function + ": n_components must be an integer. Got an SVDMethod, which is an argument "
+                                            "of the constructor: " + method_argument + ".");
+        }
+        try {
+            return n_components.cast<Eigen::Index>();
+        } catch (const py::cast_error&) {
+            const auto integer = py::reinterpret_steal<py::object>(PyNumber_Index(n_components.ptr()));
+            if (integer) {
+                // Python refuses to print an integer of thousands of digits, so a long one is named by its size
+                const auto bits = integer.attr("bit_length")().cast<std::size_t>();
+                throw py::type_error(function + ": n_components must be a signed 64-bit integer. Got" +
+                                     (bits <= 256 ? ": " + py::str(integer).cast<std::string>()
+                                                  : " an integer of " + std::to_string(bits) + " bits."));
+            }
+            PyErr_Clear();  // the object is no integer
+            throw py::type_error(function + ": n_components must be an integer. Got: " +
+                                 py::str(py::type::of(n_components)).cast<std::string>());
+        }
+    };
+
     py::class_<svd::SVDResult>(m, "SVDResult",
             "Thin complex SVD factors: X = U diag(S) V^H.")
         .def_readonly("U", &svd::SVDResult::U)
         .def_readonly("S", &svd::SVDResult::S)
         .def_readonly("V", &svd::SVDResult::V);
 
-    py::class_<svd::SVD>(m, "SVD", "Complex SVD solver.")
-        .def_static("compute",
-                    [](const ComplexArray& X, svd::SVDMethod method,
-                       std::optional<int> n_threads) {
-                        return svd::SVD::compute(matrix_map(X, "X"), method, n_threads.value_or(get_num_threads()));
-                    },
-                    py::arg("X"), py::arg("method") = svd::SVDMethod::JACOBI,
-                    py::arg("n_threads") = py::none(),
-                    "Thin SVD of a complex matrix. Only DIVIDE_AND_CONQUER uses "
-                    "the threads.");
+    py::class_<svd::SVD>(m, "SVD",
+            "Complex SVD solver. The object holds the algorithm and the thread "
+            "budget, and compute() takes the matrix.")
+        .def(py::init([](svd::SVDMethod method, std::optional<int> n_threads) {
+                 return svd::SVD(method, n_threads.value_or(get_num_threads()));
+             }),
+             py::arg("method") = svd::SVDMethod::JACOBI, py::arg("n_threads") = py::none())
+        .def("set_num_threads", &svd::SVD::set_num_threads,
+             py::arg("n_threads"),
+             "Set the thread budget of compute(), at least 1. Only "
+             "DIVIDE_AND_CONQUER uses the threads.")
+        .def("get_num_threads", &svd::SVD::get_num_threads,
+             "Thread budget of compute().")
+        .def("compute",
+             [component_count](const svd::SVD& self, const ComplexArray& X,
+                               const py::typing::Union<Eigen::Index>& n_components) {
+                 const Eigen::Index components = component_count(n_components, "SVD.compute()", "SVD(method=...)");
+                 return self.compute(matrix_map(X, "X"), components);
+             },
+             py::arg("X"), py::arg("n_components") = -1,
+             "Thin SVD of X with its n_components leading triplets. "
+             "n_components lies in [1, min(n, p)], and -1 (default) keeps all.");
 
     py::class_<pca::PCAResult>(m, "PCAResult",
             "Complex PCA result: scores Z, loadings V, explained variance.")
@@ -281,32 +319,59 @@ inline void bind_ml_methods(py::module& m) {
         .def_readonly("V", &pca::PCAResult::V)
         .def_readonly("explained_variance", &pca::PCAResult::explained_variance);
 
+    // noconvert() takes a bool alone: a number of components in the place of center would be read as a switch
     py::class_<pca::PCA>(m, "PCA",
-            "Complex PCA over the SVD of the centered data matrix.")
-        .def_static("fit",
-                    [](const ComplexArray& X, const py::typing::Union<Eigen::Index>& n_components,
-                       svd::SVDMethod svd_method, std::optional<int> n_threads) {
-                        // An enumerator converts to an integer, so it would be taken as a number of components
-                        if (py::isinstance<svd::SVDMethod>(n_components)) {
-                            throw py::type_error("PCA.fit(): n_components must be an integer. Got an SVDMethod, "
-                                                 "which is the keyword argument svd_method.");
-                        }
-                        Eigen::Index components = 0;
-                        try {
-                            components = n_components.cast<Eigen::Index>();
-                        } catch (const py::cast_error&) {
-                            throw py::type_error("PCA.fit(): n_components must be an integer. Got: " +
-                                                 py::str(py::type::of(n_components)).cast<std::string>());
-                        }
-                        return pca::PCA::fit(matrix_map(X, "X"), components, svd_method,
-                                             n_threads.value_or(get_num_threads()));
-                    },
-                    py::arg("X"), py::arg("n_components") = -1,
-                    py::arg("svd_method") = svd::SVDMethod::JACOBI,
-                    py::arg("n_threads") = py::none(),
-                    "Complex PCA of X. n_components lies in [1, min(n, p)], and "
-                    "-1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the "
-                    "threads.");
+            "Complex PCA over the SVD of the centered data matrix. The object "
+            "holds the settings, fit() takes the data, and the getters and "
+            "transform() read the last fit. center subtracts the complex mean "
+            "of each column, and normalize then divides each column by its norm.")
+        .def(py::init([](bool center, bool normalize, svd::SVDMethod svd_method, std::optional<int> n_threads) {
+                 return pca::PCA(center, normalize, svd_method, n_threads.value_or(get_num_threads()));
+             }),
+             py::arg("center").noconvert() = true, py::arg("normalize").noconvert() = false,
+             py::arg("svd_method") = svd::SVDMethod::JACOBI,
+             py::arg("n_threads") = py::none())
+        .def("set_num_threads", &pca::PCA::set_num_threads,
+             py::arg("n_threads"),
+             "Set the thread budget of transform() and of the SVD in fit(), at "
+             "least 1. In fit() only DIVIDE_AND_CONQUER uses the threads.")
+        .def("get_num_threads", &pca::PCA::get_num_threads,
+             "Thread budget of transform() and of the SVD in fit().")
+        .def("fit",
+             [component_count](pca::PCA& self, const ComplexArray& X,
+                               const py::typing::Union<Eigen::Index>& n_components) {
+                 const Eigen::Index components = component_count(n_components, "PCA.fit()", "PCA(svd_method=...)");
+                 return self.fit(matrix_map(X, "X"), components);
+             },
+             py::arg("X"), py::arg("n_components") = -1,
+             "Fit X, which is never written, and return the result. "
+             "n_components lies in [1, min(n, p)], and -1 (default) keeps all.")
+        .def("transform",
+             [](const pca::PCA& self, const ComplexArray& X_new) {
+                 return self.transform(matrix_map(X_new, "X_new"));
+             },
+             py::arg("X_new"),
+             "Scores of new rows on the fitted components: ((X_new - means) / "
+             "norms) V. Raises ValueError when X_new has another number of "
+             "columns than the fit, and RuntimeError before a fit, as every "
+             "getter of the fit.")
+        .def("get_means", &pca::PCA::get_means,
+             py::return_value_policy::copy,
+             "Column means of the fitted X, zeros without centering.")
+        .def("get_norms", &pca::PCA::get_norms,
+             py::return_value_policy::copy,
+             "Column norms of the fitted X after the centering, ones without "
+             "normalization. A zero column, and under center=True a column that "
+             "is constant about its mean, is divided by 1 and reported as 1. "
+             "Under center=False a constant column that is not zero has its own "
+             "norm.")
+        .def("get_loadings", &pca::PCA::get_loadings,
+             py::return_value_policy::copy, "Loadings (p x r), the V of the result.")
+        .def("get_explained_variance", &pca::PCA::get_explained_variance,
+             py::return_value_policy::copy, "Explained variance per component.")
+        .def("get_scores", &pca::PCA::get_scores,
+             py::return_value_policy::copy,
+             "Scores of the fitted X (n x r), the Z of the result.");
 }
 
 #endif /* CTREX_PYTHON_ML_BINDINGS_HPP */

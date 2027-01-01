@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from ctrexselector import ml_methods as ml
+from ctrexselector import ml_methods as ml, utils
 from ctrexselector.ml_methods.clustering import (
     LinkageMethod,
     agglomerative_cluster,
@@ -158,14 +158,14 @@ def test_enet_cv_deterministic(X, y):
 
 @pytest.mark.parametrize("method", [ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER])
 def test_svd_reconstruction(X, method):
-    result = ml.SVD.compute(X, method)
+    result = ml.SVD(method).compute(X)
     X_rec = result.U @ np.diag(result.S) @ result.V.conj().T
     assert np.allclose(X_rec, X, atol=1e-10)
     assert np.all(np.diff(result.S) <= 1e-12)  # descending
 
 
 def test_pca_shapes_and_variance(X):
-    result = ml.PCA.fit(X, n_components=3)
+    result = ml.PCA().fit(X, n_components=3)
     assert result.Z.shape == (X.shape[0], 3)
     assert result.V.shape == (X.shape[1], 3)
     assert np.all(result.explained_variance >= 0)
@@ -178,27 +178,276 @@ def test_svd_and_pca_refuse_a_value_that_is_not_finite(X, bad):
     X[3, 2] = bad
     for method in (ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER):
         with pytest.raises(ValueError, match=r"SVD: X\(3, 2\) is not finite"):
-            ml.SVD.compute(X, method)
+            ml.SVD(method).compute(X)
         with pytest.raises(ValueError, match=r"PCA: X\(3, 2\) is not finite"):
-            ml.PCA.fit(X, svd_method=method)
+            ml.PCA(svd_method=method).fit(X)
 
 
 def test_pca_refuses_an_enumerator_as_the_number_of_components(X):
     # An SVDMethod converts to an integer, so it was taken as a number of components
     with pytest.raises(TypeError, match="n_components must be an integer. Got an SVDMethod"):
-        ml.PCA.fit(X, ml.SVDMethod.DIVIDE_AND_CONQUER)
+        ml.PCA().fit(X, ml.SVDMethod.DIVIDE_AND_CONQUER)
     with pytest.raises(TypeError, match="n_components must be an integer"):
-        ml.PCA.fit(X, 2.5)
-    assert ml.PCA.fit(X, 3).Z.shape == (X.shape[0], 3)
-    assert ml.PCA.fit(X, np.int64(3), ml.SVDMethod.DIVIDE_AND_CONQUER).Z.shape == (X.shape[0], 3)
+        ml.PCA().fit(X, 2.5)
+    assert ml.PCA().fit(X, 3).Z.shape == (X.shape[0], 3)
+    assert ml.PCA(svd_method=ml.SVDMethod.DIVIDE_AND_CONQUER).fit(X, np.int64(3)).Z.shape == (X.shape[0], 3)
+
+
+@pytest.mark.parametrize("call, argument", [
+    (lambda X, method: ml.PCA().fit(X, method), "svd_method"),
+    (lambda X, method: ml.PCA().fit(X, n_components=method), "svd_method"),
+    (lambda X, method: ml.SVD().compute(X, method), "method"),
+    (lambda X, method: ml.SVD().compute(X, n_components=method), "method"),
+])
+def test_an_svd_method_as_n_components_is_sent_to_the_constructor(X, call, argument):
+    for method in (ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER):
+        with pytest.raises(TypeError, match=rf"n_components.*SVDMethod.*constructor.*\b{argument}\b"):
+            call(X, method)
+
+
+def _shifted(X):
+    """X with a mean and a scale of its own in every column, so that both settings of the PCA change the result."""
+    columns = np.arange(X.shape[1])
+    return X * (0.5 + columns % 4) + (1.0 - 0.25 * columns + 0.5j * (columns % 3))
+
+
+def _fitted(model):
+    return (model.get_means(), model.get_norms(), model.get_loadings(), model.get_explained_variance(),
+            model.get_scores())
+
+
+def _assert_same_arrays(given, expected):
+    assert len(given) == len(expected)
+    for a, b in zip(given, expected):
+        assert a.dtype == b.dtype and np.array_equal(a, b)
+
+
+def test_svd_and_pca_constructors_take_keywords_and_have_defaults(rng):
+    # From 16 columns on the two algorithms round differently, so the bits tell which one ran
+    X = _shifted((rng.standard_normal((60, 40)) + 1j * rng.standard_normal((60, 40))) / np.sqrt(2))
+    jacobi, divide = ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER
+
+    def factors(solver):
+        result = solver.compute(X)
+        return result.U, result.S, result.V
+
+    _assert_same_arrays(factors(ml.SVD()), factors(ml.SVD(method=jacobi, n_threads=None)))
+    _assert_same_arrays(factors(ml.SVD(divide, 1)), factors(ml.SVD(method=divide, n_threads=1)))
+    assert not np.array_equal(ml.SVD().compute(X).V, ml.SVD(divide).compute(X).V)
+
+    def fit(model):
+        model.fit(X)
+        return _fitted(model)
+
+    by_default = fit(ml.PCA())
+    _assert_same_arrays(by_default, fit(ml.PCA(center=True, normalize=False, svd_method=jacobi, n_threads=None)))
+    _assert_same_arrays(fit(ml.PCA(False, True, divide, 1)),
+                        fit(ml.PCA(center=False, normalize=True, svd_method=divide, n_threads=1)))
+    for other in ({"center": False}, {"normalize": True}, {"svd_method": divide}):
+        assert not np.array_equal(fit(ml.PCA(**other))[-1], by_default[-1])
+
+
+@pytest.mark.parametrize("center", [True, False])
+@pytest.mark.parametrize("normalize", [True, False])
+def test_pca_returns_a_result_and_the_accessors_equal_it(X, center, normalize):
+    X = np.asfortranarray(_shifted(X))  # complex and in column order: the array that C++ reads without a copy
+    before = X.copy()
+    model = ml.PCA(center=center, normalize=normalize)
+    for n_components, r in ((-1, 8), (3, 3)):
+        result = model.fit(X, n_components)
+        assert isinstance(result, ml.PCAResult)
+        assert result.Z.shape == (40, r) and result.V.shape == (8, r) and result.explained_variance.shape == (r,)
+        _assert_same_arrays((model.get_scores(), model.get_loadings(), model.get_explained_variance()),
+                            (result.Z, result.V, result.explained_variance))
+
+    means = X.mean(axis=0) if center else np.zeros(8)
+    norms = np.linalg.norm(X - means, axis=0) if normalize else np.ones(8)
+    # Worst case over 2,000 data sets: 1.1e-15 for the means, 5.7e-16 for the norms
+    assert np.allclose(model.get_means(), means, rtol=0.0, atol=1e-13)
+    assert np.allclose(model.get_norms(), norms, rtol=1e-13, atol=0.0)
+
+    # An accessor returns a copy, and no call writes into the array of the caller
+    for get in (model.get_means, model.get_norms, model.get_loadings, model.get_explained_variance, model.get_scores):
+        kept = get().copy()
+        get()[...] = 7.0
+        assert np.array_equal(get(), kept)
+    model.transform(X)
+    assert np.array_equal(X, before)
+
+
+@pytest.mark.parametrize("center", [True, False])
+@pytest.mark.parametrize("normalize", [True, False])
+def test_pca_transform_gives_the_scores_and_projects_new_rows(X, center, normalize):
+    X, X_new = _shifted(X[:30]), _shifted(X[30:])
+    model = ml.PCA(center=center, normalize=normalize)
+    result = model.fit(X, 5)
+    # Worst case over 2,000 data sets: 4.5e-15 for the scores, 1.9e-16 for the new rows
+    assert np.linalg.norm(model.transform(X) - result.Z) <= 1e-12 * np.linalg.norm(result.Z)
+    expected = (X_new - model.get_means()) / model.get_norms() @ model.get_loadings()
+    assert np.linalg.norm(model.transform(X_new) - expected) <= 1e-12 * np.linalg.norm(expected)
+    for other in (X_new[:, :-1], np.hstack([X_new, X_new[:, :1]])):
+        with pytest.raises(ValueError, match=f"Got: {other.shape[1]} columns and 8 in the fit"):
+            model.transform(other)
+
+
+def test_pca_accessors_and_transform_raise_before_a_fit(X):
+    model = ml.PCA()
+    calls = {name: getattr(model, name) for name in
+             ("get_means", "get_norms", "get_loadings", "get_explained_variance", "get_scores")}
+    calls["transform"] = lambda: model.transform(X)
+    for name, call in calls.items():
+        with pytest.raises(RuntimeError, match=rf"PCA: {name}\(\) called before fit\(\)"):
+            call()
+    model.fit(X)
+    kept = _fitted(model)
+    with pytest.raises(ValueError, match="n_components"):
+        model.fit(2.0 * X, 9)
+    _assert_same_arrays(_fitted(model), kept)  # a refused refit leaves the earlier fit
+
+
+@pytest.mark.parametrize("value", [0, 1, 3, 1.0, np.int64(1), None, "True", ml.SVDMethod.JACOBI,
+                                   ml.SVDMethod.DIVIDE_AND_CONQUER], ids=repr)
+def test_pca_switches_refuse_what_is_no_bool(value):
+    for call in (lambda: ml.PCA(value), lambda: ml.PCA(center=value),
+                 lambda: ml.PCA(True, value), lambda: ml.PCA(normalize=value)):
+        with pytest.raises(TypeError):
+            call()
+
+
+@pytest.mark.parametrize("center", [True, False])
+@pytest.mark.parametrize("normalize", [True, False])
+def test_pca_switches_take_a_numpy_bool(X, center, normalize):
+    X = _shifted(X)
+    expected = ml.PCA(center, normalize)
+    expected.fit(X)
+    for model in (ml.PCA(np.bool_(center), np.bool_(normalize)),
+                  ml.PCA(center=np.bool_(center), normalize=np.bool_(normalize))):
+        model.fit(X)
+        _assert_same_arrays(_fitted(model), _fitted(expected))
+
+
+# The function with n_components by position and by keyword, and its name in the error text
+COMPONENT_CALLS = [
+    (lambda X, n: ml.PCA().fit(X, n), "PCA.fit()"),
+    (lambda X, n: ml.PCA().fit(X, n_components=n), "PCA.fit()"),
+    (lambda X, n: ml.SVD().compute(X, n), "SVD.compute()"),
+    (lambda X, n: ml.SVD().compute(X, n_components=n), "SVD.compute()"),
+]
+
+
+def _type_error_of(call, X, n_components):
+    with pytest.raises(TypeError) as info:
+        call(X, n_components)
+    return str(info.value)
+
+
+@pytest.mark.parametrize("call, name", COMPONENT_CALLS)
+def test_n_components_beyond_64_bits_is_a_type_error_with_the_value(X, call, name):
+    for value in (2**63, -2**63 - 1, 2**70, np.uint64(2**63)):
+        assert _type_error_of(call, X, value) == (
+            f"{name}: n_components must be a signed 64-bit integer. Got: {int(value)}")
+    # An integer that fits is a number that X does not have
+    for value in (2**63 - 1, -2**63):
+        with pytest.raises(ValueError, match=f"n_components.*Got: .*{value}"):
+            call(X, value)
+    # An object that is no integer is named by its type
+    for value, kind in ((2.5, "float"), (1e30, "float"), (None, "NoneType"), ("3", "str"), ([3], "list")):
+        assert _type_error_of(call, X, value) == f"{name}: n_components must be an integer. Got: <class '{kind}'>"
+
+
+@pytest.mark.parametrize("call, name", COMPONENT_CALLS)
+def test_n_components_too_long_for_a_text_is_a_type_error(X, call, name):
+    # Python prints no integer of more than 4300 digits by default
+    assert _type_error_of(call, X, 10**5000).startswith(f"{name}: n_components must be a signed 64-bit integer.")
+
+
+def _beyond_the_range(X, what):
+    """X with a finite column 3 whose norm (2e308) or whose sum (5.7e308) exceeds the range of a double."""
+    X = np.asfortranarray(np.tile(X, (10, 1)) if what == "norm" else X[:12])
+    rows = np.arange(X.shape[0])
+    X[:, 3] = np.where(rows % 2 == 0, 1e307, -1e307) if what == "norm" else 5e307 * (1.0 - 0.01 * rows)
+    return X
+
+
+@pytest.mark.parametrize("what, center, normalize", [
+    ("norm", True, True), ("norm", False, True), ("sum", True, True), ("sum", True, False),
+])
+def test_pca_refuses_a_column_beyond_the_range_of_a_double(X, what, center, normalize):
+    large = _beyond_the_range(X, what)
+    before = large.copy()
+    assert np.all(np.isfinite(large))
+    model = ml.PCA(center=center, normalize=normalize)
+    model.fit(X, 3)
+    kept = _fitted(model)
+    with pytest.raises(ValueError) as info:
+        model.fit(large)
+    assert str(info.value) == (
+        "PCA: the sum or the norm of column 3 of X exceeds the range of a double. Scale X down.")
+    _assert_same_arrays(_fitted(model), kept)
+    assert np.array_equal(large, before)
+
+
+def test_pca_without_centering_reports_the_own_norm_of_a_constant_column(X):
+    X = _shifted(X)
+    X[:, 4] = 0.3 + 0.4j  # of modulus 0.5
+    model = ml.PCA(center=False, normalize=True)
+    result = model.fit(X)
+    # Worst case over 2,000 data sets: 2.3e-16 for the norm, 7.9e-15 for the column
+    own_norm = 0.5 * np.sqrt(40)
+    assert model.get_norms()[4] == pytest.approx(own_norm, rel=1e-13, abs=0.0)
+    column = (result.Z @ result.V.conj().T)[:, 4]
+    assert np.linalg.norm(column - (0.3 + 0.4j) / own_norm) <= 1e-12
+
+    centered = ml.PCA(normalize=True)
+    centered.fit(X)
+    assert centered.get_norms()[4] == 1.0
+
+
+@pytest.mark.parametrize("normalize", [True, False])
+@pytest.mark.parametrize("method", [ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER])
+def test_pca_of_a_real_array_equals_the_one_of_its_complex_copy(rng, normalize, method):
+    X = _shifted(rng.standard_normal((50, 20))).real
+    X_new = rng.standard_normal((4, 20))
+
+    def fit(X, X_new):
+        model = ml.PCA(normalize=normalize, svd_method=method)
+        result = model.fit(X)
+        return *_fitted(model), result.Z, result.V, result.explained_variance, model.transform(X_new)
+
+    expected = fit(X.astype(np.complex128), X_new.astype(np.complex128))
+    for kind in (np.ascontiguousarray, np.asfortranarray, np.ndarray.tolist):
+        _assert_same_arrays(fit(kind(X), kind(X_new)), expected)
+
+
+@pytest.mark.parametrize("model_class", [ml.SVD, ml.PCA])
+def test_svd_and_pca_take_the_thread_budget_of_the_library(model_class):
+    assert model_class().get_num_threads() == 1
+    former = utils.set_num_threads(3)
+    try:
+        by_default, by_none = model_class(), model_class(n_threads=None)
+        assert model_class(n_threads=2).get_num_threads() == 2
+    finally:
+        utils.set_num_threads(former)
+    # The budget is the one at the construction
+    assert by_default.get_num_threads() == by_none.get_num_threads() == 3
+    assert model_class(n_threads=None).get_num_threads() == 1
+
+    by_none.set_num_threads(4)
+    for refused in (0, -1):
+        text = f"{model_class.__name__}: n_threads must be >= 1. Got: {refused}"
+        with pytest.raises(ValueError, match=text):
+            by_none.set_num_threads(refused)
+        with pytest.raises(ValueError, match=text):
+            model_class(n_threads=refused)
+    assert by_none.get_num_threads() == 4
 
 
 @pytest.mark.parametrize("n_components", [0, -2, 9])
 def test_pca_refuses_other_component_counts(X, n_components):
     # X is 40 x 8, so at most 8 components exist, and -1 stands for all
     with pytest.raises(ValueError, match="n_components"):
-        ml.PCA.fit(X, n_components=n_components)
-    assert ml.PCA.fit(X).Z.shape == (40, 8)
+        ml.PCA().fit(X, n_components=n_components)
+    assert ml.PCA().fit(X).Z.shape == (40, 8)
 
 
 def test_enet_predict_refuses_another_number_of_columns(X, y):
