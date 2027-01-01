@@ -47,8 +47,8 @@ net, the informed elastic net and orthogonal matching pursuit. Each of them can 
 Both languages run the same C++ core. Each has its own README with installation, a first example and the details.
 
 * **C++ library** in [`cpp/`](cpp), documented in [cpp/README.md](cpp/README.md).
-* **Python package** in [`Python/CTRexSelector/`](Python/CTRexSelector), documented in
-  [Python/CTRexSelector/README.md](Python/CTRexSelector/README.md) and imported as `ctrex_selector`.
+* **Python package** in [`Python/ctrexselector/`](Python/ctrexselector), documented in
+  [Python/ctrexselector/README.md](Python/ctrexselector/README.md) and imported as `ctrexselector`.
 
 The version is 0.1.0, and nothing is released yet. Both parts are built from this repository and run on Linux, macOS and
 Windows.
