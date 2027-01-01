@@ -108,9 +108,9 @@ enum class GVSType {
  * group enter together. The selector is made for groups whose members are
  * all active, beside single active variables, and for groups that are not
  * correlated with each other. There the default of 3 on columns of norm 1
- * brings the gain of grouping (see the table in the README). A group that
- * holds null variables is outside that scenario: the penalty draws them into
- * the active set.
+ * brings the gain of grouping (see the table in
+ * docs/pages/02-grouped-selection.md). A group that holds null variables is
+ * outside that scenario: the penalty draws them into the active set.
  *
  * On the IEN track the power falls with lambda2. The default is the same
  * fixed value on both tracks, CTRexGVSSelector::default_lambda2.

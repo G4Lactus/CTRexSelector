@@ -19,9 +19,9 @@
  * Kahan-compensated correlation updates, and backsolve-based equiangular
  * directions (O(k^2) per step instead of the O(k^3) of a full Gram inversion).
  *
- * Complex math: follows Graff et al., "Reduced-order modeling using dynamic
- * mode decomposition and least angle regression" (LARS4DMD), Section III,
- * Algorithm 2:
+ * Complex math: follows Graff et al., "Reduced-order modeling for dynamic mode
+ * decomposition without an arbitrary sparsity parameter" (LARS4DMD), AIAA J.,
+ * vol. 58, no. 9, 2020, Section III, Algorithm 2:
  * - Correlations via the Euclidean inner product over C^n: c = Z^H (y - y_hat).
  * - Maximum absolute correlation C_max = max_j |c_j| (modulus).
  * - Phase alignment via the complex signum sgn_C(z) = z / |z|.
