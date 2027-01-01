@@ -156,7 +156,7 @@ def test_solver_names_and_constants(problem):
     for name, solver in solvers.items():
         assert solver.solver_type_to_string() == name
         assert type(solver).rank_tolerance_floor == 1e-12
-        assert type(solver).correlation_tie_tolerance == 2.0**-32
+        assert type(solver).corr_tie_tolerance == 2.0**-32
 
 
 def test_negative_lambda2_is_refused(problem):

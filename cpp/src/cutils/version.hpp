@@ -25,7 +25,7 @@ namespace ctrex::utils {
  *
  * @return Semantic version string, e.g. "0.1.0".
  */
-std::string version();
+std::string library_version();
 
 // ===================================================================================
 

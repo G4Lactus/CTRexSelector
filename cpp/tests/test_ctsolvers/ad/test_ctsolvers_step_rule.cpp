@@ -197,7 +197,7 @@ struct NameOfASolver {
 
 /** @brief Two moduli within 2^-32 of each other, relative to the larger, are tied. */
 TEST(CTSolverJoiningTime, TheTieToleranceIsTwoToTheMinus32) {
-    EXPECT_EQ(CTSolverBase::correlation_tie_tolerance, 0x1p-32);
+    EXPECT_EQ(CTSolverBase::corr_tie_tolerance, 0x1p-32);
 }
 
 /** @brief Four columns whose joining time is known by hand, as fractions of the full step. */

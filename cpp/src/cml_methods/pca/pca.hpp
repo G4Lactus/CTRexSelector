@@ -60,11 +60,11 @@ struct PCAResult {
 class PCA {
 public:
     /**
-     * @brief Compute the complex PCA of X.
+     * @brief Fit the complex PCA of X.
      *
      * @param X Complex data matrix (n x p), n >= 2.
      * @param n_components Number of components to keep, in [1, min(n, p)] (-1 = all).
-     * @param method Algorithm of the SVD (default: JACOBI).
+     * @param svd_method Algorithm of the SVD (default: JACOBI).
      * @param n_threads Thread budget of the SVD, at least 1 (default: the library's). Only
      *                  DIVIDE_AND_CONQUER uses it (see SVD::compute()).
      *
@@ -73,10 +73,10 @@ public:
      * @throws std::invalid_argument if n_threads < 1, n < 2, or n_components is neither -1 nor in
      *         [1, min(n, p)].
      */
-    static PCAResult compute(
+    static PCAResult fit(
         const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
         Eigen::Index n_components = -1,
-        ctrex::ml_methods::svd::SVDMethod method = ctrex::ml_methods::svd::SVDMethod::JACOBI,
+        ctrex::ml_methods::svd::SVDMethod svd_method = ctrex::ml_methods::svd::SVDMethod::JACOBI,
         int n_threads = ctrex::utils::openmp::get_num_threads()
     ) {
         using ctrex::utils::types::MatrixXcd;
@@ -110,7 +110,7 @@ public:
             Xc.col(j).array() -= Xc.col(j).mean();
         }
 
-        auto svd_result = ctrex::ml_methods::svd::SVD::compute(Xc, method, n_threads);
+        auto svd_result = ctrex::ml_methods::svd::SVD::compute(Xc, svd_method, n_threads);
 
         const Eigen::Index r = n_components == -1 ? svd_result.S.size() : n_components;
 

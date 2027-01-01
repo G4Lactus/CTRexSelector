@@ -46,10 +46,10 @@ protected:
     std::vector<std::size_t> support_;
 
     void SetUp() override {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 3;
-        config.snr_linear = 10.0;
-        auto data = datagen::generate_ccg_data(n_, p_, 42, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 3;
+        config.snr = 10.0;
+        auto data = datagen::generate_data(n_, p_, 42, config);
         X_ = data.X;
         y_ = data.y;
         support_ = data.support;
@@ -63,9 +63,9 @@ protected:
             }
         }
 
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
+        scaler::scale_X_inplace(X_);
+        scaler::scale_X_inplace(D_);
+        scaler::center_y_inplace(y_);
     }
 
     disp::SolverConfig make_config(disp::CTSolverParams hp = {},
@@ -135,7 +135,7 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
     hp.exch_tie_floor = 0.8;
     disp::SolverConfig config = make_config(hp, /*tie_seed=*/99);
     config.n_threads = 3;
-    const ad::CTSolverOptions options = disp::detail::options_of(config);
+    const ad::CTSolverOptions options = disp::detail::to_solver_options(config);
     EXPECT_EQ(options.lambda2, 0.7);
     EXPECT_EQ(options.tol, 1e-9);
     EXPECT_EQ(options.exch_tie_alpha, 0.25);
@@ -145,7 +145,7 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
 
     for (const auto mode : {ad::CTSolverScalingMode::L2, ad::CTSolverScalingMode::ZSCORE}) {
         config.scaling_mode = mode;
-        EXPECT_EQ(disp::detail::options_of(config).scaling_mode, mode);
+        EXPECT_EQ(disp::detail::to_solver_options(config).scaling_mode, mode);
     }
 
     // One flag at a time, so that no flag stands for another one
@@ -154,7 +154,7 @@ TEST_F(SolverDispatchTest, TheOptionsCarryEveryFieldOfTheConfig) {
         config.intercept = on == 1;
         config.precentered = on == 2;
         config.verbose = on == 3;
-        const ad::CTSolverOptions flags = disp::detail::options_of(config);
+        const ad::CTSolverOptions flags = disp::detail::to_solver_options(config);
         EXPECT_EQ(flags.normalize, on == 0) << "flag " << on;
         EXPECT_EQ(flags.intercept, on == 1) << "flag " << on;
         EXPECT_EQ(flags.precentered, on == 2) << "flag " << on;
@@ -216,10 +216,10 @@ protected:
     std::vector<std::size_t> support_;
 
     void SetUp() override {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 3;
-        config.snr_linear = 10.0;
-        auto data = datagen::generate_ccg_data(n_, p_, 42, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 3;
+        config.snr = 10.0;
+        auto data = datagen::generate_data(n_, p_, 42, config);
         X_ = data.X;
         y_ = data.y;
         support_ = data.support;

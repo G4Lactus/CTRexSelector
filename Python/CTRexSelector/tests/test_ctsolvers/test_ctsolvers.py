@@ -16,7 +16,7 @@ from ctrex_selector import utils
 def solver_problem():
     # Writable complex128 arrays in column order, which the solver uses without a
     # copy and standardizes IN PLACE (the default options)
-    data = utils.generate_ccg_data(n=50, p=15, seed=42)
+    data = utils.generate_data(n=50, p=15, seed=42)
     X = np.array(data.X, order="F", copy=True)
     y = np.array(data.y, copy=True)
     D = np.array(utils.generate_dummies(50, 15, base_seed=99), order="F", copy=True)

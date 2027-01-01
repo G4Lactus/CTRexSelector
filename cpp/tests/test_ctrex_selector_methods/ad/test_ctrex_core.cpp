@@ -40,13 +40,13 @@ protected:
     static constexpr Eigen::Index n_ = 150;
     static constexpr Eigen::Index p_ = 100;
 
-    datagen::SyntheticCCGData data_;
+    datagen::SyntheticData data_;
 
     void SetUp() override {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 5;
-        config.snr_linear = 5.0;
-        data_ = datagen::generate_ccg_data(n_, p_, 1234, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 5;
+        config.snr = 5.0;
+        data_ = datagen::generate_data(n_, p_, 1234, config);
     }
 
     tc::CTRexResult run_selector(tc::LLoopStrategy strategy,
@@ -153,10 +153,10 @@ TEST_F(CTRexCoreTest, SeedsBeyond32BitsDoNotAlias) {
 
 TEST_F(CTRexCoreTest, PureNoiseSelectsLittle) {
     // Null model: response independent of X
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 0;
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 0;
     config.noise_power = 1.0;
-    auto null_data = datagen::generate_ccg_data(n_, p_, 777, config);
+    auto null_data = datagen::generate_data(n_, p_, 777, config);
 
     auto ctrl = fx::quiet_control<tc::CTRexControl>(5);
     ctrl.K = 20;
@@ -289,14 +289,14 @@ TEST_F(CTRexCoreTest, NoneModeOnUnitL2DesignMatchesL2Exactly) {
 }
 
 namespace {
-// Probe exposing build_design and the runner's dummy blocks: pins the
+// Probe exposing prepare_dummies_for_L_step and the runner's dummy blocks: pins the
 // white-dummy standardization convention.
 class DummyConventionProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    using tc::CTRexSelector::build_design;
+    using tc::CTRexSelector::prepare_dummies_for_L_step;
     const std::vector<ct::MatrixXcd>& dummy_blocks() const {
-        return runner_->get_dummy_blocks();
+        return experiment_runner_->get_dummy_blocks();
     }
 };
 }  // namespace
@@ -424,8 +424,8 @@ TEST_F(CTRexCoreTest, WhiteDummiesKeepTheShareOfTheirMeanThatTheColumnsHave) {
         ctrl.lloop_strategy = strategy;
         ctrl.dummy_distribution = dummygen::DummyDistribution(distribution);
         DummyConventionProbe probe(Xm, ym, 0.2, ctrl);
-        probe.build_design(/*num_dummies=*/p_, /*lloop_iteration=*/1);
-        probe.build_design(2 * p_, 2);
+        probe.prepare_dummies_for_L_step(/*num_dummies=*/p_, /*L_iter=*/1);
+        probe.prepare_dummies_for_L_step(2 * p_, 2);
         return probe.dummy_blocks();
     };
 
@@ -1176,7 +1176,7 @@ TEST(CTRexSelectionRuleTest, AnInfeasibleCellWithTheSameCountNeverWins) {
     ct::MatrixXd FDP(3, 1);
     FDP << 0.05, 0.30, 0.00;
 
-    const auto sel = fdp::select_var_fun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(sel.R_mat(0, 0), 2.0);
     EXPECT_EQ(sel.R_mat(1, 0), 2.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
@@ -1193,7 +1193,7 @@ TEST(CTRexSelectionRuleTest, NoFeasibleCellSelectsNothingAtLevelOne) {
            1.0, 1.0, 1.0, 1.0;
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 3, 0.5);
 
-    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
     EXPECT_EQ(sel.T_star, 0u) << "no feasible cell: no stopping time";
@@ -1217,7 +1217,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
            0.30, 0.20, 0.05,
            0.00, 0.00, 0.00;
 
-    const auto sel = fdp::select_var_fun(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/6, /*tFDR=*/0.1, /*T_stop=*/4, FDP, Phi, grid);
     EXPECT_EQ(sel.v_thresh, 0.9);
     EXPECT_EQ(sel.T_star, 3u);
     EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
@@ -1236,7 +1236,7 @@ TEST(CTRexSelectionRuleTest, TheLargestFeasibleCountWinsTiesToTheHighestLevel) {
                0.20, 0.00, 0.00,
                0.30, 0.20, 0.20,
                0.00, 0.00, 0.00;
-    const auto by_time = fdp::select_var_fun(6, 0.1, 4, FDP_tie, Phi_tie, grid);
+    const auto by_time = fdp::selected_variables(6, 0.1, 4, FDP_tie, Phi_tie, grid);
     EXPECT_EQ(by_time.R_mat(2, 2), 3.0) << "T = 3 ties at the highest level";
     EXPECT_EQ(by_time.v_thresh, 0.9);
     EXPECT_EQ(by_time.T_star, 2u);
@@ -1258,7 +1258,7 @@ TEST(CTRexSelectionRuleTest, ANaNCellIsInfeasible) {
            std::numeric_limits<double>::quiet_NaN(), 0.50,
            0.00, 0.00;
 
-    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(sel.R_mat(1, 0), 4.0);
     EXPECT_EQ(sel.v_thresh, 0.5);
     EXPECT_EQ(support_of(sel.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
@@ -1270,7 +1270,7 @@ TEST(CTRexSelectionRuleTest, AnAllNaNEstimateSelectsNothingAtLevelOne) {
     const ct::MatrixXd Phi = ct::MatrixXd::Ones(3, 4);
     const ct::MatrixXd FDP = ct::MatrixXd::Constant(3, 2, std::numeric_limits<double>::quiet_NaN());
 
-    const auto sel = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/4, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 1.0) << "no feasible cell: v_thresh is exactly 1";
 }
@@ -1289,7 +1289,7 @@ TEST(CTRexSelectionRuleTest, FeasibleCellsWithCountZeroSelectNothingAtTheLastLev
            1.0, 1.0, 1.0;
     const ct::MatrixXd FDP = ct::MatrixXd::Zero(3, 2);
 
-    const auto sel = fdp::select_var_fun(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
+    const auto sel = fdp::selected_variables(/*p=*/3, /*tFDR=*/0.1, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_TRUE((sel.R_mat.array() == 0.0).all());
     EXPECT_TRUE(support_of(sel.selected_var).empty());
     EXPECT_EQ(sel.v_thresh, 0.75);
@@ -1311,11 +1311,11 @@ TEST(CTRexSelectionRuleTest, TargetZeroAndOneAreTheEdgesOfTheRule) {
            1.0, 0.3,
            0.0, 0.0;
 
-    const auto at_one = fdp::select_var_fun(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
+    const auto at_one = fdp::selected_variables(/*p=*/4, /*tFDR=*/1.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_one.v_thresh, 0.5);
     EXPECT_EQ(support_of(at_one.selected_var), (std::vector<Eigen::Index>{0, 1, 2, 3}));
 
-    const auto at_zero = fdp::select_var_fun(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
+    const auto at_zero = fdp::selected_variables(/*p=*/4, /*tFDR=*/0.0, /*T_stop=*/3, FDP, Phi, grid);
     EXPECT_EQ(at_zero.v_thresh, 0.5);
     EXPECT_EQ(support_of(at_zero.selected_var), (std::vector<Eigen::Index>{0, 1, 2}));
 }
@@ -1524,11 +1524,11 @@ TEST(CTRexDeadColumnTest, ConstantColumnOfAnyValueIsRefusedUnderCentering) {
     // These columns center to rounding residue (1e-16 .. 1e-13 times their
     // norm), not to exact zero, so an absolute test at machine epsilon passed
     // most of them; the relative bound sqrt(machine epsilon) refuses all.
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 3;
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 3;
     const ct::Scalar values[] = {ct::Scalar(0.1, 0.0), ct::Scalar(0.3, 0.7), 1e-9 * ct::Scalar(0.3, 0.7)};
     for (const Eigen::Index n : {60, 150, 1000}) {
-        auto data = datagen::generate_ccg_data(n, 8, 4321, config);
+        auto data = datagen::generate_data(n, 8, 4321, config);
         for (const ct::Scalar value : values) {
             for (const auto mode : all_scaling_modes) {
                 ct::MatrixXcd X = data.X;

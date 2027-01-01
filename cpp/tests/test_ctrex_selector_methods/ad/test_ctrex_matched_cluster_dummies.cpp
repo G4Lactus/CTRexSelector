@@ -215,15 +215,15 @@ ct::MatrixXcd columns_of(const ct::MatrixXcd& A, const std::vector<Eigen::Index>
 }
 
 /** @brief Returns the engine of experiment k in an L iteration. Its seed words are the two halves of the user seed,
- *  k, the iteration and a constant, as in build_design() of T-Rex+GVS. */
-std::mt19937 stream_of(std::int64_t seed, std::size_t k, std::size_t lloop_iteration) {
+ *  k, the iteration and a constant, as in prepare_dummies_for_L_step() of T-Rex+GVS. */
+std::mt19937 stream_of(std::int64_t seed, std::size_t k, std::size_t L_iter) {
     const auto base = static_cast<std::uint64_t>(seed);
     std::seed_seq words{static_cast<std::uint32_t>(base & 0xFFFFFFFFu), static_cast<std::uint32_t>(base >> 32),
-                        static_cast<std::uint32_t>(k), static_cast<std::uint32_t>(lloop_iteration), 0x9E3779B9u};
+                        static_cast<std::uint32_t>(k), static_cast<std::uint32_t>(L_iter), 0x9E3779B9u};
     return std::mt19937(words);
 }
 
-/** @brief One call of build_design(): the number of layers, each with p dummies, and the L iteration. */
+/** @brief One call of prepare_dummies_for_L_step(): the number of layers, each with p dummies, and the L iteration. */
 struct Iteration {
     Eigen::Index layers;
     std::size_t number;
@@ -375,12 +375,12 @@ Data with_share_of_the_means(Data d, double share) {
 class ClusterProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
-    using tg::CTRexGVSSelector::build_design;
+    using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
     using tg::CTRexGVSSelector::matched_cluster_factors_;
-    using tg::CTRexGVSSelector::cluster_chol_;
+    using tg::CTRexGVSSelector::cholesky_lower_list_;
     using tg::CTRexGVSSelector::on_select_begin;
 
-    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return runner_->get_dummy_blocks(); }
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
 };
 
 /** @brief What a selector holds after some L iterations. */
@@ -403,10 +403,12 @@ BuiltBlocks built_blocks(Data d, const tg::CTRexGVSControl& control,
     ClusterProbe probe(X_map, y_map, 0.2, control);
     const ct::MatrixXcd X = d.X;
     probe.on_select_begin();
-    for (const Iteration& iteration : iterations) { probe.build_design(iteration.layers * X.cols(), iteration.number); }
+    for (const Iteration& iteration : iterations) {
+        probe.prepare_dummies_for_L_step(iteration.layers * X.cols(), iteration.number);
+    }
     EXPECT_TRUE(same_bits(d.X, X)) << "the setup and the draws read the working design and do not write it";
     const Eigen::VectorXi& assigned = probe.get_assigned_groups();
-    return {X, probe.dummy_blocks(), members_of({assigned.begin(), assigned.end()}), probe.cluster_chol_.size()};
+    return {X, probe.dummy_blocks(), members_of({assigned.begin(), assigned.end()}), probe.cholesky_lower_list_.size()};
 }
 
 /** @brief Returns a default control for two experiments with a fixed lambda2. It does not name the kind of the dummies.
@@ -693,7 +695,7 @@ TEST(MatchedClusterTypes, OnlyTheFactorsOfTheTypeInUseAreFormed) {
             probe.on_select_begin();
             const bool matched = type == DummyType::MATCHED;
             EXPECT_EQ(probe.matched_cluster_factors_.size(), matched ? 6u : 0u);
-            EXPECT_EQ(probe.cluster_chol_.size(), matched ? 0u : 6u);
+            EXPECT_EQ(probe.cholesky_lower_list_.size(), matched ? 0u : 6u);
         }
     }
 }
@@ -1289,11 +1291,11 @@ TEST(SingularClusters, ASingularClusterTakesASmallRidgeUnderTheGaussianDummies) 
         control.prior_groups = d.groups;
         ClusterProbe probe(X_map, y_map, 0.2, control);
         ASSERT_NO_THROW(probe.on_select_begin());
-        ASSERT_EQ(probe.cluster_chol_.size(), 1u);
+        ASSERT_EQ(probe.cholesky_lower_list_.size(), 1u);
         const ct::MatrixXcd sigma = d.X.adjoint() * d.X / 11.0;  // of the working design
-        const ct::MatrixXcd& L = probe.cluster_chol_.front();
+        const ct::MatrixXcd& L = probe.cholesky_lower_list_.front();
         EXPECT_LT((L * L.adjoint() - sigma).norm(), 1e-9 * sigma.norm());
-        probe.build_design(d.X.cols(), /*lloop_iteration=*/1);
+        probe.prepare_dummies_for_L_step(d.X.cols(), /*L_iter=*/1);
         EXPECT_TRUE(holds_for_all(probe.dummy_blocks(), all_finite));
     }
 }

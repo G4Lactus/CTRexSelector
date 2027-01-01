@@ -89,16 +89,16 @@ TEST_F(ComplexSVDTest, JacobiIsTheDefaultMethod) {
 }
 
 TEST_F(ComplexSVDTest, PCAPassesTheMethodToTheSVD) {
-    const auto by_default = pca::PCA::compute(X_);
-    const auto jacobi = pca::PCA::compute(X_, -1, svd::SVDMethod::JACOBI);
-    const auto divide = pca::PCA::compute(X_, -1, svd::SVDMethod::DIVIDE_AND_CONQUER);
+    const auto by_default = pca::PCA::fit(X_);
+    const auto jacobi = pca::PCA::fit(X_, -1, svd::SVDMethod::JACOBI);
+    const auto divide = pca::PCA::fit(X_, -1, svd::SVDMethod::DIVIDE_AND_CONQUER);
 
     EXPECT_TRUE((by_default.Z.array() == jacobi.Z.array()).all());
     EXPECT_TRUE(jacobi.explained_variance.isApprox(divide.explained_variance, 1e-12));
 }
 
 TEST_F(ComplexSVDTest, PCADecorrelatesAndExplainsVariance) {
-    const auto result = pca::PCA::compute(X_);
+    const auto result = pca::PCA::fit(X_);
 
     // Scores are column-centered
     for (Eigen::Index j = 0; j < result.Z.cols(); ++j) {
@@ -114,7 +114,7 @@ TEST_F(ComplexSVDTest, PCADecorrelatesAndExplainsVariance) {
     EXPECT_NEAR(result.explained_variance.sum(), total_variance, 1e-8);
 
     // Component truncation keeps the leading components
-    const auto reduced = pca::PCA::compute(X_, 3);
+    const auto reduced = pca::PCA::fit(X_, 3);
     EXPECT_EQ(reduced.Z.cols(), 3);
     EXPECT_EQ(reduced.V.cols(), 3);
     EXPECT_TRUE(reduced.explained_variance.isApprox(
@@ -126,7 +126,7 @@ TEST_F(ComplexSVDTest, PCADecorrelatesAndExplainsVariance) {
 TEST_F(ComplexSVDTest, PCARefusesANumberOfComponentsThatXDoesNotHave) {
     const auto text_of = [](const ct::MatrixXcd& X, Eigen::Index n_components) -> std::string {
         try {
-            (void)pca::PCA::compute(X, n_components);
+            (void)pca::PCA::fit(X, n_components);
         } catch (const std::invalid_argument& e) {
             return e.what();
         }
@@ -141,10 +141,10 @@ TEST_F(ComplexSVDTest, PCARefusesANumberOfComponentsThatXDoesNotHave) {
     EXPECT_EQ(text_of(wide, 6), "PCA: n_components must be <= min(n, p). Got: n_components = 6, n = 5, p = 12");
 
     // The bounds themselves
-    EXPECT_EQ(pca::PCA::compute(X_, 1).V.cols(), 1);
-    EXPECT_EQ(pca::PCA::compute(X_, 12).V.cols(), 12);
-    EXPECT_EQ(pca::PCA::compute(wide, 5).V.cols(), 5);
-    EXPECT_EQ(pca::PCA::compute(wide, -1).V.cols(), 5);
+    EXPECT_EQ(pca::PCA::fit(X_, 1).V.cols(), 1);
+    EXPECT_EQ(pca::PCA::fit(X_, 12).V.cols(), 12);
+    EXPECT_EQ(pca::PCA::fit(wide, 5).V.cols(), 5);
+    EXPECT_EQ(pca::PCA::fit(wide, -1).V.cols(), 5);
 }
 
 } /* End of namespace ctrex::test::ml_methods */

@@ -45,17 +45,17 @@ TEST(NoiseGenTest, SnrConversionsRoundTrip) {
 }
 
 TEST(NoiseGenTest, NoisePowerMatchesTarget) {
-    const auto z = noisegen::generate_ccg_noise(20000, 2.5, 7);
+    const auto z = noisegen::generate_noise(20000, 2.5, 7);
     const double realized = z.squaredNorm() / static_cast<double>(z.size());
     EXPECT_NEAR(realized, 2.5, 0.15);
 }
 
 TEST(DataGenTest, DimensionsSupportAndSnr) {
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 5;
-    config.snr_linear = 2.0;
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 5;
+    config.snr = 2.0;
 
-    const auto data = datagen::generate_ccg_data(300, 100, 123, config);
+    const auto data = datagen::generate_data(300, 100, 123, config);
 
     EXPECT_EQ(data.X.rows(), 300);
     EXPECT_EQ(data.X.cols(), 100);
@@ -78,42 +78,42 @@ TEST(DataGenTest, DimensionsSupportAndSnr) {
 }
 
 TEST(DataGenTest, ReproducibleWithSeed) {
-    const auto a = datagen::generate_ccg_data(50, 30, 99);
-    const auto b = datagen::generate_ccg_data(50, 30, 99);
+    const auto a = datagen::generate_data(50, 30, 99);
+    const auto b = datagen::generate_data(50, 30, 99);
     EXPECT_TRUE(a.X.isApprox(b.X));
     EXPECT_TRUE(a.y.isApprox(b.y));
     EXPECT_EQ(a.support, b.support);
 }
 
 TEST(DataGenTest, InvalidArgumentsThrow) {
-    EXPECT_THROW(datagen::generate_ccg_data(0, 10, 1), std::invalid_argument);
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 11;
-    EXPECT_THROW(datagen::generate_ccg_data(5, 10, 1, config),
+    EXPECT_THROW(datagen::generate_data(0, 10, 1), std::invalid_argument);
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 11;
+    EXPECT_THROW(datagen::generate_data(5, 10, 1, config),
                  std::invalid_argument);
 }
 
 /** @brief The range checks of the noise generator refuse a NaN SNR and a NaN noise power. */
 TEST(NoiseGenTest, RangeChecksRefuseNaN) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    const auto y = noisegen::generate_ccg_noise(10, 1.0, 3);
+    const auto y = noisegen::generate_noise(10, 1.0, 3);
     EXPECT_THROW(noisegen::snr_linear_to_db(nan), std::invalid_argument);
     EXPECT_THROW(noisegen::noise_power_for_snr(y, nan), std::invalid_argument);
     EXPECT_THROW(noisegen::noise_power_for_snr(y, -2.0), std::invalid_argument);
-    EXPECT_THROW(noisegen::generate_ccg_noise(10, nan, 3), std::invalid_argument);
-    EXPECT_THROW(noisegen::generate_ccg_noise(10, -1.0, 3), std::invalid_argument);
-    EXPECT_NO_THROW(noisegen::generate_ccg_noise(10, 0.0, 3));
+    EXPECT_THROW(noisegen::generate_noise(10, nan, 3), std::invalid_argument);
+    EXPECT_THROW(noisegen::generate_noise(10, -1.0, 3), std::invalid_argument);
+    EXPECT_NO_THROW(noisegen::generate_noise(10, 0.0, 3));
 }
 
 /** @brief The data generator refuses a NaN target SNR and a NaN explicit noise power. */
 TEST(DataGenTest, RangeChecksRefuseNaN) {
-    datagen::SyntheticCCGConfig config;
-    config.snr_linear = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(datagen::generate_ccg_data(20, 10, 1, config), std::invalid_argument);
+    datagen::SyntheticDataConfig config;
+    config.snr = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(datagen::generate_data(20, 10, 1, config), std::invalid_argument);
 
-    config = datagen::SyntheticCCGConfig();
+    config = datagen::SyntheticDataConfig();
     config.noise_power = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(datagen::generate_ccg_data(20, 10, 1, config), std::invalid_argument);
+    EXPECT_THROW(datagen::generate_data(20, 10, 1, config), std::invalid_argument);
 }
 
 /** @brief The data generator refuses a standard deviation that is negative or not finite. A zero is taken: a
@@ -123,18 +123,18 @@ TEST(DataGenTest, AStandardDeviationOutOfRangeIsRefused) {
     const double inf = std::numeric_limits<double>::infinity();
     for (const auto& [value, number] : std::vector<std::pair<double, std::string>>{
              {-1.0, "-1"}, {nan, "NaN"}, {inf, "Inf"}}) {
-        datagen::SyntheticCCGConfig config;
-        config.sd_xr = value;
-        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
-                  "generate_ccg_data: sd_xr must be >= 0 and finite. Got: " + number);
-        config = datagen::SyntheticCCGConfig();
-        config.sd_xi = value;
-        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
-                  "generate_ccg_data: sd_xi must be >= 0 and finite. Got: " + number);
+        datagen::SyntheticDataConfig config;
+        config.sd_X_real = value;
+        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_data(20, 10, 1, config); }),
+                  "generate_data: sd_X_real must be >= 0 and finite. Got: " + number);
+        config = datagen::SyntheticDataConfig();
+        config.sd_X_imag = value;
+        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_data(20, 10, 1, config); }),
+                  "generate_data: sd_X_imag must be >= 0 and finite. Got: " + number);
     }
-    datagen::SyntheticCCGConfig real_design;
-    real_design.sd_xi = 0.0;
-    EXPECT_EQ(datagen::generate_ccg_data(20, 10, 1, real_design).X.imag().cwiseAbs().maxCoeff(), 0.0);
+    datagen::SyntheticDataConfig real_design;
+    real_design.sd_X_imag = 0.0;
+    EXPECT_EQ(datagen::generate_data(20, 10, 1, real_design).X.imag().cwiseAbs().maxCoeff(), 0.0);
 }
 
 /** @brief A noise power that is negative or not finite is refused by the data generator and by the noise generator.
@@ -144,33 +144,33 @@ TEST(DataGenTest, ANoisePowerOutOfRangeIsRefused) {
     const double inf = std::numeric_limits<double>::infinity();
     for (const auto& [value, number] : std::vector<std::pair<double, std::string>>{
              {-1.0, "-1"}, {nan, "NaN"}, {inf, "Inf"}, {-inf, "-Inf"}}) {
-        datagen::SyntheticCCGConfig config;
+        datagen::SyntheticDataConfig config;
         config.noise_power = value;
-        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
-                  "generate_ccg_data: noise_power must be >= 0 and finite. Got: " + number);
-        EXPECT_EQ(refusal_of([&] { (void)noisegen::generate_ccg_noise(20, value, 1); }),
-                  "generate_ccg_noise: noise_power must be >= 0 and finite. Got: " + number);
+        EXPECT_EQ(refusal_of([&] { (void)datagen::generate_data(20, 10, 1, config); }),
+                  "generate_data: noise_power must be >= 0 and finite. Got: " + number);
+        EXPECT_EQ(refusal_of([&] { (void)noisegen::generate_noise(20, value, 1); }),
+                  "generate_noise: noise_power must be >= 0 and finite. Got: " + number);
     }
 }
 
 /** @brief A model without a signal has no SNR: the data generator refuses the target SNR and takes the explicit
  *  noise power, with which y is the noise. */
 TEST(DataGenTest, ATargetSnrWithoutASignalIsRefused) {
-    const std::string text = "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set noise_power "
-                             "instead. Got: beta_cardinality = ";
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 0;
-    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+    const std::string text = "generate_data: a target SNR needs a signal, and X * beta is zero. Set noise_power "
+                             "instead. Got: n_actives = ";
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 0;
+    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_data(20, 10, 1, config); }),
               text + "0, beta_value = (1, 1)");
     config.noise_power = 1.0;
-    const auto null_model = datagen::generate_ccg_data(20, 10, 1, config);
+    const auto null_model = datagen::generate_data(20, 10, 1, config);
     EXPECT_EQ(null_model.y_true.norm(), 0.0);
     EXPECT_GT(null_model.y.norm(), 0.0);
-    EXPECT_EQ(null_model.snr_linear, 0.0);
+    EXPECT_EQ(null_model.snr, 0.0);
 
-    config = datagen::SyntheticCCGConfig();
+    config = datagen::SyntheticDataConfig();
     config.beta_value = {0.0, 0.0};
-    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_ccg_data(20, 10, 1, config); }),
+    EXPECT_EQ(refusal_of([&] { (void)datagen::generate_data(20, 10, 1, config); }),
               text + "5, beta_value = (0, 0)");
 }
 
@@ -178,35 +178,35 @@ TEST(DataGenTest, ATargetSnrWithoutASignalIsRefused) {
  *  The result holds the two numbers of the model: their product is the power of the noise-free response. */
 TEST(DataGenTest, TheNoisePowerSetsTheNoiseAndWithoutOneTheSnrDoes) {
     for (const auto& [n, p] : {std::pair<Eigen::Index, Eigen::Index>{20, 60}, {60, 20}}) {
-        for (const double sd_xi : {0.0, 1.0}) {
-            datagen::SyntheticCCGConfig config;
-            config.sd_xi = sd_xi;
+        for (const double sd_X_imag : {0.0, 1.0}) {
+            datagen::SyntheticDataConfig config;
+            config.sd_X_imag = sd_X_imag;
             EXPECT_FALSE(config.noise_power.has_value());
-            const auto of_snr = datagen::generate_ccg_data(n, p, 11, config);
+            const auto of_snr = datagen::generate_data(n, p, 11, config);
             const double signal = noisegen::signal_power(of_snr.y_true);
-            EXPECT_EQ(of_snr.snr_linear, 2.0);
+            EXPECT_EQ(of_snr.snr, 2.0);
             EXPECT_EQ(of_snr.noise_power, signal / 2.0);
 
             // The same noise power as a value gives the same data
             config.noise_power = of_snr.noise_power;
-            config.snr_linear = 17.0;
-            const auto of_power = datagen::generate_ccg_data(n, p, 11, config);
+            config.snr = 17.0;
+            const auto of_power = datagen::generate_data(n, p, 11, config);
             EXPECT_EQ(of_power.y, of_snr.y);
             EXPECT_EQ(of_power.noise_power, of_snr.noise_power);
-            EXPECT_DOUBLE_EQ(of_power.snr_linear, 2.0);
+            EXPECT_DOUBLE_EQ(of_power.snr, 2.0);
 
             // Another value scales the same draws
             config.noise_power = 4.0 * of_snr.noise_power;
-            const auto of_four = datagen::generate_ccg_data(n, p, 11, config);
+            const auto of_four = datagen::generate_data(n, p, 11, config);
             EXPECT_EQ(of_four.X, of_snr.X);
             EXPECT_LE(((of_four.y - of_four.y_true) - 2.0 * (of_snr.y - of_snr.y_true)).norm(),
                       1e-13 * of_snr.y.norm());
-            EXPECT_DOUBLE_EQ(of_four.snr_linear, 0.5);
+            EXPECT_DOUBLE_EQ(of_four.snr, 0.5);
 
             config.noise_power = 0.0;
-            const auto exact = datagen::generate_ccg_data(n, p, 11, config);
+            const auto exact = datagen::generate_data(n, p, 11, config);
             EXPECT_EQ(exact.y, exact.y_true);
-            EXPECT_EQ(exact.snr_linear, std::numeric_limits<double>::max());
+            EXPECT_EQ(exact.snr, std::numeric_limits<double>::max());
         }
     }
 }

@@ -30,9 +30,9 @@ commands for the dependencies.
 
 ```python
 from ctrex_selector import CTRexControl, CTRexSelector
-from ctrex_selector.utils import generate_ccg_data
+from ctrex_selector.utils import generate_data
 
-data = generate_ccg_data(n=300, p=500, seed=42)
+data = generate_data(n=300, p=500, seed=42)
 control = CTRexControl(seed=42, verbose=False)
 selector = CTRexSelector(data.X, data.y, 0.1, control)  # target FDR level 0.1
 result = selector.select()

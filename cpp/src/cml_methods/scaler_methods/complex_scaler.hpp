@@ -75,29 +75,29 @@ void refuse_held_memory(const Eigen::MatrixBase<Derived>& x, const std::string& 
  *
  * @tparam Derived Dense complex Eigen matrix expression (mutable).
  *
- * @param x Complex matrix (n x p), modified in place.
+ * @param X Complex matrix (n x p), modified in place.
  * @param eps Threshold of the constant-column test, which is relative and so does not depend on the units
  * of a column (default: machine epsilon).
  *
  * @return Vector of the magnitude-based column standard deviations that were
  * applied (entries of constant columns hold the std that centering left).
  *
- * @throws std::logic_error if a live selector or solver holds memory of x (nothing is written).
+ * @throws std::logic_error if a live selector or solver holds memory of X (nothing is written).
  */
 template <typename Derived>
-inline ctrex::utils::types::VectorXd scale_X_in_place(
-    Eigen::MatrixBase<Derived>& x,
+inline ctrex::utils::types::VectorXd scale_X_inplace(
+    Eigen::MatrixBase<Derived>& X,
     double eps = ctrex::utils::types::epsilon
 ) {
     using ctrex::utils::types::Scalar;
     using ctrex::utils::types::VectorXd;
 
-    const Eigen::Index n = x.rows();
-    const Eigen::Index p = x.cols();
+    const Eigen::Index n = X.rows();
+    const Eigen::Index p = X.cols();
     if (n < 1) {
-        throw std::invalid_argument("scale_X_in_place: X must have at least one row. Got: 0 rows.");
+        throw std::invalid_argument("scale_X_inplace: X must have at least one row. Got: 0 rows.");
     }
-    detail::refuse_held_memory(x, "scale_X_in_place: X");
+    detail::refuse_held_memory(X, "scale_X_inplace: X");
 
     const double denum = (n < 2) ? static_cast<double>(n)
                                  : static_cast<double>(n - 1);
@@ -106,23 +106,23 @@ inline ctrex::utils::types::VectorXd scale_X_in_place(
 
     VectorXd col_stds(p);
     for (Eigen::Index j = 0; j < p; ++j) {
-        const double raw_norm = std::sqrt(x.col(j).squaredNorm());
+        const double raw_norm = std::sqrt(X.col(j).squaredNorm());
 
         // 1. Center by the complex column mean
-        const Scalar mean = x.col(j).mean();
-        x.col(j).array() -= mean;
+        const Scalar mean = X.col(j).mean();
+        X.col(j).array() -= mean;
 
         // 2. Magnitude-based standard deviation
-        const double centered_squared = x.col(j).squaredNorm();
+        const double centered_squared = X.col(j).squaredNorm();
         const double col_std = std::sqrt(centered_squared / denum);
         col_stds(j) = col_std;
 
         // 3. Normalize, and protect a constant column. A raw norm that overflows measures nothing.
         if (ctrex::utils::fp_classify::isfinite(raw_norm) &&
             std::sqrt(centered_squared) <= constant_column_ratio * raw_norm) {
-            x.col(j).setConstant(Scalar(eps * sqrt_n, 0.0));
+            X.col(j).setConstant(Scalar(eps * sqrt_n, 0.0));
         } else {
-            x.col(j) /= col_std;
+            X.col(j) /= col_std;
         }
     }
     return col_stds;
@@ -141,8 +141,8 @@ inline ctrex::utils::types::VectorXd scale_X_in_place(
  * @throws std::logic_error if a live selector or solver holds memory of y (nothing is written).
  */
 template <typename Derived>
-inline ctrex::utils::types::Scalar center_y_in_place(Eigen::MatrixBase<Derived>& y) {
-    detail::refuse_held_memory(y, "center_y_in_place: y");
+inline ctrex::utils::types::Scalar center_y_inplace(Eigen::MatrixBase<Derived>& y) {
+    detail::refuse_held_memory(y, "center_y_inplace: y");
     const ctrex::utils::types::Scalar mean = y.mean();
     y.array() -= mean;
     return mean;

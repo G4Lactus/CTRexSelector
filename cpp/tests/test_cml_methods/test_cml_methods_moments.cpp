@@ -195,7 +195,7 @@ TEST_F(ComplexMomentsTest, ARefusalNamesTheColumnByTheGivenNumber) {
     };
     EXPECT_EQ(text_of({}).rfind("complex_corr: column 2 (0-based) has a ", 0), 0U) << text_of({});
     EXPECT_EQ(text_of({5, 9, 14, 20, 21, 40}).rfind("complex_corr: column 14 (0-based) has a ", 0), 0U);
-    EXPECT_EQ(text_of({14}), "complex_corr: column_numbers must be empty or have one entry per column of cov. Got: 1 "
+    EXPECT_EQ(text_of({14}), "complex_corr: column_indices must be empty or have one entry per column of cov. Got: 1 "
                              "entries and 6 columns.");
     EXPECT_THROW(stats::corr_distance_matrix(X_, {0, 1, 2, 3, 4, 5, 6}), std::invalid_argument);
     EXPECT_NO_THROW(stats::corr_distance_matrix(X_, {5, 9, 14, 20, 21, 40}));

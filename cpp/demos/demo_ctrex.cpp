@@ -68,10 +68,10 @@ int main(int argc, char** argv) {
                   << ", tFDR = " << tFDR << ", seed = " << seed << "\n";
 
         // 1. Synthetic regression problem, X white and circularly-symmetric complex Gaussian
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = static_cast<std::size_t>(n_actives);
-        config.snr_linear = snr;
-        auto data = datagen::generate_ccg_data(
+        datagen::SyntheticDataConfig config;
+        config.n_actives = static_cast<std::size_t>(n_actives);
+        config.snr = snr;
+        auto data = datagen::generate_data(
             n, p, static_cast<unsigned int>(seed), config);
 
         // 2. Run the Complex T-Rex selector

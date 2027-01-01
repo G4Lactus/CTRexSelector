@@ -117,7 +117,7 @@ Data grouped_columns(const DataSet& set) {
 // ------------------------------------------------------------------------------------------------
 
 /** @brief The moduli of the coherences x_i^H x_j / (|x_i| |x_j|). */
-ct::MatrixXd coherences_of(const ct::MatrixXcd& X) {
+ct::MatrixXd abs_corrs_of(const ct::MatrixXcd& X) {
     ct::MatrixXd moduli(X.cols(), X.cols());
     for (Eigen::Index i = 0; i < X.cols(); ++i) {
         for (Eigen::Index j = 0; j < X.cols(); ++j) {
@@ -139,14 +139,14 @@ Groups numbered(const Groups& marks) {
 }
 
 /** @brief The columns that a chain of coherences of at least @p corr_max connects: the groups of single linkage. */
-Groups connected_columns(const ct::MatrixXd& coherences, double corr_max) {
-    Groups marks(static_cast<std::size_t>(coherences.cols()));
+Groups connected_columns(const ct::MatrixXd& abs_corrs, double corr_max) {
+    Groups marks(static_cast<std::size_t>(abs_corrs.cols()));
     std::iota(marks.begin(), marks.end(), Eigen::Index{0});
     for (std::size_t pass = 0; pass < marks.size(); ++pass) {
         for (std::size_t i = 0; i < marks.size(); ++i) {
             for (std::size_t j = 0; j < marks.size(); ++j) {
-                const double coherence = coherences(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j));
-                if (coherence >= corr_max) { marks[i] = std::min(marks[i], marks[j]); }
+                const double abs_corr = abs_corrs(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(j));
+                if (abs_corr >= corr_max) { marks[i] = std::min(marks[i], marks[j]); }
             }
         }
     }
@@ -156,8 +156,8 @@ Groups connected_columns(const ct::MatrixXd& coherences, double corr_max) {
 /** @brief The groups of a linkage: the two closest clusters merge as long as their distance 1 - coherence is at most
  *  1 - corr_max. The distance of two clusters is the smallest, the largest or the mean one of their columns, or under
  *  WPGMA the mean of the distances of the two clusters that merged last, whatever their sizes. */
-Groups merged_columns(const ct::MatrixXd& coherences, Linkage linkage, double corr_max) {
-    ct::MatrixXd apart = 1.0 - coherences.array();
+Groups merged_columns(const ct::MatrixXd& abs_corrs, Linkage linkage, double corr_max) {
+    ct::MatrixXd apart = 1.0 - abs_corrs.array();
     std::vector<Groups> clusters;
     for (Eigen::Index j = 0; j < apart.cols(); ++j) { clusters.push_back({j}); }
     const auto last = static_cast<Eigen::Index>(clusters.size());
@@ -365,7 +365,7 @@ double lambda2_of(const Data& d, Method method, const RuleSettings& s) {
     control.cv_n_folds = s.n_folds;
     control.cv_seed = s.seed;
     control.cv_n_lambda = ridge_values;
-    control.cv_epsilon = ridge_ratio;
+    control.cv_lambda_min_ratio = ridge_ratio;
     control.cv_n_lambda2 = informed_values;
     control.cv_n_lambda1 = path_points;
     control.cv_dfmax_ratio = 0.0;  // no support cap
@@ -430,8 +430,8 @@ TEST(CTRexGVSOptions, CorrMaxIsTheCoherenceThatJoinsTwoColumns) {
     for (const DataSet& set : data_sets({780, 1102, 2700, 2302})) {
         SCOPED_TRACE(set.name);
         const Data d = chain_of_columns(set);
-        const ct::MatrixXd coherences = coherences_of(d.X);
-        const Groups wide = connected_columns(coherences, 0.5), narrow = connected_columns(coherences, 0.8);
+        const ct::MatrixXd abs_corrs = abs_corrs_of(d.X);
+        const Groups wide = connected_columns(abs_corrs, 0.5), narrow = connected_columns(abs_corrs, 0.8);
         EXPECT_NE(wide, narrow) << "the option has to matter on these data";
         EXPECT_EQ(groups_of(d, Linkage::SINGLE, 0.5), wide);
         EXPECT_EQ(groups_of(d, Linkage::SINGLE, 0.8), narrow);
@@ -446,7 +446,7 @@ TEST(CTRexGVSOptions, EveryLinkageFormsItsOwnGroups) {
         std::vector<Groups> seen;
         for (const Linkage linkage : linkages) {
             SCOPED_TRACE(::testing::Message() << set.name << ", linkage " << static_cast<int>(linkage));
-            const Groups groups = merged_columns(coherences_of(d.X), linkage, 0.5);
+            const Groups groups = merged_columns(abs_corrs_of(d.X), linkage, 0.5);
             EXPECT_EQ(std::count(seen.begin(), seen.end(), groups), 0) << "the option has to matter on these data";
             EXPECT_EQ(groups_of(d, linkage, 0.5), groups);
             seen.push_back(groups);

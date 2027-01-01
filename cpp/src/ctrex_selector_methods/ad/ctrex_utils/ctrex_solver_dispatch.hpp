@@ -150,7 +150,7 @@ namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
 /** @brief Returns the options of a solver for the config: its flags, its hyperparameters, its tie seed and
  *  its thread budget. */
-inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg) {
+inline ctrex::ctsolvers::ad::CTSolverOptions to_solver_options(const SolverConfig& cfg) {
     ctrex::ctsolvers::ad::CTSolverOptions options;
     options.normalize = cfg.normalize;
     options.intercept = cfg.intercept;
@@ -171,7 +171,7 @@ inline ctrex::ctsolvers::ad::CTSolverOptions options_of(const SolverConfig& cfg)
  *  inner solver. */
 template <typename TSolver>
 std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
-    const ctrex::ctsolvers::ad::CTSolverOptions options = options_of(cfg);
+    const ctrex::ctsolvers::ad::CTSolverOptions options = to_solver_options(cfg);
 
     if constexpr (std::is_same_v<TSolver, lars::CTSolverIENET> ||
                   std::is_same_v<TSolver, lars::CTSolverIENETAug>) {
@@ -197,12 +197,12 @@ std::unique_ptr<TSolver> make_solver_for_config(const SolverConfig& cfg) {
  * selector that cannot run them refuses them at construction.
  */
 inline std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase> make_solver_by_type(
-    CTSolverType type, const SolverConfig& cfg) {
+    CTSolverType solver_type, const SolverConfig& cfg) {
 
     namespace lars = ctrex::ctsolvers::ad::linear_model::lars_based;
     namespace omp = ctrex::ctsolvers::ad::linear_model::omp_based;
 
-    switch (type) {
+    switch (solver_type) {
         case CTSolverType::CTLARS:
             return detail::make_solver_for_config<lars::CTSolverLARS>(cfg);
         case CTSolverType::CTENET:

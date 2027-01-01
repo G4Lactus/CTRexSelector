@@ -315,8 +315,8 @@ TEST_F(CTRexDATest, ScalingModeParity) {
         }
     }
 
-    const double of_l2 = run_ar1(da::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::L2).corr_coef_used;
-    const double of_z = run_ar1(da::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::ZSCORE).corr_coef_used;
+    const double of_l2 = run_ar1(tc::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::L2).corr_coef_used;
+    const double of_z = run_ar1(tc::AUTO_ESTIMATE_CORRELATION, tc::dn::ScalingMode::ZSCORE).corr_coef_used;
     EXPECT_GT(of_l2, 0.5);
     EXPECT_NEAR(of_l2, of_z, 1e-12);
 }
@@ -353,11 +353,11 @@ TEST_F(CTRexDATest, ValidationThrows) {
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_labels),
                  std::invalid_argument);
 
-    // WARD_D2 heights are not correlation distances, so the DA rho grid
+    // WARD heights are not correlation distances, so the DA rho grid
     // rho = 1 - height would leave [0, 1]; rejected for BT/PRIOR_GROUPS.
     auto bad_linkage = fx::quiet_control<da::CTRexDAControl>(11);
     bad_linkage.hc_linkage =
-        ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod::WARD_D2;
+        ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod::WARD;
     EXPECT_THROW(da::CTRexDASelector(Xm, ym, 0.2, bad_linkage),
                  std::invalid_argument);
 }
@@ -454,8 +454,8 @@ class DASetupProbe : public da::CTRexDASelector {
 public:
     using da::CTRexDASelector::CTRexDASelector;
     using da::CTRexDASelector::setup_da;
-    using da::CTRexDASelector::da_correct_2d;
-    using da::CTRexDASelector::evaluate_experiment;
+    using da::CTRexDASelector::da_correct;
+    using da::CTRexDASelector::evaluate_step;
     using da::CTRexDASelector::use_bt_style_;
     using da::CTRexDASelector::gr_j_list_;
     using da::CTRexDASelector::rho_grid_;
@@ -467,7 +467,7 @@ public:
     using da::CTRexDASelector::fdp_acc_bt_;
     using da::CTRexDASelector::BTSelection;
     using da::CTRexDASelector::select_variables_bt;
-    using da::CTRexDASelector::coherence_distance_matrix;
+    using da::CTRexDASelector::corr_distance_matrix;
 };
 
 /** @brief A DASetupProbe on its own copy of (X, y), with the target 0.2 and
@@ -579,7 +579,7 @@ TEST_F(CTRexDATest, PriorGroupsFinestCommonRefinement) {
 
 namespace {
 
-/** @brief Returns one column of the cluster @p id of an hclust merge list over
+/** @brief Returns one column of the cluster @p id of an agglomerative_cluster merge list over
  *  @p p objects (an id >= p names the cluster formed by merge id - p). */
 Eigen::Index cluster_member(const std::vector<hac::MergeStep>& merges, Eigen::Index p, Eigen::Index id) {
     while (id >= p) { id = merges[static_cast<std::size_t>(id - p)].cluster1; }
@@ -658,7 +658,7 @@ TEST(CTRexDASetup, EveryBTGridPointKeepsItsMerge) {
     DAProbeRun run(X, y, ctrl);
     run.probe.setup_da();
 
-    const auto merges = hac::hclust(run.probe.coherence_distance_matrix(), hac::LinkageMethod::AVERAGE);
+    const auto merges = hac::agglomerative_cluster(run.probe.corr_distance_matrix(), hac::LinkageMethod::AVERAGE);
     ASSERT_EQ(merges.size(), 2u);
     // The design sits on the edge on this platform: 1 - rho is below the height.
     const double height = merges[1].distance;
@@ -684,7 +684,8 @@ TEST(CTRexDASetup, EveryPriorGroupsGridPointKeepsItsMerge) {
     const std::vector<std::vector<Eigen::Index>> groups = {{0, 1, 2}, {3, 4}};
     std::vector<std::vector<hac::MergeStep>> merges;
     for (const auto& cols : groups) {
-        merges.push_back(hac::hclust(run.probe.coherence_distance_matrix(cols), hac::LinkageMethod::AVERAGE));
+        merges.push_back(
+            hac::agglomerative_cluster(run.probe.corr_distance_matrix(cols), hac::LinkageMethod::AVERAGE));
     }
     ASSERT_EQ(merges[0].size(), 2u);
     const double height = merges[0][1].distance;
@@ -736,7 +737,7 @@ TEST_F(CTRexDATest, BTStyleNeighborsAgreeUnderL2AndZScore) {
             std::vector<std::vector<hac::MergeStep>> merges;
             for (const auto& cols : groups) {
                 merges.push_back(
-                    hac::hclust(run->probe.coherence_distance_matrix(cols), hac::LinkageMethod::SINGLE));
+                    hac::agglomerative_cluster(run->probe.corr_distance_matrix(cols), hac::LinkageMethod::SINGLE));
             }
             EXPECT_EQ(expect_every_grid_point_keeps_its_merge(run->probe, groups, merges),
                       run->probe.rho_grid_len_ - 1);
@@ -806,12 +807,12 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         ctrl.da_method = method;
         return ctrl;
     };
-    // AR1 through da_correct_2d: the history and Phi, deflated in place. A half-width of 1 holds the direct neighbors.
+    // AR1 through da_correct: the history and Phi, deflated in place. A half-width of 1 holds the direct neighbors.
     DAProbeRun ar1_run(X, y, control(da::DAMethod::AR1));
     ar1_run.probe.kap_ = 1;
     ct::MatrixXd ar1 = phi;
     ct::VectorXd ar1_Phi = phi_last;
-    ar1_run.probe.da_correct_2d(ar1, ar1_Phi, static_cast<double>(ar1_run.probe.get_K()));
+    ar1_run.probe.da_correct(ar1, ar1_Phi, static_cast<double>(ar1_run.probe.get_K()));
     expect_last_step(ar1, {{1}, {0, 2}, {1, 3}, {2}}, "AR1");
     EXPECT_TRUE(ar1_Phi == ar1.col(T - 1));
 
@@ -824,9 +825,9 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
     // singletons. The deflated history enters only Phi_prime, so the pin is
     // Phi and Phi_prime of each level against the hand-deflated history.
     const Eigen::Index num_dummies = 8;
-    ct::VectorXd V(2);
-    V << 0.5, 0.75;
-    const er::ExperimentResults rand_exp{phi, phi_last};
+    ct::VectorXd voting_grid(2);
+    voting_grid << 0.5, 0.75;
+    const er::ExperimentResults exp_results{phi, phi_last};
     const std::vector<std::pair<Sets, std::string>> levels = {
         {{{1}, {0}, {3}, {2}}, "BT, pair level"},
         {{{}, {}, {}, {}}, "BT, singleton level"}};
@@ -836,18 +837,18 @@ TEST(CTRexDADeflation, PenaltyOfTheLastStepForEveryMethod) {
         run.probe.rho_grid_len_ = 2;
         run.probe.gr_j_list_ = {{{1}, {}}, {{0}, {}}, {{3}, {}}, {{2}, {}}};
         run.probe.opt_point_bt_ = r;
-        const auto eval = run.probe.evaluate_experiment(rand_exp, T, num_dummies, V);
+        const auto view = run.probe.evaluate_step(exp_results, T, num_dummies, voting_grid);
 
         const auto& [sets, what] = levels[r];
         const ct::MatrixXd history = last_step(sets);
         expect_last_step(history, sets, what);
         const ct::VectorXd Phi = history.col(T - 1);
         const ct::VectorXd Phi_prime = fdp::compute_Phi_prime(p, T, num_dummies, history, Phi);
-        ASSERT_EQ(eval.Phi.size(), p) << what;
-        ASSERT_EQ(eval.Phi_prime.size(), p) << what;
+        ASSERT_EQ(view.Phi.size(), p) << what;
+        ASSERT_EQ(view.Phi_prime.size(), p) << what;
         for (Eigen::Index j = 0; j < p; ++j) {
-            EXPECT_DOUBLE_EQ(eval.Phi(j), Phi(j)) << what << ", variable " << j;
-            EXPECT_DOUBLE_EQ(eval.Phi_prime(j), Phi_prime(j)) << what << ", variable " << j;
+            EXPECT_DOUBLE_EQ(view.Phi(j), Phi(j)) << what << ", variable " << j;
+            EXPECT_DOUBLE_EQ(view.Phi_prime(j), Phi_prime(j)) << what << ", variable " << j;
         }
     }
 }
@@ -863,8 +864,8 @@ TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
     const ct::VectorXcd y = X.col(0);
     for (const auto& [K, expected_ties] : {std::pair{20, 11}, std::pair{25, 10}, std::pair{49, 19}}) {
         const int num_levels = (K + 1) / 2;
-        ct::VectorXd V(num_levels);
-        for (int i = 0; i < num_levels; ++i) { V(i) = (K + 2.0 * i) / (2.0 * K); }
+        ct::VectorXd voting_grid(num_levels);
+        for (int i = 0; i < num_levels; ++i) { voting_grid(i) = (K + 2.0 * i) / (2.0 * K); }
 
         da::CTRexDAControl ctrl;
         ctrl.K = static_cast<std::size_t>(K);
@@ -883,19 +884,19 @@ TEST(CTRexDADeflation, AShareEqualToAVotingLevelIsTheLevel) {
                 const ct::VectorXd shares{{m / static_cast<double>(K), mate / static_cast<double>(K)}};
                 ct::MatrixXd history = shares;
                 ct::VectorXd of_ar1 = shares;
-                ar1.probe.da_correct_2d(history, of_ar1, K);
-                const ct::VectorXd of_bt = bt.probe.evaluate_experiment({shares, shares}, 1, 4, V).Phi;
+                ar1.probe.da_correct(history, of_ar1, K);
+                const ct::VectorXd of_bt = bt.probe.evaluate_step({shares, shares}, 1, 4, voting_grid).Phi;
                 for (int i = 0; i < num_levels; ++i) {
                     // m / (2 K - |m - mate|) against (K + 2 i) / (2 K), in whole numbers
                     const int difference = 2 * K * m - (K + 2 * i) * (2 * K - std::abs(m - mate));
                     const std::string where = std::to_string(m) + " and " + std::to_string(mate) + " of " +
-                                              std::to_string(K) + " votes, level " + std::to_string(V(i));
-                    EXPECT_EQ(of_ar1(0) > V(i), difference > 0) << "AR1, " << where;
-                    EXPECT_EQ(of_bt(0) > V(i), difference > 0) << "BT, " << where;
+                                              std::to_string(K) + " votes, level " + std::to_string(voting_grid(i));
+                    EXPECT_EQ(of_ar1(0) > voting_grid(i), difference > 0) << "AR1, " << where;
+                    EXPECT_EQ(of_bt(0) > voting_grid(i), difference > 0) << "BT, " << where;
                     if (difference == 0) {
                         ++ties;
-                        EXPECT_EQ(of_ar1(0), V(i)) << "AR1, " << where;
-                        EXPECT_EQ(of_bt(0), V(i)) << "BT, " << where;
+                        EXPECT_EQ(of_ar1(0), voting_grid(i)) << "AR1, " << where;
+                        EXPECT_EQ(of_bt(0), voting_grid(i)) << "BT, " << where;
                     }
                 }
             }
@@ -997,7 +998,7 @@ TEST(CTRexDAWindow, OnlyOneColumnHasAnEmptyWindowAndItsVotesAreHalved) {
     ASSERT_EQ(run.probe.kap_, 1U);
     ct::MatrixXd history{{0.25, 0.75, 1.0}};
     ct::VectorXd Phi = history.col(2);
-    run.probe.da_correct_2d(history, Phi, 20.0);
+    run.probe.da_correct(history, Phi, 20.0);
     EXPECT_EQ(history, (ct::MatrixXd{{0.125, 0.375, 0.5}}));
     EXPECT_EQ(Phi(0), 0.5);
 }
@@ -1055,7 +1056,7 @@ TEST(CTRexDAWindow, AR1HalfWidthFormulaLimitsAndRejections) {
     for (const double usable : {-1.0, -0.5, 0.0, 1.0}) {
         EXPECT_TRUE(da::is_corr_coef(usable)) << usable;
     }
-    for (const double unusable : {-1.5, 1.0000001, da::AUTO_ESTIMATE_CORRELATION, nan}) {
+    for (const double unusable : {-1.5, 1.0000001, tc::AUTO_ESTIMATE_CORRELATION, nan}) {
         EXPECT_FALSE(da::is_corr_coef(unusable)) << unusable;
     }
 }
@@ -1112,7 +1113,7 @@ TEST(CTRexDASetup, UnusableCoefficientIsEstimated) {
 
     const double nan = std::numeric_limits<double>::quiet_NaN();
     std::string warning;
-    const double estimated = coefficient(da::AUTO_ESTIMATE_CORRELATION, warning);
+    const double estimated = coefficient(tc::AUTO_ESTIMATE_CORRELATION, warning);
     EXPECT_TRUE(warning.empty()) << "The sentinel requests the estimate silently.";
 
     for (const double unusable : {-1.5, 1.5, -2.5, nan}) {
@@ -1241,11 +1242,11 @@ TEST_F(CTRexDASelection, LargestCountAmongTheFeasibleCellsOnly) {
     const auto sel = select(phi, fdp);
     EXPECT_DOUBLE_EQ(sel.v_thresh, 0.5) << "The infeasible cell with the same count won.";
     EXPECT_DOUBLE_EQ(sel.rho_thresh, 0.9);
-    EXPECT_EQ(sel.R_mat_index, 1);
+    EXPECT_EQ(sel.rho_index, 1);
     EXPECT_EQ(sel.selected_var, (ct::VectorXi(3) << 1, 1, 0).finished());
-    ASSERT_EQ(sel.R_array.size(), 2U);
-    EXPECT_EQ(sel.R_array[1].rows(), 2) << "The last T row is dropped.";
-    EXPECT_DOUBLE_EQ(sel.R_array[1](1, 1), 2.0);
+    ASSERT_EQ(sel.R_array_bt.size(), 2U);
+    EXPECT_EQ(sel.R_array_bt[1].rows(), 2) << "The last T row is dropped.";
+    EXPECT_DOUBLE_EQ(sel.R_array_bt[1](1, 1), 2.0);
 }
 
 TEST_F(CTRexDASelection, TieGoesToTheHighestVotingLevelThenRhoThenT) {
@@ -1284,7 +1285,7 @@ TEST_F(CTRexDASelection, NoFeasibleCellGivesAnEmptySelectionAtThresholdOne) {
     EXPECT_EQ(sel.v_thresh, 1.0) << "The core reports exactly 1 without a feasible cell.";
     EXPECT_EQ(sel.rho_thresh, da::NO_RHO_THRESH) << "No cell of the grid is selected.";
     EXPECT_EQ(sel.T_star, 0u);
-    EXPECT_EQ(sel.R_mat_index, -1);
+    EXPECT_EQ(sel.rho_index, -1);
 }
 
 // NN with one grid point (rho = 0, all pairs neighbors) where no cell is feasible by construction:
@@ -1354,7 +1355,7 @@ TEST(CTRexDASetup, NNNeighborsFollowTheWorkingDesign) {
         run.probe.setup_da();
 
         // Each set holds exactly the k != j with rho_r <= |rho_jk| = 1 - d_jk.
-        const ct::MatrixXd dist = run.probe.coherence_distance_matrix();
+        const ct::MatrixXd dist = run.probe.corr_distance_matrix();
         const auto& lists = run.probe.gr_j_list_;
         for (Eigen::Index j = 0; j < p; ++j) {
             for (std::size_t r = 0; r < run.probe.rho_grid_len_; ++r) {
@@ -1511,9 +1512,9 @@ TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
         ct::MatrixXd expected(p, p);
         for (Eigen::Index j = 0; j < p; ++j) {
             for (Eigen::Index k = 0; k < p; ++k) {
-                const double coherence =
+                const double abs_corr =
                     std::abs(working.col(j).dot(working.col(k))) / (working.col(j).norm() * working.col(k).norm());
-                expected(j, k) = j == k ? 0.0 : 1.0 - coherence;
+                expected(j, k) = j == k ? 0.0 : 1.0 - abs_corr;
             }
         }
         for (const auto scaling :
@@ -1523,12 +1524,12 @@ TEST(CTRexDASetup, TheCoherenceDistanceIsThatOfTheWorkingDesign) {
             ctrl.center = center;
             ctrl.scaling_mode = scaling;
             DAProbeRun run(X, y, ctrl);
-            const ct::MatrixXd dist = run.probe.coherence_distance_matrix();
+            const ct::MatrixXd dist = run.probe.corr_distance_matrix();
             EXPECT_LT((dist - expected).cwiseAbs().maxCoeff(), 1e-12) << "center " << center;
 
             // A subset has the distances of its columns in the whole matrix
             const std::vector<Eigen::Index> cols{7, 2, 10};
-            const ct::MatrixXd sub = run.probe.coherence_distance_matrix(cols);
+            const ct::MatrixXd sub = run.probe.corr_distance_matrix(cols);
             for (Eigen::Index a = 0; a < 3; ++a) {
                 for (Eigen::Index b = 0; b < 3; ++b) {
                     const double whole = expected(cols[static_cast<std::size_t>(a)], cols[static_cast<std::size_t>(b)]);

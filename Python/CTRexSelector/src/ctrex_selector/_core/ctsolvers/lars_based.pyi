@@ -12,7 +12,7 @@ class CTSolverLARS:
     """
     Terminating complex LARS solver (CT-LARS). With normalize or intercept the held X and D are standardized in place (see restore()). Warm-startable: repeated execute_step calls with growing T_stop continue the path.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """
@@ -166,7 +166,7 @@ class CTSolverENET:
     """
     CT-ENET, a heuristic in the style of the elastic net, realized as a ridge-modified CT-LARS path. Variables only enter. It is no solver of the elastic-net criterion. The lambda2 penalty pulls strongly correlated variables, whether they are active or null. So a group of them that mixes actives and nulls cannot work. The coefficients are the naive ones times 1 + lambda2 when the solver scales its columns, and times 1 + lambda2 / ||x_j||^2 with normalize = False.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """
@@ -328,7 +328,7 @@ class CTSolverENETAug:
     """
     The cross-check of CTSolverENET: CT-LARS on the ridge-augmented system. Its numbers are those of CTSolverENET up to rounding at the default tolerance. It works on copies of its own and never writes X or D.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """
@@ -490,7 +490,7 @@ class CTSolverIENET:
     """
     CT-IENET, a heuristic in the style of the informed elastic net, realized as a CT-LARS path with the group penalty (lambda2 / 2) sum_m |1_m^H beta|^2 / p_m. Variables only enter. The penalty acts on the mean of the coefficients of a group. Where they are alike, it penalizes the direction that carries the signal, so the informed elastic net loses power on such groups. It is kept as the published method. The coefficients are the naive ones, without a correction for the penalty.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """
@@ -656,7 +656,7 @@ class CTSolverIENETAug:
     """
     The cross-check of CTSolverIENET: CT-LARS on the group-augmented system [X; B] with B(m, j) = sqrt(lambda2 / p_m) for j in group m. Its numbers are those of CTSolverIENET up to rounding, without ties. It works on copies of its own and never writes X or D.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """

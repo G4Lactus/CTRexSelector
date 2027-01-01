@@ -4,48 +4,11 @@
 #ifndef CML_METHODS_CLUSTERING_HIERARCHICAL_AGGLOMERATIVE_AGGLOMERATIVE_CLUSTER_HPP
 #define CML_METHODS_CLUSTERING_HIERARCHICAL_AGGLOMERATIVE_AGGLOMERATIVE_CLUSTER_HPP
 // ===================================================================================
-/**
- * @file agglomerative_cluster.hpp
- *
- * @brief Agglomerative hierarchical clustering on a precomputed distance
- * matrix, compatible with R's stats::hclust / stats::cutree.
- *
- * @details A greedy merge loop with a list of row minima and Lance-Williams
- * updates, on a stored distance matrix (O(p^2) memory, about O(p^2) time and
- * O(p^3) at worst). Each step merges the closest pair, and among tied pairs
- * the one with the smallest first index, then the smallest second index. The
- * groups at every height are those of stats::hclust. With single linkage the
- * order of tied merges can differ from it. Supported linkages (all reducible,
- * so the merge heights do not decrease):
- *
- * - SINGLE:   d(ij, k) = min(d_ik, d_jk)
- * - COMPLETE: d(ij, k) = max(d_ik, d_jk)
- * - AVERAGE:  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j)   (UPGMA)
- * - WPGMA:    d(ij, k) = (d_ik + d_jk) / 2, R's "mcquitty": both merged
- *             clusters count the same, whatever their sizes.
- * - WARD_D2:   Lance-Williams on SQUARED distances,
- *             d(ij, k)^2 = ((s_i+s_k) d_ik^2 + (s_j+s_k) d_jk^2
- *                           - s_k d_ij^2) / (s_i+s_j+s_k),
- *             merge heights reported unsquared — matching R's "ward.D2".
- *
- * Ties. Two distances within tie_tolerance of each other are tied. All merges
- * of a tied level get one height, the smallest distance at its first merge,
- * and a cut with the same tolerance takes them together or not at all. A level
- * ends one tolerance above that height, so a merge lies at most two tolerances
- * above the height it gets. Computed
- * distances that are equal in exact arithmetic differ in their last bits with
- * the scaling, the order of a sum and the BLAS, so without a tolerance the
- * last bit picks the pair. With tie_tolerance = 0 the comparison is exact.
- *
- * The merges come in the order of their heights and are relabeled canonically
- * (fastcluster/SciPy convention).
- *
- * @note The agglomerative subsystem of the real-valued TRexSelector reference
- * computes distances from raw data via policies and couples Ward to
- * squared-Euclidean metrics. T-Rex+GVS and T-Rex+DA instead cluster on the
- * precomputed coherence distance 1 - |rho|, for which this compact engine is
- * made.
- */
+/** @file agglomerative_cluster.hpp
+ *  @brief Agglomerative hierarchical clustering on a precomputed distance matrix of the objects, compatible with R's
+ *  stats::hclust / stats::cutree. The function of the same name in the real-valued TRexSelector reference takes the
+ *  raw data, computes the distances via policies and couples Ward to squared-Euclidean metrics. T-Rex+GVS and
+ *  T-Rex+DA cluster on the coherence distance 1 - |rho|, for which this compact engine is made. */
 // ===================================================================================
 
 // std includes
@@ -72,15 +35,27 @@ namespace ctrex::ml_methods::clustering::hierarchical::agglomerative {
 
 // ===================================================================================
 
-/**
- * @brief Available linkage methods (R hclust method names in parentheses).
- */
+/** @brief Available linkage methods (R hclust method names in parentheses), each with its update of the distance
+ *  between the merged cluster ij and a cluster k. All are reducible, so the merge heights do not decrease. */
 enum class LinkageMethod {
-    SINGLE,    ///< Smallest distance between two clusters ("single").
-    COMPLETE,  ///< Largest distance between two clusters ("complete").
-    AVERAGE,   ///< Mean distance between two clusters ("average").
-    WPGMA,     ///< Mean of the distances of the two merged clusters, whatever their sizes ("mcquitty").
-    WARD_D2    ///< Growth of the squared deviations in a cluster ("ward.D2"). No selector takes it.
+    /** @brief Smallest distance between two clusters ("single"): d(ij, k) = min(d_ik, d_jk). */
+    SINGLE,
+
+    /** @brief Largest distance between two clusters ("complete"): d(ij, k) = max(d_ik, d_jk). */
+    COMPLETE,
+
+    /** @brief Mean distance between two clusters, UPGMA ("average"):
+     *  d(ij, k) = (s_i d_ik + s_j d_jk) / (s_i + s_j). */
+    AVERAGE,
+
+    /** @brief Mean of the distances of the two merged clusters, which count the same, whatever their sizes
+     *  ("mcquitty"): d(ij, k) = (d_ik + d_jk) / 2. */
+    WPGMA,
+
+    /** @brief Growth of the squared deviations in a cluster ("ward.D2"). No selector takes it. The input is a plain
+     *  distance: the distances are squared inside, and the heights come back unsquared, as R's "ward.D2".
+     *  d(ij, k)^2 = ((s_i + s_k) d_ik^2 + (s_j + s_k) d_jk^2 - s_k d_ij^2) / (s_i + s_j + s_k). */
+    WARD
 };
 
 
@@ -119,11 +94,11 @@ inline double lance_williams_update(
         case LinkageMethod::COMPLETE: return std::max(d_ik, d_jk);
         case LinkageMethod::AVERAGE:  return (s_i * d_ik + s_j * d_jk) / (s_i + s_j);
         case LinkageMethod::WPGMA:    return 0.5 * d_ik + 0.5 * d_jk;
-        case LinkageMethod::WARD_D2:
+        case LinkageMethod::WARD:
             return ((s_i + s_k) * d_ik + (s_j + s_k) * d_jk - s_k * d_ij) /
                    (s_i + s_j + s_k);
     }
-    throw std::invalid_argument("hclust: unknown linkage method.");
+    throw std::invalid_argument("agglomerative_cluster: unknown linkage method.");
 }
 
 /** @brief Simple union-find with path compression (for canonical relabeling). */
@@ -148,29 +123,32 @@ private:
 };
 
 /**
- * @brief Checks a merge list against p objects before a cut indexes with it; throws std::invalid_argument.
+ * @brief Checks a merge list against n_objects objects before a cut indexes with it; throws
+ * std::invalid_argument.
  *
- * @details Refused: p < 1; a row count other than p - 1; at merge t an id outside [0, p + t), a self-merge,
- * an id consumed by an earlier merge, a recorded size other than the sum of the two clusters (catches a
- * wrong p), a non-finite height or one below the previous merge. Ids and merges count from 0.
+ * @details Refused: n_objects < 1; a row count other than n_objects - 1; at merge t an id outside
+ * [0, n_objects + t), a self-merge, an id consumed by an earlier merge, a recorded size other than the sum of
+ * the two clusters (catches a wrong n_objects), a non-finite height or one below the previous merge. Ids and
+ * merges count from 0.
  */
-inline void validate_merges(const std::string& owner, const std::vector<MergeStep>& merges, Eigen::Index p) {
+inline void validate_merges(const std::string& owner, const std::vector<MergeStep>& merges,
+                            Eigen::Index n_objects) {
     namespace fpc = ctrex::utils::fp_classify;
-    if (p < 1) {
-        throw std::invalid_argument(owner + ": p, the number of objects, must be >= 1. Got: " + std::to_string(p));
+    if (n_objects < 1) {
+        throw std::invalid_argument(owner + ": n_objects must be >= 1. Got: " + std::to_string(n_objects));
     }
-    if (static_cast<Eigen::Index>(merges.size()) != p - 1) {
-        throw std::invalid_argument(owner + ": the merge list must hold p - 1 = " + std::to_string(p - 1) +
-                                    " merges for p = " + std::to_string(p) + " objects. Got: " +
-                                    std::to_string(merges.size()));
+    if (static_cast<Eigen::Index>(merges.size()) != n_objects - 1) {
+        throw std::invalid_argument(owner + ": the merge list must hold n_objects - 1 = " +
+                                    std::to_string(n_objects - 1) + " merges for n_objects = " +
+                                    std::to_string(n_objects) + ". Got: " + std::to_string(merges.size()));
     }
-    const auto ids = static_cast<std::size_t>(2 * p - 1);
+    const auto ids = static_cast<std::size_t>(2 * n_objects - 1);
     std::vector<char> consumed(ids, 0);
     std::vector<Eigen::Index> size(ids, 1);  // an object holds one, a merged cluster what its merge records
     for (std::size_t t = 0; t < merges.size(); ++t) {
         const MergeStep& m = merges[t];
         const auto step = [&owner, t] { return owner + ": merge " + std::to_string(t); };
-        const Eigen::Index limit = p + static_cast<Eigen::Index>(t);  // ids that exist before merge t
+        const Eigen::Index limit = n_objects + static_cast<Eigen::Index>(t);  // ids that exist before merge t
         for (const Eigen::Index c : {m.cluster1, m.cluster2}) {
             if (c < 0 || c >= limit) {
                 throw std::invalid_argument(step() + " refers to cluster id " + std::to_string(c) +
@@ -193,7 +171,7 @@ inline void validate_merges(const std::string& owner, const std::vector<MergeSte
         if (m.new_cluster_size != held) {
             throw std::invalid_argument(step() + " records " + std::to_string(m.new_cluster_size) +
                                         " objects, while its two clusters hold " + std::to_string(held) +
-                                        ", so the merge list and p = " + std::to_string(p) +
+                                        ", so the merge list and n_objects = " + std::to_string(n_objects) +
                                         " do not fit together.");
         }
         size[static_cast<std::size_t>(limit)] = held;
@@ -211,42 +189,50 @@ inline void validate_merges(const std::string& owner, const std::vector<MergeSte
 
 
 /**
- * @brief Hierarchical clustering of a precomputed distance matrix.
+ * @brief Hierarchical clustering of objects by the precomputed matrix of their distances, not by the data, which the
+ * function of the same name in the reference takes. Each step merges the closest pair, and among tied pairs the one
+ * with the smallest first index, then the smallest second index. The groups at every height are those of R's
+ * stats::hclust. With single linkage the order of tied merges can differ from it.
  *
- * @param dist Symmetric (p x p) distance matrix with zero diagonal. The lower
- * triangle is read, as R's dist object holds it (copied as working memory).
+ * @param distances Symmetric (p x p) distance matrix of the objects with zero diagonal. The lower triangle is read,
+ * as R's dist object holds it (copied as working memory).
  * @param method Linkage method.
- * @param tie_tolerance Two distances that differ by at most this value are
- * tied (>= 0, default 0: exact comparison). Under WARD_D2 it acts on the
- * squared distances, on which that linkage runs.
+ * @param tie_tolerance Two distances that differ by at most this value are tied (>= 0, default 0: exact comparison).
+ * Computed distances that are equal in exact arithmetic differ in their last bits with the scaling, the order of a
+ * sum and the BLAS, so without a tolerance the last bit picks the pair. All merges of a tied level get one height, the
+ * smallest distance at its first merge, and a cut with the same tolerance takes them together or not at all. A level
+ * ends one tolerance above that height, so a merge lies at most two tolerances above the height it gets. Under WARD
+ * the tolerance acts on the squared distances, on which that linkage runs.
  *
  * @return p - 1 merges with non-decreasing heights and canonical cluster ids
  * (observations 0..p-1; merge t creates cluster p + t).
  *
  * @throws std::invalid_argument for non-square input, p < 2, a tie_tolerance
- * that is negative or not finite, non-finite distances, or (WARD_D2) a
+ * that is negative or not finite, non-finite distances, or (WARD) a
  * distance whose square overflows.
  * @throws std::runtime_error if no distance below DBL_MAX is left between
  * two clusters, as after an overflow of a linkage update.
  */
-inline std::vector<MergeStep> hclust(
-    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& dist,
+inline std::vector<MergeStep> agglomerative_cluster(
+    const Eigen::Ref<const ctrex::utils::types::MatrixXd>& distances,
     LinkageMethod method,
     double tie_tolerance = 0.0
 ) {
     using ctrex::utils::types::MatrixXd;
     namespace fpc = ctrex::utils::fp_classify;
 
-    const Eigen::Index p = dist.rows();
-    if (dist.cols() != p) {
-        throw std::invalid_argument("hclust: the distance matrix must be square. Got: " + std::to_string(dist.rows()) +
-                                    " x " + std::to_string(dist.cols()) + ".");
+    const Eigen::Index p = distances.rows();
+    if (distances.cols() != p) {
+        throw std::invalid_argument("agglomerative_cluster: the distance matrix must be square. Got: " +
+                                    std::to_string(distances.rows()) + " x " +
+                                    std::to_string(distances.cols()) + ".");
     }
     if (p < 2) {
-        throw std::invalid_argument("hclust: the number of objects must be >= 2. Got: " + std::to_string(p));
+        throw std::invalid_argument("agglomerative_cluster: the number of objects must be >= 2. Got: " +
+                                    std::to_string(p));
     }
     if (!fpc::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
-        throw std::invalid_argument("hclust: tie_tolerance must be >= 0 and finite. Got: " +
+        throw std::invalid_argument("agglomerative_cluster: tie_tolerance must be >= 0 and finite. Got: " +
                                     ctrex::utils::text::number(tie_tolerance));
     }
 
@@ -254,32 +240,35 @@ inline std::vector<MergeStep> hclust(
     // be found. Reject it at the entry. Bit-based check (fp_classify): this
     // header may be compiled by consumers under -ffast-math, where
     // std::isfinite constant-folds away.
-    const bool squared = (method == LinkageMethod::WARD_D2);
+    const bool squared = (method == LinkageMethod::WARD);
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < p; ++i) {
-            const double d = dist(i, j);
+            const double d = distances(i, j);
             if (!fpc::isfinite(d)) {
                 throw std::invalid_argument(
-                    "hclust: distance matrix contains non-finite entries "
+                    "agglomerative_cluster: distance matrix contains non-finite entries "
                     "(first at row " + std::to_string(i) + ", column " +
                     std::to_string(j) + ").");
             }
-            // WARD_D2 runs on squared distances: the square must be finite as well
+            // WARD runs on squared distances: the square must be finite as well
             if (squared && !fpc::isfinite(d * d)) {
                 throw std::invalid_argument(
-                    "hclust: WARD_D2 squares the distances, and the square of the entry at row " +
+                    "agglomerative_cluster: WARD squares the distances, and the square of the entry at row " +
                     std::to_string(i) + ", column " + std::to_string(j) +
                     " overflows; every |distance| must be <= sqrt(DBL_MAX), about 1.34e154.");
             }
         }
     }
 
+    // A greedy merge loop with a list of row minima and Lance-Williams updates, on a stored distance matrix:
+    // O(p^2) memory, about O(p^2) time and O(p^3) at worst.
+
     // Working distances from the lower triangle; Ward's recurrence runs on squared distances
-    MatrixXd D = dist;
+    MatrixXd D = distances;
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = j + 1; i < p; ++i) { D(j, i) = D(i, j); }
     }
-    if (method == LinkageMethod::WARD_D2) {
+    if (method == LinkageMethod::WARD) {
         D = D.array().square().matrix();
     }
 
@@ -351,8 +340,8 @@ inline std::vector<MergeStep> hclust(
         // An overflowed linkage update leaves no distance below the sentinel
         if (a < 0 || b < 0 || !fpc::isfinite(smallest)) {
             throw std::runtime_error(
-                "hclust: no distance below DBL_MAX is left between two clusters, as after an overflow of a "
-                "linkage update. Scale the distances down.");
+                "agglomerative_cluster: no distance below DBL_MAX is left between two clusters, as after an "
+                "overflow of a linkage update. Scale the distances down.");
         }
 
         // One height per tied level: the smallest distance of its first merge
@@ -423,39 +412,39 @@ inline std::vector<MergeStep> hclust(
 /**
  * @brief Cut the dendrogram at a height (R stats::cutree(h = ...) semantics).
  *
- * @details Applies all merges with height <= h + tie_tolerance; the resulting
- * connected groups are numbered 1, 2, ... by first appearance in observation
- * order (matching R's cutree labeling).
+ * @details Applies all merges whose height is at most height + tie_tolerance; the
+ * resulting connected groups are numbered 1, 2, ... by first appearance in
+ * observation order (matching R's cutree labeling).
  *
- * @param merges Sorted merges from hclust().
- * @param p Number of original observations.
- * @param h Cut height.
+ * @param merges Sorted merges from agglomerative_cluster().
+ * @param n_objects Number of original observations.
+ * @param height Cut height.
  * @param tie_tolerance The tolerance of the clustering (>= 0, default 0), so
  * that a cut at a height that a tied level meets takes the whole level.
  *
- * @return Vector of p cluster labels in [1, num_clusters].
+ * @return Vector of n_objects cluster labels in [1, num_clusters].
  *
- * @throws std::invalid_argument if p < 1, the merges do not form a sorted
- * tree over p objects (see detail::validate_merges), or tie_tolerance is
- * negative or not finite.
+ * @throws std::invalid_argument if n_objects < 1, the merges do not form a
+ * sorted tree over n_objects objects (see detail::validate_merges), or
+ * tie_tolerance is negative or not finite.
  */
 inline std::vector<int> cut_tree_by_height(
     const std::vector<MergeStep>& merges,
-    Eigen::Index p,
-    double h,
+    Eigen::Index n_objects,
+    double height,
     double tie_tolerance = 0.0
 ) {
-    detail::validate_merges("cut_tree_by_height", merges, p);
+    detail::validate_merges("cut_tree_by_height", merges, n_objects);
     if (!ctrex::utils::fp_classify::isfinite(tie_tolerance) || tie_tolerance < 0.0) {
         throw std::invalid_argument("cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: " +
                                     ctrex::utils::text::number(tie_tolerance));
     }
-    const double reach = h + tie_tolerance;
-    detail::UnionFind uf(static_cast<std::size_t>(p));
+    const double reach = height + tie_tolerance;
+    detail::UnionFind uf(static_cast<std::size_t>(n_objects));
 
-    // Track one member observation per cluster id (>= p ids are merge results)
-    std::vector<Eigen::Index> member(static_cast<std::size_t>(p) + merges.size());
-    std::iota(member.begin(), member.begin() + p, Eigen::Index{0});
+    // Track one member observation per cluster id (>= n_objects ids are merge results)
+    std::vector<Eigen::Index> member(static_cast<std::size_t>(n_objects) + merges.size());
+    std::iota(member.begin(), member.begin() + n_objects, Eigen::Index{0});
 
     for (std::size_t t = 0; t < merges.size(); ++t) {
         const auto& m = merges[t];
@@ -465,14 +454,14 @@ inline std::vector<int> cut_tree_by_height(
             uf.unite(static_cast<std::size_t>(obs1),
                      static_cast<std::size_t>(obs2));
         }
-        member[static_cast<std::size_t>(p) + t] = obs1;
+        member[static_cast<std::size_t>(n_objects) + t] = obs1;
     }
 
     // Number groups by first appearance in observation order (R convention)
-    std::vector<int> labels(static_cast<std::size_t>(p), 0);
-    std::vector<int> root_label(static_cast<std::size_t>(p), 0);
+    std::vector<int> labels(static_cast<std::size_t>(n_objects), 0);
+    std::vector<int> root_label(static_cast<std::size_t>(n_objects), 0);
     int next_label = 0;
-    for (Eigen::Index i = 0; i < p; ++i) {
+    for (Eigen::Index i = 0; i < n_objects; ++i) {
         const auto root = uf.find(static_cast<std::size_t>(i));
         if (root_label[root] == 0) {
             root_label[root] = ++next_label;
@@ -493,13 +482,13 @@ inline std::vector<int> cut_tree_by_height(
  *
  * @throws std::invalid_argument if a label is below 1.
  */
-inline std::vector<std::vector<Eigen::Index>> clusters_from_labels(
+inline std::vector<std::vector<Eigen::Index>> group_indices_by_label(
     const std::vector<int>& labels
 ) {
     int num_clusters = 0;
     for (std::size_t i = 0; i < labels.size(); ++i) {
         if (labels[i] < 1) {
-            throw std::invalid_argument("clusters_from_labels: every label must be >= 1. Got: " +
+            throw std::invalid_argument("group_indices_by_label: every label must be >= 1. Got: " +
                                         std::to_string(labels[i]) + " at index " + std::to_string(i));
         }
         num_clusters = std::max(num_clusters, labels[i]);

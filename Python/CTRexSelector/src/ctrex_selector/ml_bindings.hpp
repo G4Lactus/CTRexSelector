@@ -54,12 +54,12 @@ inline void bind_ml_methods(py::module& m) {
     using ctrex_py::vector_map;
 
     // ------------------------------------------------------------------
-    // Complex scalers (scale_X_in_place / center_y_in_place on a copy)
+    // Complex scalers (scale_X_inplace / center_y_inplace on a copy)
     // ------------------------------------------------------------------
-    m.def("scale_x",
+    m.def("scale_X",
           [](const ComplexArray& X, double eps) {
               ct::MatrixXcd X_scaled = matrix_map(X, "X");
-              const ct::VectorXd stds = scaler::scale_X_in_place(X_scaled, eps);
+              const ct::VectorXd stds = scaler::scale_X_inplace(X_scaled, eps);
               return py::make_tuple(X_scaled, stds);
           },
           py::arg("X"), py::arg("eps") = ct::epsilon,
@@ -71,7 +71,7 @@ inline void bind_ml_methods(py::module& m) {
     m.def("center_y",
           [](const ComplexArray& y) {
               ct::VectorXcd y_centered = vector_map(y, "y");
-              const ct::Scalar mean = scaler::center_y_in_place(y_centered);
+              const ct::Scalar mean = scaler::center_y_inplace(y_centered);
               return py::make_tuple(y_centered, mean);
           },
           py::arg("y"),
@@ -111,7 +111,7 @@ inline void bind_ml_methods(py::module& m) {
         .value("WPGMA", hac::LinkageMethod::WPGMA,
                "R 'mcquitty': the distance to a merged cluster is the mean of "
                "the distances to its two parts, whatever their sizes.")
-        .value("WARD_D2", hac::LinkageMethod::WARD_D2, "R 'ward.D2'.")
+        .value("WARD", hac::LinkageMethod::WARD, "R 'ward.D2'.")
         .export_values();
 
     py::class_<hac::MergeStep>(m, "MergeStep",
@@ -121,19 +121,20 @@ inline void bind_ml_methods(py::module& m) {
         .def_readonly("distance", &hac::MergeStep::distance)
         .def_readonly("new_cluster_size", &hac::MergeStep::new_cluster_size);
 
-    m.def("hclust", &hac::hclust, py::arg("dist"), py::arg("method"),
+    m.def("agglomerative_cluster", &hac::agglomerative_cluster, py::arg("distances"), py::arg("method"),
           py::arg("tie_tolerance") = 0.0,
           "Agglomerative clustering on a precomputed distance matrix; "
           "returns height-sorted merges (matches R stats::hclust). Two "
           "distances that differ by at most tie_tolerance are tied (0: exact "
           "comparison).");
     m.def("cut_tree_by_height", &hac::cut_tree_by_height,
-          py::arg("merges"), py::arg("p"), py::arg("h"),
+          py::arg("merges"), py::arg("n_objects"), py::arg("height"),
           py::arg("tie_tolerance") = 0.0,
-          "Cut the dendrogram at height h (R cutree(h=...) semantics); "
+          "Cut the dendrogram of n_objects objects at a height (R "
+          "cutree(h=...) semantics); "
           "returns 1-based labels by first appearance. tie_tolerance is the "
           "one of the clustering.");
-    m.def("clusters_from_labels", &hac::clusters_from_labels,
+    m.def("group_indices_by_label", &hac::group_indices_by_label,
           py::arg("labels"),
           "Group 0-based observation indices by cluster label.");
 
@@ -156,8 +157,8 @@ inline void bind_ml_methods(py::module& m) {
     // ------------------------------------------------------------------
     // Complex elastic net via coordinate descent (glmnet-style)
     // ------------------------------------------------------------------
-    // The overload with the grid comes first: under NumPy below 2.4 a grid of one value also converts to a float,
-    // and the other overload would take it as alpha.
+    // The overload of fit() with the grid comes first: under NumPy below 2.4 a grid of one value also converts to
+    // a float, and the other overload would take it as alpha. fit_grid() is the same call under its own name.
     py::class_<ms::ElasticNet>(m, "ElasticNet",
             "Complex pathwise coordinate-descent elastic net (glmnet-style; "
             "phase-preserving magnitude soft-threshold).")
@@ -176,8 +177,8 @@ inline void bind_ml_methods(py::module& m) {
                 const Eigen::Ref<const ct::VectorXd>& lambda_grid,
                 double alpha, bool standardize, bool intercept,
                 int max_iter, double tol) {
-                 self.fit(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize, intercept,
-                          max_iter, tol);
+                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
+                               intercept, max_iter, tol);
              },
              py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
              py::arg("alpha") = 1.0, py::arg("standardize") = true,
@@ -203,6 +204,21 @@ inline void bind_ml_methods(py::module& m) {
              "n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is "
              "negative for the automatic one. max_iter is at least 1, and tol is "
              "positive and finite.")
+        .def("fit_grid",
+             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                const Eigen::Ref<const ct::VectorXd>& lambda_grid,
+                double alpha, bool standardize, bool intercept,
+                int max_iter, double tol) {
+                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
+                               intercept, max_iter, tol);
+             },
+             py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
+             py::arg("alpha") = 1.0, py::arg("standardize") = true,
+             py::arg("intercept") = true, py::arg("max_iter") = 100000,
+             py::arg("tol") = 1e-7,
+             py::call_guard<py::gil_scoped_release>(),
+             "Fit the path at a caller-supplied lambda grid. max_iter is at "
+             "least 1, and tol is positive and finite.")
         .def("get_lambdas", &ms::ElasticNet::get_lambdas,
              py::return_value_policy::copy, "Lambda grid used (descending).")
         .def("get_coef", &ms::ElasticNet::get_coef,
@@ -300,14 +316,14 @@ inline void bind_ml_methods(py::module& m) {
 
     py::class_<pca::PCA>(m, "PCA",
             "Complex PCA over the SVD of the centered data matrix.")
-        .def_static("compute",
+        .def_static("fit",
                     [](const ComplexArray& X, Eigen::Index n_components,
-                       svd::SVDMethod method, std::optional<int> n_threads) {
-                        return pca::PCA::compute(matrix_map(X, "X"), n_components, method,
-                                                 n_threads.value_or(get_num_threads()));
+                       svd::SVDMethod svd_method, std::optional<int> n_threads) {
+                        return pca::PCA::fit(matrix_map(X, "X"), n_components, svd_method,
+                                             n_threads.value_or(get_num_threads()));
                     },
                     py::arg("X"), py::arg("n_components") = -1,
-                    py::arg("method") = svd::SVDMethod::JACOBI,
+                    py::arg("svd_method") = svd::SVDMethod::JACOBI,
                     py::arg("n_threads") = py::none(),
                     "Complex PCA of X. n_components lies in [1, min(n, p)], and "
                     "-1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the "

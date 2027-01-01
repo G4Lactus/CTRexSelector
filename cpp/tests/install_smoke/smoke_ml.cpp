@@ -31,7 +31,7 @@ int main() {
         }
     }
     const Eigen::MatrixXcd gram = X.adjoint() * X;
-    const auto result = ctrex::ml_methods::pca::PCA::compute(X, 3);
+    const auto result = ctrex::ml_methods::pca::PCA::fit(X, 3);
 
     const bool ok = gram.trace().real() > 0.0 && result.explained_variance.size() == 3;
     std::printf("smoke_ml: first explained variance %.6f, %s\n", result.explained_variance(0),

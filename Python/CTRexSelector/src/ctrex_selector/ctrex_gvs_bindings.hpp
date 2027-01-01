@@ -113,7 +113,7 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "group. Refused without prior_groups.")
         .def_readwrite("hc_linkage", &tg::CTRexGVSControl::hc_linkage,
                        "Clustering linkage: SINGLE (default), COMPLETE, "
-                       "AVERAGE or WPGMA. WARD_D2 is refused at construction, "
+                       "AVERAGE or WPGMA. WARD is refused at construction, "
                        "also beside prior_groups, because its merge heights "
                        "are no coherence distances.")
         .def_readwrite("corr_max", &tg::CTRexGVSControl::corr_max,
@@ -133,7 +133,7 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "and every other value names a cross-validation rule. A "
                        "CV_*_IEN_CCD rule with gvs_type = EN is refused at "
                        "construction.")
-        .def_readwrite("cv_epsilon", &tg::CTRexGVSControl::cv_epsilon,
+        .def_readwrite("cv_lambda_min_ratio", &tg::CTRexGVSControl::cv_lambda_min_ratio,
                        "Grid ratio of CV_1SE_CCD, its smallest lambda over its "
                        "largest one (default 1e-3). A value outside (0, 1) is "
                        "refused at construction when this rule runs.")
@@ -234,7 +234,7 @@ inline void bind_ctrex_gvs(py::module& m) {
         .def_readonly("hc_linkage_used", &tg::CTRexGVSResult::hc_linkage_used,
                       "Origin of the groups: 'prior' when they were supplied, "
                       "else the linkage: 'single', 'complete', 'average' or "
-                      "'mcquitty' (WPGMA).")
+                      "'wpgma'.")
         .def_readonly("assigned_groups", &tg::CTRexGVSResult::assigned_groups,
                       "0-based group id per variable (length p).")
         .def_readonly("group_labels", &tg::CTRexGVSResult::group_labels,

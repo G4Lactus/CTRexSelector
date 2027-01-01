@@ -86,9 +86,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
+        scaler::scale_X_inplace(X_);
+        scaler::scale_X_inplace(D_);
+        scaler::center_y_inplace(y_);
     }
 
     lars::CTSolverENET make_enet(double lambda2) {
@@ -340,9 +340,9 @@ TEST_F(CTENETTest, RidgeLiftsActiveSetCap) {
     X_ = X_.topRows(rows).eval();
     D_ = D_.topRows(rows).eval();
     y_ = y_.head(rows).eval();
-    scaler::scale_X_in_place(X_);
-    scaler::scale_X_in_place(D_);
-    scaler::center_y_in_place(y_);
+    scaler::scale_X_inplace(X_);
+    scaler::scale_X_inplace(D_);
+    scaler::center_y_inplace(y_);
 
     auto without_ridge = make_enet(0.0);
     without_ridge.execute_step(/*T_stop=*/0, /*early_stop=*/false);

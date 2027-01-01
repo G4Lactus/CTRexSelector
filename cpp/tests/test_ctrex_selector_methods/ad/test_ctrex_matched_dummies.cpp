@@ -766,10 +766,10 @@ template <class Selector>
 class DummyProbe : public Selector {
 public:
     using Selector::Selector;
-    using Selector::build_design;
+    using Selector::prepare_dummies_for_L_step;
     using Selector::derive_block_seed64;
 
-    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return this->runner_->get_dummy_blocks(); }
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return this->experiment_runner_->get_dummy_blocks(); }
     const ct::VectorXcd& dummy_quotients() const { return this->dummy_quotients_; }
 };
 
@@ -793,8 +793,8 @@ BuiltBlocks built_blocks(Data d, const Control& control) {
     MatMap X_map(d.X.data(), d.X.rows(), d.X.cols());
     const VecMap y_map(d.y.data(), d.y.size());
     DummyProbe<Selector> probe(X_map, y_map, 0.2, control);
-    probe.build_design(dummies_of_the_first_iteration(d.X.cols()), /*lloop_iteration=*/1);
-    probe.build_design(dummies_of_the_second_iteration(d.X.cols()), /*lloop_iteration=*/2);
+    probe.prepare_dummies_for_L_step(dummies_of_the_first_iteration(d.X.cols()), /*L_iter=*/1);
+    probe.prepare_dummies_for_L_step(dummies_of_the_second_iteration(d.X.cols()), /*L_iter=*/2);
     BuiltBlocks built{d.X, probe.dummy_blocks(), {}, probe.dummy_quotients()};
     const std::size_t tag = control.lloop_strategy == tc::LLoopStrategy::HCONCAT ? 0 : 2;
     for (std::size_t k = 0; k < built.blocks.size(); ++k) { built.seeds.push_back(probe.derive_block_seed64(k, tag)); }
@@ -1263,7 +1263,7 @@ TEST(ComplexGaussianDummiesOfASelector, ARealXGivesNoWarning) {
         lg::ScopedWarningCollector collector;
         {
             DummyProbe<tc::CTRexSelector> probe(X_map, y_map, 0.2, control);
-            probe.build_design(d.X.cols(), 1);
+            probe.prepare_dummies_for_L_step(d.X.cols(), 1);
         }
         EXPECT_EQ(collector.take(), std::vector<std::string>{}) << "type " << static_cast<int>(type);
     }

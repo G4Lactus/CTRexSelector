@@ -145,34 +145,34 @@ bit keeps `JACOBI`.
 A `CTRexGVSControl` has all fields of [`CTRexControl`](01-selector.md#settings) and these. Of `solver_params` it reads
 `tol` alone, and it refuses the other fields when they are not at their defaults.
 
-| Field            | Default  | Meaning                                                                        |
-| ---------------- | -------- | ------------------------------------------------------------------------------ |
-| `gvs_type`       | `EN`     | track of the penalty, `EN` or `IEN`                                            |
-| `prior_groups`   | empty    | group of each column, numbered from 0 without gaps, in place of the clustering |
-| `group_labels`   | empty    | names of the groups of `prior_groups`                                          |
-| `hc_linkage`     | `SINGLE` | linkage of the clustering                                                      |
-| `corr_max`       | 0.5      | coherence at which the clustering is cut, in $(0, 1)$                          |
-| `lambda2`        | -1       | penalty for columns of norm 1, a negative value leaves it to `lambda2_method`  |
-| `lambda2_method` | `AUTO`   | rule for `lambda2`, `AUTO` names none and stands for the fixed value 3         |
-| `cv_epsilon`     | 0.001    | smallest value of the grid of `CV_1SE_CCD` over the largest one, in $(0, 1)$   |
-| `cv_n_lambda`    | 100      | number of values on the grid of `CV_1SE_CCD`, at least 2                       |
-| `cv_n_folds`     | 10       | folds of the cross-validation of every rule, 2 folds need 4 rows               |
-| `cv_n_lambda2`   | 100      | number of values of `lambda2` in the two IEN rules, at least 2                 |
-| `cv_n_lambda1`   | 40       | number of values of the second penalty in these two rules, at least 2          |
-| `cv_dfmax_ratio` | 0.8      | cap of the nonzero coefficients in these two rules, 0 or less for none         |
-| `cv_seed`        | -1       | seed of the folds by its low 32 bits, a negative one derives it from `seed`    |
-| `svd_method`     | `JACOBI` | algorithm of the decomposition behind the [cluster dummies](#cluster-dummies)  |
+| Field                 | Default  | Meaning                                                                        |
+| --------------------- | -------- | ------------------------------------------------------------------------------ |
+| `gvs_type`            | `EN`     | track of the penalty, `EN` or `IEN`                                            |
+| `prior_groups`        | empty    | group of each column, numbered from 0 without gaps, in place of the clustering |
+| `group_labels`        | empty    | names of the groups of `prior_groups`                                          |
+| `hc_linkage`          | `SINGLE` | linkage of the clustering                                                      |
+| `corr_max`            | 0.5      | coherence at which the clustering is cut, in $(0, 1)$                          |
+| `lambda2`             | -1       | penalty for columns of norm 1, a negative value leaves it to `lambda2_method`  |
+| `lambda2_method`      | `AUTO`   | rule for `lambda2`, `AUTO` names none and stands for the fixed value 3         |
+| `cv_lambda_min_ratio` | 0.001    | smallest value of the grid of `CV_1SE_CCD` over the largest one, in $(0, 1)$   |
+| `cv_n_lambda`         | 100      | number of values on the grid of `CV_1SE_CCD`, at least 2                       |
+| `cv_n_folds`          | 10       | folds of the cross-validation of every rule, 2 folds need 4 rows               |
+| `cv_n_lambda2`        | 100      | number of values of `lambda2` in the two IEN rules, at least 2                 |
+| `cv_n_lambda1`        | 40       | number of values of the second penalty in these two rules, at least 2          |
+| `cv_dfmax_ratio`      | 0.8      | cap of the nonzero coefficients in these two rules, 0 or less for none         |
+| `cv_seed`             | -1       | seed of the folds by its low 32 bits, a negative one derives it from `seed`    |
+| `svd_method`          | `JACOBI` | algorithm of the decomposition behind the [cluster dummies](#cluster-dummies)  |
 
 ## Results
 
 A `CTRexGVSResult` has all fields of [`CTRexResult`](01-selector.md#results) and these.
 
-| Field                    | Meaning                                                       |
-| ------------------------ | ------------------------------------------------------------- |
-| `lambda2_used`           | `lambda2` of the run, for columns of norm 1 in every mode     |
-| `lambda2_cv_diagnostics` | record of the rule that chose it                              |
-| `gvs_type`               | track of the run                                              |
-| `num_groups`             | number of groups                                              |
-| `assigned_groups`        | group of each column, numbered from 0                         |
-| `group_labels`           | names of the groups, as supplied                              |
-| `hc_linkage_used`        | linkage, `mcquitty` for WPGMA and `prior` for supplied groups |
+| Field                    | Meaning                                                    |
+| ------------------------ | ---------------------------------------------------------- |
+| `lambda2_used`           | `lambda2` of the run, for columns of norm 1 in every mode  |
+| `lambda2_cv_diagnostics` | record of the rule that chose it                           |
+| `gvs_type`               | track of the run                                           |
+| `num_groups`             | number of groups                                           |
+| `assigned_groups`        | group of each column, numbered from 0                      |
+| `group_labels`           | names of the groups, as supplied                           |
+| `hc_linkage_used`        | linkage, `wpgma` for WPGMA and `prior` for supplied groups |

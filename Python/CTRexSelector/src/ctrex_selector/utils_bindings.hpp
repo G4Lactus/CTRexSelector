@@ -59,52 +59,52 @@ inline void bind_utils_module(py::module& m) {
     // ------------------------------------------------------------------
     // Synthetic complex regression data (white circular complex Gaussian X, WCCCG)
     // ------------------------------------------------------------------
-    py::class_<datagen::SyntheticCCGConfig>(m, "SyntheticCCGConfig",
+    py::class_<datagen::SyntheticDataConfig>(m, "SyntheticDataConfig",
             "Configuration of the synthetic WCCCG regression generator.")
         .def(py::init<>())
-        .def_readwrite("sd_xr", &datagen::SyntheticCCGConfig::sd_xr,
+        .def_readwrite("sd_X_real", &datagen::SyntheticDataConfig::sd_X_real,
                        "SD of the real predictor component, finite and >= 0.")
-        .def_readwrite("sd_xi", &datagen::SyntheticCCGConfig::sd_xi,
+        .def_readwrite("sd_X_imag", &datagen::SyntheticDataConfig::sd_X_imag,
                        "SD of the imaginary predictor component, finite and "
                        ">= 0.")
-        .def_readwrite("beta_cardinality",
-                       &datagen::SyntheticCCGConfig::beta_cardinality,
+        .def_readwrite("n_actives",
+                       &datagen::SyntheticDataConfig::n_actives,
                        "Number of active (non-zero) coefficients.")
-        .def_readwrite("beta_value", &datagen::SyntheticCCGConfig::beta_value,
+        .def_readwrite("beta_value", &datagen::SyntheticDataConfig::beta_value,
                        "Complex value assigned to active coefficients.")
-        .def_readwrite("snr_linear", &datagen::SyntheticCCGConfig::snr_linear,
+        .def_readwrite("snr", &datagen::SyntheticDataConfig::snr,
                        "Target linear SNR, which sets the noise when "
                        "noise_power is None.")
-        .def_readwrite("noise_power", &datagen::SyntheticCCGConfig::noise_power,
+        .def_readwrite("noise_power", &datagen::SyntheticDataConfig::noise_power,
                        "Noise power E[|z|^2], finite and >= 0, or None "
                        "(default). With a value it sets the noise, and "
-                       "snr_linear is not read. "
+                       "snr is not read. "
                        "A model without a signal has no SNR and needs a "
                        "value.");
 
-    py::class_<datagen::SyntheticCCGData>(m, "SyntheticCCGData",
+    py::class_<datagen::SyntheticData>(m, "SyntheticData",
             "Synthetic complex regression problem (X, y, truth).")
-        .def_readonly("X", &datagen::SyntheticCCGData::X,
+        .def_readonly("X", &datagen::SyntheticData::X,
                       "Complex design matrix (n x p).")
-        .def_readonly("y", &datagen::SyntheticCCGData::y,
+        .def_readonly("y", &datagen::SyntheticData::y,
                       "Noisy complex response (n).")
-        .def_readonly("y_true", &datagen::SyntheticCCGData::y_true,
+        .def_readonly("y_true", &datagen::SyntheticData::y_true,
                       "Noise-free response X @ beta (n).")
-        .def_readonly("beta", &datagen::SyntheticCCGData::beta,
+        .def_readonly("beta", &datagen::SyntheticData::beta,
                       "True complex coefficient vector (p).")
-        .def_readonly("support", &datagen::SyntheticCCGData::support,
+        .def_readonly("support", &datagen::SyntheticData::support,
                       "0-based indices of the true support.")
-        .def_readonly("snr_linear", &datagen::SyntheticCCGData::snr_linear,
+        .def_readonly("snr", &datagen::SyntheticData::snr,
                       "Linear SNR of the model, the power of y_true over "
                       "noise_power. The noise as drawn has another power, so "
                       "the SNR of the sample differs from it.")
-        .def_readonly("noise_power", &datagen::SyntheticCCGData::noise_power,
+        .def_readonly("noise_power", &datagen::SyntheticData::noise_power,
                       "Noise power of the model, the variance E[|z|^2] with "
                       "which the noise is drawn.");
 
-    m.def("generate_ccg_data", &datagen::generate_ccg_data,
+    m.def("generate_data", &datagen::generate_data,
           py::arg("n"), py::arg("p"), py::arg("seed"),
-          py::arg("config") = datagen::SyntheticCCGConfig(),
+          py::arg("config") = datagen::SyntheticDataConfig(),
           "Generate a synthetic complex-valued sparse regression problem: a "
           "complex Gaussian X, equal coefficients on a random support and "
           "proper complex Gaussian noise.");

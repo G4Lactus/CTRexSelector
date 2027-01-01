@@ -7,7 +7,7 @@ namespace ct = ctrex::utils::types;
 
 // The library reports the version of the CMake project
 TEST(SanityCheck, Version) {
-    EXPECT_EQ(ctrex::utils::version(), CTREX_TEST_PROJECT_VERSION);
+    EXPECT_EQ(ctrex::utils::library_version(), CTREX_TEST_PROJECT_VERSION);
 }
 
 // Complex type aliases and signum behave as expected

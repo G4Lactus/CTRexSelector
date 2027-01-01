@@ -132,18 +132,18 @@ struct OneCluster {
 class ClusterDummyProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
-    using tg::CTRexGVSSelector::build_design;
-    using tg::CTRexGVSSelector::cluster_chol_;
-    using tg::CTRexGVSSelector::clusters_;
+    using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
+    using tg::CTRexGVSSelector::cholesky_lower_list_;
+    using tg::CTRexGVSSelector::clusters_list_;
     using tg::CTRexGVSSelector::on_select_begin;
-    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return runner_->get_dummy_blocks(); }
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
 };
 
 /** @brief Probe that reads the distance matrix a selector clusters on. */
 class DistanceProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    using tc::CTRexSelector::coherence_distance_matrix;
+    using tc::CTRexSelector::corr_distance_matrix;
 };
 
 /** @brief Runs every setting and compares it with the first. */
@@ -214,9 +214,9 @@ TEST(CTRexThreadDeterminism, ClusterDummiesForEveryEigenThreadCount) {
         control.dummy_distribution = dummygen::DummyDistribution::complex_gaussian();
         ClusterDummyProbe selector(Xm, ym, 0.2, control);
         selector.on_select_begin();
-        selector.build_design(X.cols(), /*lloop_iteration=*/1);
-        EXPECT_EQ(selector.clusters_.size(), 1u);
-        return Drawn{selector.cluster_chol_.front(), selector.dummy_blocks().front()};
+        selector.prepare_dummies_for_L_step(X.cols(), /*L_iter=*/1);
+        EXPECT_EQ(selector.clusters_list_.size(), 1u);
+        return Drawn{selector.cholesky_lower_list_.front(), selector.dummy_blocks().front()};
     };
 
     const Drawn one = draw_under(1);
@@ -243,8 +243,8 @@ TEST(CTRexThreadDeterminism, TheDistanceMatrixForEveryEigenThreadCount) {
         Eigen::Map<Eigen::MatrixXcd> Xm(X.data(), X.rows(), X.cols());
         const Eigen::Map<Eigen::VectorXcd> ym(y.data(), y.size());
         const DistanceProbe selector(Xm, ym, 0.2, fx::quiet_control<tc::CTRexControl>(42));
-        return Distances{selector.coherence_distance_matrix(),
-                         selector.coherence_distance_matrix(every_column)};
+        return Distances{selector.corr_distance_matrix(),
+                         selector.corr_distance_matrix(every_column)};
     };
 
     const Distances one = distances_under(1);

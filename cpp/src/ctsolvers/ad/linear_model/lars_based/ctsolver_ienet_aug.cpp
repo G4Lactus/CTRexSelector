@@ -109,8 +109,8 @@ CTSolverIENETAug::CTSolverIENETAug(
     take_tie_seed(options.tie_seed, shared_check_owner);
     take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
     if (options.writes_design()) {
-        refuse_non_finite("X", X, /*on_a_copy=*/true);
-        refuse_non_finite("D", D, /*on_a_copy=*/true);
+        refuse_non_finite("X", X, /*on_copy=*/true);
+        refuse_non_finite("D", D, /*on_copy=*/true);
         refuse_non_finite(y);
     }
 
@@ -163,7 +163,7 @@ void CTSolverIENETAug::add_group_rows(Eigen::Index n) {
     // into -mean entries, which couple all groups.
     const Eigen::VectorXd sizes = group_sizes();
     const Eigen::Index p = X_aug_owned_.cols();
-    const double sqrt_l2 = std::sqrt(lambda2_on_the_columns(lambda2_));
+    const double sqrt_l2 = std::sqrt(lambda2_on_columns(lambda2_));
     for (Eigen::Index j = 0; j < p; ++j) {
         const Eigen::Index m = groups_(j);
         X_aug_owned_(n + m, j) = Scalar(sqrt_l2 / std::sqrt(sizes(m)), 0.0);
@@ -224,7 +224,7 @@ double CTSolverIENETAug::data_row_rss(std::size_t k, const Eigen::VectorXd& size
     for (std::size_t i = 0; i < step.idx.size(); ++i) {
         sigma(groups_(static_cast<Eigen::Index>(step.idx[i] % p_original_))) += step.val[i];
     }
-    return std::max(inner_rss - lambda2_on_the_columns(lambda2_) * (sigma.array().abs2() / sizes.array()).sum(), 0.0);
+    return std::max(inner_rss - lambda2_on_columns(lambda2_) * (sigma.array().abs2() / sizes.array()).sum(), 0.0);
 }
 
 // ============================================================================
@@ -306,7 +306,7 @@ void CTSolverIENETAug::connect_loaded_state(const CTSolverIENETAug& target) {
     hand_over_message_tag(*inner_, solver_type_to_string());
     inner_->penalty_admits_copies_ = lambda2_ > 0.0;
 
-    check_loaded_standardization();
+    check_loaded_statistics();
     if (!fpc::isfinite(lambda2_) || lambda2_ < 0.0) { throw misfit("lambda2_"); }
     if (M_ == 0 || M_ > p_original_) { throw misfit("M_"); }
     if (static_cast<std::size_t>(groups_.size()) != p_original_ || groups_.minCoeff() < 0 ||

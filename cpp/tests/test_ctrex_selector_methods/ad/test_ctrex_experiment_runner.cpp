@@ -121,8 +121,8 @@ public:
 class RunnerStateProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    bool runner_is_precentered() const { return runner_->get_precentered(); }
-    long long runner_tie_seed_base() const { return runner_->get_tie_seed_base(); }
+    bool runner_is_precentered() const { return experiment_runner_->get_precentered(); }
+    long long runner_tie_seed_base() const { return experiment_runner_->get_tie_seed_base(); }
 };
 
 /** Probe exposing the selector's voting grid. */
@@ -141,23 +141,24 @@ public:
     /** Replaces the runner by one whose solver factory throws for experiment k. */
     void fail_in_the_first_run(int k) {
         auto runner = std::make_unique<ThrowingRunner>(static_cast<int>(ctrex_control_.K), p_);
-        runner->set_thread_options(runner_->get_max_outer_threads(), runner_->get_max_inner_threads());
+        runner->set_thread_options(experiment_runner_->get_max_outer_threads(),
+                                   experiment_runner_->get_max_inner_threads());
         runner->throw_at = k;
-        runner_ = std::move(runner);
+        experiment_runner_ = std::move(runner);
     }
 
     /** The first T at which the evaluation throws (0: never). */
     Eigen::Index fail_at_T = 0;
 
 protected:
-    tc::StepEvaluation evaluate_experiment(const er::ExperimentResults& rand_exp,
+    tc::StepView evaluate_step(const er::ExperimentResults& exp_results,
                                           Eigen::Index T_stop,
                                           Eigen::Index num_dummies,
-                                          const ct::VectorXd& V) override {
+                                          const ct::VectorXd& voting_grid) override {
         if (fail_at_T > 0 && T_stop >= fail_at_T) {
             throw std::runtime_error("probe: injected T-loop failure");
         }
-        return tc::CTRexSelector::evaluate_experiment(rand_exp, T_stop, num_dummies, V);
+        return tc::CTRexSelector::evaluate_step(exp_results, T_stop, num_dummies, voting_grid);
     }
 };
 
@@ -385,7 +386,7 @@ TEST_F(ExperimentRunnerTest, AShareOnAVotingLevelIsNotSelectedAtThatLevel) {
 
         const ct::MatrixXd fdp_zero = ct::MatrixXd::Zero(1, levels);
         const ct::MatrixXd phi_row = results.Phi.transpose();
-        const auto sel = fdp::select_var_fun(levels, /*tFDR=*/0.1, /*T_stop=*/1, fdp_zero, phi_row, grid);
+        const auto sel = fdp::selected_variables(levels, /*tFDR=*/0.1, /*T_stop=*/1, fdp_zero, phi_row, grid);
         for (Eigen::Index i = 0; i < levels; ++i) {
             EXPECT_EQ(sel.R_mat(0, i), static_cast<double>(levels - 1 - i))
                 << "K = " << K << ", level " << i;
@@ -570,7 +571,7 @@ TEST(ExperimentRunnerTies, ATiedDummyKeepsTheVoteOfItsExperiment) {
             SCOPED_TRACE(::testing::Message() << "solver " << static_cast<int>(type) << ", T_stop " << T_stop);
             er::ExperimentRunner runner(/*K=*/1, /*p_original=*/4);
             runner.set_tie_seed_base(1);
-            runner.set_solver_spec(type);
+            runner.set_solver(type);
             runner.set_design(Eigen::Map<const Eigen::MatrixXcd>(X.data(), 12, 4),
                               Eigen::Map<const Eigen::VectorXcd>(y.data(), 12), {D});
             const auto results = runner.run(T_stop);

@@ -39,7 +39,7 @@ protected:
 };
 
 TEST_F(ComplexScalerTest, CentersAndScalesToUnitStd) {
-    scaler::scale_X_in_place(X_);
+    scaler::scale_X_inplace(X_);
 
     for (Eigen::Index j = 0; j < p_; ++j) {
         // Zero complex mean
@@ -51,7 +51,7 @@ TEST_F(ComplexScalerTest, CentersAndScalesToUnitStd) {
 
 TEST_F(ComplexScalerTest, NearConstantColumnIsProtected) {
     X_.col(2).setConstant(ct::Scalar(5.0, -5.0));
-    scaler::scale_X_in_place(X_);
+    scaler::scale_X_inplace(X_);
 
     // The near-constant column becomes the constant eps * sqrt(n)
     const double expected = ct::epsilon * std::sqrt(double(n_));
@@ -71,7 +71,7 @@ TEST_F(ComplexScalerTest, AConstantColumnWithARoundedMeanIsProtected) {
             ct::MatrixXcd X(n, p);
             dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 7);
             X.col(3).setConstant(value);
-            scaler::scale_X_in_place(X);
+            scaler::scale_X_inplace(X);
             EXPECT_EQ(X.col(3), ct::VectorXcd::Constant(n, ct::Scalar(expected, 0.0))) << value << ", n = " << n;
             EXPECT_NEAR(X.col(4).squaredNorm(), static_cast<double>(n - 1), 1e-9) << value << ", n = " << n;
         }
@@ -94,7 +94,7 @@ TEST_F(ComplexScalerTest, TheConstantColumnTestIsTheOneOfTheSelectors) {
                 refused = true;
             }
             EXPECT_EQ(refused, sd < 1.0) << "units " << units << ", sd " << sd;
-            scaler::scale_X_in_place(X);
+            scaler::scale_X_inplace(X);
             if (refused) {
                 EXPECT_LE(X.col(0).norm(), 1e-13) << "units " << units;
             } else {
@@ -102,7 +102,7 @@ TEST_F(ComplexScalerTest, TheConstantColumnTestIsTheOneOfTheSelectors) {
             }
 
             ct::MatrixXcd ordinary = units * X_;
-            scaler::scale_X_in_place(ordinary);
+            scaler::scale_X_inplace(ordinary);
             for (Eigen::Index j = 0; j < p_; ++j) {
                 EXPECT_NEAR(ordinary.col(j).squaredNorm(), static_cast<double>(n_ - 1), 1e-9) << "units " << units;
             }
@@ -118,7 +118,7 @@ TEST_F(ComplexScalerTest, AVaryingColumnWhoseRawNormOverflowsIsScaled) {
         dummygen::generate_dummies(X, static_cast<std::size_t>(n), static_cast<std::size_t>(p), 5);
         X = 3e153 * (ct::MatrixXcd::Ones(n, p) + 1e-3 * X);
         ASSERT_GT(X.col(0).squaredNorm(), std::numeric_limits<double>::max()) << "n = " << n;
-        scaler::scale_X_in_place(X);
+        scaler::scale_X_inplace(X);
         for (Eigen::Index j = 0; j < p; ++j) {
             EXPECT_NEAR(X.col(j).squaredNorm(), static_cast<double>(n - 1), 1e-9) << "n = " << n << ", column " << j;
         }
@@ -130,7 +130,7 @@ TEST_F(ComplexScalerTest, CenterY) {
     y << ct::Scalar(1.0, 1.0), ct::Scalar(3.0, -1.0),
          ct::Scalar(-2.0, 2.0), ct::Scalar(2.0, 2.0);
 
-    const ct::Scalar mean = scaler::center_y_in_place(y);
+    const ct::Scalar mean = scaler::center_y_inplace(y);
     EXPECT_NEAR(std::abs(mean - ct::Scalar(1.0, 1.0)), 0.0, 1e-15);
     EXPECT_NEAR(std::abs(y.mean()), 0.0, 1e-15);
 }
@@ -148,41 +148,41 @@ TEST_F(ComplexScalerTest, TheInPlaceScalersRefuseMemoryThatAWriterHolds) {
 
         // The whole matrix starts in front of the held columns and reaches into them
         try {
-            scaler::scale_X_in_place(X_);
+            scaler::scale_X_inplace(X_);
             ADD_FAILURE() << "a held matrix was scaled in place";
         } catch (const std::logic_error& e) {
-            EXPECT_EQ(std::string(e.what()).rfind("scale_X_in_place: X" + held, 0), 0u) << e.what();
+            EXPECT_EQ(std::string(e.what()).rfind("scale_X_inplace: X" + held, 0), 0u) << e.what();
         }
         auto overlap = X_.middleCols(6, 3);  // columns 6 to 8
-        EXPECT_THROW(scaler::scale_X_in_place(overlap), std::logic_error);
+        EXPECT_THROW(scaler::scale_X_inplace(overlap), std::logic_error);
         auto column = X_.col(3);
         try {
-            scaler::center_y_in_place(column);
+            scaler::center_y_inplace(column);
             ADD_FAILURE() << "a column of a held matrix was centered in place";
         } catch (const std::logic_error& e) {
-            EXPECT_EQ(std::string(e.what()).rfind("center_y_in_place: y" + held, 0), 0u) << e.what();
+            EXPECT_EQ(std::string(e.what()).rfind("center_y_inplace: y" + held, 0), 0u) << e.what();
         }
         EXPECT_EQ((X_ - before).cwiseAbs().maxCoeff(), 0.0);  // no refusal wrote anything
 
         // The columns in front of the held ones and behind them are scaled
         auto in_front = X_.leftCols(2);  // columns 0 and 1
-        EXPECT_NO_THROW(scaler::scale_X_in_place(in_front));
+        EXPECT_NO_THROW(scaler::scale_X_inplace(in_front));
         auto behind = X_.col(8);
-        EXPECT_NO_THROW(scaler::scale_X_in_place(behind));
+        EXPECT_NO_THROW(scaler::scale_X_inplace(behind));
         EXPECT_NEAR(X_.col(1).squaredNorm(), static_cast<double>(n_ - 1), 1e-9);
         EXPECT_NEAR(X_.col(8).squaredNorm(), static_cast<double>(n_ - 1), 1e-9);
         EXPECT_EQ((X_.middleCols(2, 6) - before.middleCols(2, 6)).cwiseAbs().maxCoeff(), 0.0);
 
         // An expression without direct access to its memory cannot be asked and is scaled
         auto reversed = X_.rightCols(1).reverse();
-        EXPECT_NO_THROW(scaler::scale_X_in_place(reversed));
+        EXPECT_NO_THROW(scaler::scale_X_inplace(reversed));
     }
 
     // The holder is gone
-    EXPECT_NO_THROW(scaler::scale_X_in_place(X_));
+    EXPECT_NO_THROW(scaler::scale_X_inplace(X_));
     EXPECT_NEAR(X_.col(3).squaredNorm(), static_cast<double>(n_ - 1), 1e-9);
     auto column = X_.col(3);
-    EXPECT_NO_THROW(scaler::center_y_in_place(column));
+    EXPECT_NO_THROW(scaler::center_y_inplace(column));
 }
 
 } /* End of namespace ctrex::test::ml_methods */

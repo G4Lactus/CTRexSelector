@@ -194,8 +194,8 @@ void bind_common_solver_defs(py::class_<PySolverWrap<SolverT>>& cls) {
                              &Base::rank_tolerance_floor,
                              "Floor of the rank test of a new column, relative "
                              "to its squared norm.")
-        .def_readonly_static("correlation_tie_tolerance",
-                             &Base::correlation_tie_tolerance,
+        .def_readonly_static("corr_tie_tolerance",
+                             &Base::corr_tie_tolerance,
                              "Relative tolerance within which the path solvers "
                              "take two correlation moduli as tied.");
 }

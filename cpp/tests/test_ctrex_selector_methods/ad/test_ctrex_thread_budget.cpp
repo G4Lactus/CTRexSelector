@@ -135,9 +135,9 @@ tc::CTRexControl short_run() {
 class RunnerThreadProbe : public tc::CTRexSelector {
 public:
     using tc::CTRexSelector::CTRexSelector;
-    using tc::CTRexSelector::build_design;
-    int runner_outer_threads() const { return runner_->get_max_outer_threads(); }
-    int runner_inner_threads() const { return runner_->get_max_inner_threads(); }
+    using tc::CTRexSelector::prepare_dummies_for_L_step;
+    int runner_outer_threads() const { return experiment_runner_->get_max_outer_threads(); }
+    int runner_inner_threads() const { return experiment_runner_->get_max_inner_threads(); }
 };
 
 /** @brief Runner probe that hands out the solver of an experiment. */
@@ -233,7 +233,7 @@ TEST(CTRexThreadBudget, TheRunnerChecksItsThreadOptionsAndHandsTheBudgetToItsSol
     EXPECT_EQ(runner.get_max_inner_threads(), 3);
     for (const auto type : {disp::CTSolverType::CTLARS, disp::CTSolverType::CTOMP,
                             disp::CTSolverType::CTENET_AUG}) {
-        runner.set_solver_spec(type);
+        runner.set_solver(type);
         set_design(runner);
         EXPECT_EQ(runner.make_solver(1)->get_num_threads(), 3) << disp::solver_type_name(type);
     }
@@ -313,7 +313,7 @@ TEST(CTRexThreadBudget, ASelectionFollowsTheInnerBudget) {
             run.construction = largest_team_during([&] {
                 selector = std::make_unique<RunnerThreadProbe>(Xm, ym, 0.2, control);
             });
-            run.design = largest_team_during([&] { selector->build_design(X.cols(), /*lloop_iteration=*/1); });
+            run.design = largest_team_during([&] { selector->prepare_dummies_for_L_step(X.cols(), /*L_iter=*/1); });
             run.restore = largest_team_during([&] { selector->restore(); });
         }
         run.selection = largest_team_during([&] {

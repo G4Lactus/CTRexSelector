@@ -331,7 +331,7 @@ inline void bind_ctrex_core(py::module& m) {
                       &tc::CTRexResult::dummy_multiplier_L,
                       "Calibrated dummy factor L (num_dummies / p).")
         .def_readonly("FDP_hat_mat", &tc::CTRexResult::FDP_hat_mat,
-                      "Estimated FDP per (T, V) cell (T_stop x V_len).")
+                      "Estimated FDP per (T, V) cell (T_stop x v_len).")
         .def_readonly("Phi_mat", &tc::CTRexResult::Phi_mat,
                       "Relative occurrences per T (T_stop x p).")
         .def_readonly("Phi_prime", &tc::CTRexResult::Phi_prime,

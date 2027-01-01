@@ -52,10 +52,10 @@ struct ScalerErrors {
     double deviations = 0.0;  ///< the returned deviations, relative to the true ones
 };
 
-/** @brief Measures scale_X_in_place() against (x - mean) / sqrt(sum |x - mean|^2 / (n - 1)), summed by loops. */
+/** @brief Measures scale_X_inplace() against (x - mean) / sqrt(sum |x - mean|^2 / (n - 1)), summed by loops. */
 ScalerErrors errors_of_the_scaler(const ct::MatrixXcd& X) {
     ct::MatrixXcd scaled = X;
-    const ct::VectorXd deviations = scaler::scale_X_in_place(scaled);
+    const ct::VectorXd deviations = scaler::scale_X_inplace(scaled);
     ScalerErrors errors;
     const auto n = static_cast<double>(X.rows());
     for (Eigen::Index j = 0; j < X.cols(); ++j) {
@@ -99,7 +99,7 @@ double height_from_the_members(const ct::MatrixXd& dist, hac::LinkageMethod meth
         case hac::LinkageMethod::SINGLE:   return smallest;
         case hac::LinkageMethod::COMPLETE: return largest;
         case hac::LinkageMethod::AVERAGE:  return sum / (size_a * size_b);
-        case hac::LinkageMethod::WARD_D2: {
+        case hac::LinkageMethod::WARD: {
             const double centers = mean_square(A, B) - 0.5 * mean_square(A, A) - 0.5 * mean_square(B, B);
             return std::sqrt(2.0 * size_a * size_b / (size_a + size_b) * centers);
         }
@@ -126,10 +126,11 @@ struct ClusteringErrors {
     int cuts = 0;          ///< cuts between two merges whose labels are not those of the clusters there
 };
 
-/** @brief Follows the merges of hclust() with the members of every cluster and cuts the tree after each of them. */
+/** @brief Follows the merges of agglomerative_cluster() with the members of every cluster and cuts the tree after
+ *  each of them. */
 ClusteringErrors errors_of_the_clustering(const ct::MatrixXd& dist, hac::LinkageMethod method) {
     const Eigen::Index p = dist.rows();
-    const auto merges = hac::hclust(dist, method);
+    const auto merges = hac::agglomerative_cluster(dist, method);
     std::vector<Members> by_id;          // the members of every cluster id
     std::vector<std::size_t> remaining;  // the ids that no merge has consumed
     for (Eigen::Index i = 0; i < p; ++i) {
@@ -190,7 +191,7 @@ TEST(MlMethodsByDefinition, EveryMergeJoinsTheClosestPairAtTheHeightOfItsLinkage
         for (std::uint64_t seed = 1; seed <= 5; ++seed) {
             const ct::MatrixXd dist = stats::corr_distance_matrix(drawn_columns(rows, seed));
             for (const hac::LinkageMethod method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
-                                                   hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD_D2}) {
+                                                   hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD}) {
                 SCOPED_TRACE(std::to_string(rows) + " rows, seed " + std::to_string(seed) + ", linkage " +
                              std::to_string(static_cast<int>(method)));
                 const ClusteringErrors errors = errors_of_the_clustering(dist, method);

@@ -44,10 +44,10 @@ struct Data {
     ct::MatrixXcd X;
     ct::VectorXcd y;
     Data() {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 5;
-        config.snr_linear = 5.0;
-        auto data = datagen::generate_ccg_data(80, 30, 1234, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 5;
+        config.snr = 5.0;
+        auto data = datagen::generate_data(80, 30, 1234, config);
         X = data.X;
         y = data.y;
     }
@@ -833,9 +833,9 @@ std::vector<std::string> residue_warnings(const Data& data, dn::ScalingMode mode
  *  nothing about a column in other units above the bound. Real and complex data with n rows and p columns. */
 template <class Kind>
 void expect_the_residue_warning(Eigen::Index n, Eigen::Index p, bool real_valued) {
-    datagen::SyntheticCCGConfig config;
-    if (real_valued) { config.sd_xi = 0.0; }
-    const auto drawn = datagen::generate_ccg_data(n, p, 77, config);
+    datagen::SyntheticDataConfig config;
+    if (real_valued) { config.sd_X_imag = 0.0; }
+    const auto drawn = datagen::generate_data(n, p, 77, config);
     Data raw;
     raw.X = drawn.X;
     raw.y = drawn.y;

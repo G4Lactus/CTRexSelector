@@ -252,7 +252,7 @@ TEST(CTSolverFlagsOfTheTwins, AtLambdaTwoZeroPrecenteredReachesTheInnerSolver) {
 }
 
 
-/** @brief CT-IENETAug applies the two flags to its copies as its twin CT-IENET applies them in place: on data
+/** @brief CT-IENET-Aug applies the two flags to its copies as its twin CT-IENET applies them in place: on data
  *  that are neither centered nor scaled the two take the same path under each combination of the flags. */
 TEST(CTSolverFlagsOfTheTwins, CTIENETAugAppliesTheTwoFlagsAsItsTwin) {
     constexpr Eigen::Index n = 30, p = 6, L = 6;

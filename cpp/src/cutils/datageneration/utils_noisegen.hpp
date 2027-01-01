@@ -53,18 +53,18 @@ inline double snr_db_to_linear(double snr_db) {
 /**
  * @brief Convert an SNR value from linear scale to dB.
  *
- * @param snr_linear Linear SNR (must be > 0).
+ * @param snr Linear SNR (must be > 0).
  *
- * @return SNR in decibels = 10 * log10(snr_linear).
+ * @return SNR in decibels = 10 * log10(snr).
  *
- * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
+ * @throws std::invalid_argument if snr is not > 0 (NaN included).
  */
-inline double snr_linear_to_db(double snr_linear) {
-    if (ctrex::utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
-        throw std::invalid_argument("snr_linear_to_db: snr_linear must be > 0. Got: " +
-                                    ctrex::utils::text::number(snr_linear));
+inline double snr_linear_to_db(double snr) {
+    if (ctrex::utils::fp_classify::isnan(snr) || snr <= 0.0) {
+        throw std::invalid_argument("snr_linear_to_db: snr must be > 0. Got: " +
+                                    ctrex::utils::text::number(snr));
     }
-    return 10.0 * std::log10(snr_linear);
+    return 10.0 * std::log10(snr);
 }
 
 
@@ -87,21 +87,21 @@ inline double signal_power(const ctrex::utils::types::VectorXcd& y) {
  * @brief Noise power needed to reach a target linear SNR for a given signal.
  *
  * @param y_true Noise-free complex signal.
- * @param snr_linear Target linear SNR (must be > 0).
+ * @param snr Target linear SNR (must be > 0).
  *
- * @return noise_power = signal_power(y_true) / snr_linear.
+ * @return noise_power = signal_power(y_true) / snr.
  *
- * @throws std::invalid_argument if snr_linear is not > 0 (NaN included).
+ * @throws std::invalid_argument if snr is not > 0 (NaN included).
  */
 inline double noise_power_for_snr(
     const ctrex::utils::types::VectorXcd& y_true,
-    double snr_linear
+    double snr
 ) {
-    if (ctrex::utils::fp_classify::isnan(snr_linear) || snr_linear <= 0.0) {
-        throw std::invalid_argument("noise_power_for_snr: snr_linear must be > 0. Got: " +
-                                    ctrex::utils::text::number(snr_linear));
+    if (ctrex::utils::fp_classify::isnan(snr) || snr <= 0.0) {
+        throw std::invalid_argument("noise_power_for_snr: snr must be > 0. Got: " +
+                                    ctrex::utils::text::number(snr));
     }
-    return signal_power(y_true) / snr_linear;
+    return signal_power(y_true) / snr;
 }
 
 
@@ -119,7 +119,7 @@ inline double noise_power_for_snr(
  *
  * @throws std::invalid_argument if noise_power is negative or not finite.
  */
-inline ctrex::utils::types::VectorXcd generate_ccg_noise(
+inline ctrex::utils::types::VectorXcd generate_noise(
     Eigen::Index n,
     double noise_power,
     unsigned int seed
@@ -128,7 +128,7 @@ inline ctrex::utils::types::VectorXcd generate_ccg_noise(
     using ctrex::utils::types::VectorXcd;
 
     if (!ctrex::utils::fp_classify::isfinite(noise_power) || noise_power < 0.0) {
-        throw std::invalid_argument("generate_ccg_noise: noise_power must be >= 0 and finite. Got: " +
+        throw std::invalid_argument("generate_noise: noise_power must be >= 0 and finite. Got: " +
                                     ctrex::utils::text::number(noise_power));
     }
 

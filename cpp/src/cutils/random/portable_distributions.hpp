@@ -96,13 +96,13 @@ constexpr void check_engine() {
  * (first draw = high word, second draw = low word).
  */
 template <class Engine>
-inline std::uint64_t draw64(Engine& g) {
+inline std::uint64_t draw64(Engine& gen) {
     check_engine<Engine>();
     if constexpr (is_64bit_engine<Engine>()) {
-        return static_cast<std::uint64_t>(g());
+        return static_cast<std::uint64_t>(gen());
     } else {
-        const std::uint64_t hi = static_cast<std::uint32_t>(g());
-        const std::uint64_t lo = static_cast<std::uint32_t>(g());
+        const std::uint64_t hi = static_cast<std::uint32_t>(gen());
+        const std::uint64_t lo = static_cast<std::uint32_t>(gen());
         return (hi << 32) | lo;
     }
 }
@@ -129,19 +129,19 @@ inline constexpr double two_pow_26 = 67108864.0;
  * engines: the top 53 bits of one output times 2^-53. Both are exact in
  * double arithmetic; FMA contraction cannot change an exact result.
  *
- * @param g Random engine (std::mt19937 or std::mt19937_64).
+ * @param gen Random engine (std::mt19937 or std::mt19937_64).
  *
  * @return double Uniform value in [0, 1).
  */
 template <class Engine>
-inline double uniform01(Engine& g) {
+inline double uniform01(Engine& gen) {
     detail::check_engine<Engine>();
     if constexpr (detail::is_64bit_engine<Engine>()) {
-        const std::uint64_t top53 = static_cast<std::uint64_t>(g()) >> 11;
+        const std::uint64_t top53 = static_cast<std::uint64_t>(gen()) >> 11;
         return static_cast<double>(top53) * two_pow_minus_53;
     } else {
-        const double a = static_cast<double>(static_cast<std::uint32_t>(g()) >> 5);
-        const double b = static_cast<double>(static_cast<std::uint32_t>(g()) >> 6);
+        const double a = static_cast<double>(static_cast<std::uint32_t>(gen()) >> 5);
+        const double b = static_cast<double>(static_cast<std::uint32_t>(gen()) >> 6);
         return (a * two_pow_26 + b) * two_pow_minus_53;
     }
 }
@@ -153,15 +153,15 @@ inline double uniform01(Engine& g) {
  * @details The product and the sum are separate statements, see the head of
  * this file.
  *
- * @param g Random engine.
+ * @param gen Random engine.
  * @param a Lower bound (inclusive).
  * @param b Upper bound (exclusive up to rounding at the extremes).
  *
  * @return double Uniform value in [a, b).
  */
 template <class Engine>
-inline double uniform_real(Engine& g, double a, double b) {
-    const double span = (b - a) * uniform01(g);
+inline double uniform_real(Engine& gen, double a, double b) {
+    const double span = (b - a) * uniform01(gen);
     return a + span;
 }
 
@@ -173,7 +173,7 @@ inline double uniform_real(Engine& g, double a, double b) {
  * rejected, so the result is exactly uniform. n == 1 returns 0 without
  * consuming engine output.
  *
- * @param g Random engine.
+ * @param gen Random engine.
  * @param n Number of indices (must be >= 1).
  *
  * @return std::size_t Index in [0, n).
@@ -181,7 +181,7 @@ inline double uniform_real(Engine& g, double a, double b) {
  * @throws std::invalid_argument if n == 0.
  */
 template <class Engine>
-inline std::size_t uniform_index(Engine& g, std::size_t n) {
+inline std::size_t uniform_index(Engine& gen, std::size_t n) {
     if (n == 0) {
         throw std::invalid_argument("uniform_index: n must be >= 1. Got: 0");
     }
@@ -189,7 +189,7 @@ inline std::size_t uniform_index(Engine& g, std::size_t n) {
     const std::uint64_t bound = static_cast<std::uint64_t>(n);
     const std::uint64_t thresh = (0ull - bound) % bound;  // 2^64 mod n
     for (;;) {
-        const std::uint64_t x = detail::draw64(g);
+        const std::uint64_t x = detail::draw64(gen);
         if (x >= thresh) {
             return static_cast<std::size_t>(x % bound);
         }
@@ -206,16 +206,16 @@ inline std::size_t uniform_index(Engine& g, std::size_t n) {
  *
  * @param first Begin of the range (random-access iterator).
  * @param last End of the range.
- * @param g Random engine.
+ * @param gen Random engine.
  */
 template <class RandomIt, class Engine>
-inline void shuffle(RandomIt first, RandomIt last, Engine& g) {
+inline void shuffle(RandomIt first, RandomIt last, Engine& gen) {
     using difference_type =
         typename std::iterator_traits<RandomIt>::difference_type;
     const difference_type n = last - first;
     for (difference_type i = n - 1; i > 0; --i) {
         const auto j = static_cast<difference_type>(
-            uniform_index(g, static_cast<std::size_t>(i) + 1));
+            uniform_index(gen, static_cast<std::size_t>(i) + 1));
         using std::swap;
         swap(first[i], first[j]);
     }
@@ -242,7 +242,7 @@ public:
 
     /** @brief Returns one uniform value in [a, b). */
     template <class Engine>
-    double operator()(Engine& g) const { return uniform_real(g, a_, b_); }
+    double operator()(Engine& gen) const { return uniform_real(gen, a_, b_); }
 
 private:
     double a_;
@@ -262,15 +262,15 @@ private:
  * are separate statements (see the head of this file). std::log is the only
  * libm call, std::sqrt is IEEE-exact.
  *
- * @param g Random engine.
+ * @param gen Random engine.
  *
  * @return std::pair<double, double> Two independent standard normals.
  */
 template <class Engine>
-inline std::pair<double, double> normal_pair(Engine& g) {
+inline std::pair<double, double> normal_pair(Engine& gen) {
     for (;;) {
-        const double v1 = 2.0 * uniform01(g) - 1.0;
-        const double v2 = 2.0 * uniform01(g) - 1.0;
+        const double v1 = 2.0 * uniform01(gen) - 1.0;
+        const double v2 = 2.0 * uniform01(gen) - 1.0;
         const double v1sq = v1 * v1;
         const double v2sq = v2 * v2;
         const double s = v1sq + v2sq;
@@ -292,12 +292,12 @@ class Normal {
 public:
     /** @brief Returns one standard normal value. */
     template <class Engine>
-    double operator()(Engine& g) {
+    double operator()(Engine& gen) {
         if (has_cached_) {
             has_cached_ = false;
             return cached_;
         }
-        const auto [z1, z2] = normal_pair(g);
+        const auto [z1, z2] = normal_pair(gen);
         cached_ = z2;
         has_cached_ = true;
         return z1;

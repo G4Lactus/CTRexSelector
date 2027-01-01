@@ -107,7 +107,7 @@ inline ctrex::utils::types::MatrixXcd complex_covariance(
  * refuses a variance at or below 1e-12 times the largest one: the residue
  * that centering leaves of a constant column, and with it a column in units
  * a million times smaller than the others, which it cannot tell apart.
- * @param column_numbers Number under which a refusal names each column, for a cov of some columns of a design.
+ * @param column_indices Number under which a refusal names each column, for a cov of some columns of a design.
  * Empty (the default): the position in cov.
  *
  * @return Complex correlation matrix with unit real diagonal.
@@ -117,7 +117,7 @@ inline ctrex::utils::types::MatrixXcd complex_covariance(
  */
 inline ctrex::utils::types::MatrixXcd complex_corr(
     const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& cov,
-    const std::vector<Eigen::Index>& column_numbers = {}
+    const std::vector<Eigen::Index>& column_indices = {}
 ) {
     using ctrex::utils::types::MatrixXcd;
     using ctrex::utils::types::VectorXd;
@@ -129,10 +129,10 @@ inline ctrex::utils::types::MatrixXcd complex_corr(
             "complex_corr: cov must be square. Got: " + std::to_string(cov.rows()) + " x " +
             std::to_string(cov.cols()) + ".");
     }
-    if (!column_numbers.empty() && column_numbers.size() != static_cast<std::size_t>(p)) {
+    if (!column_indices.empty() && column_indices.size() != static_cast<std::size_t>(p)) {
         throw std::invalid_argument(
-            "complex_corr: column_numbers must be empty or have one entry per column of cov. Got: " +
-            std::to_string(column_numbers.size()) + " entries and " + std::to_string(p) + " columns.");
+            "complex_corr: column_indices must be empty or have one entry per column of cov. Got: " +
+            std::to_string(column_indices.size()) + " entries and " + std::to_string(p) + " columns.");
     }
 
     const VectorXd vars = cov.diagonal().real();
@@ -148,7 +148,7 @@ inline ctrex::utils::types::MatrixXcd complex_corr(
     for (Eigen::Index j = 0; j < p; ++j) {
         if (!fpc::isfinite(vars(j)) || vars(j) <= var_floor) {
             const Eigen::Index number =
-                column_numbers.empty() ? j : column_numbers[static_cast<std::size_t>(j)];
+                column_indices.empty() ? j : column_indices[static_cast<std::size_t>(j)];
             throw std::invalid_argument(
                 "complex_corr: column " + std::to_string(number) +
                 " (0-based) has a variance that is not finite or at most 1e-12 times the largest one, so its "
@@ -179,17 +179,17 @@ inline ctrex::utils::types::MatrixXcd complex_corr(
  * are rejected loudly by the complex_corr guard.
  *
  * @param cov Hermitian (p x p) moment or covariance matrix.
- * @param column_numbers Numbers of the columns in the text of a refusal (see complex_corr()).
+ * @param column_indices Numbers of the columns in the text of a refusal (see complex_corr()).
  *
  * @return Symmetric real distance matrix (p x p).
  */
-inline ctrex::utils::types::MatrixXd coherence_distance_from_moment(
+inline ctrex::utils::types::MatrixXd corr_distance_from_moment(
     const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& cov,
-    const std::vector<Eigen::Index>& column_numbers = {}
+    const std::vector<Eigen::Index>& column_indices = {}
 ) {
     using ctrex::utils::types::MatrixXd;
 
-    const auto corr = complex_corr(cov, column_numbers);
+    const auto corr = complex_corr(cov, column_indices);
     const Eigen::Index p = corr.rows();
 
     MatrixXd dist(p, p);
@@ -213,15 +213,15 @@ inline ctrex::utils::types::MatrixXd coherence_distance_from_moment(
  * hierarchical clustering.
  *
  * @param X Complex predictor matrix (n x p), n >= 2.
- * @param column_numbers Numbers of the columns in the text of a refusal (see complex_corr()).
+ * @param column_indices Numbers of the columns in the text of a refusal (see complex_corr()).
  *
  * @return Symmetric real distance matrix (p x p).
  */
 inline ctrex::utils::types::MatrixXd corr_distance_matrix(
     const Eigen::Ref<const ctrex::utils::types::MatrixXcd>& X,
-    const std::vector<Eigen::Index>& column_numbers = {}
+    const std::vector<Eigen::Index>& column_indices = {}
 ) {
-    return coherence_distance_from_moment(hermitian_second_moment(X), column_numbers);
+    return corr_distance_from_moment(hermitian_second_moment(X), column_indices);
 }
 
 // ===================================================================================

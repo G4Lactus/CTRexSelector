@@ -8,10 +8,10 @@ import pytest
 from ctrex_selector import metrics, ml_methods as ml, utils
 
 
-def _elastic_net(*args):
+def _elastic_net(fit, X, y, alpha_or_grid):
     net = ml.ElasticNet()
-    net.fit(*args)
-    return net.get_lambdas(), net.get_coef(), net.get_intercepts(), net.get_dev_ratio(), net.predict(args[0])
+    fit(net, X, y, alpha_or_grid)
+    return net.get_lambdas(), net.get_coef(), net.get_intercepts(), net.get_dev_ratio(), net.predict(X)
 
 
 def _elastic_net_cv(X, y):
@@ -26,27 +26,27 @@ def _svd(X, method):
 
 
 def _pca(X):
-    result = ml.PCA.compute(X, n_components=3)
+    result = ml.PCA.fit(X, n_components=3)
     return result.Z, result.V, result.explained_variance
 
 
 def _clusters(X):
-    merges = ml.hclust(ml.corr_distance_matrix(X), ml.LinkageMethod.AVERAGE)
+    merges = ml.agglomerative_cluster(ml.corr_distance_matrix(X), ml.LinkageMethod.AVERAGE)
     return [m.distance for m in merges], ml.cut_tree_by_height(merges, np.shape(X)[1], 0.8)
 
 
 # Name, function, and which arrays it takes: the matrix, the matrix and the response, or two columns
 CASES = {
-    "scale_x": (ml.scale_x, "X"),
+    "scale_X": (ml.scale_X, "X"),
     "center_y": (ml.center_y, "y"),
     "hermitian_second_moment": (ml.hermitian_second_moment, "X"),
     "complex_covariance": (ml.complex_covariance, "X"),
     "complex_corr": (ml.complex_corr, "square"),
     "corr_distance_matrix": (ml.corr_distance_matrix, "X"),
-    "hclust": (_clusters, "X"),
+    "agglomerative_cluster": (_clusters, "X"),
     "Ridge.solve": (lambda X, y: ml.Ridge.solve(X, y, 0.5), "Xy"),
-    "ElasticNet": (lambda X, y: _elastic_net(X, y, 0.5), "Xy"),
-    "ElasticNet with a grid": (lambda X, y: _elastic_net(X, y, [0.5, 0.1]), "Xy"),
+    "ElasticNet.fit": (lambda X, y: _elastic_net(ml.ElasticNet.fit, X, y, 0.5), "Xy"),
+    "ElasticNet.fit_grid": (lambda X, y: _elastic_net(ml.ElasticNet.fit_grid, X, y, [0.5, 0.1]), "Xy"),
     "ElasticNetCV": (_elastic_net_cv, "Xy"),
     "SVD Jacobi": (lambda X: _svd(X, ml.SVDMethod.JACOBI), "X"),
     "SVD divide and conquer": (lambda X: _svd(X, ml.SVDMethod.DIVIDE_AND_CONQUER), "X"),
@@ -89,7 +89,7 @@ def test_scalers_return_the_result_and_write_nothing():
     X = np.asfortranarray(rng.standard_normal((30, 4)) + 1j * rng.standard_normal((30, 4)))
     X_before, y_before = X.copy(), X[:, 0].copy()
     y = y_before.copy()
-    X_scaled, _ = ml.scale_x(X)
+    X_scaled, _ = ml.scale_X(X)
     y_centered, _ = ml.center_y(y)
     assert not np.shares_memory(X_scaled, X) and not np.shares_memory(y_centered, y)
     assert np.array_equal(X, X_before) and np.array_equal(y, y_before)

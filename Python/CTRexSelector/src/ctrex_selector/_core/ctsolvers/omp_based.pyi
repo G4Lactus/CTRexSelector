@@ -11,7 +11,7 @@ class CTSolverOMP:
     """
     Complex terminating orthogonal matching pursuit (CT-OMP), a step-wise solver without a continuous path that can be stopped after any step. The column with the largest |x^H r| joins, and the coefficients are refit by complex least squares in every step. It supports the exchangeable tie-break.
     """
-    correlation_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
+    corr_tie_tolerance: typing.ClassVar[float] = 2.3283064365386963e-10
     """
     Relative tolerance within which the path solvers take two correlation moduli as tied.
     """

@@ -8,10 +8,10 @@
  * @file ctsolver_enet_aug.hpp
  *
  * @brief Complex Terminating Elastic Net via data augmentation
- * (CT-ENET-AUG): thin wrapper around an inner CT-LARS solver on the
+ * (CT-ENET-Aug): thin wrapper around an inner CT-LARS solver on the
  * row-augmented system encoding the ridge penalty.
  *
- * @details CT-ENET-AUG is a heuristic in the style of the elastic net,
+ * @details CT-ENET-Aug is a heuristic in the style of the elastic net,
  * realized as a ridge-modified CT-LARS path. Variables only enter.
  *
  * The lambda2 penalty pulls strongly correlated variables, whether
@@ -44,7 +44,7 @@
  *
  * CTSolverOptions::lambda2 is stated for columns of norm 1. In the formulas
  * lambda2 is the one on the standardized copies,
- * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 under
+ * CTSolverBase::lambda2_on_columns(): the stated value times n - 1 under
  * ZSCORE. The inner solver reads no lambda2, so it is converted once.
  *
  * At lambda2 = 0 no row is appended: the system is the standardized copy,
@@ -93,7 +93,7 @@ class CTSolverENETAug : public CTSolverBase {
     // Owned augmented data
     // ========================================================================
     double lambda2_{0.0};  ///< Ridge parameter as given, for columns of norm 1
-    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) of lambda2_on_the_columns(), the scale of the data rows
+    double d2_{1.0};       ///< 1 / sqrt(1 + lambda2) of lambda2_on_columns(), the scale of the data rows
 
     Eigen::MatrixXcd X_aug_owned_;  ///< Augmented standardized X  ((n+p+L) x p)
     Eigen::MatrixXcd D_aug_owned_;  ///< Augmented standardized D  ((n+p+L) x L)
@@ -111,7 +111,7 @@ class CTSolverENETAug : public CTSolverBase {
 
     /** @brief The knots of the inner solver over d2, the unit of CTSolverENET::get_lambda(). No field of the
      *  archive: sync_diagnostics_from_inner() converts them again after a load. */
-    std::vector<double> knots_;
+    std::vector<double> lambda_;
 
     // ========================================================================
     // Internal helpers
@@ -206,7 +206,7 @@ public:
     /** @brief Get regularization parameter sequence: the level at the start of every step, the common modulus of
      *  the correlations of the active columns in the unit of CTSolverENET::get_lambda(), empty before the first
      *  step. */
-    const std::vector<double>& get_lambda() const noexcept { return knots_; }
+    const std::vector<double>& get_lambda() const noexcept { return lambda_; }
 
     /** @brief Returns level / (level + lambda2), 1.0 before the first step and without regularization. The level
      *  is the largest correlation modulus of the active columns of the inner solver (of the inactive ones when
@@ -275,7 +275,7 @@ private:
         archive(CEREAL_NVP(lambda2_), CEREAL_NVP(d2_));
         serialize_standardization(archive);
         archive(CEREAL_NVP(X_aug_owned_), CEREAL_NVP(D_aug_owned_), CEREAL_NVP(y_aug_owned_), CEREAL_NVP(inner_));
-        if (!inner_) { serialize_engine(archive); }
+        if (!inner_) { serialize_rng_state(archive); }
     }
 
     /** @brief Checks the fields that a load read into this solver, connects the inner solver to the buffers

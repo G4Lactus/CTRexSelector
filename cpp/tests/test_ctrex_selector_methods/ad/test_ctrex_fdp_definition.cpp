@@ -115,7 +115,7 @@ TEST(CTRexFdpByDefinition, TheEstimateTheCountsAndTheSelectionOnTheWholeVotingGr
         }
         ties += cells_with_the_best_count > 1 ? 1 : 0;
 
-        const fdp::SelectVarResult result = fdp::select_var_fun(p, target, T, expected_estimate, Phi, grid);
+        const fdp::SelectVarResult result = fdp::selected_variables(p, target, T, expected_estimate, Phi, grid);
         ASSERT_EQ(result.R_mat.rows(), rows);
         ASSERT_EQ(result.R_mat.cols(), levels);
         EXPECT_TRUE(result.R_mat == counts.topRows(rows));

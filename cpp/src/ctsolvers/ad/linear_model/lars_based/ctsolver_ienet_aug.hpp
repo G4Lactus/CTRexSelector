@@ -8,10 +8,10 @@
  * @file ctsolver_ienet_aug.hpp
  *
  * @brief Complex Terminating Informed Elastic Net via group-informed row
- * augmentation (CT-IENET-AUG): thin wrapper around an inner CT-LARS on the
+ * augmentation (CT-IENET-Aug): thin wrapper around an inner CT-LARS on the
  * Theorem-1 augmented system.
  *
- * @details CT-IENET-AUG is a heuristic in the style of the informed elastic
+ * @details CT-IENET-Aug is a heuristic in the style of the informed elastic
  * net, realized as a CT-LARS path with the group penalty. Variables only
  * enter.
  *
@@ -56,7 +56,7 @@
  *
  * CTSolverOptions::lambda2 is stated for columns of norm 1. In the formulas
  * lambda2 is the one on the standardized copies,
- * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 under
+ * CTSolverBase::lambda2_on_columns(): the stated value times n - 1 under
  * ZSCORE. The inner solver reads no lambda2, so it is converted once.
  *
  * At lambda2 = 0 no row is appended: the system is the standardized copy.
@@ -270,7 +270,7 @@ private:
         archive(CEREAL_NVP(lambda2_), CEREAL_NVP(groups_), CEREAL_NVP(M_));
         serialize_standardization(archive);
         archive(CEREAL_NVP(X_aug_owned_), CEREAL_NVP(D_aug_owned_), CEREAL_NVP(y_aug_owned_), CEREAL_NVP(inner_));
-        if (!inner_) { serialize_engine(archive); }
+        if (!inner_) { serialize_rng_state(archive); }
     }
 
     /** @brief Checks the fields that a load read into this solver, connects the inner solver to the buffers

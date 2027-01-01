@@ -85,7 +85,7 @@ void CTSolverOMP::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || path_at_its_end(Cmax)) {
+        if (new_vars.empty() || is_path_at_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }

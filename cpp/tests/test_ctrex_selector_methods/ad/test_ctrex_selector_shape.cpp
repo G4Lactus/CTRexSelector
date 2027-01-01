@@ -43,10 +43,10 @@ struct Data {
     ct::MatrixXcd X;
     ct::VectorXcd y;
     Data() {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 5;
-        config.snr_linear = 5.0;
-        auto data = datagen::generate_ccg_data(80, 30, 1234, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 5;
+        config.snr = 5.0;
+        auto data = datagen::generate_data(80, 30, 1234, config);
         X = data.X;
         y = data.y;
     }
@@ -141,8 +141,8 @@ concept TakesBracesBeforeAControl =
 template <class Selector>
 struct SeedProbe : Selector {
     using Selector::Selector;
-    std::int64_t user_seed() const { return this->user_seed_; }
-    std::uint64_t seed_base() const { return this->seed_base_; }
+    std::int64_t user_seed() const { return this->seed_; }
+    std::uint64_t seed_base() const { return this->resolved_base_seed_; }
 };
 
 /** @brief Returns what one run of Selector writes to std::cout. */

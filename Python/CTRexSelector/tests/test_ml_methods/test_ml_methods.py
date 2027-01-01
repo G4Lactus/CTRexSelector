@@ -19,8 +19,8 @@ def y(rng):
     return (rng.standard_normal(40) + 1j * rng.standard_normal(40)) / np.sqrt(2)
 
 
-def test_scale_x(X):
-    X_scaled, stds = ml.scale_x(X)
+def test_scale_X(X):
+    X_scaled, stds = ml.scale_X(X)
     n = X.shape[0]
     assert np.allclose(X_scaled.mean(axis=0), 0.0, atol=1e-12)
     col_std = np.sqrt(np.sum(np.abs(X_scaled) ** 2, axis=0) / (n - 1))
@@ -42,37 +42,37 @@ def test_moments_hermitian(X):
     assert np.all(D >= -1e-12) and np.all(D <= 1.0 + 1e-12)
 
 
-def test_hclust_and_cutree(X):
+def test_agglomerative_cluster_and_cutree(X):
     D = ml.corr_distance_matrix(X)
-    merges = ml.hclust(D, ml.LinkageMethod.SINGLE)
+    merges = ml.agglomerative_cluster(D, ml.LinkageMethod.SINGLE)
     assert len(merges) == X.shape[1] - 1
     heights = [m.distance for m in merges]
     assert heights == sorted(heights)  # sorted by height
 
     labels = ml.cut_tree_by_height(merges, X.shape[1], 0.5)
     assert len(labels) == X.shape[1]
-    clusters = ml.clusters_from_labels(labels)
+    clusters = ml.group_indices_by_label(labels)
     assert sum(len(c) for c in clusters) == X.shape[1]
 
 
-def test_hclust_wpgma_weighs_both_parts_of_a_cluster_equally():
+def test_agglomerative_cluster_wpgma_weighs_both_parts_of_a_cluster_equally():
     # The last object meets {0, 1, 2}, merged from {0, 1} and {2}, at the distances 0.6, 0.6 and 0.9
     D = np.array([[0.0, 0.1, 0.2, 0.6],
                   [0.1, 0.0, 0.2, 0.6],
                   [0.2, 0.2, 0.0, 0.9],
                   [0.6, 0.6, 0.9, 0.0]])
     for method, last in ((ml.LinkageMethod.WPGMA, (0.6 + 0.9) / 2), (ml.LinkageMethod.AVERAGE, (0.6 + 0.6 + 0.9) / 3)):
-        assert [m.distance for m in ml.hclust(D, method)] == pytest.approx([0.1, 0.2, last], rel=1e-14)
+        assert [m.distance for m in ml.agglomerative_cluster(D, method)] == pytest.approx([0.1, 0.2, last], rel=1e-14)
 
 
-def test_hclust_tie_tolerance():
+def test_agglomerative_cluster_tie_tolerance():
     # Two pairs whose distances differ by 1e-12: a level of its own each, one level under the tolerance
     D = np.array([[0.0, 0.3, 0.9, 0.9],
                   [0.3, 0.0, 0.9, 0.9],
                   [0.9, 0.9, 0.0, 0.3 + 1e-12],
                   [0.9, 0.9, 0.3 + 1e-12, 0.0]])
-    exact = [m.distance for m in ml.hclust(D, ml.LinkageMethod.SINGLE)]
-    tied = [m.distance for m in ml.hclust(D, ml.LinkageMethod.SINGLE, tie_tolerance=1e-9)]
+    exact = [m.distance for m in ml.agglomerative_cluster(D, ml.LinkageMethod.SINGLE)]
+    tied = [m.distance for m in ml.agglomerative_cluster(D, ml.LinkageMethod.SINGLE, tie_tolerance=1e-9)]
     assert exact[0] < exact[1]
     assert tied[0] == tied[1] == 0.3
 
@@ -98,8 +98,8 @@ def test_enet_ridge_matches_closed_form(rng):
 
     lam = 0.7
     en = ml.ElasticNet()
-    en.fit(X, y, np.array([lam]), alpha=0.0, standardize=False,
-           intercept=False)
+    en.fit_grid(X, y, np.array([lam]), alpha=0.0, standardize=False,
+                intercept=False)
 
     A = X.conj().T @ X / n + lam * np.eye(p)
     expected = np.linalg.solve(A, X.conj().T @ y / n)
@@ -107,7 +107,7 @@ def test_enet_ridge_matches_closed_form(rng):
     assert np.allclose(en.get_coef()[:, 0], expected, atol=1e-6)
 
 
-def test_enet_fit_takes_a_grid_or_builds_one(X, y):
+def test_enet_fit_builds_a_grid_and_fit_grid_takes_one(X, y):
     built = ml.ElasticNet()
     built.fit(X, y, 0.5, n_lambda=20)  # the third argument is alpha
     assert built.get_converged() and built.get_num_nonconverged() == 0
@@ -116,12 +116,13 @@ def test_enet_fit_takes_a_grid_or_builds_one(X, y):
 
     supplied = ml.ElasticNet(n_threads=2)
     assert supplied.get_num_threads() == 2
-    supplied.fit(X, y, lambdas[::-1].copy(), alpha=0.5)  # the third argument is the grid
+    supplied.fit_grid(X, y, lambdas[::-1].copy(), alpha=0.5)  # the third argument is the grid
     assert np.array_equal(supplied.get_lambdas(), lambdas)
     assert np.allclose(supplied.get_coef(), built.get_coef(), atol=1e-8)
     assert supplied.predict(X).shape == (X.shape[0], lambdas.size)
 
-    # A grid of one value is a grid and no alpha, also when the other arguments need a conversion
+    # fit() takes a grid as well. A grid of one value is a grid and no alpha, also when the other arguments need a
+    # conversion
     supplied.fit(X.real, y, np.array([0.7]))
     assert np.array_equal(supplied.get_lambdas(), [0.7])
 
@@ -144,7 +145,7 @@ def test_svd_reconstruction(X, method):
 
 
 def test_pca_shapes_and_variance(X):
-    result = ml.PCA.compute(X, n_components=3)
+    result = ml.PCA.fit(X, n_components=3)
     assert result.Z.shape == (X.shape[0], 3)
     assert result.V.shape == (X.shape[1], 3)
     assert np.all(result.explained_variance >= 0)
@@ -155,8 +156,8 @@ def test_pca_shapes_and_variance(X):
 def test_pca_refuses_other_component_counts(X, n_components):
     # X is 40 x 8, so at most 8 components exist, and -1 stands for all
     with pytest.raises(ValueError, match="n_components"):
-        ml.PCA.compute(X, n_components=n_components)
-    assert ml.PCA.compute(X).Z.shape == (40, 8)
+        ml.PCA.fit(X, n_components=n_components)
+    assert ml.PCA.fit(X).Z.shape == (40, 8)
 
 
 def test_enet_predict_refuses_another_number_of_columns(X, y):
@@ -174,7 +175,7 @@ def test_enet_refuses_a_fit_without_a_sweep(X, y):
     with pytest.raises(ValueError, match="max_iter"):
         ml.ElasticNet().fit(X, y, 0.5, max_iter=0)
     with pytest.raises(ValueError, match="max_iter"):
-        ml.ElasticNet().fit(X, y, np.array([0.5]), max_iter=0)
+        ml.ElasticNet().fit_grid(X, y, np.array([0.5]), max_iter=0)
     with pytest.raises(ValueError, match="max_iter"):
         ml.ElasticNetCV().fit(X, y, max_iter=0)
 

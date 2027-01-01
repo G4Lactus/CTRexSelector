@@ -165,7 +165,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
      *  groups itself. */
     std::vector<std::string> group_labels{};
 
-    /** @brief Clustering linkage: SINGLE (the default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused, also
+    /** @brief Clustering linkage: SINGLE (the default), COMPLETE, AVERAGE or WPGMA. WARD is refused, also
      *  beside prior_groups: its merge heights are no coherence distances, so the cut at 1 - corr_max has no
      *  meaning on them. */
     ctrex::ml_methods::clustering::hierarchical::agglomerative::LinkageMethod hc_linkage =
@@ -190,7 +190,7 @@ struct CTRexGVSControl : ctrex_core::CTRexControl {
     GVSLambda2Method lambda2_method = GVSLambda2Method::AUTO;
 
     /** @brief Grid ratio of CV_1SE_CCD in (0, 1): its smallest lambda over its largest one (default 1e-3). */
-    double cv_epsilon = 1e-3;
+    double cv_lambda_min_ratio = 1e-3;
 
     /** @brief Grid size of CV_1SE_CCD, at least 2 (default 100). */
     Eigen::Index cv_n_lambda = 100;
@@ -250,7 +250,7 @@ struct CTRexGVSResult : ctrex_core::CTRexResult {
     std::size_t num_groups = 0;
 
     /** @brief Origin of the groups: "prior" when they were supplied, else the
-     *  linkage of the clustering: "single", "complete", "average" or "mcquitty" (WPGMA). */
+     *  linkage of the clustering: "single", "complete", "average" or "wpgma". */
     std::string hc_linkage_used;
 
     /** @brief 0-based group id per variable (length p), in [0, num_groups - 1]. */
@@ -346,23 +346,23 @@ protected:
 
     /** @brief Cluster-MVN dummies (with the mean share of the base, realized norms kept) +
      *  per-L-iteration solver spec (penalty lives in the solver). */
-    void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration) override;
+    void prepare_dummies_for_L_step(Eigen::Index num_dummies, std::size_t L_iter) override;
 
     /** @brief Widens the base result into the GVS result. */
     void finalize_selection_result(ctrex_core::CTRexResult& result) override;
 
     /** @brief Per-cluster variable indices (cluster order). Index c of the
      *  factor of cluster z and column c of its colored dummy draw belong to
-     *  the variable clusters_[z][c]. */
-    std::vector<std::vector<Eigen::Index>> clusters_;
+     *  the variable clusters_list_[z][c]. */
+    std::vector<std::vector<Eigen::Index>> clusters_list_;
 
     /** @brief Per-cluster complex Cholesky factors L (sigma = L L^H) of the COMPLEX_GAUSSIAN dummies. Empty under
      *  MATCHED. */
-    std::vector<ctrex::utils::types::MatrixXcd> cluster_chol_;
+    std::vector<ctrex::utils::types::MatrixXcd> cholesky_lower_list_;
 
     /** @brief Per-cluster real factors F (min(n, 2m) x 2m for m members) of the MATCHED dummies: F^T F is
      *  U^T U / (n - 1) with U = [Re X_c, Im X_c]. Columns c and m + c hold the real and the imaginary part of
-     *  the variable clusters_[z][c]. Empty under COMPLEX_GAUSSIAN. */
+     *  the variable clusters_list_[z][c]. Empty under COMPLEX_GAUSSIAN. */
     std::vector<ctrex::utils::types::MatrixXd> matched_cluster_factors_;
 
 private:
@@ -371,26 +371,26 @@ private:
      *  then solver_type, dummy_distribution, a field of the base control that is not read, svd_method, corr_max,
      *  hc_linkage, lambda2, a rule of the IEN track on the EN track, a cross-validation field of the rule that
      *  will run, fewer than two columns to cluster, prior_groups and group_labels. */
-    static void resolve_and_validate_gvs_control(CTRexGVSControl& control, Eigen::Index n, Eigen::Index p);
+    static void resolve_and_validate_gvs_control(CTRexGVSControl& gvs_control, Eigen::Index n, Eigen::Index p);
 
     /** @brief Checks the solver against the track, then that dummy_distribution holds a known type, and that the
      *  fields of the base control that this selector does not read hold their defaults (lambda2, then
      *  exch_tie_alpha and exch_tie_floor of solver_params). Throws std::invalid_argument for the first one that
      *  fails. */
-    static void validate_base_fields(const CTRexGVSControl& control);
+    static void validate_base_fields(const CTRexGVSControl& gvs_control);
 
     /** @brief Returns the solver of the control, where the default CTENET stands for CTIENET on the IEN track. */
-    static ctrex_core::disp::CTSolverType resolved_solver_type(const CTRexGVSControl& control);
+    static ctrex_core::disp::CTSolverType resolved_solver_type(const CTRexGVSControl& gvs_control);
 
     /** @brief Returns the base part of the control with the resolved solver and with the default lambda2 in
      *  its solver parameters: this selector refuses another value there with a text of its own. */
-    static ctrex_core::CTRexControl base_control_of(const CTRexGVSControl& control);
+    static ctrex_core::CTRexControl prepare_base_control(const CTRexGVSControl& gvs_control);
 
     /** @brief Draw one n x p cluster-MVN dummy replicate block of the kind
      *  CTRexControl::dummy_distribution from an already-seeded engine (blocks
      *  of one experiment share one stream); column j is drawn for the cluster
      *  of variable j. */
-    ctrex::utils::types::MatrixXcd draw_cluster_dummy_block(
+    ctrex::utils::types::MatrixXcd draw_cluster_dummy_layer(
         std::mt19937& rng) const;
 
     CTRexGVSControl gvs_control_;
@@ -405,7 +405,7 @@ private:
     unsigned int resolved_cv_seed_{};
 
     /** @brief Retained RAW (n-row) dummy draws for HCONCAT expansion. */
-    std::vector<ctrex::utils::types::MatrixXcd> retained_raw_dummies_;
+    std::vector<ctrex::utils::types::MatrixXcd> stored_raw_dummies_;
 };
 
 // ===================================================================================

@@ -57,15 +57,15 @@ private:
     std::vector<ctrex::ctsolvers::ad::SparseBetaPath> paths_;
 };
 
-/** @brief Selector probe whose experiments replay scripted paths. build_design() still draws the dummy blocks,
- *  which the scripted solvers never read. */
+/** @brief Selector probe whose experiments replay scripted paths. prepare_dummies_for_L_step() still draws the dummy
+ *  blocks, which the scripted solvers never read. */
 class ScriptedPathSelector : public ctrex::ctrex_selector_methods::ad::ctrex_core::CTRexSelector {
 public:
     using CTRexSelector::CTRexSelector;
 
     /** @brief Replaces the runner by a PathRunner: one path per experiment, or one for all of them. */
     void replay(std::vector<ctrex::ctsolvers::ad::SparseBetaPath> paths) {
-        runner_ = std::make_unique<PathRunner>(static_cast<int>(ctrex_control_.K), p_, std::move(paths));
+        experiment_runner_ = std::make_unique<PathRunner>(static_cast<int>(ctrex_control_.K), p_, std::move(paths));
     }
 };
 

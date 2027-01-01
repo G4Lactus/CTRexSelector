@@ -181,7 +181,7 @@ struct Data {
 template <class Selector>
 struct RecordProbe : Selector {
     using Selector::Selector;
-    const fj::ExperimentRecords& records() const { return this->runner_->get_experiment_records(); }
+    const fj::ExperimentRecords& records() const { return this->experiment_runner_->get_experiment_records(); }
 };
 
 /** @brief T-Rex+DA with the votes of its last run and the neighbors that its deflation used. */

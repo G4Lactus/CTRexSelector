@@ -9,7 +9,7 @@
  *
  * @brief Health record of one lambda2 CV tuner run, reported alongside the
  * value the tuner returned (port of the real-valued reference's
- * lambda2_cv_diagnostics).
+ * Lambda2CVDiagnostics).
  *
  * @details The selectors resolve lambda2 internally, and the pick alone does
  * not show a boundary solution or a binding path truncation. This struct is
@@ -96,24 +96,24 @@ struct Lambda2CVDiagnostics {
 
 /** @brief Writes the place of the returned lambda2 on its grid into the record (reference: record_grid_pick()).
  *  @param record The record to fill: `grid_index`, `grid_size` and `at_grid_edge`.
- *  @param index 0-based index of the returned lambda2. @param size Number of values on the grid.
- *  @param cut_short The deviance rules cut the grid short, so its last value is no edge. */
-inline void record_grid_pick(Lambda2CVDiagnostics& record, Eigen::Index index, Eigen::Index size,
-                             bool cut_short = false) {
+ *  @param index 0-based index of the returned lambda2. @param grid_size Number of values on the grid.
+ *  @param upper_edge_benign The deviance rules cut the grid short, so its last value is no edge. */
+inline void record_grid_pick(Lambda2CVDiagnostics& record, Eigen::Index index, Eigen::Index grid_size,
+                             bool upper_edge_benign = false) {
     record.grid_index = index;
-    record.grid_size = size;
-    record.at_grid_edge = index == 0 || (index == size - 1 && !cut_short);
+    record.grid_size = grid_size;
+    record.at_grid_edge = index == 0 || (index == grid_size - 1 && !upper_edge_benign);
 }
 
 
 /** @brief Returns the warning for a pick on a boundary, or an empty text when neither `at_grid_edge` nor
  *  `profile_at_edge` is set (reference: boundary_pick_message()).
- *  @param record The record of the run. @param rule Name of the rule that ran.
+ *  @param record The record of the run. @param method Name of the lambda2 method that ran.
  *  @param lambda2 The value of the run, as the caller sees it. */
-inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, const std::string& rule,
+inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, const std::string& method,
                                          double lambda2) {
     if (!record.at_grid_edge && !record.profile_at_edge) { return {}; }
-    std::string text = "the rule " + rule + " returned lambda2 = " + ctrex::utils::text::number(lambda2) +
+    std::string text = "the rule " + method + " returned lambda2 = " + ctrex::utils::text::number(lambda2) +
                        " from the edge of its search.";
     if (record.at_grid_edge) {
         text += " It is the " + std::string(record.grid_index == 0 ? "first" : "last") + " of the " +
@@ -134,12 +134,12 @@ inline std::string boundary_pick_message(const Lambda2CVDiagnostics& record, con
 
 /** @brief Returns the warning for a cross-validation that holds fits without convergence, or an empty text when every
  *  fit converged.
- *  @param record The record of the run. @param rule Name of the rule that ran.
+ *  @param record The record of the run. @param method Name of the lambda2 method that ran.
  *  @param lambda2 The value of the run, as the caller sees it. */
-inline std::string nonconvergence_message(const Lambda2CVDiagnostics& record, const std::string& rule,
+inline std::string nonconvergence_message(const Lambda2CVDiagnostics& record, const std::string& method,
                                           double lambda2) {
     if (record.num_nonconverged == 0) { return {}; }
-    return "the cross-validation of the rule " + rule + " holds " + std::to_string(record.num_nonconverged) +
+    return "the cross-validation of the rule " + method + " holds " + std::to_string(record.num_nonconverged) +
            (record.num_nonconverged == 1 ? " fit" : " fits") + " that stopped at the limit of the sweeps without "
            "convergence. Columns that are almost equal can cause it. The tolerance does not bound the error of "
            "lambda2 = " + ctrex::utils::text::number(lambda2) + " then. The value is used as it is. Give lambda2 a "

@@ -499,7 +499,7 @@ class CTRexResult:
     @property
     def FDP_hat_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
         """
-        Estimated FDP per (T, V) cell (T_stop x V_len).
+        Estimated FDP per (T, V) cell (T_stop x v_len).
         """
     @property
     def Phi_mat(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
@@ -814,7 +814,7 @@ class CTRexGVSControl(CTRexControl):
         """
         Every keyword sets the field of its name, and every other field keeps its default. The fields stay writable afterwards.
 
-        Fields: K, center, corr_max, cv_dfmax_ratio, cv_epsilon, cv_n_folds, cv_n_lambda, cv_n_lambda1, cv_n_lambda2, cv_seed, dummy_distribution, group_labels, gvs_type, hc_linkage, lambda2, lambda2_method, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, scaling_mode, seed, solver_params, solver_type, svd_method, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
+        Fields: K, center, corr_max, cv_dfmax_ratio, cv_lambda_min_ratio, cv_n_folds, cv_n_lambda, cv_n_lambda1, cv_n_lambda2, cv_seed, dummy_distribution, group_labels, gvs_type, hc_linkage, lambda2, lambda2_method, lloop_strategy, max_dummy_multiplier, max_inner_threads, max_outer_threads, opt_thresh, parallel_rnd_experiments, prior_groups, scaling_mode, seed, solver_params, solver_type, svd_method, tloop_max_stagnant_steps, tloop_stagnation_stop, use_max_T_stop, verbose.
         """
     @property
     def corr_max(self) -> float:
@@ -833,12 +833,12 @@ class CTRexGVSControl(CTRexControl):
     def cv_dfmax_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
-    def cv_epsilon(self) -> float:
+    def cv_lambda_min_ratio(self) -> float:
         """
         Grid ratio of CV_1SE_CCD, its smallest lambda over its largest one (default 1e-3). A value outside (0, 1) is refused at construction when this rule runs.
         """
-    @cv_epsilon.setter
-    def cv_epsilon(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    @cv_lambda_min_ratio.setter
+    def cv_lambda_min_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     @property
     def cv_n_folds(self) -> int:
@@ -899,7 +899,7 @@ class CTRexGVSControl(CTRexControl):
     @property
     def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
-        Clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused at construction, also beside prior_groups, because its merge heights are no coherence distances.
+        Clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD is refused at construction, also beside prior_groups, because its merge heights are no coherence distances.
         """
     @hc_linkage.setter
     def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:
@@ -1022,7 +1022,7 @@ class CTRexGVSResult(CTRexResult):
     @property
     def hc_linkage_used(self) -> str:
         """
-        Origin of the groups: 'prior' when they were supplied, else the linkage: 'single', 'complete', 'average' or 'mcquitty' (WPGMA).
+        Origin of the groups: 'prior' when they were supplied, else the linkage: 'single', 'complete', 'average' or 'wpgma'.
         """
     @property
     def lambda2_cv_diagnostics(self) -> Lambda2CVDiagnostics:
@@ -1190,7 +1190,7 @@ class CTRexDAControl(CTRexControl):
     @property
     def hc_linkage(self) -> ctrex_selector._core.ml_methods.LinkageMethod:
         """
-        BT/PRIOR_GROUPS clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.
+        BT/PRIOR_GROUPS clustering linkage: SINGLE (default), COMPLETE, AVERAGE or WPGMA. WARD is refused.
         """
     @hc_linkage.setter
     def hc_linkage(self, arg0: ctrex_selector._core.ml_methods.LinkageMethod) -> None:

@@ -614,7 +614,7 @@ TEST(InformedElasticNetCVTest, TheRecordDescribesThePickThatIsNamed) {
     ms::Lambda2CVDiagnostics record;
     ms::record_grid_pick(record, 9, 10);
     EXPECT_TRUE(record.at_grid_edge);
-    ms::record_grid_pick(record, 9, 10, /*cut_short=*/true);
+    ms::record_grid_pick(record, 9, 10, /*upper_edge_benign=*/true);
     EXPECT_FALSE(record.at_grid_edge);
     EXPECT_TRUE(ms::boundary_pick_message(record, "CV_1SE_CCD", 1.0).empty());
 }

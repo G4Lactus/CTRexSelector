@@ -150,6 +150,6 @@ def test_da_takes_wpgma_linkage(grouped_data, fast_da_control):
 
 def test_da_refuses_ward_linkage(grouped_data, fast_da_control):
     X, y, _, _, _ = grouped_data
-    fast_da_control.hc_linkage = LinkageMethod.WARD_D2
+    fast_da_control.hc_linkage = LinkageMethod.WARD
     with pytest.raises(ValueError):
         cx.CTRexDASelector(X, y, 0.2, fast_da_control)

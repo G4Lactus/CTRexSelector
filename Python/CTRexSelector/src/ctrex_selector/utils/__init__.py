@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from .._core.utils import (
-    SyntheticCCGConfig,
-    SyntheticCCGData,
+    SyntheticData,
+    SyntheticDataConfig,
     circularity_quotients,
-    generate_ccg_data,
+    generate_data,
     generate_dummies,
     generate_matched_dummies,
     get_max_threads,
@@ -17,10 +17,10 @@ from .._core.utils import (
 )
 
 __all__ = [
-    "SyntheticCCGConfig",
-    "SyntheticCCGData",
+    "SyntheticData",
+    "SyntheticDataConfig",
     "circularity_quotients",
-    "generate_ccg_data",
+    "generate_data",
     "generate_dummies",
     "generate_matched_dummies",
     "get_max_threads",

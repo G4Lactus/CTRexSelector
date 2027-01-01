@@ -51,7 +51,7 @@ inline void bind_ctrex_da(py::module& m) {
     namespace tc = tc_bind::tc;
     using ctrex_py::core_getter;
 
-    m.attr("AUTO_ESTIMATE_CORRELATION") = da::AUTO_ESTIMATE_CORRELATION;
+    m.attr("AUTO_ESTIMATE_CORRELATION") = tc::AUTO_ESTIMATE_CORRELATION;
     m.attr("NO_RHO_THRESH") = da::NO_RHO_THRESH;
 
     // ------------------------------------------------------------------
@@ -94,7 +94,7 @@ inline void bind_ctrex_da(py::module& m) {
                        "and refuse a value outside [0, 1].")
         .def_readwrite("hc_linkage", &da::CTRexDAControl::hc_linkage,
                        "BT/PRIOR_GROUPS clustering linkage: SINGLE (default), "
-                       "COMPLETE, AVERAGE or WPGMA. WARD_D2 is refused.")
+                       "COMPLETE, AVERAGE or WPGMA. WARD is refused.")
         .def_readwrite("hc_grid_length", &da::CTRexDAControl::hc_grid_length,
                        "Number of rho-grid points, in [2, p] for BT and "
                        "PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> "

@@ -9,7 +9,7 @@
  *
  * @brief Complex-valued cyclic coordinate-descent (CCD) elastic-net solver for
  * the Gaussian family, plus a K-fold cross-validation wrapper — the complex
- * analogue of the real-valued TRexSelector `enet_gaussian` / `enet_cv_ccd`
+ * analogue of the real-valued TRexSelector `ElasticNet` / `ElasticNetCV`
  * (a glmnet-style path solver).
  *
  * @details The algorithm is glmnet's pathwise coordinate descent, complexified:
@@ -188,6 +188,19 @@ public:
         solve(alpha, max_iter, tol, /*allow_early_stop=*/false);
     }
 
+    /** @brief Fit the elastic-net path at a caller-supplied lambda grid, under the name of Python. The same as the
+     *  grid overload of fit(). */
+    void fit_grid(Eigen::Ref<const MatrixXcd> X,
+                  Eigen::Ref<const VectorXcd> y,
+                  Eigen::Ref<const VectorXd> lambda_grid,
+                  double alpha = 1.0,
+                  bool standardize = true,
+                  bool intercept = true,
+                  int max_iter = 100000,
+                  double tol = 1e-7) {
+        fit(X, y, lambda_grid, alpha, standardize, intercept, max_iter, tol);
+    }
+
     // --- accessors ----------------------------------------------------------
 
     /** @brief Lambda grid actually used (descending). */
@@ -238,7 +251,7 @@ private:
      * |z| <= gamma (which covers z == 0, since gamma >= 0), so no division by
      * zero can occur.
      */
-    static inline Scalar complex_soft_threshold(Scalar z, double gamma) noexcept {
+    static inline Scalar soft_threshold(Scalar z, double gamma) noexcept {
         const double m = std::abs(z);
         return (m > gamma) ? (z / m) * (m - gamma) : Scalar(0.0, 0.0);
     }
@@ -292,7 +305,7 @@ private:
                         Xs_.col(j).dot(r) * inv_n + d(j) * old_b;
                     const Scalar new_b = is_ridge
                         ? z_j / (d(j) + l2)
-                        : complex_soft_threshold(z_j, l1) / (d(j) + l2);
+                        : soft_threshold(z_j, l1) / (d(j) + l2);
                     const Scalar diff = new_b - old_b;
                     if (diff != Scalar(0.0, 0.0)) {
                         r.noalias() -= Xs_.col(j) * diff;

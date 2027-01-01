@@ -64,8 +64,8 @@ CTSolverENETAug::CTSolverENETAug(
     take_tie_seed(options.tie_seed, shared_check_owner);
     take_tie_band(options.exch_tie_alpha, options.exch_tie_floor, shared_check_owner);
     if (options.writes_design()) {
-        refuse_non_finite("X", X, /*on_a_copy=*/true);
-        refuse_non_finite("D", D, /*on_a_copy=*/true);
+        refuse_non_finite("X", X, /*on_copy=*/true);
+        refuse_non_finite("D", D, /*on_copy=*/true);
         refuse_non_finite(y);
     }
 
@@ -81,7 +81,7 @@ CTSolverENETAug::CTSolverENETAug(
     verbose_ = options.verbose;
     effective_n_ = static_cast<std::size_t>(X.rows()) - intercept_dof();
     // Behind the flags and the rows, which the conversion reads
-    d2_ = 1.0 / std::sqrt(1.0 + lambda2_on_the_columns(lambda2_));
+    d2_ = 1.0 / std::sqrt(1.0 + lambda2_on_columns(lambda2_));
 
     // 3. Own copies with room for the ridge rows. Their data rows are standardized as CT-ENET does in place.
     const Eigen::Index n = X.rows();
@@ -112,7 +112,7 @@ void CTSolverENETAug::add_ridge_rows(Eigen::Index n) {
     // X_aug = d2 * [X ; d1*I_p ; 0_L] and D_aug = d2 * [D ; 0_p ; d1*I_L], the ridge entries real
     X_aug_owned_.topRows(n) = d2_ * X_aug_owned_.topRows(n);
     D_aug_owned_.topRows(n) = d2_ * D_aug_owned_.topRows(n);
-    const Scalar ridge(d2_ * std::sqrt(lambda2_on_the_columns(lambda2_)), 0.0);
+    const Scalar ridge(d2_ * std::sqrt(lambda2_on_columns(lambda2_)), 0.0);
     X_aug_owned_.middleRows(n, p).diagonal().setConstant(ridge);
     D_aug_owned_.bottomRows(L).diagonal().setConstant(ridge);
 }
@@ -151,7 +151,7 @@ void CTSolverENETAug::sync_diagnostics_from_inner() {
     mirror_diagnostics(*inner_, inner_warnings_taken_);
     // The steps converted before stay
     const std::vector<double>& levels = inner_->get_lambda();
-    for (std::size_t k = knots_.size(); k < levels.size(); ++k) { knots_.push_back(levels[k] / d2_); }
+    for (std::size_t k = lambda_.size(); k < levels.size(); ++k) { lambda_.push_back(levels[k] / d2_); }
     for (std::size_t k = rss_.size(); k < inner_->rss_.size(); ++k) {
         rss_.push_back(data_row_rss(k));
         r2_.push_back(k == 0 ? 0.0 : 1.0 - rss_[k] / rss_[0]);
@@ -164,14 +164,14 @@ double CTSolverENETAug::data_row_rss(std::size_t k) const {
     if (lambda2_ == 0.0) { return inner_rss; }
     double theta_sq = 0.0;
     for (const Scalar& theta : inner_->beta_path_sparse_[k].val) { theta_sq += std::norm(theta); }
-    const double lambda2 = lambda2_on_the_columns(lambda2_);
+    const double lambda2 = lambda2_on_columns(lambda2_);
     return std::max(inner_rss - lambda2 / (1.0 + lambda2) * theta_sq, 0.0);
 }
 
 
 std::vector<double> CTSolverENETAug::correction_factors() const {
     const Eigen::Index n = X_aug_owned_.rows() - num_penalty_rows();
-    const double lambda2 = lambda2_on_the_columns(lambda2_);
+    const double lambda2 = lambda2_on_columns(lambda2_);
     std::vector<double> factors;
     factors.reserve(inner_->actives_.size());
     for (const std::size_t j : inner_->actives_) {
@@ -252,7 +252,7 @@ double CTSolverENETAug::get_alpha() const {
     const std::vector<std::size_t>& columns = actives_.empty() ? inactives_ : actives_;
     double lambda1 = 0.0;
     for (const std::size_t j : columns) { lambda1 = std::max(lambda1, std::abs(inner_->get_column(j).dot(r_))); }
-    lambda1 /= d2_ * norm_of_the_columns();
+    lambda1 /= d2_ * column_norm();
 
     const double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)
@@ -281,7 +281,7 @@ void CTSolverENETAug::connect_loaded_state(const CTSolverENETAug& target) {
     hand_over_message_tag(*inner_, solver_type_to_string());
     inner_->penalty_admits_copies_ = lambda2_ > 0.0;
 
-    check_loaded_standardization();
+    check_loaded_statistics();
     if (!fpc::isfinite(lambda2_) || lambda2_ < 0.0) { throw misfit("lambda2_"); }
     if (!fpc::isfinite(d2_) || d2_ <= 0.0 || d2_ > 1.0) { throw misfit("d2_"); }
     const Eigen::Index rows = X_aug_owned_.rows();
@@ -312,7 +312,7 @@ void CTSolverENETAug::take_over(CTSolverENETAug& loaded) noexcept {
     // The views of the inner solver point to the heap memory of the buffers, which a move keeps
     inner_ = std::move(loaded.inner_);
     inner_warnings_taken_ = loaded.inner_warnings_taken_;
-    knots_ = std::move(loaded.knots_);
+    lambda_ = std::move(loaded.lambda_);
     X_aug_owned_ = std::move(loaded.X_aug_owned_);
     D_aug_owned_ = std::move(loaded.D_aug_owned_);
     y_aug_owned_ = std::move(loaded.y_aug_owned_);

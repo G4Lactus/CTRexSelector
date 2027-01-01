@@ -11,12 +11,12 @@ namespace ctrex::test::ml_methods {
 
 class ComplexRidgeTest : public ::testing::Test {
 protected:
-    datagen::SyntheticCCGData tall_;   // n > p
-    datagen::SyntheticCCGData wide_;   // n < p
+    datagen::SyntheticData tall_;   // n > p
+    datagen::SyntheticData wide_;   // n < p
 
     void SetUp() override {
-        tall_ = datagen::generate_ccg_data(60, 10, 3);
-        wide_ = datagen::generate_ccg_data(20, 50, 5);
+        tall_ = datagen::generate_data(60, 10, 3);
+        wide_ = datagen::generate_data(20, 50, 5);
     }
 };
 

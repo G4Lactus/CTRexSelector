@@ -56,9 +56,9 @@ ct::MatrixXcd draw(Eigen::Index n, Eigen::Index p, int seed) {
 /** @brief A refused real number shows every digit that tells it from the bound, and NaN reads "NaN". */
 TEST(MessageTexts, ARealNumberIsWrittenByNumber) {
     EXPECT_EQ(text_of([] { (void)noisegen::snr_linear_to_db(-1e-9); }),
-              "snr_linear_to_db: snr_linear must be > 0. Got: -1e-09");
+              "snr_linear_to_db: snr must be > 0. Got: -1e-09");
     EXPECT_EQ(text_of([] { (void)noisegen::snr_linear_to_db(std::numeric_limits<double>::quiet_NaN()); }),
-              "snr_linear_to_db: snr_linear must be > 0. Got: NaN");
+              "snr_linear_to_db: snr must be > 0. Got: NaN");
     EXPECT_EQ(text_of([] { rnd::UniformReal bounds(2.0, 1.0000001); }),
               "UniformReal: the bounds must be finite with a <= b. Got: a = 2, b = 1.0000001");
 
@@ -133,21 +133,23 @@ TEST(MessageTexts, AGetterBeforeFitNamesItself) {
 
 /** @brief A shape that a function refuses is named with the shape it got. */
 TEST(MessageTexts, AShapeIsNamedWithWhatWasGot) {
-    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(3, 2), hac::LinkageMethod::SINGLE); }),
-              "hclust: the distance matrix must be square. Got: 3 x 2.");
-    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(1, 1), hac::LinkageMethod::SINGLE); }),
-              "hclust: the number of objects must be >= 2. Got: 1");
-    EXPECT_EQ(text_of([] { (void)hac::hclust(ct::MatrixXd::Zero(3, 3), hac::LinkageMethod::SINGLE, -0.5); }),
-              "hclust: tie_tolerance must be >= 0 and finite. Got: -0.5");
+    EXPECT_EQ(text_of([] { (void)hac::agglomerative_cluster(ct::MatrixXd::Zero(3, 2), hac::LinkageMethod::SINGLE); }),
+              "agglomerative_cluster: the distance matrix must be square. Got: 3 x 2.");
+    EXPECT_EQ(text_of([] { (void)hac::agglomerative_cluster(ct::MatrixXd::Zero(1, 1), hac::LinkageMethod::SINGLE); }),
+              "agglomerative_cluster: the number of objects must be >= 2. Got: 1");
+    EXPECT_EQ(text_of([] {
+                  (void)hac::agglomerative_cluster(ct::MatrixXd::Zero(3, 3), hac::LinkageMethod::SINGLE, -0.5);
+              }),
+              "agglomerative_cluster: tie_tolerance must be >= 0 and finite. Got: -0.5");
     EXPECT_EQ(text_of([] { (void)hac::cut_tree_by_height({}, 1, 0.5, -0.5); }),
               "cut_tree_by_height: tie_tolerance must be >= 0 and finite. Got: -0.5");
     EXPECT_EQ(text_of([] {
                   ct::MatrixXd huge = ct::MatrixXd::Constant(3, 3, 1e308);
                   huge.diagonal().setZero();
-                  (void)hac::hclust(huge, hac::LinkageMethod::AVERAGE);
+                  (void)hac::agglomerative_cluster(huge, hac::LinkageMethod::AVERAGE);
               }),
-              "hclust: no distance below DBL_MAX is left between two clusters, as after an overflow of a linkage "
-              "update. Scale the distances down.");
+              "agglomerative_cluster: no distance below DBL_MAX is left between two clusters, as after an overflow "
+              "of a linkage update. Scale the distances down.");
     EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::svd::SVD::compute(ct::MatrixXcd(0, 3)); }),
               "SVD: X must have at least one row and one column. Got: 0 x 3.");
     EXPECT_EQ(text_of([] { (void)ctrex::ml_methods::stats::complex_covariance(draw(1, 3, 7)); }),

@@ -48,7 +48,7 @@ namespace ctrex::utils::datageneration::datagen {
 /**
  * @brief Container for a synthetic complex regression problem.
  */
-struct SyntheticCCGData {
+struct SyntheticData {
     /** @brief Complex design matrix (n x p), WCCCG predictors. */
     ctrex::utils::types::MatrixXcd X;
 
@@ -66,7 +66,7 @@ struct SyntheticCCGData {
 
     /** @brief Linear SNR of the model, the power of y_true over noise_power. The noise as drawn has another
      *  power, so the SNR of the sample differs from it. The largest double without noise. */
-    double snr_linear{};
+    double snr{};
 
     /** @brief Noise power of the model, the variance E[|z|^2] with which the noise is drawn. */
     double noise_power{};
@@ -80,23 +80,23 @@ struct SyntheticCCGData {
  * real and imaginary predictor parts, 5 active coefficients of value 1 + 1i,
  * and a linear target SNR of 2.
  */
-struct SyntheticCCGConfig {
+struct SyntheticDataConfig {
     /** @brief Standard deviation of the real predictor component, finite and >= 0. */
-    double sd_xr = 1.0;
+    double sd_X_real = 1.0;
 
     /** @brief Standard deviation of the imaginary predictor component, finite and >= 0. */
-    double sd_xi = 1.0;
+    double sd_X_imag = 1.0;
 
     /** @brief Number of active (non-zero) coefficients. */
-    std::size_t beta_cardinality = 5;
+    std::size_t n_actives = 5;
 
     /** @brief Value assigned to active coefficients. */
     ctrex::utils::types::Scalar beta_value{1.0, 1.0};
 
     /** @brief Target linear SNR, which sets the noise when noise_power has no value. */
-    double snr_linear = 2.0;
+    double snr = 2.0;
 
-    /** @brief Noise power E[|z|^2], finite and >= 0. With a value it sets the noise, and snr_linear is not read.
+    /** @brief Noise power E[|z|^2], finite and >= 0. With a value it sets the noise, and snr is not read.
      *  A model without a signal has no SNR and needs a value. */
     std::optional<double> noise_power;
 };
@@ -107,7 +107,7 @@ struct SyntheticCCGConfig {
  *
  * @details The data are drawn in three steps:
  * 1. X entries have independent real/imaginary parts N(0, sd^2) each.
- * 2. beta has `beta_cardinality` entries equal to `beta_value` on a random
+ * 2. beta has `n_actives` entries equal to `beta_value` on a random
  *    support, the rest are zero.
  * 3. y_true = X * beta; noise ~ CN(0, noise_power) with the noise_power of
  *    the configuration or, without one, that of the target SNR.
@@ -115,19 +115,19 @@ struct SyntheticCCGConfig {
  * @param n Number of samples (rows).
  * @param p Number of predictors (columns).
  * @param seed Seed for the random number generator.
- * @param config Generator configuration (see SyntheticCCGConfig).
+ * @param config Generator configuration (see SyntheticDataConfig).
  *
- * @return SyntheticCCGData with X, y, y_true, beta, support and noise stats.
+ * @return SyntheticData with X, y, y_true, beta, support and noise stats.
  *
  * @throws std::invalid_argument on invalid dimensions or cardinality, for a standard deviation that is
  *         negative or not finite, for a noise_power or an SNR out of its range, and for a target SNR where
  *         X * beta is zero.
  */
-inline SyntheticCCGData generate_ccg_data(
+inline SyntheticData generate_data(
     Eigen::Index n,
     Eigen::Index p,
     unsigned int seed,
-    const SyntheticCCGConfig& config = SyntheticCCGConfig()
+    const SyntheticDataConfig& config = SyntheticDataConfig()
 ) {
     using ctrex::utils::types::MatrixXcd;
     using ctrex::utils::types::Scalar;
@@ -135,29 +135,30 @@ inline SyntheticCCGData generate_ccg_data(
     namespace noisegen = ctrex::utils::datageneration::noisegen;
 
     if (n < 1 || p < 1) {
-        throw std::invalid_argument("generate_ccg_data: n and p must be >= 1. Got: n = " + std::to_string(n) +
+        throw std::invalid_argument("generate_data: n and p must be >= 1. Got: n = " + std::to_string(n) +
                                     ", p = " + std::to_string(p));
     }
-    if (config.beta_cardinality > static_cast<std::size_t>(p)) {
-        throw std::invalid_argument("generate_ccg_data: beta_cardinality must be <= p. Got: beta_cardinality = " +
-                                    std::to_string(config.beta_cardinality) + ", p = " + std::to_string(p));
+    if (config.n_actives > static_cast<std::size_t>(p)) {
+        throw std::invalid_argument("generate_data: n_actives must be <= p. Got: n_actives = " +
+                                    std::to_string(config.n_actives) + ", p = " + std::to_string(p));
     }
 
-    for (const auto& [sd, name] : {std::pair{config.sd_xr, "sd_xr"}, std::pair{config.sd_xi, "sd_xi"}}) {
+    for (const auto& [sd, name] :
+         {std::pair{config.sd_X_real, "sd_X_real"}, std::pair{config.sd_X_imag, "sd_X_imag"}}) {
         if (!ctrex::utils::fp_classify::isfinite(sd) || sd < 0.0) {
-            throw std::invalid_argument(std::string("generate_ccg_data: ") + name +
+            throw std::invalid_argument(std::string("generate_data: ") + name +
                                         " must be >= 0 and finite. Got: " + ctrex::utils::text::number(sd));
         }
     }
     if (config.noise_power.has_value() &&
         (!ctrex::utils::fp_classify::isfinite(*config.noise_power) || *config.noise_power < 0.0)) {
-        throw std::invalid_argument("generate_ccg_data: noise_power must be >= 0 and finite. Got: " +
+        throw std::invalid_argument("generate_data: noise_power must be >= 0 and finite. Got: " +
                                     ctrex::utils::text::number(*config.noise_power));
     }
 
     std::mt19937 gen(seed);
 
-    SyntheticCCGData data;
+    SyntheticData data;
 
     // 1. WCCCG design matrix: independent real/imag components per entry
     //    (one portable normal pair per entry: real part first)
@@ -165,7 +166,7 @@ inline SyntheticCCGData generate_ccg_data(
     for (Eigen::Index j = 0; j < p; ++j) {
         for (Eigen::Index i = 0; i < n; ++i) {
             const auto [zr, zi] = ctrex::utils::random::normal_pair(gen);
-            data.X(i, j) = Scalar(config.sd_xr * zr, config.sd_xi * zi);
+            data.X(i, j) = Scalar(config.sd_X_real * zr, config.sd_X_imag * zi);
         }
     }
 
@@ -176,7 +177,7 @@ inline SyntheticCCGData generate_ccg_data(
     ctrex::utils::random::shuffle(indices.begin(), indices.end(), gen);
     data.support.assign(indices.begin(),
                         indices.begin() +
-                            static_cast<std::ptrdiff_t>(config.beta_cardinality));
+                            static_cast<std::ptrdiff_t>(config.n_actives));
     std::sort(data.support.begin(), data.support.end());
 
     data.beta = VectorXcd::Zero(p);
@@ -190,23 +191,23 @@ inline SyntheticCCGData generate_ccg_data(
     if (!config.noise_power.has_value()) {
         if (noisegen::signal_power(data.y_true) == 0.0) {
             throw std::invalid_argument(
-                "generate_ccg_data: a target SNR needs a signal, and X * beta is zero. Set noise_power instead. "
-                "Got: beta_cardinality = " + std::to_string(config.beta_cardinality) +
+                "generate_data: a target SNR needs a signal, and X * beta is zero. Set noise_power instead. "
+                "Got: n_actives = " + std::to_string(config.n_actives) +
                 ", beta_value = " + ctrex::utils::text::number(config.beta_value));
         }
-        data.snr_linear = config.snr_linear;
+        data.snr = config.snr;
         data.noise_power = noisegen::noise_power_for_snr(data.y_true,
-                                                         config.snr_linear);
+                                                         config.snr);
     } else {
         data.noise_power = *config.noise_power;
         // Finite sentinel for the noise-free case (no infinity sentinels:
         // a consumer may compile this header with -ffast-math)
-        data.snr_linear = (data.noise_power > 0.0)
+        data.snr = (data.noise_power > 0.0)
             ? noisegen::signal_power(data.y_true) / data.noise_power
             : std::numeric_limits<double>::max();
     }
 
-    const auto noise = noisegen::generate_ccg_noise(
+    const auto noise = noisegen::generate_noise(
         n, data.noise_power, gen());
     data.y = data.y_true + noise;
 

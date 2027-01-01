@@ -49,7 +49,7 @@
  *
  * @note CTSolverOptions::lambda2 is stated for columns of norm 1. In every
  * formula of this file lambda2 is the one on the columns x_j as the solver
- * runs on them, CTSolverBase::lambda2_on_the_columns(): the stated value
+ * runs on them, CTSolverBase::lambda2_on_columns(): the stated value
  * times n - 1 when the solver scales them under ZSCORE.
  *
  * @note RSS, R2 and get_residuals() count the n data rows, and Mallows' Cp
@@ -108,8 +108,8 @@ protected:
     // Elastic Net specific state variables
     // ============================================================================
     double lambda2_{0.0}; ///< L2 regularization parameter as given, for columns of norm 1
-    double d1_{0.0};      ///< Derived parameter: sqrt(lambda2) of lambda2_on_the_columns()
-    double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2) of lambda2_on_the_columns()
+    double d1_{0.0};      ///< Derived parameter: sqrt(lambda2) of lambda2_on_columns()
+    double d2_{0.0};      ///< Derived parameter: 1 / sqrt(1 + lambda2) of lambda2_on_columns()
     std::optional<double> lambda_current_;  ///< current level in the unit of the knots, unset before a step
 
     /** @brief Squared norms of the active columns as the solver runs on them. They are aligned with actives_ and
@@ -319,7 +319,7 @@ private:
     /**
      * @brief Returns the level that the full step would leave in the augmented system: the largest modulus of
      *        the EN correlation of an inactive column with the residual of that step, computed by
-     *        level_off_the_actives(). Twin of CTSolverLARS::level_after_full_step().
+     *        level_off_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_enet(double Cmax,
                                                     const Eigen::Ref<const Eigen::VectorXcd>& u1,

@@ -98,7 +98,7 @@ protected:
     /** @brief Kahan summation refresh interval (steps before full recomputation). */
     std::size_t kahan_refresh_interval_{20};
 
-    /** @brief Number of group rows at the end of the system, read by active_system_is_full(). The wrapper
+    /** @brief Number of group rows at the end of the system, read by is_active_system_full(). The wrapper
      *  CTIENETAug sets it on its inner solver, also after a load, because it is not serialized. It is 0 in every
      *  other solver. */
     Eigen::Index num_group_rows_{0};
@@ -282,7 +282,7 @@ protected:
      *  column. They fit the response exactly, and the path ends with that full step. The answer follows from the
      *  active set alone, so it holds across calls and after a load. CT-ENET reads max_actives_ instead: its
      *  system is never full at lambda2 > 0, and at lambda2 = 0 max_actives_ is this count. */
-    [[nodiscard]] virtual bool active_system_is_full() const;
+    [[nodiscard]] virtual bool is_active_system_full() const;
 
     /**
      * @brief Update complex correlations incrementally with periodic refresh.
@@ -383,13 +383,13 @@ protected:
         bool& fits_response) const;
 
     /** @brief Returns the level that the full step would leave: the largest correlation modulus of an inactive
-     *  column with r - (C_max / A_A) u, computed by level_off_the_actives(). At an exact fit it is zero within a
+     *  column with r - (C_max / A_A) u, computed by level_off_actives(). At an exact fit it is zero within a
      *  few eps of the first level, for columns correlated up to about 1 - 1e-8. The caller asks it only behind
-     *  level_may_be_zero(). */
+     *  is_level_near_zero(). */
     [[nodiscard]] double level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const;
 
     /** @brief Stores zero as the correlation of every inactive column after a full step that fits the response:
-     *  the check found nothing left to fit, and path_at_its_end() ends the path at the next question, also in a
+     *  the check found nothing left to fit, and is_path_at_end() ends the path at the next question, also in a
      *  later call and after a load. Coefficients and residual stay those of the full step. */
     void clear_inactive_correlations();
 

@@ -90,7 +90,7 @@ class GroupsProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::on_select_begin;
-    using tg::CTRexGVSSelector::clusters_;
+    using tg::CTRexGVSSelector::clusters_list_;
 };
 
 class NeighborsProbe : public da::CTRexDASelector {
@@ -110,7 +110,7 @@ Groups found_groups(ct::MatrixXcd X, tg::CTRexGVSControl control) {
     const lg::ScopedWarningsOff quiet(true);  // of a design that the caller scales
     GroupsProbe probe(X_map, y_map, 0.2, control);
     probe.on_select_begin();
-    return probe.clusters_;
+    return probe.clusters_list_;
 }
 
 /** @brief The dependency structure of T-Rex+DA on a copy of X, and the warnings of its setup that name da_method. */

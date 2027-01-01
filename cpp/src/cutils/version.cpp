@@ -17,7 +17,7 @@ namespace ctrex::utils {
 
 // ============================================================================
 
-std::string version() { return CTREX_VERSION; }
+std::string library_version() { return CTREX_VERSION; }
 
 // ============================================================================
 

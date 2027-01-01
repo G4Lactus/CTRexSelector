@@ -49,10 +49,10 @@ protected:
     std::vector<std::size_t> support_;
 
     void SetUp() override {
-        datagen::SyntheticCCGConfig config;
-        config.beta_cardinality = 3;
-        config.snr_linear = 10.0;  // strong signal so support enters first
-        auto data = datagen::generate_ccg_data(n_, p_, 42, config);
+        datagen::SyntheticDataConfig config;
+        config.n_actives = 3;
+        config.snr = 10.0;  // strong signal so support enters first
+        auto data = datagen::generate_data(n_, p_, 42, config);
 
         X_ = data.X;
         y_ = data.y;
@@ -62,9 +62,9 @@ protected:
         dummygen::generate_dummies(D_, n_, num_dummies_, 4711);
 
         // Pre-standardize: center and scale X and D, center y
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
+        scaler::scale_X_inplace(X_);
+        scaler::scale_X_inplace(D_);
+        scaler::center_y_inplace(y_);
     }
 
     lars::CTSolverLARS make_solver() {

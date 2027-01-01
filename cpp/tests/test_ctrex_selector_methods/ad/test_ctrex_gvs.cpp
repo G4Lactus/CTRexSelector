@@ -40,12 +40,12 @@ class GVSDummyProbe : public tg::CTRexGVSSelector {
 public:
     using tg::CTRexGVSSelector::CTRexGVSSelector;
     using tg::CTRexGVSSelector::on_select_begin;
-    using tg::CTRexGVSSelector::build_design;
-    using tg::CTRexGVSSelector::clusters_;
-    using tg::CTRexGVSSelector::cluster_chol_;
+    using tg::CTRexGVSSelector::prepare_dummies_for_L_step;
+    using tg::CTRexGVSSelector::clusters_list_;
+    using tg::CTRexGVSSelector::cholesky_lower_list_;
 
     /** @brief Returns the dummy blocks the runner holds. */
-    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return runner_->get_dummy_blocks(); }
+    const std::vector<ct::MatrixXcd>& dummy_blocks() const { return experiment_runner_->get_dummy_blocks(); }
 
     /** @brief Returns a copy of the working (normalized) design. */
     ct::MatrixXcd working_X() const { return *X_; }
@@ -53,12 +53,12 @@ public:
     /** @brief Returns the solver of the random experiments, resolved at construction. */
     disp::CTSolverType solver_type() const { return ctrex_control_.solver_type; }
 
-    /** @brief Returns the dummy stream of experiment k in L iteration lloop_iteration. */
-    std::mt19937 dummy_stream(int k, int lloop_iteration) const {
-        std::seed_seq seq{static_cast<std::uint32_t>(seed_base_ & 0xFFFFFFFFu),
-                          static_cast<std::uint32_t>(seed_base_ >> 32),
+    /** @brief Returns the dummy stream of experiment k in L iteration L_iter. */
+    std::mt19937 dummy_stream(int k, int L_iter) const {
+        std::seed_seq seq{static_cast<std::uint32_t>(resolved_base_seed_ & 0xFFFFFFFFu),
+                          static_cast<std::uint32_t>(resolved_base_seed_ >> 32),
                           static_cast<std::uint32_t>(k),
-                          static_cast<std::uint32_t>(lloop_iteration),
+                          static_cast<std::uint32_t>(L_iter),
                           0x9E3779B9u};
         return std::mt19937(seq);
     }
@@ -293,7 +293,7 @@ TEST_F(CTRexGVSTest, WardLinkageIsRefused) {
     for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
         auto ctrl = fx::quiet_control<tg::CTRexGVSControl>(11);
         ctrl.gvs_type = type;
-        ctrl.hc_linkage = hac::LinkageMethod::WARD_D2;
+        ctrl.hc_linkage = hac::LinkageMethod::WARD;
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
         for (Eigen::Index j = 0; j < p_; ++j) { ctrl.prior_groups.push_back(j / grp_size_); }
         expect_refused(ctrl, {"CTRexGVSSelector: hc_linkage must be SINGLE, COMPLETE, AVERAGE or WPGMA."});
@@ -445,7 +445,7 @@ TEST_F(CTRexGVSTest, ARuleWhoseFoldsHoldOneRowIsRefusedAtConstruction) {
 }
 
 TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
-    // cv_epsilon is the smallest lambda of the grid over its largest one. The value 10 would search above the
+    // cv_lambda_min_ratio is the smallest lambda of the grid over its largest one. The value 10 would search above the
     // largest one, and a value that is negative or NaN would stand for another rule of the class.
     const double nan = std::numeric_limits<double>::quiet_NaN();
     for (const auto type : {tg::GVSType::EN, tg::GVSType::IEN}) {
@@ -455,13 +455,14 @@ TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
         for (const auto& [value, got] : {std::pair{10.0, "10"}, std::pair{1.0, "1"}, std::pair{0.0, "0"},
                                          std::pair{-1.0, "-1"}, std::pair{nan, "NaN"},
                                          std::pair{0x1p-1023, "1.1125369292536007e-308"}}) {
-            ctrl.cv_epsilon = value;
-            expect_refused(ctrl, {"CTRexGVSSelector: cv_epsilon must be in (0, 1) and at least 2.2250738585072014e-308 "
-                                  "for the rule CV_1SE_CCD. Got: cv_epsilon = " + std::string(got)});
+            ctrl.cv_lambda_min_ratio = value;
+            expect_refused(ctrl, {"CTRexGVSSelector: cv_lambda_min_ratio must be in (0, 1) and at least "
+                                  "2.2250738585072014e-308 for the rule CV_1SE_CCD. Got: cv_lambda_min_ratio = " +
+                                  std::string(got)});
         }
-        ctrl.cv_epsilon = 0x1p-1022;  // the smallest ratio
+        ctrl.cv_lambda_min_ratio = 0x1p-1022;  // the smallest ratio
         expect_accepted(ctrl);
-        ctrl.cv_epsilon = 10.0;
+        ctrl.cv_lambda_min_ratio = 10.0;
         ctrl.lambda2 = 0.1;  // fixed: no cross-validation runs
         expect_accepted(ctrl);
         ctrl.lambda2 = -1.0;
@@ -472,7 +473,7 @@ TEST_F(CTRexGVSTest, TheGridRatioOfTheRidgeRuleIsCheckedAtConstruction) {
 
 TEST_F(CTRexGVSTest, ClusteringNeedsTwoColumns) {
     // Without prior_groups the columns are clustered, which needs two of
-    // them; hclust refused a single column only inside select() before.
+    // them; agglomerative_cluster refused a single column only inside select() before.
     ct::MatrixXcd X1 = X_.leftCols(1);
     const ct::MatrixXcd X1_original = X1;
     ct::VectorXcd y = y_;
@@ -879,7 +880,7 @@ TEST_F(CTRexGVSTest, APickOnTheEdgeOfTheRidgeGridIsRecordedAndWarned) {
         ctrl.max_dummy_multiplier = 2;
         ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
         ctrl.cv_n_lambda = n_lambda;
-        ctrl.cv_epsilon = epsilon;
+        ctrl.cv_lambda_min_ratio = epsilon;
         ctrex::utils::logging::ScopedWarningCollector collector;
         tg::CTRexGVSSelector s(Xm, ym, 0.2, ctrl);
         s.select();
@@ -943,7 +944,7 @@ TEST(CTRexGVSRules, FitsWithoutConvergenceAreRecordedAndWarned) {
             ctrl.K = 5;
             ctrl.max_dummy_multiplier = 1;
             ctrl.lambda2_method = tg::GVSLambda2Method::CV_1SE_CCD;
-            ctrl.cv_epsilon = 1e-9;
+            ctrl.cv_lambda_min_ratio = 1e-9;
             ctrl.cv_n_lambda = 10;
             ctrl.cv_n_folds = 4;
             ctrex::utils::logging::ScopedWarningCollector collector;
@@ -1419,7 +1420,7 @@ TEST_F(CTRexGVSTest, TheOriginOfTheGroupsIsNamed) {
         {hac::LinkageMethod::SINGLE, "single"},
         {hac::LinkageMethod::COMPLETE, "complete"},
         {hac::LinkageMethod::AVERAGE, "average"},
-        {hac::LinkageMethod::WPGMA, "mcquitty"}};
+        {hac::LinkageMethod::WPGMA, "wpgma"}};
     for (const auto& [linkage, name] : linkages) {
         tg::CTRexGVSResult result;
         run_gvs(tg::GVSType::EN, linkage, &result);
@@ -1674,24 +1675,24 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             const std::string where = std::string(setting.name) + ", type " + std::to_string(static_cast<int>(type));
 
             constexpr Eigen::Index layers = 2;
-            constexpr int lloop_iteration = 1;
+            constexpr int L_iter = 1;
             GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
             probe.on_select_begin();
-            probe.build_design(layers * p_, lloop_iteration);
+            probe.prepare_dummies_for_L_step(layers * p_, L_iter);
 
             // Group m holds the variables m, m + M, m + 2M, ... in this order, and its
             // factor is the one of these columns of the working design.
-            ASSERT_EQ(probe.clusters_.size(), static_cast<std::size_t>(n_groups_));
+            ASSERT_EQ(probe.clusters_list_.size(), static_cast<std::size_t>(n_groups_));
             const ct::MatrixXcd X_work = probe.working_X();
             for (Eigen::Index m = 0; m < n_groups_; ++m) {
-                const auto& members = probe.clusters_[static_cast<std::size_t>(m)];
+                const auto& members = probe.clusters_list_[static_cast<std::size_t>(m)];
                 ASSERT_EQ(members.size(), static_cast<std::size_t>(grp_size_));
                 ct::MatrixXcd X_m(n_, grp_size_);
                 for (Eigen::Index c = 0; c < grp_size_; ++c) {
                     ASSERT_EQ(members[static_cast<std::size_t>(c)], m + c * n_groups_);
                     X_m.col(c) = X_work.col(m + c * n_groups_);
                 }
-                const ct::MatrixXcd& chol = probe.cluster_chol_[static_cast<std::size_t>(m)];
+                const ct::MatrixXcd& chol = probe.cholesky_lower_list_[static_cast<std::size_t>(m)];
                 EXPECT_TRUE((chol * chol.adjoint()).isApprox(stats::hermitian_second_moment(X_m), 1e-12))
                     << where << ", group " << m;
             }
@@ -1700,7 +1701,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
             const auto& blocks = probe.dummy_blocks();
             ASSERT_EQ(blocks.size(), 3u);
             for (int k = 0; k < 3; ++k) {
-                std::mt19937 rng = probe.dummy_stream(k, lloop_iteration);
+                std::mt19937 rng = probe.dummy_stream(k, L_iter);
                 ct::MatrixXcd expected(n_, layers * p_);
                 for (Eigen::Index w = 0; w < layers; ++w) {
                     for (Eigen::Index m = 0; m < n_groups_; ++m) {
@@ -1712,7 +1713,7 @@ TEST_F(CTRexGVSTest, ClusterDummiesSitAtThePositionsOfTheirVariables) {
                             }
                         }
                         const ct::MatrixXcd colored =
-                            W * probe.cluster_chol_[static_cast<std::size_t>(m)].adjoint();
+                            W * probe.cholesky_lower_list_[static_cast<std::size_t>(m)].adjoint();
                         for (Eigen::Index c = 0; c < grp_size_; ++c) {
                             expected.col(w * p_ + m + c * n_groups_) = colored.col(c);
                         }
@@ -1756,7 +1757,7 @@ TEST_F(CTRexGVSTest, AClusterBlockHasTheMomentMatrixOfItsClusterAndNotTheConjuga
     constexpr Eigen::Index layers = 40;
     GVSDummyProbe probe(Xm, ym, 0.2, ctrl);
     probe.on_select_begin();
-    probe.build_design(layers * p_, /*lloop_iteration=*/1);
+    probe.prepare_dummies_for_L_step(layers * p_, /*L_iter=*/1);
     const ct::MatrixXcd X_work = probe.working_X();
     const auto& blocks = probe.dummy_blocks();
     ASSERT_EQ(blocks.size(), 3u);
@@ -1837,7 +1838,7 @@ TEST(CTRexGVSDummies, AClusterDummyHasTheNormOfItsColumnOnAverage) {
                 std::to_string(static_cast<int>(mode)) + (prior_groups ? "" : ", clusters of the selector");
             constexpr Eigen::Index layers = 4;
             for (Eigen::Index layer = 1; layer <= layers; ++layer) {
-                probe.build_design(layer * p, static_cast<std::size_t>(layer));
+                probe.prepare_dummies_for_L_step(layer * p, static_cast<std::size_t>(layer));
             }
             const ct::MatrixXcd X_work = probe.working_X();
             // Per layer, relative to the squared norm of the column: the mean of the squared norm of a dummy, and

@@ -6,7 +6,7 @@ import collections.abc
 import numpy
 import numpy.typing
 import typing
-__all__: list[str] = ['AVERAGE', 'COMPLETE', 'DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'LinkageMethod', 'MergeStep', 'PCA', 'PCAResult', 'Ridge', 'SINGLE', 'SVD', 'SVDMethod', 'SVDResult', 'WARD_D2', 'WPGMA', 'center_y', 'clusters_from_labels', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'cut_tree_by_height', 'hclust', 'hermitian_second_moment', 'scale_x']
+__all__: list[str] = ['AVERAGE', 'COMPLETE', 'DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'LinkageMethod', 'MergeStep', 'PCA', 'PCAResult', 'Ridge', 'SINGLE', 'SVD', 'SVDMethod', 'SVDResult', 'WARD', 'WPGMA', 'agglomerative_cluster', 'center_y', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'cut_tree_by_height', 'group_indices_by_label', 'hermitian_second_moment', 'scale_X']
 class LinkageMethod:
     """
     Agglomeration linkage (R hclust method names).
@@ -21,7 +21,7 @@ class LinkageMethod:
 
       WPGMA : R 'mcquitty': the distance to a merged cluster is the mean of the distances to its two parts, whatever their sizes.
 
-      WARD_D2 : R 'ward.D2'.
+      WARD : R 'ward.D2'.
     """
     AVERAGE: typing.ClassVar[LinkageMethod]
     """
@@ -38,7 +38,7 @@ class LinkageMethod:
     R 'single'.
     """
 
-    WARD_D2: typing.ClassVar[LinkageMethod]
+    WARD: typing.ClassVar[LinkageMethod]
     """
     R 'ward.D2'.
     """
@@ -123,6 +123,10 @@ class ElasticNet:
     def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
         """
         Fit the path over an auto-generated glmnet-style lambda grid. n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is negative for the automatic one. max_iter is at least 1, and tol is positive and finite.
+        """
+    def fit_grid(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> None:
+        """
+        Fit the path at a caller-supplied lambda grid. max_iter is at least 1, and tol is positive and finite.
         """
     def get_coef(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
         """
@@ -297,17 +301,17 @@ class PCA:
     Complex PCA over the SVD of the centered data matrix.
     """
     @staticmethod
-    def compute(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1, method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> PCAResult:
+    def fit(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> PCAResult:
         """
         Complex PCA of X. n_components lies in [1, min(n, p)], and -1 (default) keeps all. Only DIVIDE_AND_CONQUER uses the threads.
         """
+def agglomerative_cluster(distances: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]", "flags.f_contiguous"], method: LinkageMethod, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[MergeStep]:
+    """
+    Agglomerative clustering on a precomputed distance matrix; returns height-sorted merges (matches R stats::hclust). Two distances that differ by at most tie_tolerance are tied (0: exact comparison).
+    """
 def center_y(y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], complex]:
     """
     Center a copy of a response vector. Returns (y_centered, mean). y_centered is a complex128 array, also for a real y, and y itself is never written.
-    """
-def clusters_from_labels(labels: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> list[list[int]]:
-    """
-    Group 0-based observation indices by cluster label.
     """
 def complex_corr(cov: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
@@ -321,19 +325,19 @@ def corr_distance_matrix(X: typing.Annotated[numpy.typing.ArrayLike, numpy.compl
     """
     Coherence distance 1 - |rho| from the uncentered Hermitian moment.
     """
-def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], p: typing.SupportsInt | typing.SupportsIndex, h: typing.SupportsFloat | typing.SupportsIndex, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[int]:
+def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], n_objects: typing.SupportsInt | typing.SupportsIndex, height: typing.SupportsFloat | typing.SupportsIndex, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[int]:
     """
-    Cut the dendrogram at height h (R cutree(h=...) semantics); returns 1-based labels by first appearance. tie_tolerance is the one of the clustering.
+    Cut the dendrogram of n_objects objects at a height (R cutree(h=...) semantics); returns 1-based labels by first appearance. tie_tolerance is the one of the clustering.
     """
-def hclust(dist: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]", "flags.f_contiguous"], method: LinkageMethod, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[MergeStep]:
+def group_indices_by_label(labels: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> list[list[int]]:
     """
-    Agglomerative clustering on a precomputed distance matrix; returns height-sorted merges (matches R stats::hclust). Two distances that differ by at most tie_tolerance are tied (0: exact comparison).
+    Group 0-based observation indices by cluster label.
     """
 def hermitian_second_moment(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Hermitian second moment X^H X / (n-1) of X as it is, without centering. complex_covariance() centers the columns.
     """
-def scale_x(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
+def scale_X(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
     """
     Standardize the columns of a copy (center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). X_scaled is a complex128 array, also for a real X, and X itself is never written.
     """
@@ -362,7 +366,7 @@ SINGLE: LinkageMethod
 R 'single'.
 """
 
-WARD_D2: LinkageMethod
+WARD: LinkageMethod
 """
 R 'ward.D2'.
 """

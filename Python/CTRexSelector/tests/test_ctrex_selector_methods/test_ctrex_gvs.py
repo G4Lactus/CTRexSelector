@@ -49,7 +49,7 @@ def test_gvs_clustering_recovers_groups(grouped_data, fast_gvs_control):
     (LinkageMethod.SINGLE, "single"),
     (LinkageMethod.COMPLETE, "complete"),
     (LinkageMethod.AVERAGE, "average"),
-    (LinkageMethod.WPGMA, "mcquitty"),
+    (LinkageMethod.WPGMA, "wpgma"),
 ])
 def test_gvs_linkages_and_their_names(grouped_data, fast_gvs_control, linkage, name):
     X, y, _, p, _ = grouped_data
@@ -60,7 +60,7 @@ def test_gvs_linkages_and_their_names(grouped_data, fast_gvs_control, linkage, n
 
 def test_gvs_refuses_ward_linkage(grouped_data, fast_gvs_control):
     X, y, _, p, _ = grouped_data
-    fast_gvs_control.hc_linkage = LinkageMethod.WARD_D2
+    fast_gvs_control.hc_linkage = LinkageMethod.WARD
     for groups in ([], [j // 5 for j in range(p)]):  # also where nothing is clustered
         fast_gvs_control.prior_groups = groups
         with pytest.raises(ValueError, match="hc_linkage"):

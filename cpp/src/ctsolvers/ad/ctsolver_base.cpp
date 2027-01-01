@@ -159,7 +159,7 @@ bool CTSolverBase::is_tie_alpha(double alpha) noexcept { return fpc::isfinite(al
 bool CTSolverBase::is_tie_floor(double floor) noexcept { return fpc::isfinite(floor) && floor >= 0.0 && floor < 1.0; }
 
 
-double CTSolverBase::lambda2_on_the_columns(double lambda2) const {
+double CTSolverBase::lambda2_on_columns(double lambda2) const {
     if (!normalize_) { return lambda2; }
     const auto n = static_cast<Eigen::Index>(effective_n_ + intercept_dof());
     const double converted = lambda2 * su_preproc::scaled_squared_norm(scaling_mode_, n);
@@ -178,14 +178,14 @@ int CTSolverBase::threads_for(double work) const noexcept {
 
 
 void CTSolverBase::refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
-                                     bool on_a_copy) const {
+                                     bool on_copy) const {
     for (Eigen::Index j = 0; j < M.cols(); ++j) {
         for (Eigen::Index i = 0; i < M.rows(); ++i) {
             if (!fpc::isfinite(M(i, j))) {
                 const std::string entry = concat_msg(
                     message_tag(), ": ", which, "(", i, ", ", j, ") is not finite (NaN or Inf in the real or "
                     "imaginary part; 0-based indices). Got: ", ctrex::utils::text::number(M(i, j)), ". ");
-                if (on_a_copy) {
+                if (on_copy) {
                     throw std::invalid_argument(concat_msg(
                         entry, "The solver standardizes a copy of ", which,
                         ", which turns that column into NaN: clean or impute column ", j,
@@ -513,10 +513,10 @@ std::runtime_error CTSolverBase::misfit(const char* field) const {
 
 
 std::runtime_error CTSolverBase::foreign_file(const std::string& name) const {
-    const auto is_a_sign_of_a_name = [](char c) {
+    const auto is_name_sign = [](char c) {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     };
-    if (name.empty() || !std::ranges::all_of(name, is_a_sign_of_a_name)) {
+    if (name.empty() || !std::ranges::all_of(name, is_name_sign)) {
         return std::runtime_error("the file names no solver.");
     }
     return std::runtime_error(
@@ -524,7 +524,7 @@ std::runtime_error CTSolverBase::foreign_file(const std::string& name) const {
 }
 
 
-std::mt19937 CTSolverBase::engine_of(const std::string& text) const {
+std::mt19937 CTSolverBase::read_rng_state(const std::string& text) const {
     std::mt19937 engine;
     std::istringstream in(text);
     in.imbue(std::locale::classic());
@@ -549,7 +549,7 @@ void CTSolverBase::check_loaded_settings() const {
 }
 
 
-void CTSolverBase::check_loaded_standardization() const {
+void CTSolverBase::check_loaded_statistics() const {
     const std::size_t p = p_original_;
     const std::size_t L = num_dummies_;
     check_loaded_settings();
@@ -725,7 +725,7 @@ Eigen::MatrixXcd CTSolverBase::update_R(const Eigen::Ref<const Eigen::VectorXcd>
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
 
-    if (depends_on_the_actives(rpp_sq, xtx, eps)) {
+    if (depends_on_actives(rpp_sq, xtx, eps)) {
         // The column is refused: the factor and its rank stay
         last_update_R_rank_ = static_cast<int>(R_.rows());
         return R_;
@@ -858,7 +858,7 @@ std::vector<std::size_t> CTSolverBase::exact_copies_of(std::size_t j) const {
         if (k != j) {
             if (std::abs(std::abs(correlations_(static_cast<Eigen::Index>(k))) - level) > spread) { continue; }
             const auto x_k = get_column(k);
-            if (!depends_on_the_actives(xtx - std::norm(x_k.dot(x_j)) / x_k.squaredNorm(), xtx, eps_)) { continue; }
+            if (!depends_on_actives(xtx - std::norm(x_k.dot(x_j)) / x_k.squaredNorm(), xtx, eps_)) { continue; }
         }
         copies.push_back(k);
     }

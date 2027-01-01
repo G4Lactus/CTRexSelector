@@ -42,12 +42,12 @@ public:
         const std::istream::pos_type end = stream_.seekg(0, std::ios::end).tellg();
         stream_.seekg(start);
         if (!stream_) { throw std::runtime_error("the size of the file cannot be measured."); }
-        bytes_left_ = static_cast<std::uint64_t>(end - start);
+        remaining_ = static_cast<std::uint64_t>(end - start);
 
         // The first byte of the format is the byte order of the machine that wrote the file
         std::uint8_t little_endian = 0;
         read_values<1>(&little_endian, 1);
-        swaps_bytes_ = cereal::portable_binary_detail::is_little_endian() != little_endian;
+        convert_ = cereal::portable_binary_detail::is_little_endian() != little_endian;
     }
 
     /** @brief Reads @p size bytes into @p data, as values of ValueSize bytes in the byte order of this machine.
@@ -58,8 +58,8 @@ public:
         if (stream_.rdbuf()->sgetn(static_cast<char*>(data), size) != size) {
             throw std::runtime_error("the file cannot be read to its end.");
         }
-        bytes_left_ -= static_cast<std::uint64_t>(size);
-        if (swaps_bytes_) {
+        remaining_ -= static_cast<std::uint64_t>(size);
+        if (convert_) {
             auto* const bytes = static_cast<std::uint8_t*>(data);
             for (std::streamsize i = 0; i < size; i += ValueSize) {
                 cereal::portable_binary_detail::swap_bytes<ValueSize>(bytes + i);
@@ -70,16 +70,16 @@ public:
     /** @brief Refuses a block of at least @p bytes bytes that the file does not hold any more.
      *  @throws std::runtime_error with both numbers. */
     void require_bytes(std::uint64_t bytes) const {
-        if (bytes > bytes_left_) {
+        if (bytes > remaining_) {
             throw std::runtime_error("the file states a block of at least " + std::to_string(bytes) +
-                                     " bytes where " + std::to_string(bytes_left_) + " are left.");
+                                     " bytes where " + std::to_string(remaining_) + " are left.");
         }
     }
 
 private:
     std::istream& stream_;
-    std::uint64_t bytes_left_{0};
-    bool swaps_bytes_{false};
+    std::uint64_t remaining_{0};
+    bool convert_{false};
 };
 
 

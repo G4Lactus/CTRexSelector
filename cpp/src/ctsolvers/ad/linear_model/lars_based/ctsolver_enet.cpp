@@ -43,8 +43,8 @@ CTSolverENET::CTSolverENET(
 )
     : CTSolverLARS(checked_design(X, options.lambda2), D, y, options, "CTENET"),
       lambda2_(options.lambda2),
-      d1_(std::sqrt(lambda2_on_the_columns(options.lambda2))),
-      d2_(1.0 / std::sqrt(1.0 + lambda2_on_the_columns(options.lambda2))) {
+      d1_(std::sqrt(lambda2_on_columns(options.lambda2))),
+      d2_(1.0 / std::sqrt(1.0 + lambda2_on_columns(options.lambda2))) {
 
     std::size_t p_total = p_original_ + num_dummies_;
 
@@ -107,7 +107,7 @@ void CTSolverENET::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || path_at_its_end(Cmax)) {
+        if (new_vars.empty() || is_path_at_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
@@ -233,7 +233,7 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     std::size_t m = actives_.size();
 
     // Elastic-net Hermitian Gram with (1 + lambda2) scaling
-    const double lambda2 = lambda2_on_the_columns(lambda2_);
+    const double lambda2 = lambda2_on_columns(lambda2_);
     double d3 = 1.0 + lambda2;
     double xtx = (xnew.squaredNorm() + lambda2) / d3;  // real diagonal
     double norm_xnew = std::sqrt(xtx);
@@ -258,7 +258,7 @@ Eigen::MatrixXcd CTSolverENET::update_R(
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
 
-    if (depends_on_the_actives(rpp_sq, xtx, eps)) {
+    if (depends_on_actives(rpp_sq, xtx, eps)) {
         // xnew is numerically in span(X_A): the factor and its rank stay
         last_update_R_rank_ = static_cast<int>(R_.rows());
         return R_;
@@ -337,8 +337,8 @@ double CTSolverENET::compute_step_size_enet(
 
     // Nothing is left to fit when the full step leaves no correlation in the system: the path ends with this
     // step, before the active set is saturated
-    fits_response = !inactives_.empty() && level_may_be_zero(std::sqrt(left_sq)) &&
-        level_is_zero(level_after_full_step_enet(Cmax, u1, u2));
+    fits_response = !inactives_.empty() && is_level_near_zero(std::sqrt(left_sq)) &&
+        is_level_zero(level_after_full_step_enet(Cmax, u1, u2));
     if (fits_response) {
         fraction = 1.0;
         log_info("The full step fits the response, so nothing is left to fit and the path ends with it.");
@@ -357,7 +357,7 @@ double CTSolverENET::level_after_full_step_enet(
     // column of j is d2 * [x_j; d1 * e_j]
     Eigen::VectorXcd r_obs = r_.head(X_->rows()) - (Cmax / A_A_) * u1;
     Eigen::VectorXcd r_coef = r_.tail(u2.size()) - (Cmax / A_A_) * u2;
-    return level_off_the_actives(
+    return level_off_actives(
         [&](std::size_t j) {
             return d2_ * (get_column(j).dot(r_obs) + d1_ * r_coef(static_cast<Eigen::Index>(j)));
         },
@@ -377,7 +377,7 @@ double CTSolverENET::level_after_full_step_enet(
 // ============================================================================
 
 double CTSolverENET::correction_factor(std::size_t k) const {
-    return d2_ * (1.0 + lambda2_on_the_columns(lambda2_) / active_squared_norms_[k]);
+    return d2_ * (1.0 + lambda2_on_columns(lambda2_) / active_squared_norms_[k]);
 }
 
 
@@ -413,7 +413,7 @@ double CTSolverENET::get_alpha() const {
     // the first step). Both stand on columns of norm 1: a level grows with the norm of the columns.
     if (!lambda_current_) { return 1.0; }
 
-    const double lambda1 = *lambda_current_ / norm_of_the_columns();
+    const double lambda1 = *lambda_current_ / column_norm();
     const double total = lambda1 + lambda2_;
     // Guard against division by zero (both penalties zero)
     if (total < eps_) { return 1.0; }

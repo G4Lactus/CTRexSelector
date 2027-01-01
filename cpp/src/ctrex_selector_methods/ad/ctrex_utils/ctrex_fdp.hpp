@@ -139,7 +139,7 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
  * lower bound guards a caller whose Phi_prime exceeds 1 (compute_Phi_prime() caps it,
  * so there the lower bound is inert).
  *
- * @param V Voting grid.
+ * @param voting_grid Voting grid.
  * @param Phi Relative occurrences (p).
  * @param Phi_prime Deflated occurrences (p).
  *
@@ -147,7 +147,7 @@ inline ctrex::utils::types::VectorXd compute_Phi_prime(
  * or 0 when nothing is selected at level v.
  */
 inline ctrex::utils::types::VectorXd compute_FDP_hat(
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& V,
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& voting_grid,
     const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi,
     const Eigen::Ref<const ctrex::utils::types::VectorXd>& Phi_prime
 ) {
@@ -159,12 +159,12 @@ inline ctrex::utils::types::VectorXd compute_FDP_hat(
             " and " + std::to_string(Phi_prime.size()) + ".");
     }
 
-    VectorXd fdp_h(V.size());
-    for (Eigen::Index i = 0; i < V.size(); ++i) {
+    VectorXd fdp_h(voting_grid.size());
+    for (Eigen::Index i = 0; i < voting_grid.size(); ++i) {
         Eigen::Index num_sel_var = 0;
         double null_mass = 0.0;
         for (Eigen::Index j = 0; j < Phi.size(); ++j) {
-            if (Phi(j) > V(i)) {
+            if (Phi(j) > voting_grid(i)) {
                 ++num_sel_var;
                 null_mass += 1.0 - Phi_prime(j);
             }
@@ -213,30 +213,30 @@ struct SelectVarResult {
  * @param p Number of original variables.
  * @param tFDR Target FDR level.
  * @param T_stop Final T (rows of the stacked matrices).
- * @param FDP_hat_mat Estimated FDP per (T, V) cell (T_stop x V_len).
+ * @param FDP_hat_mat Estimated FDP per (T, V) cell (T_stop x v_len).
  * @param Phi_mat Relative occurrences per T (T_stop x p).
- * @param V Voting grid (V_len).
+ * @param voting_grid Voting grid (v_len).
  *
  * @return SelectVarResult with the selection indicator, threshold and its index, R_mat and T_star.
  */
-inline SelectVarResult select_var_fun(
+inline SelectVarResult selected_variables(
     Eigen::Index p,
     double tFDR,
     Eigen::Index T_stop,
     const Eigen::Ref<const ctrex::utils::types::MatrixXd>& FDP_hat_mat,
     const Eigen::Ref<const ctrex::utils::types::MatrixXd>& Phi_mat,
-    const Eigen::Ref<const ctrex::utils::types::VectorXd>& V
+    const Eigen::Ref<const ctrex::utils::types::VectorXd>& voting_grid
 ) {
     using ctrex::utils::types::MatrixXd;
     using ctrex::utils::types::VectorXi;
 
     if (FDP_hat_mat.rows() != T_stop || Phi_mat.rows() != T_stop ||
-        FDP_hat_mat.cols() != V.size() || Phi_mat.cols() != p) {
+        FDP_hat_mat.cols() != voting_grid.size() || Phi_mat.cols() != p) {
         throw std::invalid_argument(
-            "select_var_fun: FDP_hat_mat must be T_stop x the length of V, and Phi_mat T_stop x p. Got: " +
-            std::to_string(FDP_hat_mat.rows()) + " x " + std::to_string(FDP_hat_mat.cols()) + " and " +
+            "selected_variables: FDP_hat_mat must be T_stop x the length of voting_grid, and Phi_mat T_stop x p. "
+            "Got: " + std::to_string(FDP_hat_mat.rows()) + " x " + std::to_string(FDP_hat_mat.cols()) + " and " +
             std::to_string(Phi_mat.rows()) + " x " + std::to_string(Phi_mat.cols()) + ", T_stop = " +
-            std::to_string(T_stop) + ", length of V = " + std::to_string(V.size()) + ", p = " +
+            std::to_string(T_stop) + ", length of voting_grid = " + std::to_string(voting_grid.size()) + ", p = " +
             std::to_string(p));
     }
 
@@ -247,11 +247,11 @@ inline SelectVarResult select_var_fun(
 
     // R_mat[T, V] = number of variables with Phi > V at each cell
     SelectVarResult result;
-    result.R_mat.resize(T_rows, V.size());
+    result.R_mat.resize(T_rows, voting_grid.size());
     for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
-        for (Eigen::Index vv = 0; vv < V.size(); ++vv) {
+        for (Eigen::Index vv = 0; vv < voting_grid.size(); ++vv) {
             result.R_mat(tt, vv) =
-                static_cast<double>((phi.row(tt).array() > V(vv)).count());
+                static_cast<double>((phi.row(tt).array() > voting_grid(vv)).count());
         }
     }
 
@@ -263,7 +263,7 @@ inline SelectVarResult select_var_fun(
     bool any_feasible = false;
     Eigen::Index sel_t = 0;
     Eigen::Index sel_v = 0;
-    for (Eigen::Index vv = 0; vv < V.size(); ++vv) {
+    for (Eigen::Index vv = 0; vv < voting_grid.size(); ++vv) {
         for (Eigen::Index tt = 0; tt < T_rows; ++tt) {
             if (fdp(tt, vv) <= tFDR && result.R_mat(tt, vv) >= val_max) {
                 val_max = result.R_mat(tt, vv);
@@ -280,7 +280,7 @@ inline SelectVarResult select_var_fun(
         return result;
     }
 
-    result.v_thresh = V(sel_v);
+    result.v_thresh = voting_grid(sel_v);
     result.v_index = sel_v;
     result.T_star = static_cast<std::size_t>(sel_t) + 1;
     result.selected_var = VectorXi::Zero(p);

@@ -55,7 +55,7 @@
  *
  * @note CTSolverOptions::lambda2 is stated for columns of norm 1. In the
  * formulas lambda2 is the one on the columns x_j as the solver runs on them,
- * CTSolverBase::lambda2_on_the_columns(): the stated value times n - 1 when
+ * CTSolverBase::lambda2_on_columns(): the stated value times n - 1 when
  * the solver scales them under ZSCORE.
  *
  * @note get_beta() returns the naive coefficients, without a correction for
@@ -98,7 +98,7 @@ protected:
     Eigen::VectorXi groups_;           ///< 0-based contiguous group ids (length p)
     std::size_t M_{0};                 ///< Number of groups
     std::vector<int> group_of_unified_; ///< Group id per column of [X D]
-    Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group, with lambda2_on_the_columns()
+    Eigen::VectorXd l2_over_pm_;       ///< lambda2 / p_m per group, with lambda2_on_columns()
     Eigen::VectorXcd group_dir_sums_;  ///< tau_m: complex within-group direction sums, set in every step
 
 public:
@@ -225,7 +225,7 @@ protected:
     /** @brief Returns whether the active system is full: as many active columns as effective_n_ data rows and one
      *  row per group that holds an active column (at lambda2 = 0 the data rows alone). A group without one has a
      *  zero row there, which adds nothing to the rank. */
-    [[nodiscard]] bool active_system_is_full() const override;
+    [[nodiscard]] bool is_active_system_full() const override;
 
     /**
      * @brief Admits the candidate of the step by the Cholesky update with the
@@ -264,7 +264,7 @@ protected:
     /**
      * @brief Returns the level that the full step would leave in the system with its group rows: the largest
      *        modulus of the modified correlation of an inactive column with the residual of that step, computed
-     *        by level_off_the_actives(). Twin of CTSolverLARS::level_after_full_step().
+     *        by level_off_actives(). Twin of CTSolverLARS::level_after_full_step().
      */
     [[nodiscard]] double level_after_full_step_ienet(double Cmax,
                                                      const Eigen::Ref<const Eigen::VectorXcd>& u) const;

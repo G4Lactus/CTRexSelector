@@ -80,7 +80,7 @@ struct ExperimentSummary {
     std::vector<std::vector<std::size_t>> selected;
 
     /** @brief The number of dummies in the path. A path with fewer than t has no vote at t. */
-    std::size_t dummies{0};
+    std::size_t num_dummies{0};
 };
 
 
@@ -97,11 +97,11 @@ struct ExperimentResults {
 
     /** @brief The number of experiments whose path holds a dummy. The others ended before one joined, as a
      *  path does where the active variables fit the response without a residual. */
-    std::size_t paths_with_a_dummy{0};
+    std::size_t num_paths_with_dummy{0};
 
     /** @brief The number of experiments whose path holds T_stop dummies, so that they vote at T_stop. At 0
      *  no experiment votes at a later T_stop either: a path that ended stays ended. */
-    std::size_t paths_with_a_vote{0};
+    std::size_t num_paths_with_vote{0};
 };
 
 
@@ -185,15 +185,16 @@ public:
      * rebuilt; call before set_design() (which clears them) so the choice
      * applies to the whole run.
      *
-     * @param params Handed on as they are: lambda2 is the one on the columns of the design, which the selector
-     * converted.
+     * @param solver_type Type of the solver.
+     * @param solver_params Handed on as they are: lambda2 is the one on the columns of the design, which the
+     * selector converted.
      * @param groups The groups of CTIENET and CTIENET_AUG (SolverConfig::groups), empty for the other solvers.
      */
-    void set_solver_spec(solver_dispatch::CTSolverType type,
-                       const solver_dispatch::CTSolverParams& params = {},
+    void set_solver(solver_dispatch::CTSolverType solver_type,
+                       const solver_dispatch::CTSolverParams& solver_params = {},
                        Eigen::VectorXi groups = {}) {
-        solver_type_ = type;
-        solver_params_ = params;
+        solver_type_ = solver_type;
+        solver_params_ = solver_params;
         solver_groups_ = std::move(groups);
     }
 
@@ -233,7 +234,7 @@ public:
 
         // Reseat the non-owning views (Eigen::Map has no assignment that
         // rebinds, so use the canonical placement-new idiom).
-        new (&X_block_) Eigen::Map<const Eigen::MatrixXcd>(
+        new (&X_) Eigen::Map<const Eigen::MatrixXcd>(
             X_block.data(), X_block.rows(), X_block.cols());
         new (&y_) Eigen::Map<const Eigen::VectorXcd>(y.data(), y.size());
         D_blocks_ = std::move(D_blocks);
@@ -249,7 +250,7 @@ public:
     /** @brief Returns the votes of the single experiments of the last run(), at t = 1, ..., T_stop dummies. The
      *  jackknife of the FDP estimate reads them. Empty before a run and after one that threw. */
     [[nodiscard]] const fdp_jackknife::ExperimentRecords& get_experiment_records() const noexcept {
-        return records_;
+        return last_records_;
     }
 
     /**
@@ -267,7 +268,7 @@ public:
         if (D_blocks_.empty()) {
             throw std::logic_error("CT-Rex selector (experiment runner): run() called before set_design().");
         }
-        records_.clear();
+        last_records_.clear();
 
         // An exception may not leave an OpenMP structured block — not even
         // when the region is inactive (if(false) still creates a region on a
@@ -307,8 +308,8 @@ public:
         error.rethrow();
 
         ExperimentResults results = aggregate_results(summaries, T_stop);
-        records_.reserve(summaries.size());
-        for (ExperimentSummary& summary : summaries) { records_.push_back(std::move(summary.selected)); }
+        last_records_.reserve(summaries.size());
+        for (ExperimentSummary& summary : summaries) { last_records_.push_back(std::move(summary.selected)); }
         return results;
     }
 
@@ -329,8 +330,8 @@ protected:
         namespace disp = solver_dispatch;
 
         Eigen::Map<Eigen::MatrixXcd> Xm(
-            const_cast<ctrex::utils::types::Scalar*>(X_block_.data()),
-            X_block_.rows(), X_block_.cols());
+            const_cast<ctrex::utils::types::Scalar*>(X_.data()),
+            X_.rows(), X_.cols());
         auto& D = D_blocks_[static_cast<std::size_t>(k)];
         Eigen::Map<Eigen::MatrixXcd> Dm(D.data(), D.rows(), D.cols());
         Eigen::Map<Eigen::VectorXcd> ym(
@@ -395,7 +396,7 @@ private:
                     ++dummy_count[step];
                 }
             }
-            summary.dummies = std::max(summary.dummies, static_cast<std::size_t>(dummy_count[step]));
+            summary.num_dummies = std::max(summary.num_dummies, static_cast<std::size_t>(dummy_count[step]));
         }
 
         for (std::size_t t = 1; t <= T_stop; ++t) {
@@ -439,8 +440,8 @@ private:
             p_original_, static_cast<Eigen::Index>(T_stop));
 
         for (const ExperimentSummary& summary : summaries) {
-            results.paths_with_a_dummy += summary.dummies > 0 ? 1 : 0;
-            results.paths_with_a_vote += summary.dummies >= T_stop ? 1 : 0;
+            results.num_paths_with_dummy += summary.num_dummies > 0 ? 1 : 0;
+            results.num_paths_with_vote += summary.num_dummies >= T_stop ? 1 : 0;
             for (std::size_t t = 0; t < summary.selected.size(); ++t) {
                 for (std::size_t j : summary.selected[t]) {
                     results.phi_T_mat(static_cast<Eigen::Index>(j),
@@ -471,13 +472,13 @@ private:
 
     /** @brief Non-owning views of the shared design block and response
      *  (rebound by set_design via placement new). */
-    Eigen::Map<const Eigen::MatrixXcd> X_block_{nullptr, 0, 0};
+    Eigen::Map<const Eigen::MatrixXcd> X_{nullptr, 0, 0};
     Eigen::Map<const Eigen::VectorXcd> y_{nullptr, 0};
     std::vector<ctrex::utils::types::MatrixXcd> D_blocks_{};
     std::vector<std::unique_ptr<ctrex::ctsolvers::ad::CTSolverBase>> solvers_{};
 
     /** @brief Votes of the single experiments of the last run(). */
-    fdp_jackknife::ExperimentRecords records_{};
+    fdp_jackknife::ExperimentRecords last_records_{};
 
     /** @brief Solver type for fresh experiment solvers (default CTLARS). */
     solver_dispatch::CTSolverType solver_type_ =

@@ -66,10 +66,10 @@ CTSolverIENET::CTSolverIENET(
     for (std::size_t j = 0; j < p; ++j) {
         group_size(groups_(static_cast<Eigen::Index>(j))) += 1.0;
     }
-    l2_over_pm_ = lambda2_on_the_columns(lambda2_) * group_size.cwiseInverse();
+    l2_over_pm_ = lambda2_on_columns(lambda2_) * group_size.cwiseInverse();
 
     // ---- State limits: rank(X^H X + lambda2 W) <= effective_n + M, the most active columns of any path.
-    // A path ends with fewer when a group holds no active column, see active_system_is_full().
+    // A path ends with fewer when a group holds no active column, see is_active_system_full().
     std::size_t pcols_available = p + L - dropped_indices_.size();
     if (lambda2_ > 0.0) {
         max_actives_ = std::min(pcols_available, effective_n_ + M_);
@@ -149,14 +149,14 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
     const EigenThreadBudgetGuard one_eigen_thread(1);
 
     while (!inactives_.empty() &&
-           !active_system_is_full() &&
+           !is_active_system_full() &&
            (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)) {
 
         // ========================================================
         // STEP 1: Max modified-correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || path_at_its_end(Cmax)) {
+        if (new_vars.empty() || is_path_at_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
@@ -224,15 +224,15 @@ void CTSolverIENET::execute_step(std::size_t T_stop, bool early_stop) {
 // IEN-specific path machinery
 // ============================================================================
 
-bool CTSolverIENET::active_system_is_full() const {
+bool CTSolverIENET::is_active_system_full() const {
     if (lambda2_ == 0.0) { return actives_.size() >= effective_n_; }
     // A group has a row in the active system from its first active column on
     std::size_t group_rows = 0;
-    std::vector<bool> has_a_row(M_, false);
+    std::vector<bool> has_row(M_, false);
     for (const std::size_t j : actives_) {
         const auto g = static_cast<std::size_t>(group_of_unified_[j]);
-        if (!has_a_row[g]) { ++group_rows; }
-        has_a_row[g] = true;
+        if (!has_row[g]) { ++group_rows; }
+        has_row[g] = true;
     }
     return actives_.size() >= effective_n_ + group_rows;
 }
@@ -294,7 +294,7 @@ Eigen::MatrixXcd CTSolverIENET::update_R_ienet(std::size_t j_new, double eps) {
     Eigen::VectorXcd r = backsolve_adjoint(R_, cross_prod);
     double rpp_sq = xtx - r.squaredNorm();
 
-    if (depends_on_the_actives(rpp_sq, xtx, eps)) {
+    if (depends_on_actives(rpp_sq, xtx, eps)) {
         // The column is refused: the factor and its rank stay
         last_update_R_rank_ = static_cast<int>(R_.rows());
         return R_;
@@ -337,7 +337,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
     // same in every order, so the thread count changes no bit of it.
     double left_sq = 0.0;
     const double full_step = Cmax / A_A_;
-    const bool full = active_system_is_full();
+    const bool full = is_active_system_full();
 
     [[maybe_unused]] const int nt =
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
@@ -377,8 +377,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverIENET::compute_step_size_ienet(
 
     // Nothing is left to fit when the full step leaves no correlation in the system: the path ends with this
     // step, before the active system is full
-    fits_response = !full && num_inactives > 0 && level_may_be_zero(std::sqrt(left_sq)) &&
-        level_is_zero(level_after_full_step_ienet(Cmax, u));
+    fits_response = !full && num_inactives > 0 && is_level_near_zero(std::sqrt(left_sq)) &&
+        is_level_zero(level_after_full_step_ienet(Cmax, u));
     if (fits_response) { fraction = 1.0; }
 
     if (full) {
@@ -398,7 +398,7 @@ double CTSolverIENET::level_after_full_step_ienet(double Cmax, const Eigen::Ref<
     Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
     Eigen::VectorXcd group_sums = (Cmax / A_A_) * group_dir_sums_;
     for (std::size_t s = 0; s < beta_idx_.size(); ++s) { group_sums(group_of_unified_[beta_idx_[s]]) += beta_val_[s]; }
-    return level_off_the_actives(
+    return level_off_actives(
         [&](std::size_t j) {
             const int g = group_of_unified_[j];
             return get_column(j).dot(residual) - l2_over_pm_(g) * group_sums(g);

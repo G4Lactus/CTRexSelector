@@ -93,17 +93,17 @@ inline constexpr double constant_column_ratio = 0x1p-26;
 // column is the modulus of its relative mean (relative_column_means()), 1 for a random column.
 
 /** @brief Level of the typical column (the lower median) above which the columns count as carrying a mean. */
-inline constexpr double typical_mean_level_warning = 2.0;
+inline constexpr double typical_mean_level_thresh = 2.0;
 
 /** @brief Modulus of the average relative mean above which the columns can carry a common mean. For q
  *  independent random columns it is about 1 / sqrt(q), so few columns need more:
  *  common_mean_level_sigmas / sqrt(q). */
-inline constexpr double common_mean_level_warning = 0.75;
+inline constexpr double common_mean_level_thresh = 0.75;
 inline constexpr double common_mean_level_sigmas = 3.0;
 
 /** @brief Level of the average of the scaled columns above which a large average mean counts as a common
  *  mean. A factor of mean zero that the columns share leaves this level near 1. */
-inline constexpr double average_column_level_warning = 3.0;
+inline constexpr double average_column_level_thresh = 3.0;
 
 /** @brief Level up to which a column counts as centered beside others that are not. It covers centering in
  *  single precision and z-scored data stored with three decimals. */

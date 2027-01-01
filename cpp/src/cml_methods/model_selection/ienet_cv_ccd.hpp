@@ -10,7 +10,7 @@
  * @brief Complex informed elastic net by cyclic coordinate descent, and its
  * K-fold cross-validation, which selects lambda2 over a DIRECT grid by
  * profiling the lambda1 path. Complex port of the real-valued reference's
- * `ienet_cv_ccd` (sped-up variant) — companion of `enet_cv_ccd`. The selected
+ * `ienet_cv_ccd` (sped-up variant) — companion of `ElasticNetCV`. The selected
  * lambda2 is stated for columns of norm 1, the unit of `CTSolverIENET` /
  * `CTSolverIENETAug`. They are centered with an intercept, and as given
  * without one.
@@ -43,7 +43,7 @@
  *   lambda1 = 0 the system is singular for p > n_train + M.
  *
  *   **CV wrapper.** `InformedElasticNetCV` transplants the speed mechanisms of
- *   `enet_cv_ccd` / cv.glmnet onto the 2D (lambda2 x lambda1) scan:
+ *   `ElasticNetCV` / cv.glmnet onto the 2D (lambda2 x lambda1) scan:
  *
  *   1. GRID-ONCE: a warm-started full-data reference scan over the ascending
  *      lambda2 grid truncates each descending lambda1 path with glmnet's
@@ -401,7 +401,7 @@ private:
             const Scalar z =
                 Xs_.col(j).dot(r) + d(j) * old_b - pen_grad_excl(j);
             const Scalar new_b =
-                complex_soft_threshold(z, l1) / (d(j) + pen_diag(j));
+                soft_threshold(z, l1) / (d(j) + pen_diag(j));
             const Scalar diff = new_b - old_b;
             if (diff != Scalar(0.0, 0.0)) {
                 r.noalias() -= Xs_.col(j) * diff;
@@ -556,7 +556,7 @@ private:
 
     /** @brief Complex soft-threshold: phase-preserving magnitude shrinkage.
      *  S(z, gamma) = (z / |z|) max(|z| - gamma, 0); 0 for |z| <= gamma. */
-    static inline Scalar complex_soft_threshold(Scalar z, double gamma) noexcept {
+    static inline Scalar soft_threshold(Scalar z, double gamma) noexcept {
         const double m = std::abs(z);
         return (m > gamma) ? (z / m) * (m - gamma) : Scalar(0.0, 0.0);
     }

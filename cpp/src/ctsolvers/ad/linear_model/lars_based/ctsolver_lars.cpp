@@ -142,7 +142,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
     // Main CT-LARS loop with early stopping based on dummy variable count
     while (
         !inactives_.empty() &&
-        !active_system_is_full() &&
+        !is_active_system_full() &&
         (!early_stop || T_stop == 0 || num_active_dummies_ < T_stop)
     ) {
 
@@ -150,7 +150,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
         // STEP 1: Max correlation modulus among inactives
         // ========================================================
         auto [Cmax, new_vars] = find_tied_max_correlations();
-        if (new_vars.empty() || path_at_its_end(Cmax)) {
+        if (new_vars.empty() || is_path_at_end(Cmax)) {
             log_info("The largest correlation is about 0 or no variable is left to add, so the path ends here.");
             break;
         }
@@ -207,7 +207,7 @@ void CTSolverLARS::execute_step(std::size_t T_stop, bool early_stop) {
 // Helper Implementations
 // ============================================================================
 
-bool CTSolverLARS::active_system_is_full() const {
+bool CTSolverLARS::is_active_system_full() const {
     // A group row that is zero in every active column adds nothing to the rank
     std::size_t zero_rows = 0;
     for (Eigen::Index i = X_->rows() - num_group_rows_; i < X_->rows(); ++i) {
@@ -342,7 +342,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
     // same in every order, so the thread count changes no bit of it.
     double left_sq = 0.0;
     const double full_step = Cmax / A_A_;
-    const bool full = active_system_is_full();
+    const bool full = is_active_system_full();
 
     [[maybe_unused]] const int nt =
         threads_for(static_cast<double>(X_->rows()) * static_cast<double>(num_inactives));
@@ -376,8 +376,8 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 
     // Nothing is left to fit when the full step leaves no correlation: no column joins on what rounding
     // leaves, and the path ends with this step, before the active system is full
-    fits_response = !full && num_inactives > 0 && level_may_be_zero(std::sqrt(left_sq)) &&
-        level_is_zero(level_after_full_step(Cmax, u));
+    fits_response = !full && num_inactives > 0 && is_level_near_zero(std::sqrt(left_sq)) &&
+        is_level_zero(level_after_full_step(Cmax, u));
     if (fits_response) { fraction = 1.0; }
 
     if (full) {
@@ -395,7 +395,7 @@ std::pair<double, Eigen::VectorXcd> CTSolverLARS::compute_step_size(
 double CTSolverLARS::level_after_full_step(double Cmax, const Eigen::Ref<const Eigen::VectorXcd>& u) const {
     // The residual of the full step, by the running numbers first
     Eigen::VectorXcd residual = r_ - (Cmax / A_A_) * u;
-    return level_off_the_actives([&](std::size_t j) { return get_column(j).dot(residual); },
+    return level_off_actives([&](std::size_t j) { return get_column(j).dot(residual); },
                                  [&](std::size_t j, Scalar c) { residual -= c * get_column(j); },
                                  [&] { residual = y_; });
 }

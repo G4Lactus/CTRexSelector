@@ -86,9 +86,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
+        scaler::scale_X_inplace(X_);
+        scaler::scale_X_inplace(D_);
+        scaler::center_y_inplace(y_);
     }
 
     Eigen::Map<Eigen::MatrixXcd> map_X() {
@@ -293,9 +293,9 @@ TEST_F(CTIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
                       ct::Scalar(1.0, -1.0) * X.col(2);
     for (Eigen::Index i = 0; i < n; ++i) { y(i) += 0.1 * draw(); }
 
-    scaler::scale_X_in_place(X);
-    scaler::scale_X_in_place(D);
-    scaler::center_y_in_place(y);
+    scaler::scale_X_inplace(X);
+    scaler::scale_X_inplace(D);
+    scaler::center_y_inplace(y);
 
     Eigen::VectorXi singleton_groups(p);
     for (Eigen::Index j = 0; j < p; ++j) {

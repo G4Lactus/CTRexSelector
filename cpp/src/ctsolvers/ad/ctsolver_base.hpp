@@ -288,7 +288,7 @@ protected:
     double eps_ = std::numeric_limits<double>::epsilon();
 
     /** @brief The level at which the path starts: the largest correlation modulus before its first step. It is
-     *  the scale of the end test of a path, see path_at_its_end(). 0 before a path starts. */
+     *  the scale of the end test of a path, see is_path_at_end(). 0 before a path starts. */
     double first_level_{0.0};
 
     /** @brief Flag indicating if the solver is connected to the data. Default is false. */
@@ -534,7 +534,7 @@ public:
      *  in the next step. So the order in which tied columns join does not change the path. Of exact copies one
      *  joins without a penalty and the others are refused, see draw_among_copies(). CT-OMP admits the columns
      *  within tol of the largest correlation in one step. */
-    static constexpr double correlation_tie_tolerance = 0x1p-32;
+    static constexpr double corr_tie_tolerance = 0x1p-32;
 
     /** @brief Return the number of active variables at the current step. */
     std::size_t get_num_actives() const noexcept { return actives_.size(); }
@@ -610,12 +610,12 @@ protected:
      *  n - 1 under ZSCORE. Without normalize the columns are the caller's, and nothing is converted. It reads
      *  serialized fields alone, so a loaded solver converts alike.
      *  @throws std::invalid_argument if the product is not finite. */
-    [[nodiscard]] double lambda2_on_the_columns(double lambda2) const;
+    [[nodiscard]] double lambda2_on_columns(double lambda2) const;
 
     /** @brief Returns the norm that the own scaling gives every column: 1 under L2, sqrt(n - 1) under ZSCORE, and
      *  1 without normalize, where the columns are the caller's. A level on columns of norm 1 is the level of the
      *  solver over this norm. */
-    [[nodiscard]] double norm_of_the_columns() const { return std::sqrt(lambda2_on_the_columns(1.0)); }
+    [[nodiscard]] double column_norm() const { return std::sqrt(lambda2_on_columns(1.0)); }
 
     /** @brief Returns the number of penalty rows that follow the n data rows in r_: 0 here, overridden by a
      *  solver that runs on an augmented system. */
@@ -690,11 +690,11 @@ protected:
     [[nodiscard]] int threads_for(double work) const noexcept;
 
     /** @brief Refuses the matrix @p M of the caller, "X" or "D" as @p which says, with a non-finite entry (real
-     *  or imaginary part), whose column a standardization turns into NaN. With @p on_a_copy the text says that
+     *  or imaginary part), whose column a standardization turns into NaN. With @p on_copy the text says that
      *  the solver standardizes a copy and not M itself.
      *  @throws std::invalid_argument naming the first such entry (0-based indices). */
     void refuse_non_finite(const char* which, const Eigen::Ref<const Eigen::MatrixXcd>& M,
-                           bool on_a_copy = false) const;
+                           bool on_copy = false) const;
 
     /** @brief Refuses a response with a non-finite entry (real or imaginary part), which leaves no finite
      *  correlation for the path. Throws std::invalid_argument that names the first such entry (0-based). */
@@ -792,7 +792,7 @@ protected:
 
     /** @brief Checks the standardization that a load read against the sizes p and L that it read.
      *  @throws std::runtime_error naming the first field that does not fit (misfit()). */
-    void check_loaded_standardization() const;
+    void check_loaded_statistics() const;
 
     /** @brief The common part of reconnect() and load(): checks X and D against the state and binds them. @p at_load
      *  names the call in the texts.
@@ -817,7 +817,7 @@ protected:
     /** @brief Returns the tie-break engine that an archive holds as @p text. The form belongs to the C++ standard
      *  library: libstdc++ writes the 624 words of the state and its position, libc++ and MSVC the words alone.
      *  @throws std::runtime_error for a text that this library does not write. It has no tag: run_load() adds it. */
-    std::mt19937 engine_of(const std::string& text) const;
+    std::mt19937 read_rng_state(const std::string& text) const;
 
     /** @brief Runs @p load, the reading of an archive into this solver.
      *  @throws std::runtime_error with the tag of this solver and @p source for every error of @p load: a cut
@@ -856,20 +856,20 @@ protected:
     /** @brief Returns whether the path is at its end: the level @p Cmax is zero within rounding, that is at
      *  most 100 * eps_ times the level at which the path started. Before the first step it notes that level.
      *  A response in other units ends its path at the same step. */
-    [[nodiscard]] bool path_at_its_end(double Cmax) noexcept {
+    [[nodiscard]] bool is_path_at_end(double Cmax) noexcept {
         if (actions_.empty()) { first_level_ = Cmax; }
-        return level_is_zero(Cmax);
+        return is_level_zero(Cmax);
     }
 
     /** @brief Returns whether a level, a largest correlation modulus, is zero within rounding: at most
      *  100 * eps_ times the level at which the path started. */
-    [[nodiscard]] bool level_is_zero(double level) const noexcept { return level <= 100 * eps_ * first_level_; }
+    [[nodiscard]] bool is_level_zero(double level) const noexcept { return level <= 100 * eps_ * first_level_; }
 
     /** @brief Returns whether a level by the running numbers of a path may be zero, so that an exact check is worth
      *  its passes over the design. The bound opens the check and decides nothing. It is sqrt(eps_) times the first
-     *  level, at least twice the bound of level_is_zero(), and at least the rounding of the running numbers, which
+     *  level, at least twice the bound of is_level_zero(), and at least the rounding of the running numbers, which
      *  grows with the condition of the active columns. */
-    [[nodiscard]] bool level_may_be_zero(double level) const noexcept {
+    [[nodiscard]] bool is_level_near_zero(double level) const noexcept {
         // The squared ratio of the pivots stands for the condition of the Gram matrix, which exceeds it
         const auto pivots = R_.diagonal().real();
         const double ratio = pivots.maxCoeff() / pivots.minCoeff();
@@ -877,14 +877,14 @@ protected:
         return level <= std::max({std::sqrt(eps_), 200 * eps_, rounding}) * first_level_;
     }
 
-    /** @brief The most projections of one residual in level_off_the_actives(). At a correlation of 1 - 1e-8 four
+    /** @brief The most projections of one residual in level_off_actives(). At a correlation of 1 - 1e-8 four
      *  are enough, and the closer the active columns come to dependence, the less a projection removes. */
-    static constexpr int most_projections = 20;
+    static constexpr int max_num_projections = 20;
 
     /** @brief Projects a residual off the active columns by the Cholesky factor, as long as a projection halves what
-     *  is left in their span, and at most @p limit times. The functions are those of level_off_the_actives(). */
+     *  is left in their span, and at most @p limit times. The functions are those of level_off_actives(). */
     template <typename Correlation, typename Subtraction>
-    void project_off_the_actives(const Correlation& correlation, const Subtraction& subtract, int limit) const {
+    void project_off_actives(const Correlation& correlation, const Subtraction& subtract, int limit) const {
         const auto num_actives = static_cast<Eigen::Index>(actives_.size());
         Eigen::VectorXcd in_actives(num_actives);
         double before = 0.0;
@@ -909,20 +909,20 @@ protected:
      *  reads the correlation of column j with the residual, @p subtract (j, c) subtracts c times column j from it,
      *  and @p start_over () sets it to the response of the system. */
     template <typename Correlation, typename Subtraction, typename StartOver>
-    [[nodiscard]] double level_off_the_actives(const Correlation& correlation, const Subtraction& subtract,
+    [[nodiscard]] double level_off_actives(const Correlation& correlation, const Subtraction& subtract,
                                                const StartOver& start_over) const {
-        // A pass over the design, serial: it runs only behind level_may_be_zero()
+        // A pass over the design, serial: it runs only behind is_level_near_zero()
         const auto level_now = [&] {
             double level = 0.0;
             for (const std::size_t j : inactives_) { level = std::max(level, std::abs(correlation(j))); }
             return level;
         };
-        project_off_the_actives(correlation, subtract, 1);
+        project_off_actives(correlation, subtract, 1);
         const double level = level_now();
-        if (level_is_zero(level)) { return level; }
+        if (is_level_zero(level)) { return level; }
 
         start_over();
-        project_off_the_actives(correlation, subtract, most_projections);
+        project_off_actives(correlation, subtract, max_num_projections);
         return level_now();
     }
 
@@ -949,7 +949,7 @@ protected:
      * the pivot computation.
      *
      * @param xnew  New column to incorporate (from get_column(j)).
-     * @param eps   Numerical tolerance for collinearity detection (see depends_on_the_actives()).
+     * @param eps   Numerical tolerance for collinearity detection (see depends_on_actives()).
      *
      * @return      Updated (k+1 x k+1) upper-triangular Cholesky factor, or the present one for a column
      *              that it refuses. last_update_R_rank_ tells the two apart.
@@ -959,17 +959,17 @@ protected:
     /** @brief Returns whether a new column adds no direction to the active ones: the squared pivot
      *  @p rpp_sq of its Cholesky update lies below max(tol, rank_tolerance_floor) times its squared norm
      *  @p xtx. A tolerance above the floor makes the test stricter. */
-    static bool depends_on_the_actives(double rpp_sq, double xtx, double tol) noexcept {
+    static bool depends_on_actives(double rpp_sq, double xtx, double tol) noexcept {
         return rpp_sq < std::max(tol, rank_tolerance_floor) * xtx;
     }
 
     /** @brief Returns the joining time of an inactive column as a fraction t of the full step Cmax / A_A. With
      *  alpha = a_j / A_A and kappa = c_j / Cmax it is the first t > 0 with |kappa - t alpha| = 1 - t, and 0 for
-     *  a column that is tied within correlation_tie_tolerance. It is 1, the full step, for a column whose
+     *  a column that is tied within corr_tie_tolerance. It is 1, the full step, for a column whose
      *  correlation falls with the level (kappa = alpha): that column never joins. */
     static double joining_fraction(Scalar alpha, Scalar kappa) noexcept {
         // A tied column gives the step the length 0, whichever way its correlation moves
-        constexpr double tied_from = (1.0 - correlation_tie_tolerance) * (1.0 - correlation_tie_tolerance);
+        constexpr double tied_from = (1.0 - corr_tie_tolerance) * (1.0 - corr_tie_tolerance);
         if (std::norm(kappa) >= tied_from) { return 0.0; }
 
         // The squared equation qa t^2 + qb t + qc = 0 with qc < 0
@@ -1083,7 +1083,7 @@ protected:
     void apply_exchangeable_tie_break(std::vector<std::size_t>& new_vars);
 
     /** @brief Returns the inactive original variable @p j and its exact copies, ascending. A copy is an inactive
-     *  original variable of the same length, also with another phase, that the rank test depends_on_the_actives()
+     *  original variable of the same length, also with another phase, that the rank test depends_on_actives()
      *  refuses beside it, so also one in single precision. */
     std::vector<std::size_t> exact_copies_of(std::size_t j) const;
 
@@ -1201,7 +1201,7 @@ protected:
         solver.run_load(solver.concat_msg("load() of '", filename, "'"), [&] {
             ctrex::utils::serialization::CheckedInputArchive iarchive(is);
             iarchive(solver);
-            solver.check_loaded_standardization();
+            solver.check_loaded_statistics();
         });
         solver.bind_columns(X, D, /*at_load=*/true);
         return solver;
@@ -1259,7 +1259,7 @@ protected:
             CEREAL_NVP(eps_), CEREAL_NVP(first_level_),
             CEREAL_NVP(exch_tie_alpha_), CEREAL_NVP(exch_tie_floor_)
         );
-        serialize_engine(archive);
+        serialize_rng_state(archive);
         archive(
             CEREAL_NVP(warnings_),
 
@@ -1301,12 +1301,13 @@ protected:
 
     /** @brief Serializes the tie-break engine. std::mt19937 streams its full state as text, so the text goes
      *  through a string in the classic locale and a tie breaks alike after a load.
-     *  @throws std::runtime_error on a load of a text that this C++ standard library does not write (engine_of()). */
+     *  @throws std::runtime_error on a load of a text that this C++ standard library does not write, see
+     *  read_rng_state(). */
     template<class Archive>
-    void serialize_engine(Archive& archive) {
+    void serialize_rng_state(Archive& archive) {
         std::string rng_state = concat_msg(rng_);
         archive(cereal::make_nvp("rng_state", rng_state));
-        if constexpr (Archive::is_loading::value) { rng_ = engine_of(rng_state); }
+        if constexpr (Archive::is_loading::value) { rng_ = read_rng_state(rng_state); }
     }
 
     /** @brief Serializes what a solver by row augmentation holds of its own beside its system: the tolerance,

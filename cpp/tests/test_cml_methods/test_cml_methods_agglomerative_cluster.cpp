@@ -24,7 +24,7 @@ namespace rnd = ctrex::utils::random;
 
 namespace ctrex::test::ml_methods {
 
-class HClustTest : public ::testing::Test {
+class AgglomerativeClusterTest : public ::testing::Test {
 protected:
     // Two tight pairs {0,1} and {2,3} with large cross distances
     ct::MatrixXd D_;
@@ -38,8 +38,8 @@ protected:
     }
 };
 
-TEST_F(HClustTest, SingleLinkageHeights) {
-    const auto merges = hac::hclust(D_, hac::LinkageMethod::SINGLE);
+TEST_F(AgglomerativeClusterTest, SingleLinkageHeights) {
+    const auto merges = hac::agglomerative_cluster(D_, hac::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 3u);
     EXPECT_NEAR(merges[0].distance, 0.1, 1e-15);
     EXPECT_NEAR(merges[1].distance, 0.2, 1e-15);
@@ -53,11 +53,11 @@ TEST_F(HClustTest, SingleLinkageHeights) {
     EXPECT_EQ(merges[2].new_cluster_size, 4);
 }
 
-TEST_F(HClustTest, CompleteAndAverageLinkageHeights) {
-    const auto complete = hac::hclust(D_, hac::LinkageMethod::COMPLETE);
+TEST_F(AgglomerativeClusterTest, CompleteAndAverageLinkageHeights) {
+    const auto complete = hac::agglomerative_cluster(D_, hac::LinkageMethod::COMPLETE);
     EXPECT_NEAR(complete[2].distance, 1.0, 1e-15);  // max cross distance
 
-    const auto average = hac::hclust(D_, hac::LinkageMethod::AVERAGE);
+    const auto average = hac::agglomerative_cluster(D_, hac::LinkageMethod::AVERAGE);
     EXPECT_NEAR(average[2].distance, 0.85, 1e-15);  // mean cross distance
 }
 
@@ -65,7 +65,7 @@ TEST_F(HClustTest, CompleteAndAverageLinkageHeights) {
  *  Average linkage merges the pair {2, 6} with {1, 3, 4, 5} first there, WPGMA merges object 0 with these four.
  *  The numbers come from: d <- matrix(0, 7, 7); d[lower.tri(d)] <- v; fit <- hclust(as.dist(d), method = "mcquitty")
  *  with v the entries of below in the order of the columns, then fit$merge and sprintf("%.17g", fit$height). */
-TEST_F(HClustTest, WpgmaMatchesTheMcquittyLinkageOfR) {
+TEST_F(AgglomerativeClusterTest, WpgmaMatchesTheMcquittyLinkageOfR) {
     const std::vector<double> below = {0.7, 0.61, 0.83, 0.79, 0.45, 0.89, 0.75, 0.23, 0.07, 0.42, 0.62,
                                        0.51, 0.57, 0.8, 0.2, 0.3, 0.31, 0.77, 0.55, 0.58, 0.6};
     constexpr Eigen::Index p = 7;
@@ -81,7 +81,7 @@ TEST_F(HClustTest, WpgmaMatchesTheMcquittyLinkageOfR) {
                                         0.39749999999999996, 0.61875000000000002, 0.70874999999999999};
     const auto id = [](int r) { return r < 0 ? Eigen::Index{-r - 1} : p + r - 1; };
 
-    const auto merges = hac::hclust(dist, hac::LinkageMethod::WPGMA);
+    const auto merges = hac::agglomerative_cluster(dist, hac::LinkageMethod::WPGMA);
     ASSERT_EQ(merges.size(), merge.size());
     for (std::size_t t = 0; t < merges.size(); ++t) {
         EXPECT_EQ(std::minmax({merges[t].cluster1, merges[t].cluster2}),
@@ -90,20 +90,20 @@ TEST_F(HClustTest, WpgmaMatchesTheMcquittyLinkageOfR) {
     }
 }
 
-TEST_F(HClustTest, WardD2HeightsAreMonotone) {
-    const auto merges = hac::hclust(D_, hac::LinkageMethod::WARD_D2);
+TEST_F(AgglomerativeClusterTest, WardHeightsAreMonotone) {
+    const auto merges = hac::agglomerative_cluster(D_, hac::LinkageMethod::WARD);
     ASSERT_EQ(merges.size(), 3u);
     EXPECT_NEAR(merges[0].distance, 0.1, 1e-15);
     EXPECT_NEAR(merges[1].distance, 0.2, 1e-15);
-    // Ward.D2 recurrence on squared distances (hand-computed): sqrt(1.445)
+    // Ward's recurrence on squared distances (hand-computed): sqrt(1.445)
     EXPECT_NEAR(merges[2].distance, std::sqrt(1.445), 1e-12);
     for (std::size_t t = 1; t < merges.size(); ++t) {
         EXPECT_GE(merges[t].distance, merges[t - 1].distance);
     }
 }
 
-TEST_F(HClustTest, CutreeMatchesRSemantics) {
-    const auto merges = hac::hclust(D_, hac::LinkageMethod::SINGLE);
+TEST_F(AgglomerativeClusterTest, CutreeMatchesRSemantics) {
+    const auto merges = hac::agglomerative_cluster(D_, hac::LinkageMethod::SINGLE);
 
     // Cut below all merges: singletons, numbered by observation order
     EXPECT_EQ(hac::cut_tree_by_height(merges, 4, 0.05),
@@ -119,13 +119,13 @@ TEST_F(HClustTest, CutreeMatchesRSemantics) {
 
     // Grouping helper
     const auto clusters =
-        hac::clusters_from_labels(hac::cut_tree_by_height(merges, 4, 0.5));
+        hac::group_indices_by_label(hac::cut_tree_by_height(merges, 4, 0.5));
     ASSERT_EQ(clusters.size(), 2u);
     EXPECT_EQ(clusters[0], (std::vector<Eigen::Index>{0, 1}));
     EXPECT_EQ(clusters[1], (std::vector<Eigen::Index>{2, 3}));
 }
 
-TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
+TEST_F(AgglomerativeClusterTest, RecoversCorrelatedComplexGroups) {
     // 3 groups of 4 columns; within-group columns are phase-rotated copies
     // plus small noise => coherence distance within groups is near 0
     constexpr Eigen::Index n = 60, p = 12;
@@ -145,8 +145,8 @@ TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
 
     const ct::MatrixXd dist = stats::corr_distance_matrix(X);
     for (auto method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
-                        hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD_D2}) {
-        const auto merges = hac::hclust(dist, method);
+                        hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD}) {
+        const auto merges = hac::agglomerative_cluster(dist, method);
         const auto labels = hac::cut_tree_by_height(merges, p, 0.5);
         // First-appearance numbering => group g gets label g + 1
         for (Eigen::Index j = 0; j < p; ++j) {
@@ -157,7 +157,7 @@ TEST_F(HClustTest, RecoversCorrelatedComplexGroups) {
     }
 }
 
-TEST_F(HClustTest, RejectsNonFiniteDistances) {
+TEST_F(AgglomerativeClusterTest, RejectsNonFiniteDistances) {
     // A NaN distance compares false with everything, so no closest pair is
     // found. The input must be rejected at the entry.
     namespace fpc = ctrex::utils::fp_classify;
@@ -165,39 +165,39 @@ TEST_F(HClustTest, RejectsNonFiniteDistances) {
     ct::MatrixXd bad = D_;
     bad(1, 3) = fpc::quiet_nan();
     bad(3, 1) = fpc::quiet_nan();
-    EXPECT_THROW(hac::hclust(bad, hac::LinkageMethod::WARD_D2),
+    EXPECT_THROW(hac::agglomerative_cluster(bad, hac::LinkageMethod::WARD),
                  std::invalid_argument);
 
     ct::MatrixXd inf_dist = D_;
     inf_dist(0, 2) = std::numeric_limits<double>::infinity();
     inf_dist(2, 0) = std::numeric_limits<double>::infinity();
-    EXPECT_THROW(hac::hclust(inf_dist, hac::LinkageMethod::SINGLE),
+    EXPECT_THROW(hac::agglomerative_cluster(inf_dist, hac::LinkageMethod::SINGLE),
                  std::invalid_argument);
 }
 
-/** @brief WARD_D2 refuses a finite distance whose square overflows, at the entry. */
-TEST_F(HClustTest, WardD2RefusesADistanceWhoseSquareOverflows) {
+/** @brief WARD refuses a finite distance whose square overflows, at the entry. */
+TEST_F(AgglomerativeClusterTest, WardRefusesADistanceWhoseSquareOverflows) {
     const ct::MatrixXd huge = D_ * 1.4e155;  // entries 1.4e154 .. 1.4e155, all finite
-    EXPECT_THROW(hac::hclust(huge, hac::LinkageMethod::WARD_D2), std::invalid_argument);
+    EXPECT_THROW(hac::agglomerative_cluster(huge, hac::LinkageMethod::WARD), std::invalid_argument);
     // the other linkages work on the distances themselves and cluster them
     for (auto method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE, hac::LinkageMethod::AVERAGE}) {
-        const auto merges = hac::hclust(huge, method);
+        const auto merges = hac::agglomerative_cluster(huge, method);
         ASSERT_EQ(merges.size(), 3u);
         EXPECT_EQ(hac::cut_tree_by_height(merges, 4, 0.5e155), (std::vector<int>{1, 1, 2, 2}));
     }
 }
 
 /** @brief A linkage update that overflows throws instead of indexing with the no-neighbor sentinel. */
-TEST_F(HClustTest, OverflowingLinkageUpdateThrows) {
+TEST_F(AgglomerativeClusterTest, OverflowingLinkageUpdateThrows) {
     // squares finite (1.69e308 at most), the Ward recurrence (s_i + s_k) d_ik^2 overflows after the first merge
-    EXPECT_THROW(hac::hclust(D_ * 1.3e154, hac::LinkageMethod::WARD_D2), std::runtime_error);
+    EXPECT_THROW(hac::agglomerative_cluster(D_ * 1.3e154, hac::LinkageMethod::WARD), std::runtime_error);
 
     // every off-diagonal entry at 1e308: the average of two of them overflows in its sum
     for (Eigen::Index p : {3, 4, 6}) {
         ct::MatrixXd dist = ct::MatrixXd::Constant(p, p, 1e308);
         dist.diagonal().setZero();
-        EXPECT_THROW(hac::hclust(dist, hac::LinkageMethod::AVERAGE), std::runtime_error) << "p = " << p;
-        const auto single = hac::hclust(dist, hac::LinkageMethod::SINGLE);
+        EXPECT_THROW(hac::agglomerative_cluster(dist, hac::LinkageMethod::AVERAGE), std::runtime_error) << "p = " << p;
+        const auto single = hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE);
         ASSERT_EQ(single.size(), static_cast<std::size_t>(p - 1));
         EXPECT_EQ(single.back().distance, 1e308);
     }
@@ -205,7 +205,7 @@ TEST_F(HClustTest, OverflowingLinkageUpdateThrows) {
 
 /** @brief An asymmetric matrix is read by its lower triangle, as R's dist object holds it: its merges are those of
  *  the symmetric matrix with that triangle. The row-wise nearest neighbors of this one form a cycle. */
-TEST_F(HClustTest, AnAsymmetricMatrixIsReadByItsLowerTriangle) {
+TEST_F(AgglomerativeClusterTest, AnAsymmetricMatrixIsReadByItsLowerTriangle) {
     ct::MatrixXd dist(3, 3);
     dist << 0.0, 1.0, 2.0,
             2.0, 0.0, 1.0,
@@ -215,9 +215,9 @@ TEST_F(HClustTest, AnAsymmetricMatrixIsReadByItsLowerTriangle) {
                  2.0, 0.0, 2.0,
                  1.0, 2.0, 0.0;
     for (auto method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
-                        hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD_D2}) {
-        const auto merges = hac::hclust(dist, method);
-        const auto expected = hac::hclust(symmetric, method);
+                        hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD}) {
+        const auto merges = hac::agglomerative_cluster(dist, method);
+        const auto expected = hac::agglomerative_cluster(symmetric, method);
         ASSERT_EQ(merges.size(), 2u);
         for (std::size_t t = 0; t < 2; ++t) {
             EXPECT_EQ(merges[t].cluster1, expected[t].cluster1);
@@ -249,18 +249,18 @@ ct::MatrixXd five_point_distances() {
 } // namespace
 
 /** @brief Every malformed shape of a merge list throws before the cut indexes with it. */
-TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
-    const auto merges = hac::hclust(five_point_distances(), hac::LinkageMethod::SINGLE);
+TEST_F(AgglomerativeClusterTest, CutreeRejectsMalformedMerges) {
+    const auto merges = hac::agglomerative_cluster(five_point_distances(), hac::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
     EXPECT_EQ(hac::cut_tree_by_height(merges, 5, 3.5), (std::vector<int>{1, 1, 1, 2, 3}));
 
-    // A row count that does not fit p: a prefix of the tree, or the tree of 5 objects cut for 4 or 6
+    // A row count that does not fit n_objects: a prefix of the tree, or the tree of 5 objects cut for 4 or 6
     const std::vector<hac::MergeStep> two(merges.begin(), merges.begin() + 2);
     EXPECT_THROW(hac::cut_tree_by_height(two, 5, 3.5), std::invalid_argument);
     EXPECT_THROW(hac::cut_tree_by_height(merges, 4, 3.5), std::invalid_argument);
     EXPECT_THROW(hac::cut_tree_by_height(merges, 6, 3.5), std::invalid_argument);
 
-    // A cluster id that does not exist yet at that step (5 = p at merge 0), or a negative id
+    // A cluster id that does not exist yet at that step (5 = n_objects at merge 0), or a negative id
     auto bad = merges;
     bad[0].cluster2 = 5;
     EXPECT_THROW(hac::cut_tree_by_height(bad, 5, 3.5), std::invalid_argument);
@@ -295,9 +295,9 @@ TEST_F(HClustTest, CutreeRejectsMalformedMerges) {
     EXPECT_THROW(hac::cut_tree_by_height(bad, 5, 10.0), std::invalid_argument);
 }
 
-/** @brief The recorded sizes must be the sums of the two merged clusters, and p must be at least 1. */
-TEST_F(HClustTest, CutreeChecksSizesAndTheObjectCount) {
-    const auto merges = hac::hclust(five_point_distances(), hac::LinkageMethod::SINGLE);
+/** @brief The recorded sizes must be the sums of the two merged clusters, and n_objects must be at least 1. */
+TEST_F(AgglomerativeClusterTest, CutreeChecksSizesAndTheObjectCount) {
+    const auto merges = hac::agglomerative_cluster(five_point_distances(), hac::LinkageMethod::SINGLE);
     ASSERT_EQ(merges.size(), 4u);
 
     auto wrong = merges;
@@ -320,22 +320,22 @@ TEST_F(HClustTest, CutreeChecksSizesAndTheObjectCount) {
 }
 
 /** @brief A label below 1 is refused before it indexes the cluster list. */
-TEST_F(HClustTest, ClustersFromLabelsRejectsLabelsBelowOne) {
-    EXPECT_THROW(hac::clusters_from_labels({1, 2, 0}), std::invalid_argument);
-    EXPECT_THROW(hac::clusters_from_labels({-1, 1}), std::invalid_argument);
-    EXPECT_TRUE(hac::clusters_from_labels({}).empty());
-    const auto clusters = hac::clusters_from_labels({2, 1, 2});
+TEST_F(AgglomerativeClusterTest, GroupIndicesByLabelRejectsLabelsBelowOne) {
+    EXPECT_THROW(hac::group_indices_by_label({1, 2, 0}), std::invalid_argument);
+    EXPECT_THROW(hac::group_indices_by_label({-1, 1}), std::invalid_argument);
+    EXPECT_TRUE(hac::group_indices_by_label({}).empty());
+    const auto clusters = hac::group_indices_by_label({2, 1, 2});
     ASSERT_EQ(clusters.size(), 2u);
     EXPECT_EQ(clusters[0], (std::vector<Eigen::Index>{1}));
     EXPECT_EQ(clusters[1], (std::vector<Eigen::Index>{0, 2}));
 }
 
 /**
- * @brief The merges of hclust() pass the cut's checks, also on tied distances where a linkage update rounds below
- * the level it belongs to; every recorded size is then the sum of the two clusters the merge joins in the
- * emitted order.
+ * @brief The merges of agglomerative_cluster() pass the cut's checks, also on tied distances where a linkage
+ * update rounds below the level it belongs to; every recorded size is then the sum of the two clusters the merge
+ * joins in the emitted order.
  */
-TEST_F(HClustTest, OwnMergesPassTheCutChecksOnTiedDistances) {
+TEST_F(AgglomerativeClusterTest, OwnMergesPassTheCutChecksOnTiedDistances) {
     for (int k = 300; k < 400; ++k) {
         // a close pair {0, 1}, every other distance equal to tie
         const double tie = k / 997.0;
@@ -343,8 +343,8 @@ TEST_F(HClustTest, OwnMergesPassTheCutChecksOnTiedDistances) {
         dist.diagonal().setZero();
         dist(0, 1) = dist(1, 0) = 0.1;
         for (auto method : {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
-                            hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD_D2}) {
-            const auto merges = hac::hclust(dist, method);
+                            hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WARD}) {
+            const auto merges = hac::agglomerative_cluster(dist, method);
             EXPECT_NO_THROW(hac::cut_tree_by_height(merges, 4, tie)) << "tie " << tie;
             std::vector<Eigen::Index> size(7, 1);
             for (std::size_t t = 0; t < merges.size(); ++t) {
@@ -365,7 +365,7 @@ namespace {
 const double tolerance = std::ldexp(1.0, -32);
 const std::vector<hac::LinkageMethod> all_linkages = {hac::LinkageMethod::SINGLE, hac::LinkageMethod::COMPLETE,
                                                      hac::LinkageMethod::AVERAGE, hac::LinkageMethod::WPGMA,
-                                                     hac::LinkageMethod::WARD_D2};
+                                                     hac::LinkageMethod::WARD};
 
 /** @brief Returns the distances of four objects in a row: d01, d12 and d23 between neighbors, 1 between the
  *  objects two apart and 0.775 between the two ends. */
@@ -383,7 +383,7 @@ struct MemberMerge {
     double height;
 };
 
-/** @brief Returns the merges of hclust() by their members. */
+/** @brief Returns the merges of agglomerative_cluster() by their members. */
 std::vector<MemberMerge> by_members(const std::vector<hac::MergeStep>& merges, Eigen::Index p) {
     std::vector<std::vector<Eigen::Index>> members(static_cast<std::size_t>(p));
     for (Eigen::Index i = 0; i < p; ++i) { members[static_cast<std::size_t>(i)] = {i}; }
@@ -399,9 +399,9 @@ std::vector<MemberMerge> by_members(const std::vector<hac::MergeStep>& merges, E
     return out;
 }
 
-/** @brief The rule of hclust() from its definition, with no recurrence: at each step the distance of every pair of
- *  clusters comes from their members, the pair with the smallest first and then second index within the tolerance
- *  of the smallest distance merges, and a tied level keeps the height of its first merge.
+/** @brief The rule of agglomerative_cluster() from its definition, with no recurrence: at each step the distance
+ *  of every pair of clusters comes from their members, the pair with the smallest first and then second index
+ *  within the tolerance of the smallest distance merges, and a tied level keeps the height of its first merge.
  *  @param between The distance of two clusters by their members, on the scale on which the linkage runs.
  *  @param height Maps that scale to the height of a merge. */
 template <class Between, class Height>
@@ -436,10 +436,10 @@ std::vector<MemberMerge> merges_by_definition(Eigen::Index p, double tol, Betwee
 }
 
 /** @brief The merges of the rule by a scan over all pairs at every step, with the updates of the library on a full
- *  matrix: what hclust() gives bit for bit, whatever its list of row minima holds. */
+ *  matrix: what agglomerative_cluster() gives bit for bit, whatever its list of row minima holds. */
 std::vector<hac::MergeStep> merges_by_scan(ct::MatrixXd D, hac::LinkageMethod method, double tol) {
     const Eigen::Index p = D.rows();
-    const bool squared = method == hac::LinkageMethod::WARD_D2;
+    const bool squared = method == hac::LinkageMethod::WARD;
     if (squared) { D = D.array().square().matrix(); }
     std::vector<Eigen::Index> active(static_cast<std::size_t>(p)), id(static_cast<std::size_t>(p));
     std::iota(active.begin(), active.end(), Eigen::Index{0});
@@ -475,10 +475,11 @@ std::vector<hac::MergeStep> merges_by_scan(ct::MatrixXd D, hac::LinkageMethod me
     return out;
 }
 
-/** @brief Expects hclust() to give the merges of a scan over all pairs, bit for bit: ids, heights and sizes. */
+/** @brief Expects agglomerative_cluster() to give the merges of a scan over all pairs, bit for bit: ids, heights
+ *  and sizes. */
 void expect_the_merges_of_a_scan(const ct::MatrixXd& dist, hac::LinkageMethod method, double tol,
                                  const std::string& where) {
-    const auto merges = hac::hclust(dist, method, tol);
+    const auto merges = hac::agglomerative_cluster(dist, method, tol);
     const auto expected = merges_by_scan(dist, method, tol);
     ASSERT_EQ(merges.size(), expected.size()) << where;
     for (std::size_t t = 0; t < merges.size(); ++t) {
@@ -504,16 +505,16 @@ void expect_same(const std::vector<MemberMerge>& merges, const std::vector<Membe
 
 /** @brief Among exactly tied distances the pair with the smaller indices merges first, with every linkage and
  *  without a tolerance. Four neighbors of a uniform grid tie in their three neighbor distances. */
-TEST(HClustTies, TheSmallerPairMergesFirst) {
+TEST(AgglomerativeClusterTies, TheSmallerPairMergesFirst) {
     const ct::MatrixXd dist = four_in_a_row(0.359375, 0.359375, 0.359375);
     for (const hac::LinkageMethod method : all_linkages) {
-        const auto merges = hac::hclust(dist, method);
+        const auto merges = hac::agglomerative_cluster(dist, method);
         EXPECT_EQ(merges[0].cluster1, 0);
         EXPECT_EQ(merges[0].cluster2, 1);
         EXPECT_EQ(merges[0].distance, 0.359375);
     }
     // Complete linkage then merges 2 and 3, and a cut at 0.5 gives two pairs
-    const auto complete = hac::hclust(dist, hac::LinkageMethod::COMPLETE);
+    const auto complete = hac::agglomerative_cluster(dist, hac::LinkageMethod::COMPLETE);
     EXPECT_EQ(complete[1].cluster1, 2);
     EXPECT_EQ(complete[1].cluster2, 3);
     EXPECT_EQ(hac::cut_tree_by_height(complete, 4, 0.5), (std::vector<int>{1, 1, 2, 2}));
@@ -521,11 +522,12 @@ TEST(HClustTies, TheSmallerPairMergesFirst) {
 
 /** @brief A gap of 2^-33 lies within the tolerance 2^-32 and is a tie, a gap of 2^-31 is not. Without a tolerance
  *  one last bit picks the pair, and with it the groups of the cut. */
-TEST(HClustTies, AGapBelowTheToleranceIsATieAndAGapAboveItIsNot) {
+TEST(AgglomerativeClusterTies, AGapBelowTheToleranceIsATieAndAGapAboveItIsNot) {
     const double d = 0.359375;
     const std::vector<int> pairs = {1, 1, 2, 2}, middle = {1, 2, 2, 3};
     const auto groups = [](const ct::MatrixXd& dist, double tol) {
-        return hac::cut_tree_by_height(hac::hclust(dist, hac::LinkageMethod::COMPLETE, tol), 4, 0.5, tol);
+        return hac::cut_tree_by_height(hac::agglomerative_cluster(dist, hac::LinkageMethod::COMPLETE, tol), 4, 0.5,
+                                       tol);
     };
     const double one_bit_less = std::nextafter(d, 0.0);
     EXPECT_EQ(groups(four_in_a_row(d, one_bit_less, d), 0.0), middle);
@@ -540,7 +542,7 @@ TEST(HClustTies, AGapBelowTheToleranceIsATieAndAGapAboveItIsNot) {
 
 /** @brief All merges of a tied level have one height, the smallest distance of the level, and a cut takes the level
  *  whole or not at all. Without a tolerance the level has four heights, and a cut between them splits it. */
-TEST(HClustTies, ATiedLevelHasOneHeightAndACutTakesItWhole) {
+TEST(AgglomerativeClusterTies, ATiedLevelHasOneHeightAndACutTakesItWhole) {
     // five objects in a row, neighbors at 1 up to 3e-11, the others at the sum of the gaps between them
     const double gap[] = {1.0, 1.0 + 3e-11, 1.0 - 2e-11, 1.0 + 1e-11};
     ct::MatrixXd dist = ct::MatrixXd::Zero(5, 5);
@@ -551,7 +553,7 @@ TEST(HClustTies, ATiedLevelHasOneHeightAndACutTakesItWhole) {
         }
     }
     const std::vector<int> whole = {1, 1, 1, 1, 1}, apart = {1, 2, 3, 4, 5};
-    const auto tied = hac::hclust(dist, hac::LinkageMethod::SINGLE, tolerance);
+    const auto tied = hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE, tolerance);
     ASSERT_EQ(tied.size(), 4u);
     for (const hac::MergeStep& m : tied) { EXPECT_EQ(m.distance, gap[2]); }
     EXPECT_EQ(tied[0].cluster1, 0);  // the smaller pair first, not the closest one
@@ -561,7 +563,7 @@ TEST(HClustTies, ATiedLevelHasOneHeightAndACutTakesItWhole) {
     EXPECT_EQ(hac::cut_tree_by_height(tied, 5, 1.0 - 1e-10, tolerance), whole);  // the cut reaches the level
     EXPECT_EQ(hac::cut_tree_by_height(tied, 5, 1.0 - 1e-9, tolerance), apart);
 
-    const auto exact = hac::hclust(dist, hac::LinkageMethod::SINGLE);
+    const auto exact = hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE);
     for (std::size_t t = 1; t < exact.size(); ++t) { EXPECT_GT(exact[t].distance, exact[t - 1].distance); }
     EXPECT_EQ(hac::cut_tree_by_height(exact, 5, 1.0), (std::vector<int>{1, 1, 2, 2, 3}));
 }
@@ -569,13 +571,13 @@ TEST(HClustTies, ATiedLevelHasOneHeightAndACutTakesItWhole) {
 /** @brief A level is measured from its first merge: four pairs at 0, 0.75, 1.5 and 2.25 tolerances above 0.25 form
  *  two levels, the first two at 0.25 and the last two at 1.5 tolerances above it. Measured from the merge before,
  *  a chain of near ties would be one level over any length. */
-TEST(HClustTies, ALevelIsMeasuredFromItsFirstMerge) {
+TEST(AgglomerativeClusterTies, ALevelIsMeasuredFromItsFirstMerge) {
     ct::MatrixXd dist = ct::MatrixXd::Constant(8, 8, 0.75);
     dist.diagonal().setZero();
     for (Eigen::Index k = 0; k < 4; ++k) {
         dist(2 * k, 2 * k + 1) = dist(2 * k + 1, 2 * k) = 0.25 + 0.75 * static_cast<double>(k) * tolerance;
     }
-    const auto merges = hac::hclust(dist, hac::LinkageMethod::SINGLE, tolerance);
+    const auto merges = hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE, tolerance);
     ASSERT_EQ(merges.size(), 7u);
     EXPECT_EQ(merges[0].distance, 0.25);
     EXPECT_EQ(merges[1].distance, 0.25);
@@ -584,20 +586,20 @@ TEST(HClustTies, ALevelIsMeasuredFromItsFirstMerge) {
     EXPECT_EQ(hac::cut_tree_by_height(merges, 8, 0.25), (std::vector<int>{1, 1, 2, 2, 3, 4, 5, 6}));
 }
 
-/** @brief Under WARD_D2 the tolerance acts on the squared distances: at 0.9 a gap of 0.9 tolerances is no tie, because
+/** @brief Under WARD the tolerance acts on the squared distances: at 0.9 a gap of 0.9 tolerances is no tie, because
  *  the squares differ by 1.6 tolerances, and at 0.3 a gap of 1.5 tolerances is one, because they differ by 0.9. */
-TEST(HClustTies, UnderWardTheToleranceActsOnTheSquares) {
+TEST(AgglomerativeClusterTies, UnderWardTheToleranceActsOnTheSquares) {
     const auto first_pair = [](double low, double gap, hac::LinkageMethod method) {
         ct::MatrixXd dist(3, 3);
         dist << 0.0, low + gap, 1.0,
                 low + gap, 0.0, low,
                 1.0, low, 0.0;
-        const hac::MergeStep first = hac::hclust(dist, method, tolerance)[0];
+        const hac::MergeStep first = hac::agglomerative_cluster(dist, method, tolerance)[0];
         return std::vector<Eigen::Index>{first.cluster1, first.cluster2};
     };
     const std::vector<Eigen::Index> smaller = {0, 1}, closest = {1, 2};
-    EXPECT_EQ(first_pair(0.9, 0.9 * tolerance, hac::LinkageMethod::WARD_D2), closest);
-    EXPECT_EQ(first_pair(0.3, 1.5 * tolerance, hac::LinkageMethod::WARD_D2), smaller);
+    EXPECT_EQ(first_pair(0.9, 0.9 * tolerance, hac::LinkageMethod::WARD), closest);
+    EXPECT_EQ(first_pair(0.3, 1.5 * tolerance, hac::LinkageMethod::WARD), smaller);
     // the other linkages take the distances themselves
     EXPECT_EQ(first_pair(0.9, 0.9 * tolerance, hac::LinkageMethod::COMPLETE), smaller);
     EXPECT_EQ(first_pair(0.3, 1.5 * tolerance, hac::LinkageMethod::COMPLETE), closest);
@@ -606,7 +608,7 @@ TEST(HClustTies, UnderWardTheToleranceActsOnTheSquares) {
 /** @brief The merges are those of the definition of the rule, which takes every distance between two clusters from
  *  their members. The distances are small integers and those of points on a small grid, so many of them tie. A
  *  second matrix has one object that is the nearest of all others, where the rows wait with their scans. */
-TEST(HClustTies, TheMergesAreThoseOfTheDefinition) {
+TEST(AgglomerativeClusterTies, TheMergesAreThoseOfTheDefinition) {
     constexpr Eigen::Index p = 9;
     std::mt19937 gen(20);
     for (int trial = 0; trial < 150; ++trial) {
@@ -635,9 +637,9 @@ TEST(HClustTies, TheMergesAreThoseOfTheDefinition) {
         const auto itself = [](double d) { return d; };
         const std::string where = "trial " + std::to_string(trial);
         for (const double tol : {0.0, 1e-6}) {
-            expect_same(by_members(hac::hclust(dist, hac::LinkageMethod::SINGLE, tol), p),
+            expect_same(by_members(hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE, tol), p),
                         merges_by_definition(p, tol, smallest, itself), where + ", single");
-            expect_same(by_members(hac::hclust(dist, hac::LinkageMethod::COMPLETE, tol), p),
+            expect_same(by_members(hac::agglomerative_cluster(dist, hac::LinkageMethod::COMPLETE, tol), p),
                         merges_by_definition(p, tol, largest, itself), where + ", complete");
         }
         // d_ij = g_i + g_j with g falling in steps: the last object is the nearest of every other one
@@ -657,13 +659,13 @@ TEST(HClustTies, TheMergesAreThoseOfTheDefinition) {
         const auto hub_smallest = [&](const auto& A, const auto& B) { return hub_pairs(A, B, false); };
         const auto hub_largest = [&](const auto& A, const auto& B) { return hub_pairs(A, B, true); };
         for (const double tol : {0.0, 1e-6}) {
-            expect_same(by_members(hac::hclust(hub, hac::LinkageMethod::SINGLE, tol), p),
+            expect_same(by_members(hac::agglomerative_cluster(hub, hac::LinkageMethod::SINGLE, tol), p),
                         merges_by_definition(p, tol, hub_smallest, itself), where + ", hub, single");
-            expect_same(by_members(hac::hclust(hub, hac::LinkageMethod::COMPLETE, tol), p),
+            expect_same(by_members(hac::agglomerative_cluster(hub, hac::LinkageMethod::COMPLETE, tol), p),
                         merges_by_definition(p, tol, hub_largest, itself), where + ", hub, complete");
         }
         // a mean of integers is exact in one order of the sum and rounded in another, so it needs the tolerance
-        expect_same(by_members(hac::hclust(dist, hac::LinkageMethod::AVERAGE, 1e-6), p),
+        expect_same(by_members(hac::agglomerative_cluster(dist, hac::LinkageMethod::AVERAGE, 1e-6), p),
                     merges_by_definition(p, 1e-6, mean, itself), where + ", average");
 
         // Ward on Euclidean distances: 2 |A| |B| / (|A| + |B|) times the squared distance of the two centers
@@ -682,7 +684,7 @@ TEST(HClustTies, TheMergesAreThoseOfTheDefinition) {
             const double size_a = static_cast<double>(A.size()), size_b = static_cast<double>(B.size());
             return 2.0 * size_a * size_b / (size_a + size_b) * (a / size_a - b / size_b).squaredNorm();
         };
-        expect_same(by_members(hac::hclust(euclidean, hac::LinkageMethod::WARD_D2, 1e-6), p),
+        expect_same(by_members(hac::agglomerative_cluster(euclidean, hac::LinkageMethod::WARD, 1e-6), p),
                     merges_by_definition(p, 1e-6, ward, [](double d) { return std::sqrt(d); }), where + ", ward");
     }
 }
@@ -690,7 +692,7 @@ TEST(HClustTies, TheMergesAreThoseOfTheDefinition) {
 /** @brief The list of row minima gives the merges of a scan over all pairs, bit for bit: ids, heights and sizes. The
  *  distances are sevenths with ties, some of them moved by a part of the tolerance, and distances to one object that
  *  is the nearest of all others, where a row waits with its scan. A second family holds the rounding of an average. */
-TEST(HClustTies, TheRowMinimaGiveTheMergesOfAScanOverAllPairs) {
+TEST(AgglomerativeClusterTies, TheRowMinimaGiveTheMergesOfAScanOverAllPairs) {
     std::mt19937 gen(21);
     for (int trial = 0; trial < 300; ++trial) {
         const Eigen::Index p = 6 + static_cast<Eigen::Index>(rnd::uniform_index(gen, 20));
@@ -733,15 +735,15 @@ TEST(HClustTies, TheRowMinimaGiveTheMergesOfAScanOverAllPairs) {
 }
 
 /** @brief A tolerance that is negative or not finite is refused by the clustering and by the cut. */
-TEST(HClustTies, TheToleranceIsChecked) {
+TEST(AgglomerativeClusterTies, TheToleranceIsChecked) {
     namespace fpc = ctrex::utils::fp_classify;
     const ct::MatrixXd dist = four_in_a_row(0.25, 0.5, 0.75);
-    const auto merges = hac::hclust(dist, hac::LinkageMethod::SINGLE);
+    const auto merges = hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE);
     for (const double bad : {-1e-12, fpc::quiet_nan(), std::numeric_limits<double>::infinity()}) {
-        EXPECT_THROW(hac::hclust(dist, hac::LinkageMethod::SINGLE, bad), std::invalid_argument);
+        EXPECT_THROW(hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE, bad), std::invalid_argument);
         EXPECT_THROW(hac::cut_tree_by_height(merges, 4, 0.5, bad), std::invalid_argument);
     }
-    EXPECT_NO_THROW(hac::hclust(dist, hac::LinkageMethod::SINGLE, 0.0));
+    EXPECT_NO_THROW(hac::agglomerative_cluster(dist, hac::LinkageMethod::SINGLE, 0.0));
     EXPECT_NO_THROW(hac::cut_tree_by_height(merges, 4, 0.5, 0.0));
 }
 

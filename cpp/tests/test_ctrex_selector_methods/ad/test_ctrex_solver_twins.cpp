@@ -189,12 +189,13 @@ public:
     Recorded(MatMap& X, const VecMap& y, double tFDR, const Control& control) : Selector(X, y, tFDR, control) {
         const tc::CTRexControl& resolved = this->ctrex_control_;
         auto runner = std::make_unique<RecordingRunner>(static_cast<int>(resolved.K), this->p_);
-        runner->set_thread_options(this->runner_->get_max_outer_threads(), this->runner_->get_max_inner_threads());
-        runner->set_tie_seed_base(this->runner_->get_tie_seed_base());
-        runner->set_precentered(this->runner_->get_precentered());
-        runner->set_solver_spec(resolved.solver_type, resolved.solver_params);
+        runner->set_thread_options(this->experiment_runner_->get_max_outer_threads(),
+                                   this->experiment_runner_->get_max_inner_threads());
+        runner->set_tie_seed_base(this->experiment_runner_->get_tie_seed_base());
+        runner->set_precentered(this->experiment_runner_->get_precentered());
+        runner->set_solver(resolved.solver_type, resolved.solver_params);
         recording_runner_ = runner.get();
-        this->runner_ = std::move(runner);
+        this->experiment_runner_ = std::move(runner);
     }
 
     /** @brief Returns the name of the solver type in the resolved control. */
@@ -204,7 +205,7 @@ public:
     const std::vector<SolverRecord>& records() const { return recording_runner_->records; }
 
     /** @brief Returns the dummies of the last L iteration, one block per experiment. */
-    const std::vector<ct::MatrixXcd>& dummies() const { return this->runner_->get_dummy_blocks(); }
+    const std::vector<ct::MatrixXcd>& dummies() const { return this->experiment_runner_->get_dummy_blocks(); }
 
 private:
     RecordingRunner* recording_runner_;

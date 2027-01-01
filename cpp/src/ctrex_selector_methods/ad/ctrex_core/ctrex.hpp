@@ -75,6 +75,9 @@ namespace disp = ctrex::ctrex_selector_methods::ad::utils::solver_dispatch;
 
 // ===================================================================================
 
+/** @brief Sentinel: estimate the correlation coefficient from the data. No correlation coefficient takes the value. */
+inline constexpr double AUTO_ESTIMATE_CORRELATION = -2.0;
+
 /**
  * @brief Classify a solver type as greedy (winner-take-all per step).
  *
@@ -251,7 +254,7 @@ struct CTRexResult {
     double v_thresh{};
 
     /** @brief Number of selected variables per (T, V) cell. It has T_stop - 1 rows when T_stop > 1,
-     *  because the selection leaves the final T out, else one row, and V_len columns. */
+     *  because the selection leaves the final T out, else one row, and v_len columns. */
     ctrex::utils::types::MatrixXd R_mat;
 
     /** @brief Final T_stop reached by the T-loop. The selection is taken at
@@ -269,7 +272,7 @@ struct CTRexResult {
     /** @brief Calibrated dummy factor L (num_dummies / p). */
     std::size_t dummy_multiplier_L{};
 
-    /** @brief Estimated FDP per (T, V) cell (T_stop x V_len). */
+    /** @brief Estimated FDP per (T, V) cell (T_stop x v_len). */
     ctrex::utils::types::MatrixXd FDP_hat_mat;
 
     /** @brief Relative occurrences per T (T_stop x p). */
@@ -314,17 +317,17 @@ struct CTRexResult {
  *
  * @details All three vectors are real. The base selector fills them by the
  * plain Phi_prime / FDP_hat math; the dependency-aware variant (ctrex_da)
- * overrides evaluate_experiment() to deflate Phi/phi_T_mat first and, for
+ * overrides evaluate_step() to deflate Phi/phi_T_mat first and, for
  * BT-style methods, to stash its per-rho calibration arrays as a side effect.
  */
-struct StepEvaluation {
+struct StepView {
     /** @brief Relative occurrences fed to the accumulators (p). */
     ctrex::utils::types::VectorXd Phi;
 
     /** @brief Deflated occurrences Phi_prime (p). */
     ctrex::utils::types::VectorXd Phi_prime;
 
-    /** @brief Estimated FDP over the voting grid (V_len). */
+    /** @brief Estimated FDP over the voting grid (v_len). */
     ctrex::utils::types::VectorXd FDP_hat;
 };
 
@@ -528,7 +531,7 @@ protected:
                   double tFDR,
                   CTRexControl ctrex_control,
                   const DerivedCheck& derived_check,
-                  const char* selector_name);
+                  const char* selector);
 
     // ==========================================================================
     // Extension hooks (used by the GVS variant)
@@ -541,36 +544,36 @@ protected:
      *  by CTRexControl::dummy_distribution, keep the share dummy_mean_share_ of their mean and follow the scaling
      *  mode. Under MATCHED, dummy l of a block (0-based) takes the circularity quotient of column l mod p of X.
      *  T-Rex+GVS overrides this with cluster dummies (realized norms kept) and the solver of its track.
-     *  @p num_dummies counts the dummies of a block, @p lloop_iteration (from 1) tags their seeds. */
-    virtual void build_design(Eigen::Index num_dummies, std::size_t lloop_iteration);
+     *  @p num_dummies counts the dummies of a block, @p L_iter (from 1) tags their seeds. */
+    virtual void prepare_dummies_for_L_step(Eigen::Index num_dummies, std::size_t L_iter);
 
     /**
      * @brief Turn one random-experiment result into the (Phi, Phi_prime,
      * FDP_hat) triple used by the L-loop / T-loop.
      *
-     * @details Default (plain CTRex): no deflation — Phi = rand_exp.Phi,
+     * @details Default (plain CTRex): no deflation — Phi = exp_results.Phi,
      * Phi_prime via compute_Phi_prime(), FDP_hat via compute_FDP_hat(). The ctrex_da variant
      * overrides this to apply dependency-aware deflation (and, for BT-style
      * methods, to build and stash its per-rho arrays for the 3-D selection).
      *
-     * @param rand_exp Aggregated occurrence statistics of the K experiments.
+     * @param exp_results Aggregated occurrence statistics of the K experiments.
      * @param T_stop Current number of allowed dummies.
      * @param num_dummies Number of dummy variables.
-     * @param V Voting grid.
+     * @param voting_grid Voting grid.
      */
-    virtual StepEvaluation evaluate_experiment(
-        const ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentResults& rand_exp,
+    virtual StepView evaluate_step(
+        const ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentResults& exp_results,
         Eigen::Index T_stop,
         Eigen::Index num_dummies,
-        const ctrex::utils::types::VectorXd& V);
+        const ctrex::utils::types::VectorXd& voting_grid);
 
     /** @brief Seed per-T accumulators with the final L-loop evaluation (row 0).
      *  Default: no-op. ctrex_da seeds its per-rho BT accumulators. */
-    virtual void init_T_accumulators(const StepEvaluation& /*eval*/) {}
+    virtual void init_T_accumulators(const StepView& /*view*/) {}
 
     /** @brief Append the current T-iteration evaluation to the accumulators.
      *  Default: no-op. ctrex_da appends a row to its per-rho BT accumulators. */
-    virtual void append_T_row(const StepEvaluation& /*eval*/) {}
+    virtual void append_T_row(const StepView& /*view*/) {}
 
     /** @brief Sets mean_FDP_hat and sd_FDP_hat of @p result by the jackknife over the K random experiments, and
      *  changes nothing else. Runs behind the selection and before finalize_selection_result(). Default:
@@ -610,11 +613,11 @@ protected:
      *  identical double. */
     ctrex::utils::types::VectorXd create_voting_grid() const;
 
-    /** @brief Returns the index of the L-loop's reference level in the grid
-     *  V: the last point <= CTRexControl::opt_thresh; 0 when the threshold lies
+    /** @brief Returns the index of the L-loop's reference level in
+     *  @p voting_grid: the last point <= CTRexControl::opt_thresh; 0 when the threshold lies
      *  below the grid (or is NaN), the last index for a threshold >= 1.
      *  Exact grid points: 0.75 is matched bitwise when it lies on the grid. */
-    Eigen::Index optimization_point_index(const ctrex::utils::types::VectorXd& V) const;
+    Eigen::Index optimization_point_index(const ctrex::utils::types::VectorXd& voting_grid) const;
 
     /** @brief Derive the 64-bit per-(experiment, L-tag) dummy block seed.
      *
@@ -637,17 +640,17 @@ protected:
     /** @brief Coherence distance matrix 1 - |rho| of the columns of the working design, the one that the
      *  solvers see: the centered columns under CTRexControl::center, the columns as given otherwise. The scale
      *  of a column does not change its coherence. The derived selectors group and cluster on it. */
-    ctrex::utils::types::MatrixXd coherence_distance_matrix() const;
+    ctrex::utils::types::MatrixXd corr_distance_matrix() const;
 
-    /** @brief Same as coherence_distance_matrix() for a subset of the columns. The coherence of a pair depends
+    /** @brief Same as corr_distance_matrix() for a subset of the columns. The coherence of a pair depends
      *  on its two columns alone, so a subset is clustered on its own distance matrix. */
-    ctrex::utils::types::MatrixXd coherence_distance_matrix(const std::vector<Eigen::Index>& cols) const;
+    ctrex::utils::types::MatrixXd corr_distance_matrix(const std::vector<Eigen::Index>& cols) const;
 
     /** @brief Two coherence distances that differ by at most 2^-32 are tied, in
      *  the clustering, the cuts and the neighbor thresholds of the derived selectors. Equal coherences differ
      *  in their last bits with the scaling and the BLAS. The value lies about four orders above that rounding
      *  and far below the sampling error of a coherence, about 1 / sqrt(n). */
-    static constexpr double coherence_tie_tolerance = 0x1p-32;
+    static constexpr double corr_tie_tolerance = 0x1p-32;
 
     // ==========================================================================
     // Data members
@@ -659,7 +662,7 @@ protected:
     Eigen::Map<Eigen::MatrixXcd>* X_{};
 
     /** @brief Working copy of the response, centered only under CTRexControl::center. */
-    ctrex::utils::types::VectorXcd y_centered_;
+    ctrex::utils::types::VectorXcd y_;
 
     /** @brief Normalization parameters (means/scales of X, mean of y). */
     dn::NormalizationParams norm_params_;
@@ -672,8 +675,9 @@ protected:
      *  the largest modulus of dn::relative_column_means() of X, at most 1. */
     double dummy_mean_share_{0.0};
 
-    /** @brief Circularity quotients of the working columns of X (p), which the dummies of build_design() take over.
-     *  Empty unless CTRexControl::dummy_distribution is MATCHED. T-Rex+GVS does not read them. */
+    /** @brief Circularity quotients of the working columns of X (p), which the dummies of
+     *  prepare_dummies_for_L_step() take over. Empty unless CTRexControl::dummy_distribution is MATCHED.
+     *  T-Rex+GVS does not read them. */
     ctrex::utils::types::VectorXcd dummy_quotients_;
 
     /** @brief True after restore() gave X back before a run. */
@@ -699,21 +703,21 @@ protected:
 
     /** @brief Resolved 64-bit base seed for dummy generation: the user seed
      *  when seed >= 0, else two packed hardware-entropy draws. */
-    std::uint64_t seed_base_{};
+    std::uint64_t resolved_base_seed_{};
 
     /** @brief User-supplied seed as given (CTRexControl::seed, -1 = unseeded).
      *  Kept for components that must stay hardware-random on unseeded runs
      *  (solver tie-breaking). */
-    std::int64_t user_seed_{-1};
+    std::int64_t seed_{-1};
 
     /** @brief Verbose flag (CTRexControl::verbose). */
     bool verbose_{};
 
     /** @brief Experiment driver (owns dummy blocks and warm-started solvers). */
-    std::unique_ptr<ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentRunner> runner_;
+    std::unique_ptr<ctrex::ctrex_selector_methods::ad::utils::experiment_runner::ExperimentRunner> experiment_runner_;
 
     /** @brief Retained standardized dummy blocks for HCONCAT expansion. */
-    std::vector<ctrex::utils::types::MatrixXcd> retained_dummies_;
+    std::vector<ctrex::utils::types::MatrixXcd> stored_dummies_;
 
     /** @brief Name of the selector that was built. It starts the texts of the checks and the warnings. */
     std::string selector_name_;

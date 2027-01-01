@@ -106,6 +106,22 @@ TEST(ElasticNetTest, RidgeAlphaZeroMatchesClosedForm) {
         << "CCD ridge deviates from the closed form of Ridge.";
 }
 
+// fit_grid() is the second name of the overload of fit() that takes a grid: the same path, bit for bit.
+TEST(ElasticNetTest, FitGridIsTheOverloadWithAGrid) {
+    const ct::MatrixXcd X = random_complex(30, 6, 51);
+    const ct::VectorXcd y = X.col(1) + 0.2 * random_complex(30, 1, 52).col(0);
+    const ct::VectorXd grid = (ct::VectorXd(3) << 0.05, 0.4, 0.1).finished();
+
+    ms::ElasticNet by_overload, by_name;
+    by_overload.fit(X, y, grid, /*alpha=*/0.5, /*standardize=*/false);
+    by_name.fit_grid(X, y, grid, /*alpha=*/0.5, /*standardize=*/false);
+
+    EXPECT_EQ(by_name.get_lambdas(), by_overload.get_lambdas());
+    EXPECT_EQ(by_name.get_coef(), by_overload.get_coef());
+    EXPECT_EQ(by_name.get_intercepts(), by_overload.get_intercepts());
+    EXPECT_GT(by_name.get_coef().norm(), 0.0);
+}
+
 // ---------------------------------------------------------------------------
 // Complex KKT stationarity of the lasso solution (alpha = 1). In standardized
 // space with y_scale = 1, the penalty l1 = lambda; active coords satisfy

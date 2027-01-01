@@ -80,9 +80,9 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scale_X_in_place(X_);
-        scaler::scale_X_in_place(D_);
-        scaler::center_y_in_place(y_);
+        scaler::scale_X_inplace(X_);
+        scaler::scale_X_inplace(D_);
+        scaler::center_y_inplace(y_);
     }
 
     omp::CTSolverOMP make_solver() {
@@ -247,8 +247,8 @@ TEST_F(CTOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     }
     // y aligned with the pair so it is the top pick
     y_ = X_.col(0);
-    scaler::scale_X_in_place(X_);
-    scaler::center_y_in_place(y_);
+    scaler::scale_X_inplace(X_);
+    scaler::center_y_inplace(y_);
 
     std::vector<int> first_pick;
     for (uint32_t seed = 1; seed <= 12; ++seed) {

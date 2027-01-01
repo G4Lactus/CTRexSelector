@@ -31,10 +31,10 @@ int main() {
     constexpr Eigen::Index n = 80;
     constexpr Eigen::Index p = 20;
 
-    datagen::SyntheticCCGConfig config;
-    config.beta_cardinality = 3;
-    config.snr_linear = 5.0;
-    auto data = datagen::generate_ccg_data(n, p, 42U, config);
+    datagen::SyntheticDataConfig config;
+    config.n_actives = 3;
+    config.snr = 5.0;
+    auto data = datagen::generate_data(n, p, 42U, config);
 
     tc::CTRexControl control;
     control.K = 5;
@@ -46,7 +46,7 @@ int main() {
     const auto result = selector.select();
 
     const bool ok = result.T_stop >= 1 && result.selected_var.size() == p;
-    std::printf("smoke: version %s, T_stop %zu, selected %zu of %td, %s\n", ctrex::utils::version().c_str(),
+    std::printf("smoke: version %s, T_stop %zu, selected %zu of %td, %s\n", ctrex::utils::library_version().c_str(),
                 static_cast<std::size_t>(result.T_stop), result.selected_indices.size(), p,
                 ok ? "ok" : "WRONG SHAPE");
     return ok ? 0 : 1;

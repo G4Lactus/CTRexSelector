@@ -23,7 +23,7 @@ namespace datagen = ctrex::utils::datageneration::datagen;
 
 int main() {
     // Synthetic data: 300 rows, 500 columns, seed 42
-    auto data = datagen::generate_ccg_data(300, 500, 42);
+    auto data = datagen::generate_data(300, 500, 42);
     Eigen::Map<Eigen::MatrixXcd> X(data.X.data(), data.X.rows(), data.X.cols());
     Eigen::Map<Eigen::VectorXcd> y(data.y.data(), data.y.size());
 
@@ -158,27 +158,27 @@ own](docs/pages/05-solvers.md#a-solver-without-a-selector).
 
 ### Machine learning methods and metrics (`src/cml_methods/`, `src/cmetrics/`)
 
-| Header                               | Names                                        | Content                      |
-| ------------------------------------ | -------------------------------------------- | ---------------------------- |
-| `scaler_methods/complex_scaler.hpp`  | `scale_X_in_place`, `center_y_in_place`      | centering and scaling        |
-| `stats/complex_moments.hpp`          | `complex_covariance`, `corr_distance_matrix` | moments, coherence distance  |
-| `agglomerative_cluster.hpp`          | `hclust`, `cut_tree_by_height`               | hierarchical clustering      |
-| `ridge_regression/ridge.hpp`         | `Ridge`                                      | ridge regression             |
-| `model_selection/enet_cv_ccd.hpp`    | `ElasticNet`                                 | elastic net                  |
-| `model_selection/ienet_cv_ccd.hpp`   | `InformedElasticNet`                         | informed elastic net         |
-| `svd/svd.hpp`                        | `SVD`                                        | singular value decomposition |
-| `pca/pca.hpp`                        | `PCA`                                        | principal component analysis |
-| `cmetrics/metrics.hpp`               | `fdp`, `tpp`, `precision`, `f1`, `summary`   | metrics of a selection       |
+| Header                              | Names                                         | Content                      |
+| ----------------------------------- | --------------------------------------------- | ---------------------------- |
+| `scaler_methods/complex_scaler.hpp` | `scale_X_inplace`, `center_y_inplace`         | centering and scaling        |
+| `stats/complex_moments.hpp`         | `complex_covariance`, `corr_distance_matrix`  | moments, coherence distance  |
+| `agglomerative_cluster.hpp`         | `agglomerative_cluster`, `cut_tree_by_height` | hierarchical clustering      |
+| `ridge_regression/ridge.hpp`        | `Ridge`                                       | ridge regression             |
+| `model_selection/enet_cv_ccd.hpp`   | `ElasticNet`                                  | elastic net                  |
+| `model_selection/ienet_cv_ccd.hpp`  | `InformedElasticNet`                          | informed elastic net         |
+| `svd/svd.hpp`                       | `SVD`                                         | singular value decomposition |
+| `pca/pca.hpp`                       | `PCA`                                         | principal component analysis |
+| `cmetrics/metrics.hpp`              | `fdp`, `tpp`, `precision`, `f1`, `summary`    | metrics of a selection       |
 
 The paths in the table start at `src/cml_methods/`, and the one of the metrics starts at `src/`. The clustering header
 lies in `clustering/hierarchical/agglomerative/`. The namespaces are `ctrex::ml_methods` and `ctrex::metrics`, without
 the leading c of the folders.
 
 The two elastic nets run a cyclic coordinate descent, and the classes `ElasticNetCV` and `InformedElasticNetCV` choose
-their penalty by cross-validation. `hclust` offers single, complete, average and Ward linkage and the weighted pair
-group method with arithmetic mean (WPGMA). The metrics compare a selection with the true support, and `summary` returns
-the counts and the rates in one pass. The F1 score is the harmonic mean of the precision and the share of the active
-variables that are found.
+their penalty by cross-validation. `agglomerative_cluster` offers single, complete, average and Ward linkage and the
+weighted pair group method with arithmetic mean (WPGMA). The metrics compare a selection with the true support, and
+`summary` returns the counts and the rates in one pass. The F1 score is the harmonic mean of the precision and the
+share of the active variables that are found.
 
 ### Utilities (`src/cutils/`)
 
