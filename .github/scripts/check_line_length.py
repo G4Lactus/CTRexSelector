@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report the tracked lines over the project ruler of 120 characters.
 
-Usage: python3 tools/check_line_length.py [PATH ...]
+Usage: python3 .github/scripts/check_line_length.py [PATH ...]
 
 A PATH is relative to the root of the repository, and without one every tracked file is read. Exempt are the
 generated type stubs (.pyi), the license texts, binary files, and the rows of Markdown tables, which cannot
@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 RULER = 120
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def tracked_files(paths):

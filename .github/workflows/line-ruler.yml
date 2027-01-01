@@ -1,8 +1,9 @@
 name: Line ruler
 
-# Every tracked line stays within 120 characters. tools/check_line_length.py
-# holds the exemptions and prints every hit. There is no path filter, because the
-# ruler holds in every folder. The push of a tag starts no run.
+# Every tracked line stays within 120 characters. The script
+# .github/scripts/check_line_length.py holds the exemptions and prints every hit.
+# There is no path filter, because the ruler holds in every folder. The push of a
+# tag starts no run.
 on:
   push:
     branches: ['**']
@@ -16,4 +17,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check line lengths
-        run: python3 tools/check_line_length.py
+        run: python3 .github/scripts/check_line_length.py
