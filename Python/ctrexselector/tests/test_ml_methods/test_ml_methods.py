@@ -158,6 +158,27 @@ def test_pca_shapes_and_variance(X):
     assert np.all(np.diff(result.explained_variance) <= 1e-12)
 
 
+@pytest.mark.parametrize("bad", [np.nan, np.inf, 1j * np.nan, -1j * np.inf])
+def test_svd_and_pca_refuse_a_value_that_is_not_finite(X, bad):
+    X = X.copy()
+    X[3, 2] = bad
+    for method in (ml.SVDMethod.JACOBI, ml.SVDMethod.DIVIDE_AND_CONQUER):
+        with pytest.raises(ValueError, match=r"SVD: X\(3, 2\) is not finite"):
+            ml.SVD.compute(X, method)
+        with pytest.raises(ValueError, match=r"PCA: X\(3, 2\) is not finite"):
+            ml.PCA.fit(X, svd_method=method)
+
+
+def test_pca_refuses_an_enumerator_as_the_number_of_components(X):
+    # An SVDMethod converts to an integer, so it was taken as a number of components
+    with pytest.raises(TypeError, match="n_components must be an integer. Got an SVDMethod"):
+        ml.PCA.fit(X, ml.SVDMethod.DIVIDE_AND_CONQUER)
+    with pytest.raises(TypeError, match="n_components must be an integer"):
+        ml.PCA.fit(X, 2.5)
+    assert ml.PCA.fit(X, 3).Z.shape == (X.shape[0], 3)
+    assert ml.PCA.fit(X, np.int64(3), ml.SVDMethod.DIVIDE_AND_CONQUER).Z.shape == (X.shape[0], 3)
+
+
 @pytest.mark.parametrize("n_components", [0, -2, 9])
 def test_pca_refuses_other_component_counts(X, n_components):
     # X is 40 x 8, so at most 8 components exist, and -1 stands for all

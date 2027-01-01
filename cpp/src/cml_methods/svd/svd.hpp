@@ -26,6 +26,7 @@
 #include <Eigen/SVD>
 
 // utils includes
+#include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/openmp/utils_eigen_threads.hpp>
 #include <cutils/types/ctrex_types.hpp>
 
@@ -62,6 +63,21 @@ enum class SVDMethod {
     DIVIDE_AND_CONQUER
 };
 
+/** @brief Refuses a matrix with a value that is not finite. Eigen's solvers return unwritten factors for one.
+ *  @param owner Name in front of the error text.
+ *  @throws std::invalid_argument with the 0-based place of the first such value, by columns. */
+inline void refuse_non_finite(const char* owner, const Eigen::Ref<const ct::MatrixXcd>& X) {
+    for (Eigen::Index j = 0; j < X.cols(); ++j) {
+        for (Eigen::Index i = 0; i < X.rows(); ++i) {
+            if (!ctrex::utils::fp_classify::isfinite(X(i, j))) {
+                throw std::invalid_argument(
+                    std::string(owner) + ": X(" + std::to_string(i) + ", " + std::to_string(j) +
+                    ") is not finite (NaN or Inf in the real or imaginary part; 0-based index).");
+            }
+        }
+    }
+}
+
 
 /**
  * @brief Complex SVD solver.
@@ -77,6 +93,7 @@ public:
      *                  DIVIDE_AND_CONQUER uses it, and JACOBI runs on one thread.
      *
      * @return SVDResult with thin U, S, V.
+     * @throws std::invalid_argument if n_threads < 1, X is empty, or a value of X is not finite.
      */
     static SVDResult compute(
         const Eigen::Ref<const ct::MatrixXcd>& X,
@@ -95,6 +112,7 @@ public:
                 "SVD: X must have at least one row and one column. Got: " + std::to_string(X.rows()) + " x " +
                 std::to_string(X.cols()) + ".");
         }
+        refuse_non_finite("SVD", X);
 
         switch (method) {
             case SVDMethod::JACOBI:
@@ -112,6 +130,9 @@ private:
     /** @brief Thin factors of a computed Eigen SVD. */
     template <typename Solver>
     static SVDResult factors(const Solver& svd) {
+        if (svd.info() != Eigen::Success) {
+            throw std::runtime_error("SVD: the decomposition did not succeed, so it has no factors.");
+        }
         SVDResult result;
         result.U = svd.matrixU();
         result.S = svd.singularValues();

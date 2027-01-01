@@ -24,6 +24,7 @@
 #include <pybind11/eigen.h>
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
+#include <pybind11/typing.h>
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
@@ -277,9 +278,21 @@ inline void bind_ml_methods(py::module& m) {
     py::class_<pca::PCA>(m, "PCA",
             "Complex PCA over the SVD of the centered data matrix.")
         .def_static("fit",
-                    [](const ComplexArray& X, Eigen::Index n_components,
+                    [](const ComplexArray& X, const py::typing::Union<Eigen::Index>& n_components,
                        svd::SVDMethod svd_method, std::optional<int> n_threads) {
-                        return pca::PCA::fit(matrix_map(X, "X"), n_components, svd_method,
+                        // An enumerator converts to an integer, so it would be taken as a number of components
+                        if (py::isinstance<svd::SVDMethod>(n_components)) {
+                            throw py::type_error("PCA.fit(): n_components must be an integer. Got an SVDMethod, "
+                                                 "which is the keyword argument svd_method.");
+                        }
+                        Eigen::Index components = 0;
+                        try {
+                            components = n_components.cast<Eigen::Index>();
+                        } catch (const py::cast_error&) {
+                            throw py::type_error("PCA.fit(): n_components must be an integer. Got: " +
+                                                 py::str(py::type::of(n_components)).cast<std::string>());
+                        }
+                        return pca::PCA::fit(matrix_map(X, "X"), components, svd_method,
                                              n_threads.value_or(get_num_threads()));
                     },
                     py::arg("X"), py::arg("n_components") = -1,

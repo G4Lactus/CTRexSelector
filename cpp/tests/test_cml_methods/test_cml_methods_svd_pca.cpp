@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -87,6 +88,33 @@ TEST_F(ComplexSVDTest, JacobiIsTheDefaultMethod) {
     EXPECT_TRUE((by_default.U.array() == jacobi.U.array()).all());
     EXPECT_TRUE((by_default.V.array() == jacobi.V.array()).all());
     EXPECT_TRUE(jacobi.S.isApprox(divide.S, 1e-12));
+}
+
+/** @brief The SVD and the PCA refuse a value that is not finite and name its place. Eigen's solvers return
+ *  factors that nobody wrote for such a matrix. */
+TEST_F(ComplexSVDTest, AValueThatIsNotFiniteIsRefusedWithItsPlace) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const std::string place = "X(3, 2) is not finite (NaN or Inf in the real or imaginary part; 0-based index).";
+    for (const ct::Scalar bad :
+         {ct::Scalar(nan, 0.0), ct::Scalar(0.0, nan), ct::Scalar(inf, 0.0), ct::Scalar(0.0, -inf)}) {
+        ct::MatrixXcd X = X_;
+        X(3, 2) = bad;
+        for (const auto method : {svd::SVDMethod::JACOBI, svd::SVDMethod::DIVIDE_AND_CONQUER}) {
+            try {
+                (void)svd::SVD::compute(X, method);
+                ADD_FAILURE() << "the SVD took a value that is not finite";
+            } catch (const std::invalid_argument& e) {
+                EXPECT_EQ(std::string(e.what()), "SVD: " + place);
+            }
+            try {
+                (void)pca::PCA::fit(X, -1, method);
+                ADD_FAILURE() << "the PCA took a value that is not finite";
+            } catch (const std::invalid_argument& e) {
+                EXPECT_EQ(std::string(e.what()), "PCA: " + place);
+            }
+        }
+    }
 }
 
 TEST_F(ComplexSVDTest, PCAPassesTheMethodToTheSVD) {

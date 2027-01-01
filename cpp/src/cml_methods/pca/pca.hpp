@@ -70,8 +70,8 @@ public:
      *
      * @return PCAResult with scores, loadings, and explained variances.
      *
-     * @throws std::invalid_argument if n_threads < 1, n < 2, or n_components is neither -1 nor in
-     *         [1, min(n, p)].
+     * @throws std::invalid_argument if n_threads < 1, n < 2, n_components is neither -1 nor in
+     *         [1, min(n, p)], or a value of X is not finite.
      */
     static PCAResult fit(
         const Eigen::Ref<const ct::MatrixXcd>& X,
@@ -102,6 +102,9 @@ public:
                 "PCA: n_components must be <= min(n, p). Got: n_components = " + std::to_string(n_components) +
                 ", n = " + std::to_string(n) + ", p = " + std::to_string(X.cols()));
         }
+
+        // The check reads the caller's values: a centered column with one NaN is NaN in every row
+        ctrex::ml_methods::svd::refuse_non_finite("PCA", X);
 
         // Complex mean-centering per column
         ct::MatrixXcd Xc = X;
