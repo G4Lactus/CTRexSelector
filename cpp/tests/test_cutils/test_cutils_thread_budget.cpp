@@ -5,10 +5,14 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstring>
+#include <future>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <Eigen/Core>
 
@@ -66,6 +70,31 @@ bool same_bits(const ct::MatrixXcd& A, const ct::MatrixXcd& B) {
     return A.rows() == B.rows() && A.cols() == B.cols() &&
            std::memcmp(A.data(), B.data(), static_cast<std::size_t>(A.size()) * sizeof(ct::Scalar)) == 0;
 }
+
+/** @brief A guard of Eigen's thread count in a thread of its own. It is alive when the constructor returns,
+ *  and a test ends it with end(). */
+class GuardInAnotherThread {
+public:
+    explicit GuardInAnotherThread(int budget)
+        : thread_([this, budget] {
+              const omp_utils::EigenThreadBudgetGuard guard(budget);
+              alive_.set_value();
+              may_end_.get_future().wait();
+          }) {
+        alive_.get_future().wait();
+    }
+
+    /** @brief Ends the guard and returns when its thread is done. */
+    void end() {
+        may_end_.set_value();
+        thread_.join();
+    }
+
+private:
+    std::promise<void> alive_;
+    std::promise<void> may_end_;
+    std::thread thread_;  // the last member, because the thread uses the two promises
+};
 
 } // namespace
 
@@ -175,6 +204,78 @@ TEST(ThreadBudget, TheEigenGuardSetsAndRestores) {
         EXPECT_EQ(Eigen::nbThreads(), 2);
     }
     Eigen::setNbThreads(before);
+}
+
+/** @brief The count of the host comes back also when the last guard ends in a thread whose OpenMP limit is lower
+ *  than that count: Eigen caps a count at the limit of the calling thread. The limit of the thread stays. */
+TEST(ThreadBudget, TheCountOfTheHostComesBackUnderALowerLimitOfTheThread) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const fx::EigenThreadsScope host(2);
+    const RuntimeTeamScope lower_limit(1);
+    {
+        const omp_utils::EigenThreadBudgetGuard pin(1);
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+    }
+    EXPECT_EQ(Eigen::nbThreads(), 2);
+    EXPECT_EQ(omp_get_max_threads(), 1);  // the limit of the thread is as it was
+}
+
+/** @brief Nested guards that four threads enter and leave at the same time leave Eigen's thread count as it
+ *  was before, in every round. */
+TEST(ThreadBudget, TheGuardsOfSeveralThreadsLeaveTheCountAsItWas) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const fx::EigenThreadsScope host(2);
+    for (int round = 0; round < 100; ++round) {
+        std::atomic<int> waiting{4};
+        std::vector<std::thread> callers;
+        for (const int budget : {1, 2, 1, 2}) {
+            callers.emplace_back([&waiting, budget] {
+                --waiting;
+                while (waiting.load() > 0) { std::this_thread::yield(); }  // the four threads start together
+                for (int repeat = 0; repeat < 50; ++repeat) {
+                    const omp_utils::EigenThreadBudgetGuard outer(budget);
+                    std::this_thread::yield();  // lets another thread in while the guard is alive
+                    const omp_utils::EigenThreadBudgetGuard inner(3 - budget);
+                }
+            });
+        }
+        for (std::thread& caller : callers) { caller.join(); }
+        ASSERT_EQ(Eigen::nbThreads(), 2) << "round " << round;
+    }
+}
+
+/** @brief A pin of one thread holds while a guard of two threads begins and ends in another thread. */
+TEST(ThreadBudget, APinOfOneHoldsThroughTheGuardOfAnotherThread) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const fx::EigenThreadsScope host(2);
+    {
+        const omp_utils::EigenThreadBudgetGuard pin(1);
+        GuardInAnotherThread other(2);
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+        other.end();
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+    }
+    EXPECT_EQ(Eigen::nbThreads(), 2);
+}
+
+/** @brief The guards of one thread nest as they do alone while an older guard lives in another thread, and
+ *  the end of that older guard does not lift the pin. */
+TEST(ThreadBudget, TheNestingOfAThreadIsItsOwn) {
+    if (!fx::eigen_keeps_two_threads()) { GTEST_SKIP() << "Eigen keeps no thread count of two in this build"; }
+    const fx::EigenThreadsScope host(2);
+    GuardInAnotherThread older(2);
+    {
+        const omp_utils::EigenThreadBudgetGuard pin(1);
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+        {
+            const omp_utils::EigenThreadBudgetGuard wider(2);
+            EXPECT_EQ(Eigen::nbThreads(), 2);
+        }
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+        older.end();
+        EXPECT_EQ(Eigen::nbThreads(), 1);
+    }
+    EXPECT_EQ(Eigen::nbThreads(), 2);
 }
 
 /** @brief The work of a loop of seeded engines counts every draw and every seeding, in entries of a plain
