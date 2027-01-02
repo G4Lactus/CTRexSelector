@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from ctrexselector import ml_methods as ml, utils
+from ctrexselector.ctsolvers.ad import CTSolverOptions
+from ctrexselector.ctsolvers.ad.lars_based import CTSolverLARS
 from ctrexselector.ml_methods.clustering import (
     LinkageMethod,
     agglomerative_cluster,
@@ -76,6 +78,59 @@ def test_scaler_refusals_are_value_errors_and_runtime_errors(X):
     with pytest.raises(ValueError, match=r"ZScoreScaler: fit\(\): X\(2, 5\) is not finite"):
         scaler.fit(not_finite)
     assert np.array_equal(scaler.get_scales(), scales)  # a refused fit leaves the earlier one
+
+
+def _lars_solver():
+    rng = np.random.default_rng(3)
+    draw = lambda *shape: np.asfortranarray(rng.standard_normal(shape) + 1j * rng.standard_normal(shape))  # noqa: E731
+    return CTSolverLARS(draw(20, 4), draw(20, 4), draw(20), CTSolverOptions())
+
+
+# Every place that takes a thread count, as a call with that count
+THREAD_COUNT_CALLS = {
+    "ZScoreScaler": lambda n: ml.ZScoreScaler(n_threads=n),
+    "ZScoreScaler.set_num_threads": lambda n: ml.ZScoreScaler().set_num_threads(n),
+    "LpNormScaler": lambda n: ml.LpNormScaler(n_threads=n),
+    "LpNormScaler.set_num_threads": lambda n: ml.LpNormScaler().set_num_threads(n),
+    "ElasticNet": lambda n: ml.ElasticNet(n_threads=n),
+    "ElasticNet.set_num_threads": lambda n: ml.ElasticNet().set_num_threads(n),
+    "SVD": lambda n: ml.SVD(n_threads=n),
+    "SVD.set_num_threads": lambda n: ml.SVD().set_num_threads(n),
+    "PCA": lambda n: ml.PCA(n_threads=n),
+    "PCA.set_num_threads": lambda n: ml.PCA().set_num_threads(n),
+    "Ridge.solve": lambda n: ml.Ridge.solve(np.eye(3, dtype=complex), np.ones(3, dtype=complex), 0.1, n_threads=n),
+    "generate_dummies": lambda n: utils.generate_dummies(4, 2, 1, n_threads=n),
+    "circularity_quotients": lambda n: utils.circularity_quotients(np.eye(3, dtype=complex), n_threads=n),
+    "generate_matched_dummies": lambda n: utils.generate_matched_dummies(4, 2, 1, np.zeros(2, dtype=complex),
+                                                                         n_threads=n),
+    "utils.set_num_threads": lambda n: utils.set_num_threads(utils.set_num_threads(n)),  # sets the former one again
+    "CTSolverOptions": lambda n: CTSolverOptions(n_threads=n),
+    "CTSolverOptions.n_threads": lambda n: setattr(CTSolverOptions(), "n_threads", n),
+    "CTSolverLARS.set_num_threads": lambda n: _lars_solver().set_num_threads(n),
+}
+
+
+@pytest.mark.parametrize("name", sorted(THREAD_COUNT_CALLS))
+def test_a_thread_count_takes_an_integer_alone(name):
+    # pybind11 converts every object with __index__, so a bool and an enumerator would pass as a count
+    call = THREAD_COUNT_CALLS[name]
+    call(2)
+    call(np.int64(2))
+    for value in (True, False, np.bool_(True), ml.NormType.L2, ml.SVDMethod.JACOBI, 2.0, "2"):
+        with pytest.raises(TypeError):
+            call(value)
+
+
+def test_the_threshold_of_a_scaler_takes_a_number_alone(X):
+    for scaler in (ml.ZScoreScaler(), ml.LpNormScaler()):
+        for value in (0, 0.5, np.float64(1e-8), np.float32(0.25), np.int64(0)):
+            assert scaler.fit(X, value).is_fitted()
+            assert scaler.fit_transform(X, thresh=value).shape == X.shape
+        for value in (True, False, ml.NormType.L1, "0.5", None):
+            with pytest.raises(TypeError):
+                scaler.fit(X, value)
+            with pytest.raises(TypeError):
+                scaler.fit_transform(X, thresh=value)
 
 
 def test_center_y(y):
@@ -397,6 +452,13 @@ def test_n_components_beyond_64_bits_is_a_type_error_with_the_value(X, call, nam
     # An object that is no integer is named by its type
     for value, kind in ((2.5, "float"), (1e30, "float"), (None, "NoneType"), ("3", "str"), ([3], "list")):
         assert _type_error_of(call, X, value) == f"{name}: n_components must be an integer. Got: <class '{kind}'>"
+
+
+@pytest.mark.parametrize("call, name", COMPONENT_CALLS)
+def test_n_components_refuses_a_bool(X, call, name):
+    # True is an integer for Python and would keep one component
+    for value in (True, False):
+        assert _type_error_of(call, X, value) == f"{name}: n_components must be an integer. Got: <class 'bool'>"
 
 
 @pytest.mark.parametrize("call, name", COMPONENT_CALLS)

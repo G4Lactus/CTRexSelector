@@ -131,7 +131,7 @@ class CTSolverOMP:
         """
         Configure the exchangeable tie-break band of the greedy solvers: alpha finite and >= 0 (0 = off), floor in [0, 1).
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of the solver's own regions, at least 1.
         """

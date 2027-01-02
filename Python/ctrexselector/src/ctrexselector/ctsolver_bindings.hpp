@@ -183,7 +183,7 @@ void add_standard_ctsolver_methods(py::class_<PySolverWrapper<Solver>>& cls) {
              "Configure the exchangeable tie-break band of the greedy solvers: "
              "alpha finite and >= 0 (0 = off), floor in [0, 1).")
         .def("set_num_threads",
-             [](W& w, int n_threads) { w.core().set_num_threads(n_threads); },
+             [](W& w, ctrex_py::StrictInt n_threads) { w.core().set_num_threads(n_threads); },
              py::arg("n_threads"),
              "Set the thread budget of the solver's own regions, at least 1.")
         .def("get_num_threads", core_getter<W, &Base::get_num_threads>(),
@@ -294,9 +294,13 @@ inline void bind_solver_options(py::module& m) {
                        "(default L2).")
         .def_readwrite("verbose", &ts::CTSolverOptions::verbose,
                        "Print status and diagnostics (default False).")
-        .def_readwrite("n_threads", &ts::CTSolverOptions::n_threads,
-                       "Thread budget of the solver's own regions (default 1, "
-                       "at least 1).")
+        .def_property("n_threads",
+                      [](const ts::CTSolverOptions& options) { return options.n_threads; },
+                      [](ts::CTSolverOptions& options, ctrex_py::StrictInt n_threads) {
+                          options.n_threads = n_threads;
+                      },
+                      "Thread budget of the solver's own regions (default 1, "
+                      "at least 1).")
         .def_readwrite("tol", &ts::CTSolverOptions::tol,
                        "Numerical tolerance, positive and finite (default "
                        "machine epsilon).")

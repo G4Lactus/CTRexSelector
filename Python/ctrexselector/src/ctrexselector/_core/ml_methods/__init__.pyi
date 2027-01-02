@@ -13,13 +13,13 @@ class ZScoreScaler:
 
     A column is constant when its statistic is at most thresh times the one around 0. It is divided by the latter (a zero column by 1), and get_dropped_indices() names it.
     """
-    def __init__(self, center: bool = True, scale: bool = True, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+    def __init__(self, center: bool = True, scale: bool = True, n_threads: int | None = None) -> None:
         ...
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> ZScoreScaler:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: float = 1.4901161193847656e-08) -> ZScoreScaler:
         """
         Compute the centers and the scales of the columns of X, which is never written, and return the scaler. thresh lies in [0, 1). Raises ValueError for a NaN or an infinity in X, and an earlier fit stays then.
         """
-    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: float = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
         """
         Fit X and return its transform as a new complex128 array.
         """
@@ -55,7 +55,7 @@ class ZScoreScaler:
         """
         Whether a fit succeeded so far.
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of the column passes, at least 1. No result depends on it.
         """
@@ -124,13 +124,13 @@ class LpNormScaler:
 
     A column is constant when this norm is at most thresh times the norm of the column itself. It is divided by the latter (a zero column by 1), and get_dropped_indices() names it.
     """
-    def __init__(self, norm_type: NormType = NormType.L2, center: bool = True, scale: bool = True, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+    def __init__(self, norm_type: NormType = NormType.L2, center: bool = True, scale: bool = True, n_threads: int | None = None) -> None:
         ...
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> LpNormScaler:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: float = 1.4901161193847656e-08) -> LpNormScaler:
         """
         Compute the centers and the scales of the columns of X, which is never written, and return the scaler. thresh lies in [0, 1). Raises ValueError for a NaN or an infinity in X, and an earlier fit stays then.
         """
-    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: float = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
         """
         Fit X and return its transform as a new complex128 array.
         """
@@ -170,7 +170,7 @@ class LpNormScaler:
         """
         Whether a fit succeeded so far.
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of the column passes, at least 1. No result depends on it.
         """
@@ -183,7 +183,7 @@ class Ridge:
     Static solver for complex ridge regression.
     """
     @staticmethod
-    def solve(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_: typing.SupportsFloat | typing.SupportsIndex, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+    def solve(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_: typing.SupportsFloat | typing.SupportsIndex, n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
         """
         Solve the complex ridge problem (X^H X + lambda I) beta = X^H y (primal/dual dispatch on the problem shape).
         """
@@ -191,7 +191,7 @@ class ElasticNet:
     """
     Complex pathwise coordinate-descent elastic net (glmnet-style; phase-preserving magnitude soft-threshold).
     """
-    def __init__(self, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+    def __init__(self, n_threads: int | None = None) -> None:
         ...
     @typing.overload
     def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> ElasticNet:
@@ -239,7 +239,7 @@ class ElasticNet:
         """
         Predictions for new data (n_new x n_lambda). Raises ValueError when X_new has another number of columns than the fit, also before a fit.
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of predict(), at least 1. fit() takes one thread.
         """
@@ -357,7 +357,7 @@ class SVD:
     """
     Complex SVD solver. The object holds the algorithm and the thread budget, and compute() takes the matrix.
     """
-    def __init__(self, method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+    def __init__(self, method: SVDMethod = SVDMethod.JACOBI, n_threads: int | None = None) -> None:
         ...
     def compute(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> SVDResult:
         """
@@ -367,7 +367,7 @@ class SVD:
         """
         Thread budget of compute().
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of compute(), at least 1. Only DIVIDE_AND_CONQUER uses the threads.
         """
@@ -388,7 +388,7 @@ class PCA:
     """
     Complex PCA over the SVD of the centered data matrix. The object holds the settings, fit() takes the data, and the getters and transform() read the last fit. center subtracts the complex mean of each column, and normalize then divides each column by its norm.
     """
-    def __init__(self, center: bool = True, normalize: bool = False, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+    def __init__(self, center: bool = True, normalize: bool = False, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: int | None = None) -> None:
         ...
     def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> PCAResult:
         """
@@ -418,7 +418,7 @@ class PCA:
         """
         Scores of the fitted X (n x r), the Z of the result.
         """
-    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_num_threads(self, n_threads: int) -> None:
         """
         Set the thread budget of transform() and of the SVD in fit(), at least 1. In fit() only DIVIDE_AND_CONQUER uses the threads.
         """

@@ -100,7 +100,7 @@ class SyntheticData:
         """
         Noise-free response X @ beta (n).
         """
-def circularity_quotients(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+def circularity_quotients(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
     """
     Circularity quotient of each column of X, sum c^2 / sum |c|^2 with c the column minus its mean: 1 for a real column, -1 for a purely imaginary one, near 0 for a proper one, of modulus at most 1. 0 for a zero column and for a constant one. generate_matched_dummies() takes them. n_threads: None = the budget of the library.
     """
@@ -108,11 +108,11 @@ def generate_data(n: typing.SupportsInt | typing.SupportsIndex, p: typing.Suppor
     """
     Generate a synthetic complex-valued sparse regression problem: a complex Gaussian X, equal coefficients on a random support and proper complex Gaussian noise.
     """
-def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, dist: ctrexselector._core.ctrex_selector_methods.ad.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def generate_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, dist: ctrexselector._core.ctrex_selector_methods.ad.DummyDistribution = ..., col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Generate an (n x p) complex dummy matrix with per-column hashed 64-bit seeding. dist is COMPLEX_GAUSSIAN (the default here). MATCHED is refused, because it needs the quotients (generate_matched_dummies()). col_offset places the block at a global column index within the seed's domain (prefix-stable incremental growth). n_threads: None = the budget of the library. The draws do not depend on it.
     """
-def generate_matched_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, quotients: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+def generate_matched_dummies(n: typing.SupportsInt | typing.SupportsIndex, p: typing.SupportsInt | typing.SupportsIndex, base_seed: typing.SupportsInt | typing.SupportsIndex, quotients: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], col_offset: typing.SupportsInt | typing.SupportsIndex = 0, n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
     """
     Generate an (n x p) matrix of dummies that hold given circularity quotients: column j takes quotients[(col_offset + j) % len(quotients)], of modulus at most 1. Minus its mean the column has norm 1 and sum c^2 / sum |c|^2 is the quotient.
     """
@@ -132,7 +132,7 @@ def mix_seed64(base: typing.SupportsInt | typing.SupportsIndex, index: typing.Su
     """
     Deterministic per-index seed derivation (splitmix64 finalizer, 64-bit; injective in the index for a fixed base).
     """
-def set_num_threads(n_threads: typing.SupportsInt | typing.SupportsIndex) -> int:
+def set_num_threads(n_threads: int) -> int:
     """
     Set the default thread budget of the library, at least 1, and return the former one. The thread count of the process stays as it is.
     """

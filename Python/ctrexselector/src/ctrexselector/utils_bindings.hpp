@@ -115,7 +115,7 @@ inline void bind_utils_module(py::module& m) {
     m.def("generate_dummies",
           [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
              const dummygen::DummyDistribution& dist, std::size_t col_offset,
-             std::optional<int> n_threads) {
+             std::optional<ctrex_py::StrictInt> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_dummies");
               ct::MatrixXcd D(n, p);
               dummygen::generate_dummies(D, static_cast<std::size_t>(n),
@@ -136,7 +136,7 @@ inline void bind_utils_module(py::module& m) {
           "The draws do not depend on it.");
 
     m.def("circularity_quotients",
-          [](const ctrex_py::ComplexArray& X, std::optional<int> n_threads) {
+          [](const ctrex_py::ComplexArray& X, std::optional<ctrex_py::StrictInt> n_threads) {
               return dn::circularity_quotients(ctrex_py::matrix_map(X, "X"),
                                                n_threads.value_or(openmp::get_num_threads()));
           },
@@ -151,7 +151,7 @@ inline void bind_utils_module(py::module& m) {
     m.def("generate_matched_dummies",
           [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
              const ctrex_py::ComplexArray& quotients, std::size_t col_offset,
-             std::optional<int> n_threads) {
+             std::optional<ctrex_py::StrictInt> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_matched_dummies");
               ct::MatrixXcd D(n, p);
               dummygen::generate_matched_dummies(D, static_cast<std::size_t>(n),
@@ -181,7 +181,9 @@ inline void bind_utils_module(py::module& m) {
     // ------------------------------------------------------------------
     m.def("get_num_threads", &openmp::get_num_threads,
           "Default thread budget of the library, 1 at the start.");
-    m.def("set_num_threads", &openmp::set_num_threads, py::arg("n_threads"),
+    m.def("set_num_threads",
+          [](ctrex_py::StrictInt n_threads) { return openmp::set_num_threads(n_threads); },
+          py::arg("n_threads"),
           "Set the default thread budget of the library, at least 1, and "
           "return the former one. The thread count of the process stays as it "
           "is.");

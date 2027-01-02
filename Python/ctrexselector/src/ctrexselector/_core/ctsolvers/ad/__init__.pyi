@@ -113,7 +113,7 @@ class CTSolverOptions:
         Thread budget of the solver's own regions (default 1, at least 1).
         """
     @n_threads.setter
-    def n_threads(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def n_threads(self, arg1: int) -> None:
         ...
     @property
     def normalize(self) -> bool:

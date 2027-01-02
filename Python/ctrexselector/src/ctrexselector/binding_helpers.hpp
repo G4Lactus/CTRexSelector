@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <complex>
 #include <deque>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -145,6 +146,82 @@ void def_keyword_init(Class& cls, const char* name) {
             doc.c_str());
 }
 
+/** @brief True for a Python int and a NumPy integer. A bool and an enumerator are no integers here, although
+ *  pybind11 converts every object with __index__ to one. */
+inline bool is_integer(pybind11::handle value) {
+    if (PyBool_Check(value.ptr())) { return false; }
+    if (PyLong_Check(value.ptr())) { return true; }
+    return pybind11::isinstance(value, pybind11::module_::import("numpy").attr("integer"));
+}
+
+/** @brief True for a Python float, an integer of is_integer() and a NumPy floating-point number. */
+inline bool is_real(pybind11::handle value) {
+    if (PyFloat_Check(value.ptr()) || is_integer(value)) { return true; }
+    return pybind11::isinstance(value, pybind11::module_::import("numpy").attr("floating"));
+}
+
+/** @brief An integer argument, such as a thread count, that takes an integer of is_integer() alone. Another object
+ *  raises the TypeError of pybind11, which shows the signature. The stubs name it int. */
+struct StrictInt {
+    StrictInt(int number = 0) : value(number) {}  // NOLINT(google-explicit-constructor): a number in its place
+    operator int() const noexcept { return value; }  // NOLINT(google-explicit-constructor)
+    int value;
+};
+
+/** @brief A real argument, such as a threshold, that takes a number of is_real() alone. The stubs name it float. */
+struct StrictFloat {
+    StrictFloat(double number = 0.0) : value(number) {}  // NOLINT(google-explicit-constructor)
+    operator double() const noexcept { return value; }  // NOLINT(google-explicit-constructor)
+    double value;
+};
+
 }  // namespace ctrex_py
+
+namespace pybind11::detail {
+
+/** @brief Loads a StrictInt from an integer of is_integer() that fits into an int. */
+template <>
+struct type_caster<ctrex_py::StrictInt> {
+    PYBIND11_TYPE_CASTER(ctrex_py::StrictInt, const_name("int"));
+
+    bool load(handle src, bool /* convert */) {
+        if (!src || !ctrex_py::is_integer(src)) { return false; }
+        const long long number = PyLong_AsLongLong(src.ptr());
+        if (number == -1 && PyErr_Occurred() != nullptr) {
+            PyErr_Clear();
+            return false;
+        }
+        if (number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max()) { return false; }
+        value = ctrex_py::StrictInt(static_cast<int>(number));
+        return true;
+    }
+
+    static handle cast(const ctrex_py::StrictInt& src, return_value_policy /* policy */, handle /* parent */) {
+        return PyLong_FromLong(src.value);
+    }
+};
+
+/** @brief Loads a StrictFloat from a number of is_real(). */
+template <>
+struct type_caster<ctrex_py::StrictFloat> {
+    PYBIND11_TYPE_CASTER(ctrex_py::StrictFloat, const_name("float"));
+
+    bool load(handle src, bool /* convert */) {
+        if (!src || !ctrex_py::is_real(src)) { return false; }
+        const double number = PyFloat_AsDouble(src.ptr());
+        if (number == -1.0 && PyErr_Occurred() != nullptr) {
+            PyErr_Clear();
+            return false;
+        }
+        value = ctrex_py::StrictFloat(number);
+        return true;
+    }
+
+    static handle cast(const ctrex_py::StrictFloat& src, return_value_policy /* policy */, handle /* parent */) {
+        return PyFloat_FromDouble(src.value);
+    }
+};
+
+}  // namespace pybind11::detail
 
 #endif /* CTREX_PYTHON_BINDING_HELPERS_HPP */

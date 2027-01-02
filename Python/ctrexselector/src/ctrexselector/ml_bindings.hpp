@@ -63,13 +63,15 @@ inline void bind_ml_methods(py::module& m) {
     // The methods that the two scalers share. The in-place ones stay in C++: they cannot take a real-valued array.
     const auto def_scaler_methods = [](auto& cls) {
         using Scaler = typename std::remove_reference_t<decltype(cls)>::type;
-        cls.def("set_num_threads", &Scaler::set_num_threads, py::arg("n_threads"),
+        cls.def("set_num_threads",
+                [](Scaler& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
+                py::arg("n_threads"),
                 "Set the thread budget of the column passes, at least 1. No "
                 "result depends on it.")
             .def("get_num_threads", &Scaler::get_num_threads,
                  "Thread budget of the column passes.")
             .def("fit",
-                 [](Scaler& self, const ComplexArray& X, double thresh) -> Scaler& {
+                 [](Scaler& self, const ComplexArray& X, ctrex_py::StrictFloat thresh) -> Scaler& {
                      self.fit(matrix_map(X, "X"), thresh);
                      return self;
                  },
@@ -86,7 +88,7 @@ inline void bind_ml_methods(py::module& m) {
                  "ValueError when X has another number of columns than the fit, "
                  "and RuntimeError before a fit, as every getter of the fit.")
             .def("fit_transform",
-                 [](Scaler& self, const ComplexArray& X, double thresh) {
+                 [](Scaler& self, const ComplexArray& X, ctrex_py::StrictFloat thresh) {
                      return self.fit_transform(matrix_map(X, "X"), thresh);
                  },
                  py::arg("X"), py::arg("thresh") = scaler::constant_column_thresh,
@@ -118,7 +120,7 @@ inline void bind_ml_methods(py::module& m) {
             "A column is constant when its statistic is at most thresh times the "
             "one around 0. It is divided by the latter (a zero column by 1), and "
             "get_dropped_indices() names it.");
-    z_score_scaler.def(py::init([](bool center, bool scale, std::optional<int> n_threads) {
+    z_score_scaler.def(py::init([](bool center, bool scale, std::optional<ctrex_py::StrictInt> n_threads) {
                            return scaler::ZScoreScaler(center, scale, n_threads.value_or(get_num_threads()));
                        }),
                        py::arg("center").noconvert() = true, py::arg("scale").noconvert() = true,
@@ -138,7 +140,8 @@ inline void bind_ml_methods(py::module& m) {
             "A column is constant when this norm is at most thresh times the norm "
             "of the column itself. It is divided by the latter (a zero column by "
             "1), and get_dropped_indices() names it.");
-    lp_norm_scaler.def(py::init([](NormType norm_type, bool center, bool scale, std::optional<int> n_threads) {
+    lp_norm_scaler.def(py::init([](NormType norm_type, bool center, bool scale,
+                                   std::optional<ctrex_py::StrictInt> n_threads) {
                            return scaler::LpNormScaler(norm_type, center, scale,
                                                        n_threads.value_or(get_num_threads()));
                        }),
@@ -187,7 +190,7 @@ inline void bind_ml_methods(py::module& m) {
             "Static solver for complex ridge regression.")
         .def_static("solve",
                     [](const ComplexArray& X, const ComplexArray& y, double lambda,
-                       std::optional<int> n_threads) {
+                       std::optional<ctrex_py::StrictInt> n_threads) {
                         return ridge::Ridge::solve(matrix_map(X, "X"), vector_map(y, "y"), lambda,
                                                    n_threads.value_or(get_num_threads()));
                     },
@@ -204,11 +207,12 @@ inline void bind_ml_methods(py::module& m) {
     py::class_<ms::ElasticNet>(m, "ElasticNet",
             "Complex pathwise coordinate-descent elastic net (glmnet-style; "
             "phase-preserving magnitude soft-threshold).")
-        .def(py::init([](std::optional<int> n_threads) {
+        .def(py::init([](std::optional<ctrex_py::StrictInt> n_threads) {
                  return ms::ElasticNet(n_threads.value_or(get_num_threads()));
              }),
              py::arg("n_threads") = py::none())
-        .def("set_num_threads", &ms::ElasticNet::set_num_threads,
+        .def("set_num_threads",
+             [](ms::ElasticNet& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
              py::arg("n_threads"),
              "Set the thread budget of predict(), at least 1. fit() takes one "
              "thread.")
@@ -343,6 +347,9 @@ inline void bind_ml_methods(py::module& m) {
     // so it would be taken as a number of components. method_argument names its place in the constructor.
     const auto component_count = [](const py::object& n_components, const std::string& function,
                                     const std::string& method_argument) {
+        if (PyBool_Check(n_components.ptr()) != 0) {
+            throw py::type_error(function + ": n_components must be an integer. Got: <class 'bool'>");
+        }
         if (py::isinstance<svd::SVDMethod>(n_components)) {
             throw py::type_error(function + ": n_components must be an integer. Got an SVDMethod, which is an argument "
                                             "of the constructor: " + method_argument + ".");
@@ -373,11 +380,12 @@ inline void bind_ml_methods(py::module& m) {
     py::class_<svd::SVD>(m, "SVD",
             "Complex SVD solver. The object holds the algorithm and the thread "
             "budget, and compute() takes the matrix.")
-        .def(py::init([](svd::SVDMethod method, std::optional<int> n_threads) {
+        .def(py::init([](svd::SVDMethod method, std::optional<ctrex_py::StrictInt> n_threads) {
                  return svd::SVD(method, n_threads.value_or(get_num_threads()));
              }),
              py::arg("method") = svd::SVDMethod::JACOBI, py::arg("n_threads") = py::none())
-        .def("set_num_threads", &svd::SVD::set_num_threads,
+        .def("set_num_threads",
+             [](svd::SVD& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
              py::arg("n_threads"),
              "Set the thread budget of compute(), at least 1. Only "
              "DIVIDE_AND_CONQUER uses the threads.")
@@ -405,13 +413,15 @@ inline void bind_ml_methods(py::module& m) {
             "holds the settings, fit() takes the data, and the getters and "
             "transform() read the last fit. center subtracts the complex mean "
             "of each column, and normalize then divides each column by its norm.")
-        .def(py::init([](bool center, bool normalize, svd::SVDMethod svd_method, std::optional<int> n_threads) {
+        .def(py::init([](bool center, bool normalize, svd::SVDMethod svd_method,
+                         std::optional<ctrex_py::StrictInt> n_threads) {
                  return pca::PCA(center, normalize, svd_method, n_threads.value_or(get_num_threads()));
              }),
              py::arg("center").noconvert() = true, py::arg("normalize").noconvert() = false,
              py::arg("svd_method") = svd::SVDMethod::JACOBI,
              py::arg("n_threads") = py::none())
-        .def("set_num_threads", &pca::PCA::set_num_threads,
+        .def("set_num_threads",
+             [](pca::PCA& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
              py::arg("n_threads"),
              "Set the thread budget of transform() and of the SVD in fit(), at "
              "least 1. In fit() only DIVIDE_AND_CONQUER uses the threads.")
