@@ -164,11 +164,52 @@ jobs:
           path: ./wheelhouse/*.whl
 
   # ---------------------------------------------------------------------------
-  # Publish to PyPI - only on GitHub Release events
+  # Source distribution. The archive carries the C++ library under cpp/
+  # (pyproject.toml, sdist.force-include), so a build from it needs no
+  # checkout. Installing it on a plain Ubuntu and running the tests proves
+  # that the archive is complete. No wheel is involved.
+  # ---------------------------------------------------------------------------
+  build_sdist:
+    name: Build and test the sdist
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Eigen 5 from its source, as the C++ tests install it: the package of
+      # Ubuntu is Eigen 3.4. OpenMP comes with GCC.
+      - name: Install the C++ dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcereal-dev
+          curl -fsSL https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz | tar xz -C /tmp
+          cmake -S /tmp/eigen-5.0.1 -B /tmp/eigen-build -DEIGEN_BUILD_BLAS=OFF -DEIGEN_BUILD_LAPACK=OFF \
+            -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          sudo cmake --install /tmp/eigen-build
+
+      - name: Build the sdist
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip build
+          .venv/bin/python -m build --sdist --outdir dist Python/ctrexselector
+          ls -l dist
+
+      - name: Install from the sdist and run the tests
+        run: |
+          .venv/bin/python -m pip install dist/ctrexselector-*.tar.gz pytest
+          .venv/bin/python -X faulthandler -m pytest Python/ctrexselector/tests -x -q
+
+      - name: Upload sdist artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  # ---------------------------------------------------------------------------
+  # Publish to PyPI - only on GitHub Release events, the wheels and the sdist
   # ---------------------------------------------------------------------------
   publish:
     name: Publish to PyPI
-    needs: [build_wheels]
+    needs: [build_wheels, build_sdist]
     runs-on: ubuntu-24.04
     if: github.event_name == 'release'
     environment: pypi
@@ -183,10 +224,17 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      # The tag of the release has the form v<version>, and every wheel carries
-      # this version (v0.1.0 for ctrexselector-0.1.0-...). A mistyped tag or a
-      # version that was not raised stops here, before anything reaches PyPI.
-      - name: Check the release tag against the wheels
+      - name: Download the sdist artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist/
+
+      # The tag of the release has the form v<version>, and every wheel and the
+      # sdist carry this version (v0.1.0 for ctrexselector-0.1.0-...). A mistyped
+      # tag or a version that was not raised stops here, before anything reaches
+      # PyPI.
+      - name: Check the release tag against the artifacts
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -195,16 +243,17 @@ jobs:
             echo "::error::release tag '$TAG' is not of the form v<version>"
             exit 1
           fi
-          wheels=0 status=0
+          wheels=0 sdists=0 status=0
           for file in dist/*; do
             name=$(basename "$file")
             case "$name" in
               ctrexselector-"$version"-*.whl) wheels=$((wheels + 1)) ;;
+              ctrexselector-"$version".tar.gz) sdists=$((sdists + 1)) ;;
               *) echo "::error::$name does not carry version $version of tag $TAG"; status=1 ;;
             esac
           done
-          if [ "$wheels" -eq 0 ]; then
-            echo "::error::dist/ holds no wheel of version $version"
+          if [ "$wheels" -eq 0 ] || [ "$sdists" -ne 1 ]; then
+            echo "::error::dist/ holds $wheels wheels and $sdists sdists for version $version"
             status=1
           fi
           ls -l dist

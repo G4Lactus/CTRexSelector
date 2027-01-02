@@ -27,9 +27,15 @@ set(CTREX_BUILD_DEMOS OFF CACHE BOOL "Disable demos for Python" FORCE)
 # default, so this only bites the manylinux wheel build.)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Add the cpp/ directory containing the core CTRexSelector C++ library.
+# The core CTRexSelector C++ library: an sdist carries it under cpp/ (see
+# pyproject.toml), and a checkout of the repository reaches it two levels up.
 # EXCLUDE_FROM_ALL skips its install rules: a wheel holds the extension alone.
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../cpp ${CMAKE_CURRENT_BINARY_DIR}/ctrex_core EXCLUDE_FROM_ALL)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cpp/CMakeLists.txt")
+    set(CTREX_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cpp")
+else()
+    set(CTREX_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../cpp")
+endif()
+add_subdirectory(${CTREX_CPP_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ctrex_core EXCLUDE_FROM_ALL)
 
 # Create the Python extension module mapped to _core
 pybind11_add_module(_core src/ctrexselector/bindings.cpp)
