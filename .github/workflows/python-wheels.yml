@@ -2,11 +2,12 @@ name: Python Wheels
 
 on:
   push:
-    # Pushes to main only. The Python bindings are updated after the C++
-    # interface, so a development branch does not build them. A pull request,
-    # a release and a start by hand have their own triggers. Only a published
-    # release runs the job that uploads to PyPI.
-    branches: [main]
+    # Every branch, so the bindings are built and tested on the three systems
+    # before a change reaches main. Branches alone: the push of a tag starts no
+    # run (path filters do not apply to tags), and a release starts the
+    # workflow through its own trigger below. Only a published release runs
+    # the job that uploads to PyPI.
+    branches: ['**']
     paths:
       - 'Python/**'
       - 'cpp/**'
@@ -32,8 +33,9 @@ jobs:
       fail-fast: false
       matrix:
         # macos-15 is the oldest arm64 image of GitHub, and the oldest one gives
-        # the wheels their widest range of macOS versions.
-        os: [ubuntu-latest, macos-15, windows-latest]
+        # the wheels their widest range of macOS versions. ubuntu-24.04 pins the
+        # host of the manylinux container.
+        os: [ubuntu-24.04, macos-15, windows-latest]
 
     steps:
       - uses: actions/checkout@v7
@@ -72,15 +74,17 @@ jobs:
           Write-Host "Staged $($dll.FullName)"
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2.0
+        uses: pypa/cibuildwheel@v4.3.5
         with:
           package-dir: Python/ctrexselector
           output-dir: wheelhouse
         env:
-          # Build CPython 3.10-3.14 (matches requires-python >= 3.10); skip
-          # PyPy and musl-based Linux
-          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-*"
-          CIBW_SKIP: "*-musllinux_*"
+          # Build CPython 3.10-3.15 (matches requires-python >= 3.10); skip
+          # PyPy, musl-based Linux and the free-threaded interpreters, which
+          # cibuildwheel builds by default for 3.14+ and the bindings do not
+          # support
+          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*"
+          CIBW_SKIP: "*-musllinux_* cp31?t-*"
 
           # Run the package test suite against every built wheel so an
           # unimportable or broken wheel can never reach PyPI. faulthandler
@@ -143,6 +147,16 @@ jobs:
           CIBW_BEFORE_BUILD_WINDOWS: pip install delvewheel
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path C:/libomp -w {dest_dir} {wheel}
 
+      # cibuildwheel drops an identifier that its selector filters out without a
+      # word, so every Python version of CIBW_BUILD must have its wheel
+      - name: Check that every Python version has a wheel
+        shell: bash
+        run: |
+          for v in 310 311 312 313 314 315; do
+            ls wheelhouse/*-cp$v-cp$v-*.whl > /dev/null 2>&1 \
+              || { echo "::error::no cp$v wheel on ${{ matrix.os }}"; exit 1; }
+          done
+
       - name: Upload wheel artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -155,7 +169,7 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: [build_wheels]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: github.event_name == 'release'
     environment: pypi
     permissions:
