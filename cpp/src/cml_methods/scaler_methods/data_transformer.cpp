@@ -59,11 +59,11 @@ bool centered_entries_are_finite(const Eigen::Ref<const ct::VectorXcd>& col, ct:
 
 // ===================================================================================
 
-DataTransformer::DataTransformer(bool center, bool scale, int n_threads)
+DataTransformer::DataTransformer(const char* name, bool center, bool scale, int n_threads)
     : center_(center), scale_(scale), n_threads_(n_threads) {
-    // get_name() belongs to the derived class, which does not exist yet
     if (n_threads < 1) {
-        throw std::invalid_argument("scaler: n_threads must be >= 1. Got: " + std::to_string(n_threads));
+        throw std::invalid_argument(std::string(name) + ": n_threads must be >= 1. Got: " +
+                                    std::to_string(n_threads));
     }
 }
 

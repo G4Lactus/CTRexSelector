@@ -62,7 +62,7 @@ def test_scaler_switches_refuse_what_is_no_bool(value):
 
 
 def test_scaler_refusals_are_value_errors_and_runtime_errors(X):
-    with pytest.raises(ValueError, match=r"scaler: n_threads must be >= 1\. Got: 0"):
+    with pytest.raises(ValueError, match=r"ZScoreScaler: n_threads must be >= 1\. Got: 0"):
         ml.ZScoreScaler(n_threads=0)
     scaler = ml.ZScoreScaler()
     with pytest.raises(RuntimeError, match=r"ZScoreScaler: transform\(\) called before fit\(\)"):

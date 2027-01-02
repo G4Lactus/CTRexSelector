@@ -115,8 +115,9 @@ public:
 
 protected:
     /** @brief Constructs the base with the two switches and the thread budget of the column passes.
+     *  @param name Name of the derived class for the error text. get_name() is not there yet in this constructor.
      *  @throws std::invalid_argument if @p n_threads is below 1. */
-    DataTransformer(bool center, bool scale, int n_threads);
+    DataTransformer(const char* name, bool center, bool scale, int n_threads);
 
     // Protected, so that no object is cut down to its base
     DataTransformer(const DataTransformer&) = default;

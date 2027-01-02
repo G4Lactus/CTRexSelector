@@ -255,16 +255,21 @@ TEST_F(ComplexScalerTest, FitRefusesAValueThatIsNotFiniteAndKeepsTheEarlierFit) 
     }
 }
 
-/** @brief A thread budget below 1 is refused by the constructors and by set_num_threads(), and the budget stays. */
+/** @brief A thread budget below 1 is refused by the constructors and by set_num_threads() with the name of the
+ *  class, and the budget stays. */
 TEST_F(ComplexScalerTest, AThreadBudgetBelowOneIsRefused) {
     try {
         (void)scaler::ZScoreScaler(/*center=*/true, /*scale=*/true, /*n_threads=*/0);
         ADD_FAILURE() << "a scaler with a budget of 0 threads was constructed";
     } catch (const std::invalid_argument& e) {
-        EXPECT_STREQ(e.what(), "scaler: n_threads must be >= 1. Got: 0");
+        EXPECT_STREQ(e.what(), "ZScoreScaler: n_threads must be >= 1. Got: 0");
     }
-    EXPECT_THROW((void)scaler::LpNormScaler(scaler::LpNormScaler::NormType::L2, true, true, /*n_threads=*/-2),
-                 std::invalid_argument);
+    try {
+        (void)scaler::LpNormScaler(scaler::LpNormScaler::NormType::L2, true, true, /*n_threads=*/-2);
+        ADD_FAILURE() << "a scaler with a budget of -2 threads was constructed";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ(e.what(), "LpNormScaler: n_threads must be >= 1. Got: -2");
+    }
 
     scaler::ZScoreScaler z_score(/*center=*/true, /*scale=*/true, /*n_threads=*/2);
     try {

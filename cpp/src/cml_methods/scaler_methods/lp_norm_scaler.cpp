@@ -22,7 +22,7 @@ namespace ctrex::ml_methods::scaler_methods {
 // ===================================================================================
 
 LpNormScaler::LpNormScaler(NormType norm_type, bool center, bool scale, int n_threads)
-    : DataTransformer(center, scale, n_threads), norm_type_(norm_type) {
+    : DataTransformer("LpNormScaler", center, scale, n_threads), norm_type_(norm_type) {
     if (norm_type != NormType::L1 && norm_type != NormType::L2) {
         throw std::invalid_argument("LpNormScaler: unknown norm_type.");
     }

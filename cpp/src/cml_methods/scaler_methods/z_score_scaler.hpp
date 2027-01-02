@@ -44,7 +44,7 @@ public:
      *  @throws std::invalid_argument if @p n_threads is below 1. */
     explicit ZScoreScaler(bool center = true, bool scale = true,
                           int n_threads = ctrex::utils::openmp::get_num_threads())
-        : DataTransformer(center, scale, n_threads) {}
+        : DataTransformer("ZScoreScaler", center, scale, n_threads) {}
 
     /** @brief Returns "ZScoreScaler". */
     [[nodiscard]] std::string get_name() const override { return "ZScoreScaler"; }
