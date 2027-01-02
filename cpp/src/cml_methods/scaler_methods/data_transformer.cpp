@@ -32,8 +32,12 @@ namespace fpc = ctrex::utils::fp_classify;
 
 namespace {
 
-/** @brief What the column pass of fit() found in a column. */
-enum class ColumnResult { ORDINARY, CONSTANT, NOT_FINITE, OUT_OF_RANGE };
+/** @brief What the column pass of fit() found in a column. LARGE is decided after the pass, in a smaller unit. */
+enum class ColumnResult { ORDINARY, CONSTANT, NOT_FINITE, OUT_OF_RANGE, LARGE };
+
+/** @brief Factor of the smaller unit in which a column with a statistic beyond the range is measured again. It is a
+ *  power of two, so the entries keep their digits. */
+constexpr double smaller_unit = 0x1p-64;
 
 /** @brief Returns the first row of a column with a NaN or an infinity, or -1 without one. */
 Eigen::Index first_non_finite(const Eigen::Ref<const ct::VectorXcd>& col) {
@@ -41,6 +45,14 @@ Eigen::Index first_non_finite(const Eigen::Ref<const ct::VectorXcd>& col) {
         if (!fpc::isfinite(col(i))) { return i; }
     }
     return -1;
+}
+
+/** @brief Returns whether every entry of a column minus @p center is finite. */
+bool centered_entries_are_finite(const Eigen::Ref<const ct::VectorXcd>& col, ct::Scalar center) {
+    for (Eigen::Index i = 0; i < col.size(); ++i) {
+        if (!fpc::isfinite(col(i) - center)) { return false; }
+    }
+    return true;
 }
 
 }  // namespace
@@ -97,24 +109,45 @@ DataTransformer& DataTransformer::fit(const Eigen::Ref<const ct::MatrixXcd>& X, 
             continue;
         }
 
-        // The mean takes the sum of the column, and a sum that overflows is not finite
-        if (center_) { centers(j) = X.col(j).mean(); }
-        if (!fpc::isfinite(centers(j))) {
-            result = ColumnResult::OUT_OF_RANGE;
+        if (center_) {
+            centers(j) = X.col(j).mean();
+            // The sum of finite entries can leave the range although their mean lies within it
+            if (!fpc::isfinite(centers(j))) { centers(j) = (X.col(j) / static_cast<double>(n)).sum(); }
+        }
+        if (!scale_) {
+            // Centering alone: an entry minus the center can leave the range
+            if (center_ && !centered_entries_are_finite(X.col(j), centers(j))) { result = ColumnResult::OUT_OF_RANGE; }
             continue;
         }
-        if (!scale_) { continue; }
 
         const double stat = compute_scale_stat(X.col(j), centers(j));
         const double raw_stat = center_ ? compute_scale_stat(X.col(j), ct::Scalar(0.0, 0.0)) : stat;
         if (!fpc::isfinite(stat) || !fpc::isfinite(raw_stat)) {
-            result = ColumnResult::OUT_OF_RANGE;
+            result = ColumnResult::LARGE;
         } else if (stat <= thresh * raw_stat) {
             result = ColumnResult::CONSTANT;
             scales(j) = raw_stat > 0.0 ? raw_stat : 1.0;
         } else {
             scales(j) = stat;
         }
+    }
+
+    // A statistic follows the unit of its column. A column with a statistic beyond the range is measured again in a
+    // smaller unit, after the team because that takes memory. It is refused only when an entry minus the center, or
+    // the scale that the column gets, is beyond the range.
+    for (Eigen::Index j = 0; j < p; ++j) {
+        ColumnResult& result = results[static_cast<std::size_t>(j)];
+        if (result != ColumnResult::LARGE) { continue; }
+        result = ColumnResult::OUT_OF_RANGE;
+        if (!centered_entries_are_finite(X.col(j), centers(j))) { continue; }
+        const ct::VectorXcd smaller = X.col(j) * smaller_unit;
+        const double stat = compute_scale_stat(smaller, centers(j) * smaller_unit);
+        const double raw_stat = center_ ? compute_scale_stat(smaller, ct::Scalar(0.0, 0.0)) : stat;
+        const bool constant = stat <= thresh * raw_stat;
+        const double scale = (constant ? raw_stat : stat) / smaller_unit;
+        if (!fpc::isfinite(scale)) { continue; }
+        scales(j) = scale;
+        result = constant ? ColumnResult::CONSTANT : ColumnResult::ORDINARY;
     }
 
     // No exception leaves the team, so the refusals come here. They name the first column, whatever the budget is.

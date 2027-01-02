@@ -413,9 +413,17 @@ def _beyond_the_range(X, what):
     return X
 
 
-@pytest.mark.parametrize("what, center, normalize", [
-    ("norm", True, True), ("norm", False, True), ("sum", True, True), ("sum", True, False),
-])
+def test_pca_takes_a_column_whose_sum_is_beyond_the_range_of_a_double(X):
+    # The mean is taken from the entries divided by n. Without normalize the variance is beyond the range.
+    large = _beyond_the_range(X, "sum")
+    model = ml.PCA(center=True, normalize=True)
+    model.fit(large)
+    assert np.isclose(model.get_means()[3], 4.725e307, rtol=1e-12, atol=0.0)
+    with pytest.raises(ValueError, match="PCA: the explained variance exceeds the range of a double"):
+        ml.PCA(center=True, normalize=False).fit(large)
+
+
+@pytest.mark.parametrize("what, center, normalize", [("norm", True, True), ("norm", False, True)])
 def test_pca_refuses_a_column_beyond_the_range_of_a_double(X, what, center, normalize):
     large = _beyond_the_range(X, what)
     before = large.copy()

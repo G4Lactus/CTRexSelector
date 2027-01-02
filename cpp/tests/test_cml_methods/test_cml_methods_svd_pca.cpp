@@ -607,8 +607,8 @@ TEST_F(ComplexSVDTest, WithoutCenteringAConstantColumnHasItsOwnNorm) {
     }
 }
 
-/** @brief A finite column whose sum or norm exceeds the range of a double is refused with its number. The refusal
- *  leaves the earlier fit and the matrix of the caller. */
+/** @brief A finite column whose norm exceeds the range of a double is refused with its number, and the refusal
+ *  leaves the earlier fit and the matrix of the caller. A sum beyond the range is no reason: the mean fits. */
 TEST_F(ComplexSVDTest, AColumnBeyondTheRangeOfADoubleIsRefusedWithItsNumber) {
     const auto expect_refused = [](const ct::MatrixXcd& large, bool center, bool normalize, const std::string& what) {
         SCOPED_TRACE(what + (center ? ", center" : ", no center") + (normalize ? ", normalize" : ", no normalize"));
@@ -640,9 +640,15 @@ TEST_F(ComplexSVDTest, AColumnBeyondTheRangeOfADoubleIsRefusedWithItsNumber) {
         large_sum(i, 3) = entry;
         large_imaginary_sum(i, 3) = ct::Scalar(0.0, entry);
     }
-    for (const bool normalize : {true, false}) {
-        expect_refused(large_sum, true, normalize, "sum");
-        expect_refused(large_imaginary_sum, true, normalize, "sum of the imaginary parts");
+    // The mean of that column is 4.725e307, taken from the entries divided by n. Normalized the centered column
+    // fits, and without normalization its variance is beyond the range.
+    for (const ct::MatrixXcd& X : {large_sum, large_imaginary_sum}) {
+        pca::PCA centered(true, true);
+        const pca::PCAResult result = centered.fit(X);
+        EXPECT_NEAR(std::abs(centered.get_means()(3)) / 4.725e307, 1.0, 1e-12);
+        EXPECT_NEAR((result.Z * result.V.adjoint()).col(3).norm(), 1.0, 1e-12);
+        EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)pca::PCA(true, false).fit(X); }),
+                  "PCA: the explained variance exceeds the range of a double. Scale X down, or set normalize.");
     }
 
     // Without centering no sum is taken, and the norm of that column is in the range
@@ -672,6 +678,60 @@ TEST_F(ComplexSVDTest, AHugeUnitWithinTheRangeScalesTheVariances) {
             EXPECT_LE((of_one_column - expected).cwiseAbs().maxCoeff(), 1e-12 * expected(0));
         }
     });
+}
+
+/** @brief The SVD refuses a finite matrix whose norm exceeds the range of a double: its largest singular value would
+ *  be infinity. Data in the unit 1e300 are within the range, with the singular values of the unit 1 times the unit. */
+TEST_F(ComplexSVDTest, TheSVDRefusesAMatrixWhoseNormExceedsTheRange) {
+    ct::MatrixXcd beyond = ct::MatrixXcd::Zero(3, 2);
+    beyond.col(0) << 1.7e308, -1.0e308, -1.0e308;  // the norm of this column is 2.2e308
+    beyond.col(1) << 1.0, 2.0, 4.0;
+    for (const auto method : {svd::SVDMethod::JACOBI, svd::SVDMethod::DIVIDE_AND_CONQUER}) {
+        SCOPED_TRACE(static_cast<int>(method));
+        const svd::SVD solver(method);
+        EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)solver.compute(beyond); }),
+                  "SVD: the norm of X exceeds the range of a double. Scale X down.");
+        const ct::VectorXd expected = solver.compute(X_).S;
+        const ct::VectorXd in_a_large_unit = solver.compute(1e300 * X_).S;
+        EXPECT_LE((in_a_large_unit / 1e300 - expected).cwiseAbs().maxCoeff(), 1e-12 * expected(0));
+    }
+}
+
+/** @brief Without normalization the PCA refuses data whose largest variance leaves the range of a double: infinity
+ *  in large units, lost digits and zero in small ones. Normalized columns fit in each of these units, a zero matrix
+ *  has the variance 0, and a refusal leaves the earlier fit. */
+TEST_F(ComplexSVDTest, ThePCARefusesAVarianceOutsideTheRange) {
+    const std::string above =
+        "PCA: the explained variance exceeds the range of a double. Scale X down, or set normalize.";
+    const std::string below =
+        "PCA: the explained variance falls below the range of a double. Scale X up, or set normalize.";
+    const ct::VectorXd normalized = pca::PCA(true, true).fit(X_).explained_variance;
+    pca::PCA model;
+    (void)model.fit(X_);
+    const pca::PCA before = model;
+    for (const auto& [unit, text] : {std::pair<double, std::string>{1e200, above}, {1e-155, below}, {1e-170, below}}) {
+        SCOPED_TRACE(unit);
+        const ct::MatrixXcd X = unit * X_;
+        EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)model.fit(X); }), text);
+        EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)pca::PCA(false, false).fit(X); }), text);
+        expect_same_fit(model, before, "the earlier fit");
+        const ct::VectorXd variances = pca::PCA(true, true).fit(X).explained_variance;
+        EXPECT_LE((variances - normalized).cwiseAbs().maxCoeff(), 1e-12 * normalized(0));
+    }
+    const ct::VectorXd of_zeros = pca::PCA().fit(ct::MatrixXcd::Zero(5, 3)).explained_variance;
+    EXPECT_EQ(of_zeros.cwiseAbs().maxCoeff(), 0.0);
+}
+
+/** @brief The PCA names itself and the column when an entry minus the mean leaves the range, also without
+ *  normalization, and it names itself when the norm of the matrix exceeds the range. */
+TEST_F(ComplexSVDTest, ThePCANamesItselfWhenCenteredDataLeaveTheRange) {
+    ct::MatrixXcd X = ct::MatrixXcd::Zero(3, 2);
+    X.col(0) << 1.0, 2.0, 4.0;
+    X.col(1) << 1.7e308, -1.0e308, -1.0e308;  // the mean is -1e307, and 1.7e308 + 1e307 is beyond the range
+    EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)pca::PCA(true, false).fit(X); }),
+              "PCA: the sum or the norm of column 1 of X exceeds the range of a double. Scale X down.");
+    EXPECT_EQ(refusal_of<std::invalid_argument>([&] { (void)pca::PCA(false, false).fit(X); }),
+              "PCA: the norm of X exceeds the range of a double. Scale X down.");
 }
 
 /** @brief The test of a constant column compares the centered norm with the raw norm, at 2^-26 = 1.5e-8. */

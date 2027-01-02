@@ -80,6 +80,18 @@ inline void refuse_non_finite(const char* owner, const Eigen::Ref<const ct::Matr
 }
 
 
+/** @brief Refuses a matrix whose norm exceeds the range of a double. The largest singular value is at most that
+ *  norm, so the factors of a matrix that passes are finite.
+ *  @param owner Name in front of the error text.
+ *  @throws std::invalid_argument if the norm of X is not finite. */
+inline void refuse_norm_above_range(const char* owner, const Eigen::Ref<const ct::MatrixXcd>& X) {
+    if (!ctrex::utils::fp_classify::isfinite(X.stableNorm())) {
+        throw std::invalid_argument(std::string(owner) +
+                                    ": the norm of X exceeds the range of a double. Scale X down.");
+    }
+}
+
+
 /** @brief Refuses a number of components that an n x p matrix does not have: -1 (all) and [1, min(n, p)] pass.
  *  @param owner Name in front of the error text.
  *  @throws std::invalid_argument with the number that was given. */
@@ -126,7 +138,8 @@ public:
 
     /** @brief Returns the thin SVD of X (n x p), which is only read, with its @p n_components leading triplets: a
      *  number in [1, min(n, p)], or -1 for all. Every triplet is computed in any case.
-     *  @throws std::invalid_argument if X is empty or holds a value that is not finite, or for another number.
+     *  @throws std::invalid_argument if X is empty or holds a value that is not finite, if the norm of X exceeds the
+     *          range of a double, or for another number.
      *  @throws std::runtime_error if the decomposition does not succeed. */
     [[nodiscard]] SVDResult compute(const Eigen::Ref<const ct::MatrixXcd>& X, Eigen::Index n_components = -1) const {
         // Eigen's products run on the budget of this object for the scope of the call
@@ -139,6 +152,7 @@ public:
         }
         check_n_components("SVD", n_components, X.rows(), X.cols());
         refuse_non_finite("SVD", X);
+        refuse_norm_above_range("SVD", X);
 
         const Eigen::Index r = n_components == -1 ? std::min(X.rows(), X.cols()) : n_components;
         if (method_ == SVDMethod::DIVIDE_AND_CONQUER) {

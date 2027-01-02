@@ -50,8 +50,8 @@ public:
     /** @brief Computes the centers and the scales of the columns of X (n x p), which is only read. A column whose
      *  statistic is at most @p thresh times its raw statistic, the one around 0, is constant. Its scale is the raw
      *  statistic, or 1 for a zero column, and get_dropped_indices() names it.
-     *  @throws std::invalid_argument if X is empty, has too few rows, holds a NaN, an infinity or a column whose sum or
-     *          norm exceeds the range of a double, or if @p thresh lies outside [0, 1). An earlier fit stays then. */
+     *  @throws std::invalid_argument if X is empty, has too few rows, holds a NaN, an infinity or a column whose scale
+     *          or centered entry exceeds the range of a double, or if @p thresh lies outside [0, 1). */
     DataTransformer& fit(const Eigen::Ref<const ct::MatrixXcd>& X, double thresh = constant_column_thresh);
 
     /** @brief Transforms X in place: x' = (x - center) / scale. Its values are not checked.
@@ -124,8 +124,9 @@ protected:
     DataTransformer(DataTransformer&&) noexcept = default;
     DataTransformer& operator=(DataTransformer&&) noexcept = default;
 
-    /** @brief Returns the statistic of a column around @p center, a number >= 0. fit() asks for the one around the
-     *  center of the column and for the raw one around 0, and it refuses a column with one that is not finite.
+    /** @brief Returns the statistic of a column around @p center, a number >= 0 that follows the unit: c times the
+     *  column and the center give c times the statistic. fit() asks for the one around the center and for the raw
+     *  one around 0, and it measures a column again in a smaller unit when one of them is not finite.
      *  Several threads can call it, and it must not throw. */
     [[nodiscard]] virtual double compute_scale_stat(const Eigen::Ref<const ct::VectorXcd>& col,
                                                     ct::Scalar center) const = 0;

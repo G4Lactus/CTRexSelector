@@ -299,6 +299,95 @@ TEST_F(ComplexScalerTest, ATransformBeforeAFitIsRefused) {
     EXPECT_THROW((void)z_score.get_dropped_indices(), std::logic_error);
 }
 
+/** @brief A column whose sum exceeds the range of a double is scaled when its mean and its scale lie within it: the
+ *  entries are divided by the number of rows before they are summed. */
+TEST_F(ComplexScalerTest, AColumnWhoseSumLeavesTheRangeIsScaled) {
+    const double unit = 1e306;
+    ct::MatrixXcd X = unit * X_;
+    ASSERT_GT(std::abs(X.col(0).sum().imag()), std::numeric_limits<double>::max());
+    scaler::ZScoreScaler in_the_unit_one;
+    in_the_unit_one.fit(X_);
+    scaler::ZScoreScaler z_score;
+    z_score.fit_transform_inplace(X);
+    for (Eigen::Index j = 0; j < p_; ++j) {
+        const ct::Scalar center = in_the_unit_one.get_centers()(j);
+        const double scale = in_the_unit_one.get_scales()(j);
+        EXPECT_LE(std::abs(z_score.get_centers()(j) / unit - center), 1e-12 * std::abs(center)) << "column " << j;
+        EXPECT_NEAR(z_score.get_scales()(j) / unit, scale, 1e-12 * scale) << "column " << j;
+        EXPECT_NEAR(X.col(j).squaredNorm(), static_cast<double>(n_ - 1), 1e-9) << "column " << j;
+    }
+}
+
+/** @brief A column whose entry minus the mean leaves the range is refused with its number, with centering alone as
+ *  with scaling. */
+TEST_F(ComplexScalerTest, AColumnWhoseCenteredEntryLeavesTheRangeIsRefused) {
+    ct::MatrixXcd X = X_.topRows(3);
+    X.col(4) << 1.7e308, -1.0e308, -1.0e308;  // the mean is -1e307, and 1.7e308 + 1e307 is beyond the range
+    for (const bool scale : {false, true}) {
+        scaler::ZScoreScaler z_score(/*center=*/true, scale);
+        try {
+            z_score.fit(X);
+            ADD_FAILURE() << "the column was fitted, scale " << scale;
+        } catch (const std::invalid_argument& e) {
+            EXPECT_STREQ(e.what(), "ZScoreScaler: fit(): the sum or the norm of column 4 of X exceeds the range of a "
+                                   "double. Scale X down.");
+        }
+        EXPECT_FALSE(z_score.is_fitted());
+    }
+}
+
+/** @brief A column that varies is scaled also where its statistic about 0 is beyond the range: a statistic follows
+ *  the unit, so the column is measured in a smaller one. The scale is the one of the unit 1 times the unit. */
+TEST_F(ComplexScalerTest, AVaryingColumnWhoseNormAboutZeroLeavesTheRangeIsScaled) {
+    const double unit = 2e307;
+    ct::MatrixXcd in_the_unit_one(n_, 1);
+    dummygen::generate_dummies(in_the_unit_one, static_cast<std::size_t>(n_), 1, 11);
+    in_the_unit_one = ct::MatrixXcd::Ones(n_, 1) + 0.01 * in_the_unit_one;
+    const ct::MatrixXcd large = unit * in_the_unit_one;
+    ASSERT_GT(large.col(0).stableNorm(), std::numeric_limits<double>::max());
+
+    using NormType = scaler::LpNormScaler::NormType;
+    scaler::ZScoreScaler z_score;
+    scaler::ZScoreScaler z_score_of_one;
+    scaler::LpNormScaler l2(NormType::L2);
+    scaler::LpNormScaler l2_of_one(NormType::L2);
+    scaler::LpNormScaler l1(NormType::L1);
+    scaler::LpNormScaler l1_of_one(NormType::L1);
+    const auto expect_scaled = [&](scaler::DataTransformer& of_large, scaler::DataTransformer& of_one,
+                                   const std::string& name) {
+        const ct::MatrixXcd scaled = of_large.fit_transform(large);
+        const ct::MatrixXcd expected = of_one.fit_transform(in_the_unit_one);
+        const double scale = of_one.get_scales()(0);
+        EXPECT_NEAR(of_large.get_scales()(0) / unit, scale, 1e-10 * scale) << name;
+        EXPECT_TRUE(of_large.get_dropped_indices().empty()) << name;
+        EXPECT_LE((scaled - expected).norm(), 1e-9 * expected.norm()) << name;
+    };
+    expect_scaled(z_score, z_score_of_one, "z-score");
+    expect_scaled(l2, l2_of_one, "L2");
+    expect_scaled(l1, l1_of_one, "L1");
+}
+
+/** @brief A constant column whose norm is beyond the range is listed when its scale fits: the z-score divides it by
+ *  its statistic about 0, the modulus of the constant times sqrt(n / (n - 1)). The L2 norm of the same column is
+ *  beyond the range, so LpNormScaler refuses it. */
+TEST_F(ComplexScalerTest, AConstantColumnBeyondTheRangeIsListedOrRefused) {
+    ct::MatrixXcd X = X_;
+    X.col(5).setConstant(ct::Scalar(2e307, 0.0));
+    scaler::ZScoreScaler z_score;
+    z_score.fit(X);
+    EXPECT_EQ(z_score.get_dropped_indices(), std::vector<std::size_t>{5});
+    const double scale = 2e307 * std::sqrt(static_cast<double>(n_) / static_cast<double>(n_ - 1));
+    EXPECT_NEAR(z_score.get_scales()(5), scale, 1e-12 * scale);
+
+    try {
+        scaler::LpNormScaler().fit(X);
+        ADD_FAILURE() << "a constant column with an L2 norm beyond the range was fitted";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ(e.what(), "LpNormScaler: fit(): the sum or the norm of column 5 of X exceeds the range of a "
+                               "double. Scale X down.");
+    }
+}
+
 TEST_F(ComplexScalerTest, CenterY) {
     ct::VectorXcd y(4);
     y << ct::Scalar(1.0, 1.0), ct::Scalar(3.0, -1.0),

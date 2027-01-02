@@ -22,6 +22,7 @@
 // ===================================================================================
 
 // std includes
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -114,8 +115,9 @@ public:
 
     /** @brief Fits X (n x p, n >= 2), which is only read, and returns the result that the accessors also hold.
      *  @param n_components Number of components to keep, in [1, min(n, p)] (-1 = all).
-     *  @throws std::invalid_argument if n < 2, for another number of components, if a value of X is not finite, or if
-     *          the sum or the norm of a column exceeds the range of a double. An earlier fit stays then. */
+     *  @throws std::invalid_argument if n < 2, for another number of components, if a value of X is not finite, if
+     *          the norm of a centered column or of X exceeds the range of a double, or if the largest variance
+     *          leaves that range on either side. An earlier fit stays then. */
     PCAResult fit(const Eigen::Ref<const ct::MatrixXcd>& X, Eigen::Index n_components = -1) {
         // Eigen's products run on the budget of this object for the scope of the call
         const ctrex::utils::openmp::EigenThreadBudgetGuard eigen_threads(n_threads_);
@@ -139,15 +141,18 @@ public:
         if (center_ || normalize_) {
             ct::MatrixXcd Xc = X;
             preprocess(Xc, means, norms);
+            svd::refuse_norm_above_range("PCA", Xc);
             factors = solver.compute(Xc, n_components);
         } else {
+            svd::refuse_norm_above_range("PCA", X);
             factors = solver.compute(X, n_components);
         }
 
         PCAResult result;
+        result.explained_variance = factors.S.array().square() / static_cast<double>(n - 1);
+        check_largest_variance(factors.S(0), result.explained_variance(0));
         result.Z = factors.U * factors.S.asDiagonal();
         result.V = std::move(factors.V);
-        result.explained_variance = factors.S.array().square() / static_cast<double>(n - 1);
 
         // The copy comes first, so an earlier fit also stays when it runs out of memory
         PCAResult returned = result;
@@ -206,19 +211,36 @@ private:
     /** @brief Bound of the constant-column test, sqrt(machine epsilon), as in the scaler and the selectors. */
     static constexpr double constant_column_ratio = 0x1p-26;
 
+    /** @brief Refuses a fit whose largest variance is no normal number of a double: infinity for data in large units,
+     *  and zero or a number without its digits for data in small units. A zero matrix keeps its variance 0.
+     *  @throws std::invalid_argument that names the side of the range. Normalized columns never reach it. */
+    static void check_largest_variance(double largest_singular_value, double largest_variance) {
+        if (!ctrex::utils::fp_classify::isfinite(largest_variance)) {
+            throw std::invalid_argument(
+                "PCA: the explained variance exceeds the range of a double. Scale X down, or set normalize.");
+        }
+        if (largest_singular_value > 0.0 && largest_variance < std::numeric_limits<double>::min()) {
+            throw std::invalid_argument(
+                "PCA: the explained variance falls below the range of a double. Scale X up, or set normalize.");
+        }
+    }
+
     /** @brief Centers and normalizes the columns of @p Xc as the settings say and stores the means and the norms.
      *  A zero column, and under centering a constant one, becomes zero and keeps the norm 1. The stable norm holds
      *  for every unit of X.
-     *  @throws std::invalid_argument if the sum or the norm of a column exceeds the range of a double. */
+     *  @throws std::invalid_argument if the norm of a centered column exceeds the range of a double. */
     void preprocess(ct::MatrixXcd& Xc, ct::VectorXcd& means, ct::VectorXd& norms) const {
         namespace fpc = ctrex::utils::fp_classify;
         for (Eigen::Index j = 0; j < Xc.cols(); ++j) {
             const double raw_norm = normalize_ ? Xc.col(j).stableNorm() : 0.0;
             if (center_) {
                 means(j) = Xc.col(j).mean();
+                // The sum of finite entries can leave the range although their mean lies within it
+                if (!fpc::isfinite(means(j))) { means(j) = (Xc.col(j) / static_cast<double>(Xc.rows())).sum(); }
                 Xc.col(j).array() -= means(j);
             }
-            const double norm = normalize_ ? Xc.col(j).stableNorm() : 1.0;
+            // Asked without normalization as well: an entry minus the mean can leave the range
+            const double norm = Xc.col(j).stableNorm();
             // The mean is asked as well: under a consumer's fast-math a column of NaN can have a finite norm
             if (!fpc::isfinite(means(j)) || !fpc::isfinite(norm)) {
                 throw std::invalid_argument(
