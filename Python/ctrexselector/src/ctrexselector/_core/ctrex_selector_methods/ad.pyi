@@ -321,7 +321,7 @@ class CTSolverParams:
         Width of the exchangeable-tie band of CTOMP, finite and >= 0 (default 0 = off). A CTRexDAControl starts at 0.25, and a caller who replaces its solver_params as a whole sets 0 again. The other solvers do not read it. T-Rex+GVS refuses any value but the default.
         """
     @exch_tie_alpha.setter
-    def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def exch_tie_alpha(self, arg1: float) -> None:
         ...
     @property
     def exch_tie_floor(self) -> float:
@@ -329,7 +329,7 @@ class CTSolverParams:
         Minimum |correlation| of an exchangeable-tie candidate, in [0, 1) (default 0.5), read when exch_tie_alpha > 0. T-Rex+GVS refuses any value but the default.
         """
     @exch_tie_floor.setter
-    def exch_tie_floor(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def exch_tie_floor(self, arg1: float) -> None:
         ...
     @property
     def lambda2(self) -> float:
@@ -337,7 +337,7 @@ class CTSolverParams:
         Ridge or group penalty of the elastic-net solvers, >= 0 (default 0.1), stated for columns of norm 1. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. T-Rex+GVS reads the lambda2 of its own control and refuses any value but the default here.
         """
     @lambda2.setter
-    def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def lambda2(self, arg1: float) -> None:
         ...
     @property
     def tol(self) -> float:
@@ -345,7 +345,7 @@ class CTSolverParams:
         Numerical tolerance of the solver, positive and finite (default machine epsilon).
         """
     @tol.setter
-    def tol(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def tol(self, arg1: float) -> None:
         ...
 class CTRexControl:
     """
@@ -363,7 +363,7 @@ class CTRexControl:
         Number of random experiments (default 20, at least 2).
         """
     @K.setter
-    def K(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def K(self, arg1: int) -> None:
         ...
     @property
     def center(self) -> bool:
@@ -371,7 +371,7 @@ class CTRexControl:
         Center X and y before scaling (complex intercept absorption). Default False: sensing models (steering / Vandermonde / Fourier dictionaries) have no intercept, and centering annihilates constant atoms. Enable only when the model contains a complex intercept. A dummy keeps the share of its mean that the columns of X show, 0 under center.
         """
     @center.setter
-    def center(self, arg0: bool) -> None:
+    def center(self, arg1: bool) -> None:
         ...
     @property
     def dummy_distribution(self) -> DummyDistribution:
@@ -395,7 +395,7 @@ class CTRexControl:
         Maximum dummy multiplier (default 10, at least 1).
         """
     @max_dummy_multiplier.setter
-    def max_dummy_multiplier(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def max_dummy_multiplier(self, arg1: int) -> None:
         ...
     @property
     def max_inner_threads(self) -> int:
@@ -403,7 +403,7 @@ class CTRexControl:
         Thread budget of the solvers and of the column passes of the selector (default 1, at least 1).
         """
     @max_inner_threads.setter
-    def max_inner_threads(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def max_inner_threads(self, arg1: int) -> None:
         ...
     @property
     def max_outer_threads(self) -> int:
@@ -411,7 +411,7 @@ class CTRexControl:
         Threads of the parallel K-loop (default 1, at least 1), capped at K. Not read while parallel_rnd_experiments is False.
         """
     @max_outer_threads.setter
-    def max_outer_threads(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def max_outer_threads(self, arg1: int) -> None:
         ...
     @property
     def opt_thresh(self) -> float:
@@ -419,7 +419,7 @@ class CTRexControl:
         Voting level of the L-loop FDP check, in [0, 1] (default 0.75).
         """
     @opt_thresh.setter
-    def opt_thresh(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def opt_thresh(self, arg1: float) -> None:
         ...
     @property
     def parallel_rnd_experiments(self) -> bool:
@@ -427,7 +427,7 @@ class CTRexControl:
         Run the K random experiments in parallel (default False: in sequence). It takes effect with max_outer_threads above 1.
         """
     @parallel_rnd_experiments.setter
-    def parallel_rnd_experiments(self, arg0: bool) -> None:
+    def parallel_rnd_experiments(self, arg1: bool) -> None:
         ...
     @property
     def scaling_mode(self) -> ScalingMode:
@@ -443,7 +443,7 @@ class CTRexControl:
         Seed of the dummy generation, 64 bits wide. A seed >= 0 makes the run reproducible, a negative seed (default -1) draws from the hardware entropy source.
         """
     @seed.setter
-    def seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def seed(self, arg1: int) -> None:
         ...
     @property
     def solver_params(self) -> CTSolverParams:
@@ -467,7 +467,7 @@ class CTRexControl:
         Consecutive non-increasing T-loop iterations before the stagnation stop fires (default 5, at least 1).
         """
     @tloop_max_stagnant_steps.setter
-    def tloop_max_stagnant_steps(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def tloop_max_stagnant_steps(self, arg1: int) -> None:
         ...
     @property
     def tloop_stagnation_stop(self) -> bool | None:
@@ -475,7 +475,7 @@ class CTRexControl:
         T-loop stagnation stop. None (default) = AUTO by solver family: on for greedy solvers (CTOMP), off for the path solvers.
         """
     @tloop_stagnation_stop.setter
-    def tloop_stagnation_stop(self, arg0: bool | None) -> None:
+    def tloop_stagnation_stop(self, arg1: bool | None) -> None:
         ...
     @property
     def use_max_T_stop(self) -> bool:
@@ -483,7 +483,7 @@ class CTRexControl:
         Cap T_stop at min(num_dummies, ceil(n / 2)) (default True).
         """
     @use_max_T_stop.setter
-    def use_max_T_stop(self, arg0: bool) -> None:
+    def use_max_T_stop(self, arg1: bool) -> None:
         ...
     @property
     def verbose(self) -> bool:
@@ -491,7 +491,7 @@ class CTRexControl:
         Verbose progress output (default True).
         """
     @verbose.setter
-    def verbose(self, arg0: bool) -> None:
+    def verbose(self, arg1: bool) -> None:
         ...
 class CTRexResult:
     """
@@ -571,7 +571,7 @@ class CTRexSelector:
     """
     Complex T-Rex selector: FDR-controlled variable selection for high-dimensional complex-valued linear regression. X is accessed zero-copy: normalized IN PLACE at construction and restored to its original values up to rounding at the end of select(), by restore(), or when the selector is garbage-collected. Constructing a second live selector on the same buffer raises. y is copied, and the copy is centered only under CTRexControl.center.
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, ctrex_control: CTRexControl = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], tFDR: float, ctrex_control: CTRexControl = ...) -> None:
         """
         Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied. A derived control belongs to its own selector and raises TypeError.
         """
@@ -823,7 +823,7 @@ class CTRexGVSControl(CTRexControl):
         Correlation threshold in (0, 1): the tree is cut at height 1 - corr_max (default 0.5).
         """
     @corr_max.setter
-    def corr_max(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def corr_max(self, arg1: float) -> None:
         ...
     @property
     def cv_dfmax_ratio(self) -> float:
@@ -831,7 +831,7 @@ class CTRexGVSControl(CTRexControl):
         CV_*_IEN_CCD only: support cap of the lambda_1 paths as a share of the rows of the smallest training fold, finite (default 0.8). A path ends at its first point with more nonzero coefficients. A value <= 0 switches the cap off, and a larger one takes longer.
         """
     @cv_dfmax_ratio.setter
-    def cv_dfmax_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def cv_dfmax_ratio(self, arg1: float) -> None:
         ...
     @property
     def cv_lambda_min_ratio(self) -> float:
@@ -839,7 +839,7 @@ class CTRexGVSControl(CTRexControl):
         Grid ratio of CV_1SE_CCD, its smallest lambda over its largest one (default 1e-3). A value outside (0, 1) is refused at construction when this rule runs.
         """
     @cv_lambda_min_ratio.setter
-    def cv_lambda_min_ratio(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def cv_lambda_min_ratio(self, arg1: float) -> None:
         ...
     @property
     def cv_n_folds(self) -> int:
@@ -847,7 +847,7 @@ class CTRexGVSControl(CTRexControl):
         Folds of every lambda2 rule, in [2, n] (default 10). The smallest training fold needs 2 rows, so 2 folds need n >= 4.
         """
     @cv_n_folds.setter
-    def cv_n_folds(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def cv_n_folds(self, arg1: int) -> None:
         ...
     @property
     def cv_n_lambda(self) -> int:
@@ -855,7 +855,7 @@ class CTRexGVSControl(CTRexControl):
         Grid size of CV_1SE_CCD, at least 2 (default 100).
         """
     @cv_n_lambda.setter
-    def cv_n_lambda(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def cv_n_lambda(self, arg1: int) -> None:
         ...
     @property
     def cv_n_lambda1(self) -> int:
@@ -863,7 +863,7 @@ class CTRexGVSControl(CTRexControl):
         CV_*_IEN_CCD only: nuisance lambda_1 path length, at least 2 (default 40, profiled out).
         """
     @cv_n_lambda1.setter
-    def cv_n_lambda1(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def cv_n_lambda1(self, arg1: int) -> None:
         ...
     @property
     def cv_n_lambda2(self) -> int:
@@ -871,7 +871,7 @@ class CTRexGVSControl(CTRexControl):
         CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, at least 2 (default 100).
         """
     @cv_n_lambda2.setter
-    def cv_n_lambda2(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def cv_n_lambda2(self, arg1: int) -> None:
         ...
     @property
     def cv_seed(self) -> int:
@@ -879,7 +879,7 @@ class CTRexGVSControl(CTRexControl):
         Seed for the CV fold permutation. Negative (default -1) = derived from the selector seed. A rule reads only the low 32 bits of either seed, so 5 and 5 + 2**32 give the same folds.
         """
     @cv_seed.setter
-    def cv_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def cv_seed(self, arg1: int) -> None:
         ...
     @property
     def group_labels(self) -> list[str]:
@@ -911,7 +911,7 @@ class CTRexGVSControl(CTRexControl):
         L2 penalty, stated for columns of norm 1, as the default and the pick of a rule are. The selector applies it times 1 under L2, times n - 1 under ZSCORE, and as it is under NONE. A value that is not finite, also after this product, is refused at construction. Negative (default -1) = the choice of lambda2_method. 0 switches the grouping effect of the solver off.
         """
     @lambda2.setter
-    def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def lambda2(self, arg1: float) -> None:
         ...
     @property
     def lambda2_method(self) -> GVSLambda2Method:
@@ -927,7 +927,7 @@ class CTRexGVSControl(CTRexControl):
         Optional prior cluster assignment (length p, ids from 0 to M - 1 without gaps). Empty (default) = auto-clustering (HAC). Reading the field returns a copy, so a change needs an assignment.
         """
     @prior_groups.setter
-    def prior_groups(self, arg0: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
+    def prior_groups(self, arg1: collections.abc.Sequence[int]) -> None:
         ...
     @property
     def svd_method(self) -> ctrexselector._core.ml_methods.SVDMethod:
@@ -1049,7 +1049,7 @@ class CTRexGVSSelector(CTRexSelector):
     lambda2 where the control gives no value and no rule, on both tracks and for columns of norm 1.
     """
 
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, gvs_control: CTRexGVSControl = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], tFDR: float, gvs_control: CTRexGVSControl = ...) -> None:
         """
         Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied.
         """
@@ -1170,7 +1170,7 @@ class CTRexDAControl(CTRexControl):
         AR1: correlation coefficient of neighboring columns in [-1, 1], of which the magnitude counts. AUTO_ESTIMATE_CORRELATION (default) requests the estimate, the mean modulus of the coherence of neighboring columns.
         """
     @corr_coef.setter
-    def corr_coef(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def corr_coef(self, arg1: float) -> None:
         ...
     @property
     def da_method(self) -> DAMethod:
@@ -1186,7 +1186,7 @@ class CTRexDAControl(CTRexControl):
         Number of rho-grid points, in [2, p] for BT and PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> min(20, p). One point is refused for BT and PRIOR_GROUPS, because a variable without a proportional column is then never selected.
         """
     @hc_grid_length.setter
-    def hc_grid_length(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def hc_grid_length(self, arg1: int) -> None:
         ...
     @property
     def hc_linkage(self) -> ctrexselector._core.ml_methods.clustering.LinkageMethod:
@@ -1202,7 +1202,7 @@ class CTRexDAControl(CTRexControl):
         Prior group labels (L levels x p, non-negative). Non-empty forces PRIOR_GROUPS. Hard merge constraints for the within-group sub-clustering, not deflation neighborhoods. Without a group of two columns nothing is selected, and select() warns. Reading the field returns a copy, so a change needs an assignment.
         """
     @prior_groups.setter
-    def prior_groups(self, arg0: collections.abc.Sequence[collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]]) -> None:
+    def prior_groups(self, arg1: collections.abc.Sequence[collections.abc.Sequence[int]]) -> None:
         ...
     @property
     def rho_thresh_da(self) -> float:
@@ -1210,7 +1210,7 @@ class CTRexDAControl(CTRexControl):
         Correlation threshold that sets the window of AR1, in [0, 1) (default 0.02). The other methods do not read it and refuse a value outside [0, 1].
         """
     @rho_thresh_da.setter
-    def rho_thresh_da(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def rho_thresh_da(self, arg1: float) -> None:
         ...
 class CTRexDAResult(CTRexResult):
     """
@@ -1255,7 +1255,7 @@ class CTRexDASelector(CTRexSelector):
     """
     Dependency-aware Complex T-Rex selector: deflates each variable's selection frequency by a penalty derived from its correlated neighbors. NN can exceed a small target on groups of columns at a correlation of about 0.8 with one active variable per group and weak signals, with CT-LARS as well as with CT-OMP (mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = 60, p = 150, 100 data sets each).
     """
-    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"], tFDR: typing.SupportsFloat | typing.SupportsIndex, da_control: CTRexDAControl = ...) -> None:
+    def __init__(self, X: typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]", "flags.writeable", "flags.f_contiguous"], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], tFDR: float, da_control: CTRexDAControl = ...) -> None:
         """
         Construct the selector on X (n x p) and y (n) at the target FDR level tFDR in [0, 1]. The control is copied.
         """

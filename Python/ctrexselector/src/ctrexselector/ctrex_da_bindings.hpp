@@ -85,32 +85,36 @@ inline void bind_ctrex_da(py::module& m) {
         .def_readwrite("da_method", &da::CTRexDAControl::da_method,
                        "Neighbor-definition method (default BT). PRIOR_GROUPS "
                        "replaces it if prior_groups is set.")
-        .def_readwrite("corr_coef", &da::CTRexDAControl::corr_coef,
-                       "AR1: correlation coefficient of neighboring columns in "
-                       "[-1, 1], of which the magnitude counts. "
-                       "AUTO_ESTIMATE_CORRELATION (default) requests the "
-                       "estimate, the mean modulus of the coherence of "
-                       "neighboring columns.")
-        .def_readwrite("rho_thresh_da", &da::CTRexDAControl::rho_thresh_da,
-                       "Correlation threshold that sets the window of AR1, in "
-                       "[0, 1) (default 0.02). The other methods do not read it "
-                       "and refuse a value outside [0, 1].")
+        .def_property("corr_coef", ctrex_py::number_getter(&da::CTRexDAControl::corr_coef),
+                      ctrex_py::number_setter(&da::CTRexDAControl::corr_coef),
+                      "AR1: correlation coefficient of neighboring columns in "
+                      "[-1, 1], of which the magnitude counts. "
+                      "AUTO_ESTIMATE_CORRELATION (default) requests the "
+                      "estimate, the mean modulus of the coherence of "
+                      "neighboring columns.")
+        .def_property("rho_thresh_da", ctrex_py::number_getter(&da::CTRexDAControl::rho_thresh_da),
+                      ctrex_py::number_setter(&da::CTRexDAControl::rho_thresh_da),
+                      "Correlation threshold that sets the window of AR1, in "
+                      "[0, 1) (default 0.02). The other methods do not read it "
+                      "and refuse a value outside [0, 1].")
         .def_readwrite("hc_linkage", &da::CTRexDAControl::hc_linkage,
                        "BT/PRIOR_GROUPS clustering linkage: SINGLE (default), "
                        "COMPLETE, AVERAGE or WPGMA. WARD is refused.")
-        .def_readwrite("hc_grid_length", &da::CTRexDAControl::hc_grid_length,
-                       "Number of rho-grid points, in [2, p] for BT and "
-                       "PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> "
-                       "min(20, p). One point is refused for BT and "
-                       "PRIOR_GROUPS, because a variable without a "
-                       "proportional column is then never selected.")
-        .def_readwrite("prior_groups", &da::CTRexDAControl::prior_groups,
-                       "Prior group labels (L levels x p, non-negative). "
-                       "Non-empty forces PRIOR_GROUPS. Hard merge constraints "
-                       "for the within-group sub-clustering, not deflation "
-                       "neighborhoods. Without a group of two columns nothing "
-                       "is selected, and select() warns. Reading the field "
-                       "returns a copy, so a change needs an assignment.");
+        .def_property("hc_grid_length", ctrex_py::number_getter(&da::CTRexDAControl::hc_grid_length),
+                      ctrex_py::number_setter(&da::CTRexDAControl::hc_grid_length),
+                      "Number of rho-grid points, in [2, p] for BT and "
+                      "PRIOR_GROUPS and in [1, p] for NN. 0 (default) -> "
+                      "min(20, p). One point is refused for BT and "
+                      "PRIOR_GROUPS, because a variable without a "
+                      "proportional column is then never selected.")
+        .def_property("prior_groups", ctrex_py::number_getter(&da::CTRexDAControl::prior_groups),
+                      ctrex_py::number_setter(&da::CTRexDAControl::prior_groups),
+                      "Prior group labels (L levels x p, non-negative). "
+                      "Non-empty forces PRIOR_GROUPS. Hard merge constraints "
+                      "for the within-group sub-clustering, not deflation "
+                      "neighborhoods. Without a group of two columns nothing "
+                      "is selected, and select() warns. Reading the field "
+                      "returns a copy, so a change needs an assignment.");
     ctrex_py::def_keyword_init<da::CTRexDAControl>(control, "CTRexDAControl");
 
     py::class_<da::CTRexDAResult, tc::CTRexResult>(m, "CTRexDAResult",
@@ -153,9 +157,10 @@ inline void bind_ctrex_da(py::module& m) {
             "per group and weak signals, with CT-LARS as well as with CT-OMP "
             "(mean FDP 0.18 and 0.21 at a target of 0.1 in complex data, n = "
             "60, p = 150, 100 data sets each).")
-        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
-                      const Eigen::Ref<const ct::VectorXcd>&, double,
-                      const da::CTRexDAControl&>(),
+        .def(py::init(ctrex_py::strict([](Eigen::Ref<ct::MatrixXcd> X, const ctrex_py::ComplexArray& y,
+                                          double tFDR, const da::CTRexDAControl& da_control) {
+                 return new PyCTRexDASelector(X, ctrex_py::vector_map(y, "y"), tFDR, da_control);
+             })),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("da_control") = da::CTRexDAControl(),
              py::keep_alive<1, 2>(),

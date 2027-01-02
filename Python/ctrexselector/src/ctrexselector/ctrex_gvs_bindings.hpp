@@ -106,11 +106,12 @@ inline void bind_ctrex_gvs(py::module& m) {
     control
         .def_readwrite("gvs_type", &tg::CTRexGVSControl::gvs_type,
                        "Penalty flavor (default EN).")
-        .def_readwrite("prior_groups", &tg::CTRexGVSControl::prior_groups,
-                       "Optional prior cluster assignment (length p, ids from "
-                       "0 to M - 1 without gaps). Empty (default) = "
-                       "auto-clustering (HAC). Reading the field returns a "
-                       "copy, so a change needs an assignment.")
+        .def_property("prior_groups", ctrex_py::number_getter(&tg::CTRexGVSControl::prior_groups),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::prior_groups),
+                      "Optional prior cluster assignment (length p, ids from "
+                      "0 to M - 1 without gaps). Empty (default) = "
+                      "auto-clustering (HAC). Reading the field returns a "
+                      "copy, so a change needs an assignment.")
         .def_readwrite("group_labels", &tg::CTRexGVSControl::group_labels,
                        "Optional names of the groups of prior_groups, one per "
                        "group. Refused without prior_groups.")
@@ -119,50 +120,59 @@ inline void bind_ctrex_gvs(py::module& m) {
                        "AVERAGE or WPGMA. WARD is refused at construction, "
                        "also beside prior_groups, because its merge heights "
                        "are no coherence distances.")
-        .def_readwrite("corr_max", &tg::CTRexGVSControl::corr_max,
-                       "Correlation threshold in (0, 1): the tree is cut at "
-                       "height 1 - corr_max (default 0.5).")
-        .def_readwrite("lambda2", &tg::CTRexGVSControl::lambda2,
-                       "L2 penalty, stated for columns of norm 1, as the "
-                       "default and the pick of a rule are. The selector "
-                       "applies it times 1 under L2, times n - 1 under ZSCORE, "
-                       "and as it is under NONE. A value that is not finite, "
-                       "also after this product, is refused at construction. "
-                       "Negative (default -1) = the choice of lambda2_method. "
-                       "0 switches the grouping effect of the solver off.")
+        .def_property("corr_max", ctrex_py::number_getter(&tg::CTRexGVSControl::corr_max),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::corr_max),
+                      "Correlation threshold in (0, 1): the tree is cut at "
+                      "height 1 - corr_max (default 0.5).")
+        .def_property("lambda2", ctrex_py::number_getter(&tg::CTRexGVSControl::lambda2),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::lambda2),
+                      "L2 penalty, stated for columns of norm 1, as the "
+                      "default and the pick of a rule are. The selector "
+                      "applies it times 1 under L2, times n - 1 under ZSCORE, "
+                      "and as it is under NONE. A value that is not finite, "
+                      "also after this product, is refused at construction. "
+                      "Negative (default -1) = the choice of lambda2_method. "
+                      "0 switches the grouping effect of the solver off.")
         .def_readwrite("lambda2_method", &tg::CTRexGVSControl::lambda2_method,
                        "Read when lambda2 < 0. AUTO (default) stands for the "
                        "fixed CTRexGVSSelector.default_lambda2 on both tracks, "
                        "and every other value names a cross-validation rule. A "
                        "CV_*_IEN_CCD rule with gvs_type = EN is refused at "
                        "construction.")
-        .def_readwrite("cv_lambda_min_ratio", &tg::CTRexGVSControl::cv_lambda_min_ratio,
-                       "Grid ratio of CV_1SE_CCD, its smallest lambda over its "
-                       "largest one (default 1e-3). A value outside (0, 1) is "
-                       "refused at construction when this rule runs.")
-        .def_readwrite("cv_n_lambda", &tg::CTRexGVSControl::cv_n_lambda,
-                       "Grid size of CV_1SE_CCD, at least 2 (default 100).")
-        .def_readwrite("cv_n_folds", &tg::CTRexGVSControl::cv_n_folds,
-                       "Folds of every lambda2 rule, in [2, n] (default 10). "
-                       "The smallest training fold needs 2 rows, so 2 folds "
-                       "need n >= 4.")
-        .def_readwrite("cv_n_lambda2", &tg::CTRexGVSControl::cv_n_lambda2,
-                       "CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, "
-                       "at least 2 (default 100).")
-        .def_readwrite("cv_n_lambda1", &tg::CTRexGVSControl::cv_n_lambda1,
-                       "CV_*_IEN_CCD only: nuisance lambda_1 path length, at "
-                       "least 2 (default 40, profiled out).")
-        .def_readwrite("cv_dfmax_ratio", &tg::CTRexGVSControl::cv_dfmax_ratio,
-                       "CV_*_IEN_CCD only: support cap of the lambda_1 paths "
-                       "as a share of the rows of the smallest training fold, "
-                       "finite (default 0.8). A path ends at its first point "
-                       "with more nonzero coefficients. A value <= 0 switches "
-                       "the cap off, and a larger one takes longer.")
-        .def_readwrite("cv_seed", &tg::CTRexGVSControl::cv_seed,
-                       "Seed for the CV fold permutation. Negative (default "
-                       "-1) = derived from the selector seed. A rule reads only "
-                       "the low 32 bits of either seed, so 5 and 5 + 2**32 give "
-                       "the same folds.")
+        .def_property("cv_lambda_min_ratio", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_lambda_min_ratio),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_lambda_min_ratio),
+                      "Grid ratio of CV_1SE_CCD, its smallest lambda over its "
+                      "largest one (default 1e-3). A value outside (0, 1) is "
+                      "refused at construction when this rule runs.")
+        .def_property("cv_n_lambda", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_n_lambda),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_n_lambda),
+                      "Grid size of CV_1SE_CCD, at least 2 (default 100).")
+        .def_property("cv_n_folds", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_n_folds),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_n_folds),
+                      "Folds of every lambda2 rule, in [2, n] (default 10). "
+                      "The smallest training fold needs 2 rows, so 2 folds "
+                      "need n >= 4.")
+        .def_property("cv_n_lambda2", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_n_lambda2),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_n_lambda2),
+                      "CV_*_IEN_CCD only: lambda2 grid size of the 2D scan, "
+                      "at least 2 (default 100).")
+        .def_property("cv_n_lambda1", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_n_lambda1),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_n_lambda1),
+                      "CV_*_IEN_CCD only: nuisance lambda_1 path length, at "
+                      "least 2 (default 40, profiled out).")
+        .def_property("cv_dfmax_ratio", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_dfmax_ratio),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_dfmax_ratio),
+                      "CV_*_IEN_CCD only: support cap of the lambda_1 paths "
+                      "as a share of the rows of the smallest training fold, "
+                      "finite (default 0.8). A path ends at its first point "
+                      "with more nonzero coefficients. A value <= 0 switches "
+                      "the cap off, and a larger one takes longer.")
+        .def_property("cv_seed", ctrex_py::number_getter(&tg::CTRexGVSControl::cv_seed),
+                      ctrex_py::number_setter(&tg::CTRexGVSControl::cv_seed),
+                      "Seed for the CV fold permutation. Negative (default "
+                      "-1) = derived from the selector seed. A rule reads only "
+                      "the low 32 bits of either seed, so 5 and 5 + 2**32 give "
+                      "the same folds.")
         .def_readwrite("svd_method", &tg::CTRexGVSControl::svd_method,
                        "Algorithm of the SVD behind the factor of a MATCHED "
                        "cluster with fewer than n / 2 members (default "
@@ -254,9 +264,10 @@ inline void bind_ctrex_gvs(py::module& m) {
             "Complex T-Rex selector with grouped variable selection "
             "(coherence clustering or prior groups, cluster dummies, and the "
             "EN or IEN penalty in the solver).")
-        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
-                      const Eigen::Ref<const ct::VectorXcd>&, double,
-                      const tg::CTRexGVSControl&>(),
+        .def(py::init(ctrex_py::strict([](Eigen::Ref<ct::MatrixXcd> X, const ctrex_py::ComplexArray& y,
+                                          double tFDR, const tg::CTRexGVSControl& gvs_control) {
+                 return new PyCTRexGVSSelector(X, ctrex_py::vector_map(y, "y"), tFDR, gvs_control);
+             })),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("gvs_control") = tg::CTRexGVSControl(),
              py::keep_alive<1, 2>(),

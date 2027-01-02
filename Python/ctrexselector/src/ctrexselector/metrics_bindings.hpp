@@ -33,7 +33,7 @@ inline void bind_metrics_module(py::module& m) {
     // From index sets
     // ------------------------------------------------------------------
     const auto def_index_metric = [&m](const char* name, auto metric, const char* doc) {
-        m.def(name, metric, py::arg("selected_indices"), py::arg("true_support"), doc);
+        m.def(name, ctrex_py::strict(metric), py::arg("selected_indices"), py::arg("true_support"), doc);
     };
     def_index_metric("true_positives", &metrics::true_positives,
                      "Number of selected variables that are active.");
@@ -85,17 +85,17 @@ inline void bind_metrics_module(py::module& m) {
     // From coefficient vectors
     // ------------------------------------------------------------------
     m.def("fdp_dense",
-          [](const ComplexArray& beta_hat, const ComplexArray& beta, double eps) {
+          ctrex_py::strict([](const ComplexArray& beta_hat, const ComplexArray& beta, double eps) {
               return metrics::fdp_dense(vector_map(beta_hat, "beta_hat"), vector_map(beta, "beta"), eps);
-          },
+          }),
           py::arg("beta_hat"), py::arg("beta"),
           py::arg("eps") = std::numeric_limits<double>::epsilon(),
           "False discovery proportion from the estimated and the true "
           "coefficients. A variable counts when |beta| > eps.");
     m.def("tpp_dense",
-          [](const ComplexArray& beta_hat, const ComplexArray& beta, double eps) {
+          ctrex_py::strict([](const ComplexArray& beta_hat, const ComplexArray& beta, double eps) {
               return metrics::tpp_dense(vector_map(beta_hat, "beta_hat"), vector_map(beta, "beta"), eps);
-          },
+          }),
           py::arg("beta_hat"), py::arg("beta"),
           py::arg("eps") = std::numeric_limits<double>::epsilon(),
           "True positive proportion from the estimated and the true "

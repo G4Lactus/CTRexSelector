@@ -64,17 +64,17 @@ inline void bind_ml_methods(py::module& m) {
     const auto def_scaler_methods = [](auto& cls) {
         using Scaler = typename std::remove_reference_t<decltype(cls)>::type;
         cls.def("set_num_threads",
-                [](Scaler& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
+                ctrex_py::strict([](Scaler& self, int n_threads) { self.set_num_threads(n_threads); }),
                 py::arg("n_threads"),
                 "Set the thread budget of the column passes, at least 1. No "
                 "result depends on it.")
             .def("get_num_threads", &Scaler::get_num_threads,
                  "Thread budget of the column passes.")
             .def("fit",
-                 [](Scaler& self, const ComplexArray& X, ctrex_py::StrictFloat thresh) -> Scaler& {
+                 ctrex_py::strict([](Scaler& self, const ComplexArray& X, double thresh) -> Scaler& {
                      self.fit(matrix_map(X, "X"), thresh);
                      return self;
-                 },
+                 }),
                  py::arg("X"), py::arg("thresh") = scaler::constant_column_thresh,
                  py::return_value_policy::reference_internal,
                  "Compute the centers and the scales of the columns of X, which "
@@ -88,9 +88,9 @@ inline void bind_ml_methods(py::module& m) {
                  "ValueError when X has another number of columns than the fit, "
                  "and RuntimeError before a fit, as every getter of the fit.")
             .def("fit_transform",
-                 [](Scaler& self, const ComplexArray& X, ctrex_py::StrictFloat thresh) {
+                 ctrex_py::strict([](Scaler& self, const ComplexArray& X, double thresh) {
                      return self.fit_transform(matrix_map(X, "X"), thresh);
-                 },
+                 }),
                  py::arg("X"), py::arg("thresh") = scaler::constant_column_thresh,
                  "Fit X and return its transform as a new complex128 array.")
             .def("inverse_transform",
@@ -120,10 +120,10 @@ inline void bind_ml_methods(py::module& m) {
             "A column is constant when its statistic is at most thresh times the "
             "one around 0. It is divided by the latter (a zero column by 1), and "
             "get_dropped_indices() names it.");
-    z_score_scaler.def(py::init([](bool center, bool scale, std::optional<ctrex_py::StrictInt> n_threads) {
+    z_score_scaler.def(py::init(ctrex_py::strict([](bool center, bool scale, std::optional<int> n_threads) {
                            return scaler::ZScoreScaler(center, scale, n_threads.value_or(get_num_threads()));
-                       }),
-                       py::arg("center").noconvert() = true, py::arg("scale").noconvert() = true,
+                       })),
+                       py::arg("center") = true, py::arg("scale") = true,
                        py::arg("n_threads") = py::none());
     def_scaler_methods(z_score_scaler);
 
@@ -140,13 +140,13 @@ inline void bind_ml_methods(py::module& m) {
             "A column is constant when this norm is at most thresh times the norm "
             "of the column itself. It is divided by the latter (a zero column by "
             "1), and get_dropped_indices() names it.");
-    lp_norm_scaler.def(py::init([](NormType norm_type, bool center, bool scale,
-                                   std::optional<ctrex_py::StrictInt> n_threads) {
+    lp_norm_scaler.def(py::init(ctrex_py::strict([](NormType norm_type, bool center, bool scale,
+                                                    std::optional<int> n_threads) {
                            return scaler::LpNormScaler(norm_type, center, scale,
                                                        n_threads.value_or(get_num_threads()));
-                       }),
-                       py::arg("norm_type") = NormType::L2, py::arg("center").noconvert() = true,
-                       py::arg("scale").noconvert() = true, py::arg("n_threads") = py::none());
+                       })),
+                       py::arg("norm_type") = NormType::L2, py::arg("center") = true,
+                       py::arg("scale") = true, py::arg("n_threads") = py::none());
     def_scaler_methods(lp_norm_scaler);
     lp_norm_scaler.def("get_norm_type", &scaler::LpNormScaler::get_norm_type,
                        "Norm of the scaler, NormType.L1 or NormType.L2.");
@@ -189,11 +189,11 @@ inline void bind_ml_methods(py::module& m) {
     py::class_<ridge::Ridge>(m, "Ridge",
             "Static solver for complex ridge regression.")
         .def_static("solve",
-                    [](const ComplexArray& X, const ComplexArray& y, double lambda,
-                       std::optional<ctrex_py::StrictInt> n_threads) {
+                    ctrex_py::strict([](const ComplexArray& X, const ComplexArray& y, double lambda,
+                                        std::optional<int> n_threads) {
                         return ridge::Ridge::solve(matrix_map(X, "X"), vector_map(y, "y"), lambda,
                                                    n_threads.value_or(get_num_threads()));
-                    },
+                    }),
                     py::arg("X"), py::arg("y"), py::arg("lambda_"),
                     py::arg("n_threads") = py::none(),
                     "Solve the complex ridge problem (X^H X + lambda I) beta "
@@ -202,31 +202,32 @@ inline void bind_ml_methods(py::module& m) {
     // ------------------------------------------------------------------
     // Complex elastic net via coordinate descent (glmnet-style)
     // ------------------------------------------------------------------
-    // The overload of fit() with the grid comes first: under NumPy below 2.4 a grid of one value also converts to
-    // a float, and the other overload would take it as alpha. fit_grid() is the same call under its own name.
+    // fit() has an overload with a grid and one with alpha. alpha takes a number alone, so an array is always a grid.
+    // fit_grid() is the call with the grid under its own name.
     py::class_<ms::ElasticNet>(m, "ElasticNet",
             "Complex pathwise coordinate-descent elastic net (glmnet-style; "
             "phase-preserving magnitude soft-threshold).")
-        .def(py::init([](std::optional<ctrex_py::StrictInt> n_threads) {
+        .def(py::init(ctrex_py::strict([](std::optional<int> n_threads) {
                  return ms::ElasticNet(n_threads.value_or(get_num_threads()));
-             }),
+             })),
              py::arg("n_threads") = py::none())
         .def("set_num_threads",
-             [](ms::ElasticNet& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
+             ctrex_py::strict([](ms::ElasticNet& self, int n_threads) { self.set_num_threads(n_threads); }),
              py::arg("n_threads"),
              "Set the thread budget of predict(), at least 1. fit() takes one "
              "thread.")
         .def("get_num_threads", &ms::ElasticNet::get_num_threads,
              "Thread budget of predict().")
         .def("fit",
-             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
-                const Eigen::Ref<const ct::VectorXd>& lambda_grid,
-                double alpha, bool standardize, bool intercept,
-                int max_iter, double tol) -> ms::ElasticNet& {
-                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
+             ctrex_py::strict([](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                                 const ctrex_py::RealArray& lambda_grid,
+                                 double alpha, bool standardize, bool intercept,
+                                 int max_iter, double tol) -> ms::ElasticNet& {
+                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"),
+                               ctrex_py::real_vector_map(lambda_grid, "lambda_grid"), alpha, standardize,
                                intercept, max_iter, tol);
                  return self;
-             },
+             }),
              py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
              py::arg("alpha") = 1.0, py::arg("standardize") = true,
              py::arg("intercept") = true, py::arg("max_iter") = 100000,
@@ -235,14 +236,14 @@ inline void bind_ml_methods(py::module& m) {
              "Fit the path at a caller-supplied lambda grid. max_iter is at "
              "least 1, and tol is positive and finite.")
         .def("fit",
-             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
-                double alpha, Eigen::Index n_lambda,
-                double lambda_min_ratio, bool standardize, bool intercept,
-                int max_iter, double tol) -> ms::ElasticNet& {
+             ctrex_py::strict([](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                                 double alpha, Eigen::Index n_lambda,
+                                 double lambda_min_ratio, bool standardize, bool intercept,
+                                 int max_iter, double tol) -> ms::ElasticNet& {
                  self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_lambda, lambda_min_ratio, standardize,
                           intercept, max_iter, tol);
                  return self;
-             },
+             }),
              py::arg("X"), py::arg("y"), py::arg("alpha") = 1.0,
              py::arg("n_lambda") = 100, py::arg("lambda_min_ratio") = -1.0,
              py::arg("standardize") = true, py::arg("intercept") = true,
@@ -254,14 +255,15 @@ inline void bind_ml_methods(py::module& m) {
              "negative for the automatic one. max_iter is at least 1, and tol is "
              "positive and finite.")
         .def("fit_grid",
-             [](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
-                const Eigen::Ref<const ct::VectorXd>& lambda_grid,
-                double alpha, bool standardize, bool intercept,
-                int max_iter, double tol) -> ms::ElasticNet& {
-                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"), lambda_grid, alpha, standardize,
+             ctrex_py::strict([](ms::ElasticNet& self, const ComplexArray& X, const ComplexArray& y,
+                                 const ctrex_py::RealArray& lambda_grid,
+                                 double alpha, bool standardize, bool intercept,
+                                 int max_iter, double tol) -> ms::ElasticNet& {
+                 self.fit_grid(matrix_map(X, "X"), vector_map(y, "y"),
+                               ctrex_py::real_vector_map(lambda_grid, "lambda_grid"), alpha, standardize,
                                intercept, max_iter, tol);
                  return self;
-             },
+             }),
              py::arg("X"), py::arg("y"), py::arg("lambda_grid"),
              py::arg("alpha") = 1.0, py::arg("standardize") = true,
              py::arg("intercept") = true, py::arg("max_iter") = 100000,
@@ -296,15 +298,15 @@ inline void bind_ml_methods(py::module& m) {
             "SE across folds).")
         .def(py::init<>())
         .def("fit",
-             [](ms::ElasticNetCV& self, const ComplexArray& X, const ComplexArray& y,
-                double alpha, int n_folds,
-                Eigen::Index n_lambda, double lambda_min_ratio,
-                unsigned int seed, bool standardize, bool intercept,
-                int max_iter, double tol) -> ms::ElasticNetCV& {
+             ctrex_py::strict([](ms::ElasticNetCV& self, const ComplexArray& X, const ComplexArray& y,
+                                 double alpha, int n_folds,
+                                 Eigen::Index n_lambda, double lambda_min_ratio,
+                                 unsigned int seed, bool standardize, bool intercept,
+                                 int max_iter, double tol) -> ms::ElasticNetCV& {
                  self.fit(matrix_map(X, "X"), vector_map(y, "y"), alpha, n_folds, n_lambda, lambda_min_ratio,
                           seed, standardize, intercept, max_iter, tol);
                  return self;
-             },
+             }),
              py::arg("X"), py::arg("y"), py::arg("alpha") = 0.0,
              py::arg("n_folds") = 10, py::arg("n_lambda") = 100,
              py::arg("lambda_min_ratio") = -1.0, py::arg("seed") = 0,
@@ -347,12 +349,14 @@ inline void bind_ml_methods(py::module& m) {
     // so it would be taken as a number of components. method_argument names its place in the constructor.
     const auto component_count = [](const py::object& n_components, const std::string& function,
                                     const std::string& method_argument) {
-        if (PyBool_Check(n_components.ptr()) != 0) {
-            throw py::type_error(function + ": n_components must be an integer. Got: <class 'bool'>");
-        }
         if (py::isinstance<svd::SVDMethod>(n_components)) {
             throw py::type_error(function + ": n_components must be an integer. Got an SVDMethod, which is an argument "
                                             "of the constructor: " + method_argument + ".");
+        }
+        // A bool, another enumerator and an array of one value convert to an integer as well
+        if (!ctrex_py::is_integer(n_components)) {
+            throw py::type_error(function + ": n_components must be an integer. Got: " +
+                                 py::str(py::type::of(n_components)).cast<std::string>());
         }
         try {
             return n_components.cast<Eigen::Index>();
@@ -380,12 +384,12 @@ inline void bind_ml_methods(py::module& m) {
     py::class_<svd::SVD>(m, "SVD",
             "Complex SVD solver. The object holds the algorithm and the thread "
             "budget, and compute() takes the matrix.")
-        .def(py::init([](svd::SVDMethod method, std::optional<ctrex_py::StrictInt> n_threads) {
+        .def(py::init(ctrex_py::strict([](svd::SVDMethod method, std::optional<int> n_threads) {
                  return svd::SVD(method, n_threads.value_or(get_num_threads()));
-             }),
+             })),
              py::arg("method") = svd::SVDMethod::JACOBI, py::arg("n_threads") = py::none())
         .def("set_num_threads",
-             [](svd::SVD& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
+             ctrex_py::strict([](svd::SVD& self, int n_threads) { self.set_num_threads(n_threads); }),
              py::arg("n_threads"),
              "Set the thread budget of compute(), at least 1. Only "
              "DIVIDE_AND_CONQUER uses the threads.")
@@ -393,7 +397,7 @@ inline void bind_ml_methods(py::module& m) {
              "Thread budget of compute().")
         .def("compute",
              [component_count](const svd::SVD& self, const ComplexArray& X,
-                               const py::typing::Union<Eigen::Index>& n_components) {
+                               const py::typing::Union<ctrex_py::Strict<Eigen::Index>>& n_components) {
                  const Eigen::Index components = component_count(n_components, "SVD.compute()", "SVD(method=...)");
                  return self.compute(matrix_map(X, "X"), components);
              },
@@ -407,21 +411,21 @@ inline void bind_ml_methods(py::module& m) {
         .def_readonly("V", &pca::PCAResult::V)
         .def_readonly("explained_variance", &pca::PCAResult::explained_variance);
 
-    // noconvert() takes a bool alone: a number of components in the place of center would be read as a switch
+    // A switch takes a bool alone: a number of components in the place of center would be read as a switch
     py::class_<pca::PCA>(m, "PCA",
             "Complex PCA over the SVD of the centered data matrix. The object "
             "holds the settings, fit() takes the data, and the getters and "
             "transform() read the last fit. center subtracts the complex mean "
             "of each column, and normalize then divides each column by its norm.")
-        .def(py::init([](bool center, bool normalize, svd::SVDMethod svd_method,
-                         std::optional<ctrex_py::StrictInt> n_threads) {
+        .def(py::init(ctrex_py::strict([](bool center, bool normalize, svd::SVDMethod svd_method,
+                                          std::optional<int> n_threads) {
                  return pca::PCA(center, normalize, svd_method, n_threads.value_or(get_num_threads()));
-             }),
-             py::arg("center").noconvert() = true, py::arg("normalize").noconvert() = false,
+             })),
+             py::arg("center") = true, py::arg("normalize") = false,
              py::arg("svd_method") = svd::SVDMethod::JACOBI,
              py::arg("n_threads") = py::none())
         .def("set_num_threads",
-             [](pca::PCA& self, ctrex_py::StrictInt n_threads) { self.set_num_threads(n_threads); },
+             ctrex_py::strict([](pca::PCA& self, int n_threads) { self.set_num_threads(n_threads); }),
              py::arg("n_threads"),
              "Set the thread budget of transform() and of the SVD in fit(), at "
              "least 1. In fit() only DIVIDE_AND_CONQUER uses the threads.")
@@ -429,7 +433,7 @@ inline void bind_ml_methods(py::module& m) {
              "Thread budget of transform() and of the SVD in fit().")
         .def("fit",
              [component_count](pca::PCA& self, const ComplexArray& X,
-                               const py::typing::Union<Eigen::Index>& n_components) {
+                               const py::typing::Union<ctrex_py::Strict<Eigen::Index>>& n_components) {
                  const Eigen::Index components = component_count(n_components, "PCA.fit()", "PCA(svd_method=...)");
                  return self.fit(matrix_map(X, "X"), components);
              },

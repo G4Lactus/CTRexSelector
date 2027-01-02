@@ -459,6 +459,9 @@ def test_n_components_refuses_a_bool(X, call, name):
     # True is an integer for Python and would keep one component
     for value in (True, False):
         assert _type_error_of(call, X, value) == f"{name}: n_components must be an integer. Got: <class 'bool'>"
+    # A NumPy bool and an enumerator of another enumeration convert to an integer as well
+    for value in (np.bool_(True), ml.NormType.L2):
+        assert _type_error_of(call, X, value).startswith(f"{name}: n_components must be an integer. Got: <class ")
 
 
 @pytest.mark.parametrize("call, name", COMPONENT_CALLS)

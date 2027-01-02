@@ -29,7 +29,7 @@ class CTSolverOMP:
         """
         Clear the recorded warnings.
         """
-    def execute_step(self, T_stop: typing.SupportsInt | typing.SupportsIndex = 0, early_stop: bool = True) -> None:
+    def execute_step(self, T_stop: int = 0, early_stop: bool = True) -> None:
         """
         Run the solver, or continue an earlier run, until T_stop dummies are active. With T_stop = 0 or early_stop = False it runs until the active set is full, no column is left or the active columns fit the response. No other thread may use the solver during the run.
         """
@@ -49,7 +49,7 @@ class CTSolverOMP:
         """
         Active variable indices in the order of their entry (unified 0-based, dummies >= p).
         """
-    def get_beta(self, step: typing.SupportsInt | typing.SupportsIndex = -1) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+    def get_beta(self, step: int = -1) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
         """
         Complex coefficients at a path step (-1 = last).
         """
@@ -63,7 +63,7 @@ class CTSolverOMP:
         Estimated Mallow's Cp values at each step.
         """
     @typing.overload
-    def get_cp(self, sigma_hat_sq: typing.SupportsFloat | typing.SupportsIndex) -> list[float]:
+    def get_cp(self, sigma_hat_sq: float) -> list[float]:
         """
         Estimated Mallow's Cp values at each step for a given noise variance.
         """
@@ -83,7 +83,7 @@ class CTSolverOMP:
         """
         Inactive variable indices (unified index space).
         """
-    def get_intercept(self, step: typing.SupportsInt | typing.SupportsIndex = -1) -> complex:
+    def get_intercept(self, step: int = -1) -> complex:
         """
         Complex intercept at a path step, 0 without an intercept.
         """
@@ -127,7 +127,7 @@ class CTSolverOMP:
         """
         Undo the in-place standardization of the held arrays, the attributes X and D. An array that was converted at the construction was never written, so there the held copy alone gets its values back. A no-op for a solver that did not standardize in place, which can run on. Any other one raises in execute_step() afterwards.
         """
-    def set_exchangeable_tie(self, alpha: typing.SupportsFloat | typing.SupportsIndex, floor: typing.SupportsFloat | typing.SupportsIndex = 0.5) -> None:
+    def set_exchangeable_tie(self, alpha: float, floor: float = 0.5) -> None:
         """
         Configure the exchangeable tie-break band of the greedy solvers: alpha finite and >= 0 (0 = off), floor in [0, 1).
         """
@@ -135,11 +135,11 @@ class CTSolverOMP:
         """
         Set the thread budget of the solver's own regions, at least 1.
         """
-    def set_tie_seed(self, seed: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def set_tie_seed(self, seed: int) -> None:
         """
         Seed the tie-break engine, as CTSolverOptions.tie_seed: 0 to 2^32 - 1 is a fixed seed, a negative one draws a seed, and a larger one is refused.
         """
-    def set_tolerance(self, tol: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def set_tolerance(self, tol: float) -> None:
         """
         Set the numerical tolerance, positive and finite.
         """

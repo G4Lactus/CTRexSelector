@@ -183,7 +183,7 @@ class Ridge:
     Static solver for complex ridge regression.
     """
     @staticmethod
-    def solve(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_: typing.SupportsFloat | typing.SupportsIndex, n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+    def solve(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_: float, n_threads: int | None = None) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
         """
         Solve the complex ridge problem (X^H X + lambda I) beta = X^H y (primal/dual dispatch on the problem shape).
         """
@@ -194,16 +194,16 @@ class ElasticNet:
     def __init__(self, n_threads: int | None = None) -> None:
         ...
     @typing.overload
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> ElasticNet:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], alpha: float = 1.0, standardize: bool = True, intercept: bool = True, max_iter: int = 100000, tol: float = 1e-07) -> ElasticNet:
         """
         Fit the path at a caller-supplied lambda grid. max_iter is at least 1, and tol is positive and finite.
         """
     @typing.overload
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> ElasticNet:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: float = 1.0, n_lambda: int = 100, lambda_min_ratio: float = -1.0, standardize: bool = True, intercept: bool = True, max_iter: int = 100000, tol: float = 1e-07) -> ElasticNet:
         """
         Fit the path over an auto-generated glmnet-style lambda grid. n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is negative for the automatic one. max_iter is at least 1, and tol is positive and finite.
         """
-    def fit_grid(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"], alpha: typing.SupportsFloat | typing.SupportsIndex = 1.0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> ElasticNet:
+    def fit_grid(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], lambda_grid: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], alpha: float = 1.0, standardize: bool = True, intercept: bool = True, max_iter: int = 100000, tol: float = 1e-07) -> ElasticNet:
         """
         Fit the path at a caller-supplied lambda grid. max_iter is at least 1, and tol is positive and finite.
         """
@@ -249,7 +249,7 @@ class ElasticNetCV:
     """
     def __init__(self) -> None:
         ...
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: typing.SupportsFloat | typing.SupportsIndex = 0.0, n_folds: typing.SupportsInt | typing.SupportsIndex = 10, n_lambda: typing.SupportsInt | typing.SupportsIndex = 100, lambda_min_ratio: typing.SupportsFloat | typing.SupportsIndex = -1.0, seed: typing.SupportsInt | typing.SupportsIndex = 0, standardize: bool = True, intercept: bool = True, max_iter: typing.SupportsInt | typing.SupportsIndex = 100000, tol: typing.SupportsFloat | typing.SupportsIndex = 1e-07) -> ElasticNetCV:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], y: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], alpha: float = 0.0, n_folds: int = 10, n_lambda: int = 100, lambda_min_ratio: float = -1.0, seed: int = 0, standardize: bool = True, intercept: bool = True, max_iter: int = 100000, tol: float = 1e-07) -> ElasticNetCV:
         """
         Fit K-fold CV over a shared full-data lambda grid. n_lambda is at least 2, and lambda_min_ratio lies in (0, 1) or is negative for the automatic one. max_iter is at least 1, and tol is positive and finite.
         """
@@ -359,7 +359,7 @@ class SVD:
     """
     def __init__(self, method: SVDMethod = SVDMethod.JACOBI, n_threads: int | None = None) -> None:
         ...
-    def compute(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> SVDResult:
+    def compute(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: int = -1) -> SVDResult:
         """
         Thin SVD of X with its n_components leading triplets. n_components lies in [1, min(n, p)], and -1 (default) keeps all.
         """
@@ -390,7 +390,7 @@ class PCA:
     """
     def __init__(self, center: bool = True, normalize: bool = False, svd_method: SVDMethod = SVDMethod.JACOBI, n_threads: int | None = None) -> None:
         ...
-    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: typing.SupportsInt | typing.SupportsIndex = -1) -> PCAResult:
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], n_components: int = -1) -> PCAResult:
         """
         Fit X, which is never written, and return the result. n_components lies in [1, min(n, p)], and -1 (default) keeps all.
         """

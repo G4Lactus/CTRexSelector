@@ -29,9 +29,12 @@ def test_dimension_mismatch_raises(signal_data, fast_control):
 def test_array_without_a_matrix_shape_is_refused(signal_data, selector_class):
     # The text of the solvers
     X, y, _, _, _ = signal_data
-    for given, dimensions in ((X[None, :, :], 3), (1.0, 0)):
+    for given, dimensions in ((X[None, :, :], 3), (np.array(1.0), 0)):
         with pytest.raises(ValueError, match=f"X must be a matrix. Got: an array with {dimensions} dimensions"):
             selector_class(given, y, 0.2)
+    # A single number is no array
+    with pytest.raises(TypeError, match="X must be an array of numbers"):
+        selector_class(1.0, y, 0.2)
 
 
 @pytest.mark.parametrize("tFDR", [1.5, -0.1, float("nan")])

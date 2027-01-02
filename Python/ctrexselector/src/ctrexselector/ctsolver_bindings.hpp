@@ -82,7 +82,9 @@ void add_standard_ctsolver_methods(py::class_<PySolverWrapper<Solver>>& cls) {
     using ctrex_py::core_getter;
 
     cls.def("execute_step",
-            [](W& w, std::size_t T_stop, bool early_stop) { w.core().execute_step(T_stop, early_stop); },
+            ctrex_py::strict([](W& w, std::size_t T_stop, bool early_stop) {
+                w.core().execute_step(T_stop, early_stop);
+            }),
             py::arg("T_stop") = 0, py::arg("early_stop") = true,
             py::call_guard<py::gil_scoped_release>(),
             "Run the solver, or continue an earlier run, until T_stop dummies "
@@ -114,19 +116,19 @@ void add_standard_ctsolver_methods(py::class_<PySolverWrapper<Solver>>& cls) {
              "Complex coefficient path on the original scale, dense "
              "(p_total x (steps + 1)).")
         .def("get_beta",
-             [](const W& w, int step) { return w.core().get_beta(step); },
+             ctrex_py::strict([](const W& w, int step) { return w.core().get_beta(step); }),
              py::arg("step") = -1,
              "Complex coefficients at a path step (-1 = last).")
         .def("get_intercept",
-             [](const W& w, int step) { return w.core().get_intercept(step); },
+             ctrex_py::strict([](const W& w, int step) { return w.core().get_intercept(step); }),
              py::arg("step") = -1,
              "Complex intercept at a path step, 0 without an intercept.")
         .def("get_cp", [](const W& w) { return w.core().get_cp(); },
              "Estimated Mallow's Cp values at each step.")
         .def("get_cp",
-             [](const W& w, double sigma_hat_sq) {
+             ctrex_py::strict([](const W& w, double sigma_hat_sq) {
                  return static_cast<const Base&>(w.core()).get_cp(sigma_hat_sq);
-             },
+             }),
              py::arg("sigma_hat_sq"),
              "Estimated Mallow's Cp values at each step for a given noise "
              "variance.")
@@ -168,22 +170,24 @@ void add_standard_ctsolver_methods(py::class_<PySolverWrapper<Solver>>& cls) {
              "Index of the first dummy (unified index space).")
         // Settings
         .def("set_tolerance",
-             [](W& w, double tol) { w.core().set_tolerance(tol); },
+             ctrex_py::strict([](W& w, double tol) { w.core().set_tolerance(tol); }),
              py::arg("tol"),
              "Set the numerical tolerance, positive and finite.")
         .def("set_tie_seed",
-             [](W& w, long long seed) { w.core().set_tie_seed(seed); },
+             ctrex_py::strict([](W& w, long long seed) { w.core().set_tie_seed(seed); }),
              py::arg("seed"),
              "Seed the tie-break engine, as CTSolverOptions.tie_seed: 0 to "
              "2^32 - 1 is a fixed seed, a negative one draws a seed, and a "
              "larger one is refused.")
         .def("set_exchangeable_tie",
-             [](W& w, double alpha, double floor) { w.core().set_exchangeable_tie(alpha, floor); },
+             ctrex_py::strict([](W& w, double alpha, double floor) {
+                 w.core().set_exchangeable_tie(alpha, floor);
+             }),
              py::arg("alpha"), py::arg("floor") = 0.5,
              "Configure the exchangeable tie-break band of the greedy solvers: "
              "alpha finite and >= 0 (0 = off), floor in [0, 1).")
         .def("set_num_threads",
-             [](W& w, ctrex_py::StrictInt n_threads) { w.core().set_num_threads(n_threads); },
+             ctrex_py::strict([](W& w, int n_threads) { w.core().set_num_threads(n_threads); }),
              py::arg("n_threads"),
              "Set the thread budget of the solver's own regions, at least 1.")
         .def("get_num_threads", core_getter<W, &Base::get_num_threads>(),
@@ -234,12 +238,13 @@ py::class_<PySolverWrapper<Solver>> bind_groups_ctsolver(py::module& m, const ch
 
     py::class_<W> cls(m, name, doc);
     // A vector of int refuses float64 ids and ids out of range, which an Eigen vector would cut
-    cls.def(py::init([](ctrex_py::ComplexArray X, ctrex_py::ComplexArray D, const ctrex_py::ComplexArray& y,
-                        const std::vector<int>& groups, const CTSolverOptions& options) {
+    cls.def(py::init(ctrex_py::strict([](ctrex_py::ComplexArray X, ctrex_py::ComplexArray D,
+                                         const ctrex_py::ComplexArray& y, const std::vector<int>& groups,
+                                         const CTSolverOptions& options) {
                 const ct::VectorXi ids =
                     Eigen::Map<const ct::VectorXi>(groups.data(), static_cast<Eigen::Index>(groups.size()));
                 return std::make_unique<W>(std::move(X), std::move(D), y, ids, options);
-            }),
+            })),
             py::arg("X"), py::arg("D"), py::arg("y"), py::arg("groups"),
             py::arg("options") = CTSolverOptions(),
             "Construct the solver over X (n x p), dummies D (n x "
@@ -281,49 +286,55 @@ inline void bind_solver_options(py::module& m) {
     options
         .def("writes_design", &ts::CTSolverOptions::writes_design,
              "Whether a solver with these options writes into X and D.")
-        .def_readwrite("normalize", &ts::CTSolverOptions::normalize,
-                       "Scale the columns of X and D in place (default True).")
-        .def_readwrite("intercept", &ts::CTSolverOptions::intercept,
-                       "Center X and D in place and the solver's own copy of "
-                       "y, and fit an intercept (default True).")
-        .def_readwrite("precentered", &ts::CTSolverOptions::precentered,
-                       "The caller centered X, D and y: the solver counts the "
-                       "intercept and touches no data (default False).")
+        .def_property("normalize", ctrex_py::switch_getter(&ts::CTSolverOptions::normalize),
+                      ctrex_py::switch_setter(&ts::CTSolverOptions::normalize),
+                      "Scale the columns of X and D in place (default True).")
+        .def_property("intercept", ctrex_py::switch_getter(&ts::CTSolverOptions::intercept),
+                      ctrex_py::switch_setter(&ts::CTSolverOptions::intercept),
+                      "Center X and D in place and the solver's own copy of "
+                      "y, and fit an intercept (default True).")
+        .def_property("precentered", ctrex_py::switch_getter(&ts::CTSolverOptions::precentered),
+                      ctrex_py::switch_setter(&ts::CTSolverOptions::precentered),
+                      "The caller centered X, D and y: the solver counts the "
+                      "intercept and touches no data (default False).")
         .def_readwrite("scaling_mode", &ts::CTSolverOptions::scaling_mode,
                        "Scaling of the columns when normalize is True "
                        "(default L2).")
-        .def_readwrite("verbose", &ts::CTSolverOptions::verbose,
-                       "Print status and diagnostics (default False).")
-        .def_property("n_threads",
-                      [](const ts::CTSolverOptions& options) { return options.n_threads; },
-                      [](ts::CTSolverOptions& options, ctrex_py::StrictInt n_threads) {
-                          options.n_threads = n_threads;
-                      },
+        .def_property("verbose", ctrex_py::switch_getter(&ts::CTSolverOptions::verbose),
+                      ctrex_py::switch_setter(&ts::CTSolverOptions::verbose),
+                      "Print status and diagnostics (default False).")
+        .def_property("n_threads", ctrex_py::number_getter(&ts::CTSolverOptions::n_threads),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::n_threads),
                       "Thread budget of the solver's own regions (default 1, "
                       "at least 1).")
-        .def_readwrite("tol", &ts::CTSolverOptions::tol,
-                       "Numerical tolerance, positive and finite (default "
-                       "machine epsilon).")
-        .def_readwrite("tie_seed", &ts::CTSolverOptions::tie_seed,
-                       "Seed of the tie-break engine. 0 (default) to "
-                       "2^32 - 1: a fixed seed. < 0: from the hardware "
-                       "entropy source. A larger seed is refused.")
-        .def_readwrite("exch_tie_alpha", &ts::CTSolverOptions::exch_tie_alpha,
-                       "Width of the exchangeable-tie band of the greedy "
-                       "solvers, finite and >= 0 (default 0 = off).")
-        .def_readwrite("exch_tie_floor", &ts::CTSolverOptions::exch_tie_floor,
-                       "Minimum |correlation| of an exchangeable-tie "
-                       "candidate, in [0, 1) (default 0.5).")
-        .def_readwrite("lambda2", &ts::CTSolverOptions::lambda2,
-                       "L2 (ridge or group-ridge) penalty weight, finite and "
-                       ">= 0 (default 0.1). Read by the elastic nets. It is "
-                       "stated for columns of norm 1, and whoever scales the "
-                       "columns converts it: a solver with normalize applies "
-                       "it times 1 under L2 and times n - 1 under ZSCORE, and "
-                       "refuses it when the product is not finite. With "
-                       "normalize = False nothing is converted, and the "
-                       "penalty acts relative to the squared norm of each "
-                       "column.");
+        .def_property("tol", ctrex_py::number_getter(&ts::CTSolverOptions::tol),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::tol),
+                      "Numerical tolerance, positive and finite (default "
+                      "machine epsilon).")
+        .def_property("tie_seed", ctrex_py::number_getter(&ts::CTSolverOptions::tie_seed),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::tie_seed),
+                      "Seed of the tie-break engine. 0 (default) to "
+                      "2^32 - 1: a fixed seed. < 0: from the hardware "
+                      "entropy source. A larger seed is refused.")
+        .def_property("exch_tie_alpha", ctrex_py::number_getter(&ts::CTSolverOptions::exch_tie_alpha),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::exch_tie_alpha),
+                      "Width of the exchangeable-tie band of the greedy "
+                      "solvers, finite and >= 0 (default 0 = off).")
+        .def_property("exch_tie_floor", ctrex_py::number_getter(&ts::CTSolverOptions::exch_tie_floor),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::exch_tie_floor),
+                      "Minimum |correlation| of an exchangeable-tie "
+                      "candidate, in [0, 1) (default 0.5).")
+        .def_property("lambda2", ctrex_py::number_getter(&ts::CTSolverOptions::lambda2),
+                      ctrex_py::number_setter(&ts::CTSolverOptions::lambda2),
+                      "L2 (ridge or group-ridge) penalty weight, finite and "
+                      ">= 0 (default 0.1). Read by the elastic nets. It is "
+                      "stated for columns of norm 1, and whoever scales the "
+                      "columns converts it: a solver with normalize applies "
+                      "it times 1 under L2 and times n - 1 under ZSCORE, and "
+                      "refuses it when the product is not finite. With "
+                      "normalize = False nothing is converted, and the "
+                      "penalty acts relative to the squared norm of each "
+                      "column.");
     ctrex_py::def_keyword_init<ts::CTSolverOptions>(options, "CTSolverOptions");
 }
 

@@ -201,28 +201,32 @@ inline void bind_ctrex_core(py::module& m) {
     py::class_<disp::CTSolverParams> params(m, "CTSolverParams",
             "Solver-specific hyperparameters travelling alongside the type.");
     params
-        .def_readwrite("lambda2", &disp::CTSolverParams::lambda2,
-                       "Ridge or group penalty of the elastic-net solvers, >= 0 "
-                       "(default 0.1), stated for columns of norm 1. The "
-                       "selector applies it times 1 under L2, times n - 1 "
-                       "under ZSCORE, and as it is under NONE. A value that is "
-                       "not finite, also after this product, is refused at "
-                       "construction. T-Rex+GVS reads the lambda2 of its own "
-                       "control and refuses any value but the default here.")
-        .def_readwrite("tol", &disp::CTSolverParams::tol,
-                       "Numerical tolerance of the solver, positive and "
-                       "finite (default machine epsilon).")
-        .def_readwrite("exch_tie_alpha", &disp::CTSolverParams::exch_tie_alpha,
-                       "Width of the exchangeable-tie band of CTOMP, finite "
-                       "and >= 0 (default 0 = off). A CTRexDAControl starts "
-                       "at 0.25, and a caller who replaces its solver_params "
-                       "as a whole sets 0 again. The other solvers do not "
-                       "read it. T-Rex+GVS refuses any value but the default.")
-        .def_readwrite("exch_tie_floor", &disp::CTSolverParams::exch_tie_floor,
-                       "Minimum |correlation| of an exchangeable-tie "
-                       "candidate, in [0, 1) (default 0.5), read when "
-                       "exch_tie_alpha > 0. "
-                       "T-Rex+GVS refuses any value but the default.");
+        .def_property("lambda2", ctrex_py::number_getter(&disp::CTSolverParams::lambda2),
+                      ctrex_py::number_setter(&disp::CTSolverParams::lambda2),
+                      "Ridge or group penalty of the elastic-net solvers, >= 0 "
+                      "(default 0.1), stated for columns of norm 1. The "
+                      "selector applies it times 1 under L2, times n - 1 "
+                      "under ZSCORE, and as it is under NONE. A value that is "
+                      "not finite, also after this product, is refused at "
+                      "construction. T-Rex+GVS reads the lambda2 of its own "
+                      "control and refuses any value but the default here.")
+        .def_property("tol", ctrex_py::number_getter(&disp::CTSolverParams::tol),
+                      ctrex_py::number_setter(&disp::CTSolverParams::tol),
+                      "Numerical tolerance of the solver, positive and "
+                      "finite (default machine epsilon).")
+        .def_property("exch_tie_alpha", ctrex_py::number_getter(&disp::CTSolverParams::exch_tie_alpha),
+                      ctrex_py::number_setter(&disp::CTSolverParams::exch_tie_alpha),
+                      "Width of the exchangeable-tie band of CTOMP, finite "
+                      "and >= 0 (default 0 = off). A CTRexDAControl starts "
+                      "at 0.25, and a caller who replaces its solver_params "
+                      "as a whole sets 0 again. The other solvers do not "
+                      "read it. T-Rex+GVS refuses any value but the default.")
+        .def_property("exch_tie_floor", ctrex_py::number_getter(&disp::CTSolverParams::exch_tie_floor),
+                      ctrex_py::number_setter(&disp::CTSolverParams::exch_tie_floor),
+                      "Minimum |correlation| of an exchangeable-tie "
+                      "candidate, in [0, 1) (default 0.5), read when "
+                      "exch_tie_alpha > 0. "
+                      "T-Rex+GVS refuses any value but the default.");
     ctrex_py::def_keyword_init<disp::CTSolverParams>(params, "CTSolverParams");
 
     // ------------------------------------------------------------------
@@ -231,17 +235,20 @@ inline void bind_ctrex_core(py::module& m) {
     py::class_<tc::CTRexControl> control(m, "CTRexControl",
             "Control parameters of the Complex T-Rex selector.");
     control
-        .def_readwrite("K", &tc::CTRexControl::K,
-                       "Number of random experiments (default 20, at least 2).")
-        .def_readwrite("max_dummy_multiplier",
-                       &tc::CTRexControl::max_dummy_multiplier,
-                       "Maximum dummy multiplier (default 10, at least 1).")
-        .def_readwrite("use_max_T_stop", &tc::CTRexControl::use_max_T_stop,
-                       "Cap T_stop at min(num_dummies, ceil(n / 2)) (default "
-                       "True).")
-        .def_readwrite("opt_thresh", &tc::CTRexControl::opt_thresh,
-                       "Voting level of the L-loop FDP check, in [0, 1] "
-                       "(default 0.75).")
+        .def_property("K", ctrex_py::number_getter(&tc::CTRexControl::K),
+                      ctrex_py::number_setter(&tc::CTRexControl::K),
+                      "Number of random experiments (default 20, at least 2).")
+        .def_property("max_dummy_multiplier", ctrex_py::number_getter(&tc::CTRexControl::max_dummy_multiplier),
+                      ctrex_py::number_setter(&tc::CTRexControl::max_dummy_multiplier),
+                      "Maximum dummy multiplier (default 10, at least 1).")
+        .def_property("use_max_T_stop", ctrex_py::switch_getter(&tc::CTRexControl::use_max_T_stop),
+                      ctrex_py::switch_setter(&tc::CTRexControl::use_max_T_stop),
+                      "Cap T_stop at min(num_dummies, ceil(n / 2)) (default "
+                      "True).")
+        .def_property("opt_thresh", ctrex_py::number_getter(&tc::CTRexControl::opt_thresh),
+                      ctrex_py::number_setter(&tc::CTRexControl::opt_thresh),
+                      "Voting level of the L-loop FDP check, in [0, 1] "
+                      "(default 0.75).")
         .def_readwrite("dummy_distribution",
                        &tc::CTRexControl::dummy_distribution,
                        "Kind of the dummies. MATCHED (default) gives each "
@@ -251,28 +258,29 @@ inline void bind_ctrex_core(py::module& m) {
                        "for proper columns and can exceed it for others.")
         .def_readwrite("lloop_strategy", &tc::CTRexControl::lloop_strategy,
                        "L-loop strategy (default STANDARD).")
-        .def_readwrite("parallel_rnd_experiments",
-                       &tc::CTRexControl::parallel_rnd_experiments,
-                       "Run the K random experiments in parallel (default "
-                       "False: in sequence). It takes effect with "
-                       "max_outer_threads above 1.")
-        .def_readwrite("max_outer_threads",
-                       &tc::CTRexControl::max_outer_threads,
-                       "Threads of the parallel K-loop (default 1, at least "
-                       "1), capped at K. Not read while "
-                       "parallel_rnd_experiments is False.")
-        .def_readwrite("max_inner_threads",
-                       &tc::CTRexControl::max_inner_threads,
-                       "Thread budget of the solvers and of the column passes "
-                       "of the selector (default 1, at least 1).")
-        .def_readwrite("center", &tc::CTRexControl::center,
-                       "Center X and y before scaling (complex intercept "
-                       "absorption). Default False: sensing models "
-                       "(steering / Vandermonde / Fourier dictionaries) have "
-                       "no intercept, and centering annihilates constant "
-                       "atoms. Enable only when the model contains a complex "
-                       "intercept. A dummy keeps the share of its mean that "
-                       "the columns of X show, 0 under center.")
+        .def_property("parallel_rnd_experiments", ctrex_py::switch_getter(&tc::CTRexControl::parallel_rnd_experiments),
+                      ctrex_py::switch_setter(&tc::CTRexControl::parallel_rnd_experiments),
+                      "Run the K random experiments in parallel (default "
+                      "False: in sequence). It takes effect with "
+                      "max_outer_threads above 1.")
+        .def_property("max_outer_threads", ctrex_py::number_getter(&tc::CTRexControl::max_outer_threads),
+                      ctrex_py::number_setter(&tc::CTRexControl::max_outer_threads),
+                      "Threads of the parallel K-loop (default 1, at least "
+                      "1), capped at K. Not read while "
+                      "parallel_rnd_experiments is False.")
+        .def_property("max_inner_threads", ctrex_py::number_getter(&tc::CTRexControl::max_inner_threads),
+                      ctrex_py::number_setter(&tc::CTRexControl::max_inner_threads),
+                      "Thread budget of the solvers and of the column passes "
+                      "of the selector (default 1, at least 1).")
+        .def_property("center", ctrex_py::switch_getter(&tc::CTRexControl::center),
+                      ctrex_py::switch_setter(&tc::CTRexControl::center),
+                      "Center X and y before scaling (complex intercept "
+                      "absorption). Default False: sensing models "
+                      "(steering / Vandermonde / Fourier dictionaries) have "
+                      "no intercept, and centering annihilates constant "
+                      "atoms. Enable only when the model contains a complex "
+                      "intercept. A dummy keeps the share of its mean that "
+                      "the columns of X show, 0 under center.")
         .def_readwrite("scaling_mode", &tc::CTRexControl::scaling_mode,
                        "Scaling of the columns of X (in place) and of the "
                        "dummies (default L2). Every solver selects the same "
@@ -288,21 +296,23 @@ inline void bind_ctrex_core(py::module& m) {
                        "groups.")
         .def_readwrite("solver_params", &tc::CTRexControl::solver_params,
                        "Solver hyperparameters.")
-        .def_readwrite("tloop_stagnation_stop",
-                       &tc::CTRexControl::tloop_stagnation_stop,
-                       "T-loop stagnation stop. None (default) = AUTO by "
-                       "solver family: on for greedy solvers (CTOMP), off for "
-                       "the path solvers.")
-        .def_readwrite("tloop_max_stagnant_steps",
-                       &tc::CTRexControl::tloop_max_stagnant_steps,
-                       "Consecutive non-increasing T-loop iterations before "
-                       "the stagnation stop fires (default 5, at least 1).")
-        .def_readwrite("seed", &tc::CTRexControl::seed,
-                       "Seed of the dummy generation, 64 bits wide. A seed "
-                       ">= 0 makes the run reproducible, a negative seed "
-                       "(default -1) draws from the hardware entropy source.")
-        .def_readwrite("verbose", &tc::CTRexControl::verbose,
-                       "Verbose progress output (default True).");
+        .def_property("tloop_stagnation_stop", ctrex_py::number_getter(&tc::CTRexControl::tloop_stagnation_stop),
+                      ctrex_py::number_setter(&tc::CTRexControl::tloop_stagnation_stop),
+                      "T-loop stagnation stop. None (default) = AUTO by "
+                      "solver family: on for greedy solvers (CTOMP), off for "
+                      "the path solvers.")
+        .def_property("tloop_max_stagnant_steps", ctrex_py::number_getter(&tc::CTRexControl::tloop_max_stagnant_steps),
+                      ctrex_py::number_setter(&tc::CTRexControl::tloop_max_stagnant_steps),
+                      "Consecutive non-increasing T-loop iterations before "
+                      "the stagnation stop fires (default 5, at least 1).")
+        .def_property("seed", ctrex_py::number_getter(&tc::CTRexControl::seed),
+                      ctrex_py::number_setter(&tc::CTRexControl::seed),
+                      "Seed of the dummy generation, 64 bits wide. A seed "
+                      ">= 0 makes the run reproducible, a negative seed "
+                      "(default -1) draws from the hardware entropy source.")
+        .def_property("verbose", ctrex_py::switch_getter(&tc::CTRexControl::verbose),
+                      ctrex_py::switch_setter(&tc::CTRexControl::verbose),
+                      "Verbose progress output (default True).");
     ctrex_py::def_keyword_init<tc::CTRexControl>(control, "CTRexControl");
 
     // ------------------------------------------------------------------
@@ -372,9 +382,10 @@ inline void bind_ctrex_core(py::module& m) {
             "restore(), or when the selector is garbage-collected. "
             "Constructing a second live selector on the same buffer raises. y is copied, and the "
             "copy is centered only under CTRexControl.center.")
-        .def(py::init<Eigen::Ref<ct::MatrixXcd>,
-                      const Eigen::Ref<const ct::VectorXcd>&, double,
-                      const tc_bind::PlainControl&>(),
+        .def(py::init(ctrex_py::strict([](Eigen::Ref<ct::MatrixXcd> X, const ctrex_py::ComplexArray& y,
+                                          double tFDR, const tc_bind::PlainControl& ctrex_control) {
+                 return new PyCTRexSelector(X, ctrex_py::vector_map(y, "y"), tFDR, ctrex_control);
+             })),
              py::arg("X"), py::arg("y"), py::arg("tFDR"),
              py::arg("ctrex_control") = tc::CTRexControl(),
              py::keep_alive<1, 2>(),

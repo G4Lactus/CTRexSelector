@@ -46,47 +46,47 @@ class MetricsSummary:
         """
         Number of selected variables that are active.
         """
-def f1(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def f1(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> float:
     """
     F1 score, the harmonic mean of the precision and the recall: 2 * true positives / (selected + active variables), 0 when no selected variable is active.
     """
-def false_negatives(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> int:
+def false_negatives(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> int:
     """
     Number of active variables that are not selected.
     """
-def false_positives(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> int:
+def false_positives(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> int:
     """
     Number of selected variables that are not active.
     """
-def fdp(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def fdp(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> float:
     """
     False discovery proportion: the false positives over the selected variables, 0 for an empty selection.
     """
-def fdp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], beta: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> float:
+def fdp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], beta: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: float = 2.220446049250313e-16) -> float:
     """
     False discovery proportion from the estimated and the true coefficients. A variable counts when |beta| > eps.
     """
-def precision(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def precision(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> float:
     """
     True positives over the selected variables, 0 for an empty selection.
     """
-def recall(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def recall(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> float:
     """
     True positives over the active variables, 0 without an active variable.
     """
-def summary(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> MetricsSummary:
+def summary(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> MetricsSummary:
     """
     All counts and rates of a selection in one pass over it, as a MetricsSummary. Every field has the value of the function of its name.
     """
-def tpp(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> float:
+def tpp(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> float:
     """
     True positive proportion: the true positives over the active variables, 0 without an active variable.
     """
-def tpp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], beta: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> float:
+def tpp_dense(beta_hat: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], beta: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: float = 2.220446049250313e-16) -> float:
     """
     True positive proportion from the estimated and the true coefficients. A variable counts when |beta| > eps.
     """
-def true_positives(selected_indices: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], true_support: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> int:
+def true_positives(selected_indices: collections.abc.Sequence[int], true_support: collections.abc.Sequence[int]) -> int:
     """
     Number of selected variables that are active.
     """

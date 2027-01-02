@@ -170,6 +170,9 @@ def test_array_without_a_matrix_shape_is_refused():
     with pytest.raises(ValueError, match="X must be a matrix"):
         CTSolverLARS(X[None, :, :], D, y)
     with pytest.raises(ValueError, match="D must be a matrix"):
+        CTSolverLARS(X, np.array(1.0), y)
+    # A single number and a text are no arrays
+    with pytest.raises(TypeError):
         CTSolverLARS(X, 1.0, y)
     with pytest.raises(TypeError):
         CTSolverLARS("no array", D, y)

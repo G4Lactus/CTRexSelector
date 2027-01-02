@@ -62,25 +62,30 @@ inline void bind_utils_module(py::module& m) {
     py::class_<datagen::SyntheticDataConfig>(m, "SyntheticDataConfig",
             "Configuration of the synthetic WCCCG regression generator.")
         .def(py::init<>())
-        .def_readwrite("sd_X_real", &datagen::SyntheticDataConfig::sd_X_real,
-                       "SD of the real predictor component, finite and >= 0.")
-        .def_readwrite("sd_X_imag", &datagen::SyntheticDataConfig::sd_X_imag,
-                       "SD of the imaginary predictor component, finite and "
-                       ">= 0.")
-        .def_readwrite("n_actives",
-                       &datagen::SyntheticDataConfig::n_actives,
-                       "Number of active (non-zero) coefficients.")
-        .def_readwrite("beta_value", &datagen::SyntheticDataConfig::beta_value,
-                       "Complex value assigned to active coefficients.")
-        .def_readwrite("snr", &datagen::SyntheticDataConfig::snr,
-                       "Target linear SNR, which sets the noise when "
-                       "noise_power is None.")
-        .def_readwrite("noise_power", &datagen::SyntheticDataConfig::noise_power,
-                       "Noise power E[|z|^2], finite and >= 0, or None "
-                       "(default). With a value it sets the noise, and "
-                       "snr is not read. "
-                       "A model without a signal has no SNR and needs a "
-                       "value.");
+        .def_property("sd_X_real", ctrex_py::number_getter(&datagen::SyntheticDataConfig::sd_X_real),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::sd_X_real),
+                      "SD of the real predictor component, finite and >= 0.")
+        .def_property("sd_X_imag", ctrex_py::number_getter(&datagen::SyntheticDataConfig::sd_X_imag),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::sd_X_imag),
+                      "SD of the imaginary predictor component, finite and "
+                      ">= 0.")
+        .def_property("n_actives", ctrex_py::number_getter(&datagen::SyntheticDataConfig::n_actives),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::n_actives),
+                      "Number of active (non-zero) coefficients.")
+        .def_property("beta_value", ctrex_py::number_getter(&datagen::SyntheticDataConfig::beta_value),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::beta_value),
+                      "Complex value assigned to active coefficients.")
+        .def_property("snr", ctrex_py::number_getter(&datagen::SyntheticDataConfig::snr),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::snr),
+                      "Target linear SNR, which sets the noise when "
+                      "noise_power is None.")
+        .def_property("noise_power", ctrex_py::number_getter(&datagen::SyntheticDataConfig::noise_power),
+                      ctrex_py::number_setter(&datagen::SyntheticDataConfig::noise_power),
+                      "Noise power E[|z|^2], finite and >= 0, or None "
+                      "(default). With a value it sets the noise, and "
+                      "snr is not read. "
+                      "A model without a signal has no SNR and needs a "
+                      "value.");
 
     py::class_<datagen::SyntheticData>(m, "SyntheticData",
             "Synthetic complex regression problem (X, y, truth).")
@@ -102,7 +107,7 @@ inline void bind_utils_module(py::module& m) {
                       "Noise power of the model, the variance E[|z|^2] with "
                       "which the noise is drawn.");
 
-    m.def("generate_data", &datagen::generate_data,
+    m.def("generate_data", ctrex_py::strict(&datagen::generate_data),
           py::arg("n"), py::arg("p"), py::arg("seed"),
           py::arg("config") = datagen::SyntheticDataConfig(),
           "Generate a synthetic complex-valued sparse regression problem: a "
@@ -113,9 +118,9 @@ inline void bind_utils_module(py::module& m) {
     // Complex dummy generation
     // ------------------------------------------------------------------
     m.def("generate_dummies",
-          [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
-             const dummygen::DummyDistribution& dist, std::size_t col_offset,
-             std::optional<ctrex_py::StrictInt> n_threads) {
+          ctrex_py::strict([](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
+                              const dummygen::DummyDistribution& dist, std::size_t col_offset,
+                              std::optional<int> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_dummies");
               ct::MatrixXcd D(n, p);
               dummygen::generate_dummies(D, static_cast<std::size_t>(n),
@@ -123,7 +128,7 @@ inline void bind_utils_module(py::module& m) {
                                    dist, col_offset,
                                    n_threads.value_or(openmp::get_num_threads()));
               return D;
-          },
+          }),
           py::arg("n"), py::arg("p"), py::arg("base_seed"),
           py::arg("dist") = dummygen::DummyDistribution::complex_gaussian(),
           py::arg("col_offset") = 0, py::arg("n_threads") = py::none(),
@@ -136,10 +141,10 @@ inline void bind_utils_module(py::module& m) {
           "The draws do not depend on it.");
 
     m.def("circularity_quotients",
-          [](const ctrex_py::ComplexArray& X, std::optional<ctrex_py::StrictInt> n_threads) {
+          ctrex_py::strict([](const ctrex_py::ComplexArray& X, std::optional<int> n_threads) {
               return dn::circularity_quotients(ctrex_py::matrix_map(X, "X"),
                                                n_threads.value_or(openmp::get_num_threads()));
-          },
+          }),
           py::arg("X"), py::arg("n_threads") = py::none(),
           "Circularity quotient of each column of X, sum c^2 / sum |c|^2 with "
           "c the column minus its mean: 1 for a real column, -1 for a purely "
@@ -149,9 +154,9 @@ inline void bind_utils_module(py::module& m) {
           "budget of the library.");
 
     m.def("generate_matched_dummies",
-          [](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
-             const ctrex_py::ComplexArray& quotients, std::size_t col_offset,
-             std::optional<ctrex_py::StrictInt> n_threads) {
+          ctrex_py::strict([](Eigen::Index n, Eigen::Index p, std::uint64_t base_seed,
+                              const ctrex_py::ComplexArray& quotients, std::size_t col_offset,
+                              std::optional<int> n_threads) {
               ctrex_py::check_sizes(n, p, "generate_matched_dummies");
               ct::MatrixXcd D(n, p);
               dummygen::generate_matched_dummies(D, static_cast<std::size_t>(n),
@@ -159,7 +164,7 @@ inline void bind_utils_module(py::module& m) {
                                            base_seed, ctrex_py::vector_map(quotients, "quotients"), col_offset,
                                            n_threads.value_or(openmp::get_num_threads()));
               return D;
-          },
+          }),
           py::arg("n"), py::arg("p"), py::arg("base_seed"),
           py::arg("quotients"), py::arg("col_offset") = 0,
           py::arg("n_threads") = py::none(),
@@ -168,11 +173,11 @@ inline void bind_utils_module(py::module& m) {
           "len(quotients)], of modulus at most 1. Minus its mean the column "
           "has norm 1 and sum c^2 / sum |c|^2 is the quotient.");
 
-    m.def("mix_seed", &dummygen::mix_seed, py::arg("base"), py::arg("index"),
+    m.def("mix_seed", ctrex_py::strict(&dummygen::mix_seed), py::arg("base"), py::arg("index"),
           "Deterministic per-index seed derivation (MurmurHash3 finalizer, "
           "32-bit).");
 
-    m.def("mix_seed64", &dummygen::mix_seed64, py::arg("base"), py::arg("index"),
+    m.def("mix_seed64", ctrex_py::strict(&dummygen::mix_seed64), py::arg("base"), py::arg("index"),
           "Deterministic per-index seed derivation (splitmix64 finalizer, "
           "64-bit; injective in the index for a fixed base).");
 
@@ -182,7 +187,7 @@ inline void bind_utils_module(py::module& m) {
     m.def("get_num_threads", &openmp::get_num_threads,
           "Default thread budget of the library, 1 at the start.");
     m.def("set_num_threads",
-          [](ctrex_py::StrictInt n_threads) { return openmp::set_num_threads(n_threads); },
+          ctrex_py::strict([](int n_threads) { return openmp::set_num_threads(n_threads); }),
           py::arg("n_threads"),
           "Set the default thread budget of the library, at least 1, and "
           "return the former one. The thread count of the process stays as it "

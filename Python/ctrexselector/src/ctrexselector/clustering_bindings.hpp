@@ -17,6 +17,8 @@
 
 #include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
 
+#include "binding_helpers.hpp"
+
 namespace py = pybind11;
 
 inline void bind_clustering(py::module& m) {
@@ -40,20 +42,24 @@ inline void bind_clustering(py::module& m) {
         .def_readonly("distance", &hac::MergeStep::distance)
         .def_readonly("new_cluster_size", &hac::MergeStep::new_cluster_size);
 
-    m.def("agglomerative_cluster", &hac::agglomerative_cluster, py::arg("distances"), py::arg("method"),
-          py::arg("tie_tolerance") = 0.0,
+    m.def("agglomerative_cluster",
+          ctrex_py::strict([](const ctrex_py::RealArray& distances, hac::LinkageMethod method, double tie_tolerance) {
+              return hac::agglomerative_cluster(ctrex_py::real_matrix_map(distances, "distances"), method,
+                                                tie_tolerance);
+          }),
+          py::arg("distances"), py::arg("method"), py::arg("tie_tolerance") = 0.0,
           "Agglomerative clustering on a precomputed distance matrix; "
           "returns height-sorted merges (matches R stats::hclust). Two "
           "distances that differ by at most tie_tolerance are tied (0: exact "
           "comparison).");
-    m.def("cut_tree_by_height", &hac::cut_tree_by_height,
+    m.def("cut_tree_by_height", ctrex_py::strict(&hac::cut_tree_by_height),
           py::arg("merges"), py::arg("n_objects"), py::arg("height"),
           py::arg("tie_tolerance") = 0.0,
           "Cut the dendrogram of n_objects objects at a height (R "
           "cutree(h=...) semantics); "
           "returns 1-based labels by first appearance. tie_tolerance is the "
           "one of the clustering.");
-    m.def("group_indices_by_label", &hac::group_indices_by_label,
+    m.def("group_indices_by_label", ctrex_py::strict(&hac::group_indices_by_label),
           py::arg("labels"),
           "Group 0-based observation indices by cluster label.");
 }

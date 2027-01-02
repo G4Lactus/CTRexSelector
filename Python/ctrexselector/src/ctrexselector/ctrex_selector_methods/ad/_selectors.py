@@ -25,17 +25,57 @@ from ..._core.ctrex_selector_methods.ad import (
 )
 
 
-def _as_complex_fortran(a: np.ndarray) -> np.ndarray:
+def _holds_a_bool(a) -> bool:
+    """Whether a list or a tuple holds a bool or a boolean array at any depth, or
+    holds itself: NumPy makes no array of numbers of such a list. A list is opened
+    once and no call is nested, so a list of any depth ends as well."""
+    path, on_path, without = [], set(), set()
+    entry = a
+    while True:
+        if isinstance(entry, (bool, np.bool_)):
+            return True
+        if isinstance(entry, np.ndarray):
+            if entry.dtype.kind == "b":
+                return True
+        elif isinstance(entry, (list, tuple)) and id(entry) not in without:
+            if id(entry) in on_path:
+                return True
+            on_path.add(id(entry))
+            path.append((entry, iter(entry)))
+        while path:
+            try:
+                entry = next(path[-1][1])
+                break
+            except StopIteration:
+                finished, _ = path.pop()
+                on_path.discard(id(finished))
+                without.add(id(finished))
+        else:
+            return False
+
+
+def _as_complex_fortran(a: np.ndarray, name: str) -> np.ndarray:
     """The array itself when it is a writable F-contiguous complex128 array, else a
-    converted copy. Real-valued data get zero imaginary parts."""
+    converted copy. Real-valued data and integers get zero imaginary parts. A
+    single number, a boolean mask, an array of texts or objects and a list that
+    holds a bool are no array of numbers and raise ``TypeError``."""
+    rule = f"{name} must be an array of numbers: integers, reals or complex numbers."
+    if isinstance(a, (bool, np.bool_)) or np.isscalar(a):
+        raise TypeError(f"{rule} Got: a single value of the type {type(a).__name__}.")
+    # NumPy converts a list of numbers and bools to reals, so the bools of a list are looked for before
+    if not isinstance(a, np.ndarray) and _holds_a_bool(a):
+        raise TypeError(f"{rule} Got: a {type(a).__name__} that holds a bool, a boolean array or itself.")
+    numbers = np.asarray(a)
+    if numbers.dtype.kind not in "iufc":
+        raise TypeError(f"{rule} Got: the type {numbers.dtype}.")
     # The type and the order in one conversion. "A" asks for aligned data, "E" for no subclass of ndarray.
-    return np.require(a, dtype=np.complex128, requirements=["F", "W", "A", "E"])
+    return np.require(numbers, dtype=np.complex128, requirements=["F", "W", "A", "E"])
 
 
 def _as_design(X: np.ndarray) -> np.ndarray:
     """X by the rule of ``_as_complex_fortran()``. A one-dimensional array is one
     column, and any other array that is no matrix raises ``ValueError``."""
-    X = _as_complex_fortran(X)
+    X = _as_complex_fortran(X, "X")
     if X.ndim not in (1, 2):
         raise ValueError(f"X must be a matrix. Got: an array with {X.ndim} dimensions.")
     return X
@@ -68,7 +108,7 @@ class CTRexSelector:
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float,
                  ctrex_control: CTRexControl | None = None):
         self.X = _as_design(X)
-        self.y = _as_complex_fortran(y)
+        self.y = _as_complex_fortran(y, "y")
         if ctrex_control is None:
             ctrex_control = CTRexControl()
         self._selector = PyCTRexSelector(self.X, self.y, tFDR, ctrex_control)
@@ -245,7 +285,7 @@ class CTRexGVSSelector(CTRexSelector):
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float,
                  gvs_control: CTRexGVSControl | None = None):
         self.X = _as_design(X)
-        self.y = _as_complex_fortran(y)
+        self.y = _as_complex_fortran(y, "y")
         if gvs_control is None:
             gvs_control = CTRexGVSControl()
         self._selector: PyCTRexGVSSelector = PyCTRexGVSSelector(
@@ -323,7 +363,7 @@ class CTRexDASelector(CTRexSelector):
     def __init__(self, X: np.ndarray, y: np.ndarray, tFDR: float,
                  da_control: CTRexDAControl | None = None):
         self.X = _as_design(X)
-        self.y = _as_complex_fortran(y)
+        self.y = _as_complex_fortran(y, "y")
         if da_control is None:
             da_control = CTRexDAControl()
         self._selector: PyCTRexDASelector = PyCTRexDASelector(

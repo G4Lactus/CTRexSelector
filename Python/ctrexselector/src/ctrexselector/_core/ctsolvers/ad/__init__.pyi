@@ -81,7 +81,7 @@ class CTSolverOptions:
         Width of the exchangeable-tie band of the greedy solvers, finite and >= 0 (default 0 = off).
         """
     @exch_tie_alpha.setter
-    def exch_tie_alpha(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def exch_tie_alpha(self, arg1: float) -> None:
         ...
     @property
     def exch_tie_floor(self) -> float:
@@ -89,7 +89,7 @@ class CTSolverOptions:
         Minimum |correlation| of an exchangeable-tie candidate, in [0, 1) (default 0.5).
         """
     @exch_tie_floor.setter
-    def exch_tie_floor(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def exch_tie_floor(self, arg1: float) -> None:
         ...
     @property
     def intercept(self) -> bool:
@@ -97,7 +97,7 @@ class CTSolverOptions:
         Center X and D in place and the solver's own copy of y, and fit an intercept (default True).
         """
     @intercept.setter
-    def intercept(self, arg0: bool) -> None:
+    def intercept(self, arg1: bool) -> None:
         ...
     @property
     def lambda2(self) -> float:
@@ -105,7 +105,7 @@ class CTSolverOptions:
         L2 (ridge or group-ridge) penalty weight, finite and >= 0 (default 0.1). Read by the elastic nets. It is stated for columns of norm 1, and whoever scales the columns converts it: a solver with normalize applies it times 1 under L2 and times n - 1 under ZSCORE, and refuses it when the product is not finite. With normalize = False nothing is converted, and the penalty acts relative to the squared norm of each column.
         """
     @lambda2.setter
-    def lambda2(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def lambda2(self, arg1: float) -> None:
         ...
     @property
     def n_threads(self) -> int:
@@ -121,7 +121,7 @@ class CTSolverOptions:
         Scale the columns of X and D in place (default True).
         """
     @normalize.setter
-    def normalize(self, arg0: bool) -> None:
+    def normalize(self, arg1: bool) -> None:
         ...
     @property
     def precentered(self) -> bool:
@@ -129,7 +129,7 @@ class CTSolverOptions:
         The caller centered X, D and y: the solver counts the intercept and touches no data (default False).
         """
     @precentered.setter
-    def precentered(self, arg0: bool) -> None:
+    def precentered(self, arg1: bool) -> None:
         ...
     @property
     def scaling_mode(self) -> CTSolverScalingMode:
@@ -145,7 +145,7 @@ class CTSolverOptions:
         Seed of the tie-break engine. 0 (default) to 2^32 - 1: a fixed seed. < 0: from the hardware entropy source. A larger seed is refused.
         """
     @tie_seed.setter
-    def tie_seed(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None:
+    def tie_seed(self, arg1: int) -> None:
         ...
     @property
     def tol(self) -> float:
@@ -153,7 +153,7 @@ class CTSolverOptions:
         Numerical tolerance, positive and finite (default machine epsilon).
         """
     @tol.setter
-    def tol(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None:
+    def tol(self, arg1: float) -> None:
         ...
     @property
     def verbose(self) -> bool:
@@ -161,7 +161,7 @@ class CTSolverOptions:
         Print status and diagnostics (default False).
         """
     @verbose.setter
-    def verbose(self, arg0: bool) -> None:
+    def verbose(self, arg1: bool) -> None:
         ...
 L2: CTSolverScalingMode
 """

@@ -99,15 +99,15 @@ class MergeStep:
     @property
     def new_cluster_size(self) -> int:
         ...
-def agglomerative_cluster(distances: typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]", "flags.f_contiguous"], method: LinkageMethod, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[MergeStep]:
+def agglomerative_cluster(distances: typing.Annotated[numpy.typing.ArrayLike, numpy.float64], method: LinkageMethod, tie_tolerance: float = 0.0) -> list[MergeStep]:
     """
     Agglomerative clustering on a precomputed distance matrix; returns height-sorted merges (matches R stats::hclust). Two distances that differ by at most tie_tolerance are tied (0: exact comparison).
     """
-def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], n_objects: typing.SupportsInt | typing.SupportsIndex, height: typing.SupportsFloat | typing.SupportsIndex, tie_tolerance: typing.SupportsFloat | typing.SupportsIndex = 0.0) -> list[int]:
+def cut_tree_by_height(merges: collections.abc.Sequence[MergeStep], n_objects: int, height: float, tie_tolerance: float = 0.0) -> list[int]:
     """
     Cut the dendrogram of n_objects objects at a height (R cutree(h=...) semantics); returns 1-based labels by first appearance. tie_tolerance is the one of the clustering.
     """
-def group_indices_by_label(labels: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> list[list[int]]:
+def group_indices_by_label(labels: collections.abc.Sequence[int]) -> list[list[int]]:
     """
     Group 0-based observation indices by cluster label.
     """
