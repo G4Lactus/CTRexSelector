@@ -16,7 +16,7 @@ import pybind11_stubgen
 
 COMPILED_MODULE = "ctrexselector._core"
 # pybind11 prints an enum default without its module, so the generator is told where the enum lives
-ENUM_LOCATIONS = ["SVDMethod:ctrexselector._core.ml_methods"]
+ENUM_LOCATIONS = ["SVDMethod:ctrexselector._core.ml_methods", "NormType:ctrexselector._core.ml_methods"]
 
 
 def generate(source_dir: Path) -> None:

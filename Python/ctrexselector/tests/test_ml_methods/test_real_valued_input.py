@@ -9,6 +9,11 @@ from ctrexselector import metrics, ml_methods as ml, utils
 from ctrexselector.ml_methods.clustering import LinkageMethod, agglomerative_cluster, cut_tree_by_height
 
 
+def _z_score(X):
+    scaler = ml.ZScoreScaler()
+    return scaler.fit_transform(X), scaler.get_scales()
+
+
 def _elastic_net(fit, X, y, alpha_or_grid):
     net = ml.ElasticNet()
     fit(net, X, y, alpha_or_grid)
@@ -38,7 +43,7 @@ def _clusters(X):
 
 # Name, function, and which arrays it takes: the matrix, the matrix and the response, or two columns
 CASES = {
-    "scale_X": (ml.scale_X, "X"),
+    "ZScoreScaler": (_z_score, "X"),
     "center_y": (ml.center_y, "y"),
     "hermitian_second_moment": (ml.hermitian_second_moment, "X"),
     "complex_covariance": (ml.complex_covariance, "X"),
@@ -85,12 +90,12 @@ def test_real_input_gives_the_result_of_the_complex_copy(name, n, p):
 
 
 def test_scalers_return_the_result_and_write_nothing():
-    # The C++ functions work in place. In Python they return a new array, for complex data in column order too.
+    # Both return a new array, for complex data in column order too. The in-place forms are in C++ only.
     rng = np.random.default_rng(4)
     X = np.asfortranarray(rng.standard_normal((30, 4)) + 1j * rng.standard_normal((30, 4)))
     X_before, y_before = X.copy(), X[:, 0].copy()
     y = y_before.copy()
-    X_scaled, _ = ml.scale_X(X)
+    X_scaled = ml.ZScoreScaler().fit_transform(X)
     y_centered, _ = ml.center_y(y)
     assert not np.shares_memory(X_scaled, X) and not np.shares_memory(y_centered, y)
     assert np.array_equal(X, X_before) and np.array_equal(y, y_before)

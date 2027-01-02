@@ -25,13 +25,57 @@ def y(rng):
     return (rng.standard_normal(40) + 1j * rng.standard_normal(40)) / np.sqrt(2)
 
 
-def test_scale_X(X):
-    X_scaled, stds = ml.scale_X(X)
+def test_z_score_scaler(X):
+    scaler = ml.ZScoreScaler()
+    X_scaled = scaler.fit_transform(X)
+    stds = scaler.get_scales()
     n = X.shape[0]
     assert np.allclose(X_scaled.mean(axis=0), 0.0, atol=1e-12)
     col_std = np.sqrt(np.sum(np.abs(X_scaled) ** 2, axis=0) / (n - 1))
     assert np.allclose(col_std, 1.0, atol=1e-12)
     assert stds.shape == (8,)
+
+
+@pytest.mark.parametrize("norm_type, order", [(ml.NormType.L2, 2), (ml.NormType.L1, 1)], ids=["L2", "L1"])
+def test_lp_norm_scaler_gives_the_norm_one_and_its_inverse_gives_x_back(X, norm_type, order):
+    X = X.copy()
+    X[:, 3] = 2.0 - 1.0j  # a constant column, which is listed and not scaled to the norm 1
+    ordinary = [j for j in range(X.shape[1]) if j != 3]
+    scaler = ml.LpNormScaler(norm_type)
+    X_scaled = scaler.fit_transform(X)
+    assert scaler.get_norm_type() == norm_type
+    assert scaler.get_dropped_indices() == [3]
+    assert np.allclose(X_scaled[:, ordinary].mean(axis=0), 0.0, atol=1e-12)
+    assert np.allclose(np.linalg.norm(X_scaled[:, ordinary], ord=order, axis=0), 1.0, rtol=0.0, atol=1e-12)
+    assert np.allclose(scaler.inverse_transform(X_scaled), X, rtol=0.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("value", [0, 1, 4, 1.0, np.int64(1), None, "True", ml.NormType.L2], ids=repr)
+def test_scaler_switches_refuse_what_is_no_bool(value):
+    # A thread count in the place of a switch would be converted to a bool and lost
+    for call in (lambda: ml.ZScoreScaler(value), lambda: ml.ZScoreScaler(center=value),
+                 lambda: ml.ZScoreScaler(True, value), lambda: ml.ZScoreScaler(scale=value),
+                 lambda: ml.LpNormScaler(ml.NormType.L2, value), lambda: ml.LpNormScaler(center=value),
+                 lambda: ml.LpNormScaler(ml.NormType.L2, True, value), lambda: ml.LpNormScaler(scale=value)):
+        with pytest.raises(TypeError):
+            call()
+
+
+def test_scaler_refusals_are_value_errors_and_runtime_errors(X):
+    with pytest.raises(ValueError, match=r"scaler: n_threads must be >= 1\. Got: 0"):
+        ml.ZScoreScaler(n_threads=0)
+    scaler = ml.ZScoreScaler()
+    with pytest.raises(RuntimeError, match=r"ZScoreScaler: transform\(\) called before fit\(\)"):
+        scaler.transform(X)
+    with pytest.raises(RuntimeError, match=r"ZScoreScaler: get_scales\(\) called before fit\(\)"):
+        scaler.get_scales()
+    scaler.fit(X)
+    scales = scaler.get_scales()
+    not_finite = 2.0 * X
+    not_finite[2, 5] = np.nan
+    with pytest.raises(ValueError, match=r"ZScoreScaler: fit\(\): X\(2, 5\) is not finite"):
+        scaler.fit(not_finite)
+    assert np.array_equal(scaler.get_scales(), scales)  # a refused fit leaves the earlier one
 
 
 def test_center_y(y):

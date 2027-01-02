@@ -20,6 +20,7 @@
 
 #include <optional>
 #include <string>
+#include <type_traits>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/eigen.h>
@@ -28,6 +29,9 @@
 #include <pybind11/typing.h>
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/data_transformer.hpp>
+#include <cml_methods/scaler_methods/lp_norm_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <cml_methods/ridge_regression/ridge.hpp>
 #include <cml_methods/model_selection/enet_cv_ccd.hpp>
@@ -54,19 +58,95 @@ inline void bind_ml_methods(py::module& m) {
     using ctrex_py::vector_map;
 
     // ------------------------------------------------------------------
-    // Complex scalers (scale_X_inplace / center_y_inplace on a copy)
+    // Complex scalers (the copying methods, and center_y_inplace on a copy)
     // ------------------------------------------------------------------
-    m.def("scale_X",
-          [](const ComplexArray& X, double eps) {
-              ct::MatrixXcd X_scaled = matrix_map(X, "X");
-              const ct::VectorXd stds = scaler::scale_X_inplace(X_scaled, eps);
-              return py::make_tuple(X_scaled, stds);
-          },
-          py::arg("X"), py::arg("eps") = ct::epsilon,
-          "Standardize the columns of a copy (center, divide by "
-          "sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). "
-          "X_scaled is a complex128 array, also for a real X, and X itself is "
-          "never written.");
+    // The methods that the two scalers share. The in-place ones stay in C++: they cannot take a real-valued array.
+    const auto def_scaler_methods = [](auto& cls) {
+        using Scaler = typename std::remove_reference_t<decltype(cls)>::type;
+        cls.def("set_num_threads", &Scaler::set_num_threads, py::arg("n_threads"),
+                "Set the thread budget of the column passes, at least 1. No "
+                "result depends on it.")
+            .def("get_num_threads", &Scaler::get_num_threads,
+                 "Thread budget of the column passes.")
+            .def("fit",
+                 [](Scaler& self, const ComplexArray& X, double thresh) -> Scaler& {
+                     self.fit(matrix_map(X, "X"), thresh);
+                     return self;
+                 },
+                 py::arg("X"), py::arg("thresh") = scaler::constant_column_thresh,
+                 py::return_value_policy::reference_internal,
+                 "Compute the centers and the scales of the columns of X, which "
+                 "is never written, and return the scaler. thresh lies in [0, 1). "
+                 "Raises ValueError for a NaN or an infinity in X, and an earlier "
+                 "fit stays then.")
+            .def("transform",
+                 [](const Scaler& self, const ComplexArray& X) { return self.transform(matrix_map(X, "X")); },
+                 py::arg("X"),
+                 "Return (X - centers) / scales as a new complex128 array. Raises "
+                 "ValueError when X has another number of columns than the fit, "
+                 "and RuntimeError before a fit, as every getter of the fit.")
+            .def("fit_transform",
+                 [](Scaler& self, const ComplexArray& X, double thresh) {
+                     return self.fit_transform(matrix_map(X, "X"), thresh);
+                 },
+                 py::arg("X"), py::arg("thresh") = scaler::constant_column_thresh,
+                 "Fit X and return its transform as a new complex128 array.")
+            .def("inverse_transform",
+                 [](const Scaler& self, const ComplexArray& X_scaled) {
+                     return self.inverse_transform(matrix_map(X_scaled, "X_scaled"));
+                 },
+                 py::arg("X_scaled"),
+                 "Return X_scaled * scales + centers as a new complex128 array, "
+                 "which undoes transform() up to rounding.")
+            .def("get_centers", &Scaler::get_centers, py::return_value_policy::copy,
+                 "Complex centers of the columns, zeros without centering.")
+            .def("get_scales", &Scaler::get_scales, py::return_value_policy::copy,
+                 "Real scales of the columns, ones without scaling.")
+            .def("get_dropped_indices", &Scaler::get_dropped_indices, py::return_value_policy::copy,
+                 "0-based indices of the constant columns, ascending.")
+            .def("get_center", &Scaler::get_center, "Whether the columns are centered.")
+            .def("get_scale", &Scaler::get_scale, "Whether the columns are scaled.")
+            .def("is_fitted", &Scaler::is_fitted, "Whether a fit succeeded so far.");
+    };
+
+    // The switches take a bool alone: a thread count in their place would be converted and lost
+    py::class_<scaler::ZScoreScaler> z_score_scaler(m, "ZScoreScaler",
+            "Z-score scaling of the columns of a complex or real matrix. center "
+            "subtracts the complex mean, and scale divides by "
+            "sqrt(sum |x - center|^2 / (n - 1)), with the center 0 when center is "
+            "off.\n\n"
+            "A column is constant when its statistic is at most thresh times the "
+            "one around 0. It is divided by the latter (a zero column by 1), and "
+            "get_dropped_indices() names it.");
+    z_score_scaler.def(py::init([](bool center, bool scale, std::optional<int> n_threads) {
+                           return scaler::ZScoreScaler(center, scale, n_threads.value_or(get_num_threads()));
+                       }),
+                       py::arg("center").noconvert() = true, py::arg("scale").noconvert() = true,
+                       py::arg("n_threads") = py::none());
+    def_scaler_methods(z_score_scaler);
+
+    using NormType = scaler::LpNormScaler::NormType;
+    py::enum_<NormType>(m, "NormType", "Norm of LpNormScaler.")
+        .value("L1", NormType::L1, "Sum of the moduli.")
+        .value("L2", NormType::L2, "Euclidean norm (default).")
+        .export_values();
+
+    py::class_<scaler::LpNormScaler> lp_norm_scaler(m, "LpNormScaler",
+            "Scaling of the columns of a complex or real matrix to the L1 or L2 "
+            "norm 1. center subtracts the complex mean, and scale divides by the "
+            "norm of what is left.\n\n"
+            "A column is constant when this norm is at most thresh times the norm "
+            "of the column itself. It is divided by the latter (a zero column by "
+            "1), and get_dropped_indices() names it.");
+    lp_norm_scaler.def(py::init([](NormType norm_type, bool center, bool scale, std::optional<int> n_threads) {
+                           return scaler::LpNormScaler(norm_type, center, scale,
+                                                       n_threads.value_or(get_num_threads()));
+                       }),
+                       py::arg("norm_type") = NormType::L2, py::arg("center").noconvert() = true,
+                       py::arg("scale").noconvert() = true, py::arg("n_threads") = py::none());
+    def_scaler_methods(lp_norm_scaler);
+    lp_norm_scaler.def("get_norm_type", &scaler::LpNormScaler::get_norm_type,
+                       "Norm of the scaler, NormType.L1 or NormType.L2.");
 
     m.def("center_y",
           [](const ComplexArray& y) {

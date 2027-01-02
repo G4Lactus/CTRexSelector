@@ -160,7 +160,9 @@ own](docs/pages/05-ctsolvers.md#a-solver-without-a-selector).
 
 | Header                              | Names                                         | Content                      |
 | ----------------------------------- | --------------------------------------------- | ---------------------------- |
-| `scaler_methods/complex_scaler.hpp` | `scale_X_inplace`, `center_y_inplace`         | centering and scaling        |
+| `scaler_methods/z_score_scaler.hpp` | `ZScoreScaler`                                | columns of unit deviation    |
+| `scaler_methods/lp_norm_scaler.hpp` | `LpNormScaler`                                | columns of L1 or L2 norm 1   |
+| `scaler_methods/complex_scaler.hpp` | `center_y_inplace`                            | centering of a response      |
 | `stats/complex_moments.hpp`         | `complex_covariance`, `corr_distance_matrix`  | moments, coherence distance  |
 | `agglomerative_cluster.hpp`         | `agglomerative_cluster`, `cut_tree_by_height` | hierarchical clustering      |
 | `ridge_regression/ridge.hpp`        | `Ridge`                                       | ridge regression             |

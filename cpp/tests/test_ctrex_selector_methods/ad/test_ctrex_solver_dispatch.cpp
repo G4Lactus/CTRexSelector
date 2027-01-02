@@ -11,6 +11,7 @@
 #include <Eigen/Dense>
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <ctrex_selector_methods/ad/ctrex_utils/ctrex_solver_dispatch.hpp>
 #include <ctrex_selector_methods/ad/ctrex_core/ctrex.hpp>
 #include <cutils/datageneration/utils_datagen.hpp>
@@ -64,8 +65,8 @@ protected:
             }
         }
 
-        scaler::scale_X_inplace(X_);
-        scaler::scale_X_inplace(D_);
+        scaler::ZScoreScaler().fit_transform_inplace(X_);
+        scaler::ZScoreScaler().fit_transform_inplace(D_);
         scaler::center_y_inplace(y_);
     }
 

@@ -11,6 +11,7 @@
 #include <Eigen/Dense>
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
@@ -87,8 +88,8 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scale_X_inplace(X_);
-        scaler::scale_X_inplace(D_);
+        scaler::ZScoreScaler().fit_transform_inplace(X_);
+        scaler::ZScoreScaler().fit_transform_inplace(D_);
         scaler::center_y_inplace(y_);
     }
 
@@ -294,8 +295,8 @@ TEST_F(CTSolverIENETTest, RankBoundTakesTerminalStepAndStaysFinite) {
                       ct::Scalar(1.0, -1.0) * X.col(2);
     for (Eigen::Index i = 0; i < n; ++i) { y(i) += 0.1 * draw(); }
 
-    scaler::scale_X_inplace(X);
-    scaler::scale_X_inplace(D);
+    scaler::ZScoreScaler().fit_transform_inplace(X);
+    scaler::ZScoreScaler().fit_transform_inplace(D);
     scaler::center_y_inplace(y);
 
     ct::VectorXi singleton_groups(p);

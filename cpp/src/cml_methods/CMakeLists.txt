@@ -21,7 +21,12 @@
 # ==================================================================================
 # 1. Library Target
 # ==================================================================================
-add_library(ctrex_ml_methods STATIC "ml_methods_compile_check.cpp")
+add_library(ctrex_ml_methods STATIC
+    "ml_methods_compile_check.cpp"
+    "scaler_methods/data_transformer.cpp"
+    "scaler_methods/lp_norm_scaler.cpp"
+    "scaler_methods/z_score_scaler.cpp"
+)
 
 # Add alias for consistent naming (mirrors C++ namespace)
 add_library(ctrex::ml_methods ALIAS ctrex_ml_methods)
@@ -85,6 +90,9 @@ target_sources(ctrex_ml_methods PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/pca/pca.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/ridge_regression/ridge.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/scaler_methods/complex_scaler.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scaler_methods/data_transformer.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scaler_methods/lp_norm_scaler.hpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/scaler_methods/z_score_scaler.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/stats/complex_moments.hpp
         ${CMAKE_CURRENT_SOURCE_DIR}/svd/svd.hpp
 )

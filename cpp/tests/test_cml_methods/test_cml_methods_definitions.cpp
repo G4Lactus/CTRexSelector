@@ -15,7 +15,7 @@
 #include <Eigen/Dense>
 
 #include <cml_methods/clustering/hierarchical/agglomerative/agglomerative_cluster.hpp>
-#include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <cml_methods/stats/complex_moments.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -49,13 +49,15 @@ ct::MatrixXcd drawn_columns(Eigen::Index rows, std::uint64_t seed) {
 /** @brief The errors of the scaler, summed over all columns, so that a NaN of the library stays visible. */
 struct ScalerErrors {
     double entries = 0.0;     ///< the entries of the scaled matrix
-    double deviations = 0.0;  ///< the returned deviations, relative to the true ones
+    double deviations = 0.0;  ///< the scales of the fit, relative to the true deviations
 };
 
-/** @brief Measures scale_X_inplace() against (x - mean) / sqrt(sum |x - mean|^2 / (n - 1)), summed by loops. */
+/** @brief Measures ZScoreScaler against (x - mean) / sqrt(sum |x - mean|^2 / (n - 1)), summed by loops. */
 ScalerErrors errors_of_the_scaler(const ct::MatrixXcd& X) {
     ct::MatrixXcd scaled = X;
-    const ct::VectorXd deviations = scaler::scale_X_inplace(scaled);
+    scaler::ZScoreScaler z_score;
+    z_score.fit_transform_inplace(scaled);
+    const ct::VectorXd& deviations = z_score.get_scales();
     ScalerErrors errors;
     const auto n = static_cast<double>(X.rows());
     for (Eigen::Index j = 0; j < X.cols(); ++j) {

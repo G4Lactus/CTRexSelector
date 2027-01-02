@@ -17,6 +17,7 @@
 #include <cutils/fp_classify/fp_classify.hpp>
 #include <cutils/openmp/utils_openmp.hpp>
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -65,8 +66,8 @@ protected:
         dummygen::generate_dummies(D_, n_, num_dummies_, 4711);
 
         // Pre-standardize: center and scale X and D, center y
-        scaler::scale_X_inplace(X_);
-        scaler::scale_X_inplace(D_);
+        scaler::ZScoreScaler().fit_transform_inplace(X_);
+        scaler::ZScoreScaler().fit_transform_inplace(D_);
         scaler::center_y_inplace(y_);
     }
 

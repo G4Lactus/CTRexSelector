@@ -6,7 +6,178 @@ import numpy
 import numpy.typing
 import typing
 from . import clustering
-__all__: list[str] = ['DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'PCA', 'PCAResult', 'Ridge', 'SVD', 'SVDMethod', 'SVDResult', 'center_y', 'clustering', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'hermitian_second_moment', 'scale_X']
+__all__: list[str] = ['DIVIDE_AND_CONQUER', 'ElasticNet', 'ElasticNetCV', 'JACOBI', 'L1', 'L2', 'LpNormScaler', 'NormType', 'PCA', 'PCAResult', 'Ridge', 'SVD', 'SVDMethod', 'SVDResult', 'ZScoreScaler', 'center_y', 'clustering', 'complex_corr', 'complex_covariance', 'corr_distance_matrix', 'hermitian_second_moment']
+class ZScoreScaler:
+    """
+    Z-score scaling of the columns of a complex or real matrix. center subtracts the complex mean, and scale divides by sqrt(sum |x - center|^2 / (n - 1)), with the center 0 when center is off.
+
+    A column is constant when its statistic is at most thresh times the one around 0. It is divided by the latter (a zero column by 1), and get_dropped_indices() names it.
+    """
+    def __init__(self, center: bool = True, scale: bool = True, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+        ...
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> ZScoreScaler:
+        """
+        Compute the centers and the scales of the columns of X, which is never written, and return the scaler. thresh lies in [0, 1). Raises ValueError for a NaN or an infinity in X, and an earlier fit stays then.
+        """
+    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Fit X and return its transform as a new complex128 array.
+        """
+    def get_center(self) -> bool:
+        """
+        Whether the columns are centered.
+        """
+    def get_centers(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Complex centers of the columns, zeros without centering.
+        """
+    def get_dropped_indices(self) -> list[int]:
+        """
+        0-based indices of the constant columns, ascending.
+        """
+    def get_num_threads(self) -> int:
+        """
+        Thread budget of the column passes.
+        """
+    def get_scale(self) -> bool:
+        """
+        Whether the columns are scaled.
+        """
+    def get_scales(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Real scales of the columns, ones without scaling.
+        """
+    def inverse_transform(self, X_scaled: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Return X_scaled * scales + centers as a new complex128 array, which undoes transform() up to rounding.
+        """
+    def is_fitted(self) -> bool:
+        """
+        Whether a fit succeeded so far.
+        """
+    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set the thread budget of the column passes, at least 1. No result depends on it.
+        """
+    def transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Return (X - centers) / scales as a new complex128 array. Raises ValueError when X has another number of columns than the fit, and RuntimeError before a fit, as every getter of the fit.
+        """
+class NormType:
+    """
+    Norm of LpNormScaler.
+
+    Members:
+
+      L1 : Sum of the moduli.
+
+      L2 : Euclidean norm (default).
+    """
+    L1: typing.ClassVar[NormType]
+    """
+    Sum of the moduli.
+    """
+
+    L2: typing.ClassVar[NormType]
+    """
+    Euclidean norm (default).
+    """
+
+    __members__: typing.ClassVar[dict[str, NormType]]
+    @typing.overload
+    def __eq__(self, other: NormType, /) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any, /) -> bool:
+        ...
+    def __getstate__(self, /) -> int:
+        ...
+    def __hash__(self, /) -> int:
+        ...
+    def __index__(self, /) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self, /) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: NormType, /) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any, /) -> bool:
+        ...
+    def __repr__(self, /) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex, /) -> None:
+        ...
+    def __str__(self, /) -> str:
+        ...
+    @property
+    def name(self, /) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class LpNormScaler:
+    """
+    Scaling of the columns of a complex or real matrix to the L1 or L2 norm 1. center subtracts the complex mean, and scale divides by the norm of what is left.
+
+    A column is constant when this norm is at most thresh times the norm of the column itself. It is divided by the latter (a zero column by 1), and get_dropped_indices() names it.
+    """
+    def __init__(self, norm_type: NormType = NormType.L2, center: bool = True, scale: bool = True, n_threads: typing.SupportsInt | typing.SupportsIndex | None = None) -> None:
+        ...
+    def fit(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> LpNormScaler:
+        """
+        Compute the centers and the scales of the columns of X, which is never written, and return the scaler. thresh lies in [0, 1). Raises ValueError for a NaN or an infinity in X, and an earlier fit stays then.
+        """
+    def fit_transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], thresh: typing.SupportsFloat | typing.SupportsIndex = 1.4901161193847656e-08) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Fit X and return its transform as a new complex128 array.
+        """
+    def get_center(self) -> bool:
+        """
+        Whether the columns are centered.
+        """
+    def get_centers(self) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, 1]"]:
+        """
+        Complex centers of the columns, zeros without centering.
+        """
+    def get_dropped_indices(self) -> list[int]:
+        """
+        0-based indices of the constant columns, ascending.
+        """
+    def get_norm_type(self) -> NormType:
+        """
+        Norm of the scaler, NormType.L1 or NormType.L2.
+        """
+    def get_num_threads(self) -> int:
+        """
+        Thread budget of the column passes.
+        """
+    def get_scale(self) -> bool:
+        """
+        Whether the columns are scaled.
+        """
+    def get_scales(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Real scales of the columns, ones without scaling.
+        """
+    def inverse_transform(self, X_scaled: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Return X_scaled * scales + centers as a new complex128 array, which undoes transform() up to rounding.
+        """
+    def is_fitted(self) -> bool:
+        """
+        Whether a fit succeeded so far.
+        """
+    def set_num_threads(self, n_threads: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set the thread budget of the column passes, at least 1. No result depends on it.
+        """
+    def transform(self, X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]) -> typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"]:
+        """
+        Return (X - centers) / scales as a new complex128 array. Raises ValueError when X has another number of columns than the fit, and RuntimeError before a fit, as every getter of the fit.
+        """
 class Ridge:
     """
     Static solver for complex ridge regression.
@@ -275,10 +446,6 @@ def hermitian_second_moment(X: typing.Annotated[numpy.typing.ArrayLike, numpy.co
     """
     Hermitian second moment X^H X / (n-1) of X as it is, without centering. complex_covariance() centers the columns.
     """
-def scale_X(X: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128], eps: typing.SupportsFloat | typing.SupportsIndex = 2.220446049250313e-16) -> tuple[typing.Annotated[numpy.typing.NDArray[numpy.complex128], "[m, n]"], typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]]:
-    """
-    Standardize the columns of a copy (center, divide by sqrt(sum |x|^2 / (n-1))). Returns (X_scaled, column_stds). X_scaled is a complex128 array, also for a real X, and X itself is never written.
-    """
 DIVIDE_AND_CONQUER: SVDMethod
 """
 Eigen's BDCSVD, about 30 times faster on large matrices.
@@ -287,5 +454,15 @@ Eigen's BDCSVD, about 30 times faster on large matrices.
 JACOBI: SVDMethod
 """
 Jacobi SVD (default), slow on large matrices.
+"""
+
+L1: NormType
+"""
+Sum of the moduli.
+"""
+
+L2: NormType
+"""
+Euclidean norm (default).
 """
 

@@ -14,6 +14,7 @@
 #include <Eigen/Dense>
 
 #include <cml_methods/scaler_methods/complex_scaler.hpp>
+#include <cml_methods/scaler_methods/z_score_scaler.hpp>
 #include <cutils/random/portable_distributions.hpp>
 #include <ctsolvers/ctsolvers.hpp>
 #include <cutils/types/ctrex_types.hpp>
@@ -83,8 +84,8 @@ protected:
         for (Eigen::Index i = 0; i < n_; ++i) { noise(i) = draw(); }
         y_ = X_ * beta + 0.5 * noise;
 
-        scaler::scale_X_inplace(X_);
-        scaler::scale_X_inplace(D_);
+        scaler::ZScoreScaler().fit_transform_inplace(X_);
+        scaler::ZScoreScaler().fit_transform_inplace(D_);
         scaler::center_y_inplace(y_);
     }
 
@@ -250,7 +251,7 @@ TEST_F(CTSolverOMPTest, ExactPhaseTieIsRandomizedAcrossSeeds) {
     }
     // y aligned with the pair so it is the top pick
     y_ = X_.col(0);
-    scaler::scale_X_inplace(X_);
+    scaler::ZScoreScaler().fit_transform_inplace(X_);
     scaler::center_y_inplace(y_);
 
     std::vector<int> first_pick;
